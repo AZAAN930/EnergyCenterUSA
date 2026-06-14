@@ -31,6 +31,25 @@ export default function App() {
   const [leads, setLeads] = useState([]);
   const [feedEvents, setFeedEvents] = useState([]);
 
+  useEffect(() => {
+    fetch("http://localhost:8000/leads")
+      .then(res => res.json())
+      .then(data => {
+        const mapped = data.map(l => ({
+          id: String(l.id),
+          name: l.business_name || "Unknown",
+          zip: l.zip_code || "N/A",
+          businessType: l.business_type || "N/A",
+          phone: l.phone || "N/A",
+          email: l.email || "N/A",
+          status: (l.status || "new").charAt(0).toUpperCase() + (l.status || "new").slice(1),
+          dateAdded: l.scraped_at ? new Date(l.scraped_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+        }));
+        setLeads(mapped);
+      })
+      .catch(err => console.error("Failed to fetch leads:", err));
+  }, []);
+
   // Active details / drawers
   const [selectedLead, setSelectedLead] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);

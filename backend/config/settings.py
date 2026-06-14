@@ -8,6 +8,9 @@ load_dotenv()
 SERPER_API_KEY = os.getenv("SERPER_API_KEY", "")
 BOUNCER_API_KEY = os.getenv("BOUNCER_API_KEY", "")
 
+# ── Database ──────────────────────────────────────────────────────────────────
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+
 # ── Data Directory ────────────────────────────────────────────────────────────
 DATA_DIR = Path("data")
 DATA_DIR.mkdir(exist_ok=True)

@@ -6,12 +6,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from scraper_engine import run_scraper
-from storage.csv_store import (
+from storage.db_store import (
     load_valid_leads,
     load_rejected_leads,
     load_run_logs,
     load_all_time_unique_leads,
     clear_all_data,
+    update_lead_status,
 )
 
 app = FastAPI(title="EnergyCenterUSA Scraper API")
@@ -92,3 +93,16 @@ async def delete_all_leads():
         return {"success": True, "message": "All data cleared."}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+class StatusUpdate(BaseModel):
+    status: str
+
+
+@app.patch("/leads/{lead_id}/status")
+async def update_status(lead_id: int, body: StatusUpdate):
+    """Update the CRM status for a single lead."""
+    success = update_lead_status(lead_id, body.status)
+    if not success:
+        raise HTTPException(status_code=400, detail=f"Invalid status: {body.status}")
+    return {"success": True, "lead_id": lead_id, "status": body.status}

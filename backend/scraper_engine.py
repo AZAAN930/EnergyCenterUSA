@@ -3,14 +3,12 @@ from typing import Generator, Dict, Any
 from concurrent.futures import ThreadPoolExecutor, as_completed, Future
 from config.settings import (
     MAX_PAGES,
-    VALID_LEADS_FILE, REJECTED_LEADS_FILE, EXISTING_LEADS_FILE,
-    LEAD_COLUMNS, REJECTED_COLUMNS,
 )
 from core.serper_client   import fetch_places, search_business_email, search_email_via_site_search
 from core.email_extractor import extract_email_from_website, extract_email_from_whois, score_email_confidence
 from core.validator       import validate_lead
 from core.deduplicator    import build_existing_keys, build_existing_email_keys, is_duplicate, is_email_duplicate, register_lead
-from storage.csv_store    import load_valid_leads, append_to_csv
+from storage.db_store     import get_existing_leads_for_dedup, append_leads, append_rejected_leads
 from utils.logger         import log_run
 
 
@@ -57,7 +55,7 @@ def run_scraper(
     (Streamlit UI or API) can display live progress without blocking.
     """
     # Load ALL previously saved valid leads once at start for dedup
-    existing_df         = load_valid_leads()
+    existing_df         = get_existing_leads_for_dedup()
     existing_keys       = build_existing_keys(existing_df)
     existing_email_keys = build_existing_email_keys(existing_df)
 
@@ -208,15 +206,8 @@ def run_scraper(
         prefetch_pool.shutdown(wait=False)
         page += 1
 
-    # ── Batch write to CSVs ───────────────────────────────────────────────────
-    if valid_batch:
-        append_to_csv(VALID_LEADS_FILE,    valid_batch,    LEAD_COLUMNS)
-    if rejected_batch:
-        append_to_csv(REJECTED_LEADS_FILE, rejected_batch, REJECTED_COLUMNS)
-    if existing_batch:
-        append_to_csv(EXISTING_LEADS_FILE, existing_batch, LEAD_COLUMNS)
-
-    # ── Log the run ───────────────────────────────────────────────────────────
+    # ── Batch write to PostgreSQL ─────────────────────────────────────────────
+    # We write the run log first to get a run_id, then attach it to the leads
     run_id = log_run(
         business_type   = business_type,
         zip_code        = zip_code,
@@ -226,6 +217,11 @@ def run_scraper(
         existing_count  = existing_count,
         pages_scraped   = pages_scraped,
     )
+
+    if valid_batch:
+        append_leads(valid_batch, run_id=run_id)
+    if rejected_batch:
+        append_rejected_leads(rejected_batch, run_id=run_id)
 
     yield _make_status(
         pages_scraped, valid_count, rejected_count, existing_count,
