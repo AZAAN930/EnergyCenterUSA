@@ -7,6 +7,7 @@ export default function AddLeadModal({ isOpen, onClose, onAddLead }) {
   const [name, setName] = useState("");
   const [zip, setZip] = useState("");
   const [businessType, setBusinessType] = useState("HVAC");
+  const [customBusinessType, setCustomBusinessType] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState("New");
@@ -24,11 +25,14 @@ export default function AddLeadModal({ isOpen, onClose, onAddLead }) {
       year: "numeric"
     });
 
+    const actualBusinessType = businessType === "Custom" ? customBusinessType : businessType;
+    if (businessType === "Custom" && !customBusinessType) return;
+
     const newLead = {
       id: "lead-" + Date.now(),
       name,
       zip: zip || "90210",
-      businessType,
+      businessType: actualBusinessType,
       phone,
       email,
       status,
@@ -44,6 +48,7 @@ export default function AddLeadModal({ isOpen, onClose, onAddLead }) {
     setName("");
     setZip("");
     setBusinessType("HVAC");
+    setCustomBusinessType("");
     setPhone("");
     setEmail("");
     setStatus("New");
@@ -138,11 +143,24 @@ export default function AddLeadModal({ isOpen, onClose, onAddLead }) {
                       <option value="Solar">Solar</option>
                       <option value="Retail">Retail</option>
                       <option value="Tech">Tech</option>
+                      <option value="Custom">Custom</option>
                     </select>
                     <span className="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-brand-400 text-[20px] pointer-events-none">
                       expand_more
                     </span>
                   </div>
+                  {businessType === "Custom" && (
+                    <div className="mt-2">
+                      <input 
+                        type="text" 
+                        value={customBusinessType}
+                        onChange={(e) => setCustomBusinessType(e.target.value)}
+                        placeholder="Enter custom type"
+                        className={`${inputClassName} ${submitted && !customBusinessType ? "border-[#EF4444]" : ""}`}
+                      />
+                      {submitted && !customBusinessType && <span className="text-xs text-[#EF4444] mt-1">Custom type is required</span>}
+                    </div>
+                  )}
                 </div>
               </div>
 

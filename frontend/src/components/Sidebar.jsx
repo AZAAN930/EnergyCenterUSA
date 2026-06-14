@@ -42,8 +42,9 @@ export default function Sidebar({
           {navItems.map(({ tab, icon, label }) => {
             const isActive = activeTab === tab;
             return (
-              <button
+              <a
                 key={tab}
+                href={`#${tab}`}
                 onClick={() => { setActiveTab(tab); setMobileOpen(false); }}
                 title={collapsed ? label : ""}
                 className={`relative w-full flex items-center gap-3 px-4 py-3 rounded-lg text-[14px] font-medium transition-all duration-150 group
@@ -75,7 +76,7 @@ export default function Sidebar({
                     {label}
                   </div>
                 )}
-              </button>
+              </a>
             );
           })}
         </nav>

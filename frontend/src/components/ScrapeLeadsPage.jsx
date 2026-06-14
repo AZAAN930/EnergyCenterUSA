@@ -5,6 +5,7 @@ import { useScraper } from "../hooks/useScraper";
 export default function ScrapeLeadsPage({ onImportLeads }) {
   const [zipCode, setZipCode] = useState("");
   const [businessType, setBusinessType] = useState("HVAC");
+  const [customBusinessType, setCustomBusinessType] = useState("");
   const [keyword, setKeyword] = useState("");
   const [requiredLeads, setRequiredLeads] = useState(25);
   const [lastRun, setLastRun] = useState("never");
@@ -25,10 +26,14 @@ export default function ScrapeLeadsPage({ onImportLeads }) {
 
   const handleRunScraper = async (e) => {
     e.preventDefault();
-    if (!zipCode.trim()) { setFormSubmitted(true); return; }
+    const activeType = businessType === "Custom" ? customBusinessType : businessType;
+    if (!zipCode.trim() || (businessType === "Custom" && !customBusinessType.trim())) { 
+      setFormSubmitted(true); 
+      return; 
+    }
     setSelectedIds(new Set());
     setLastRun(new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }));
-    const query = keyword.trim() ? `${businessType} ${keyword.trim()}` : businessType;
+    const query = keyword.trim() ? `${activeType} ${keyword.trim()}` : activeType;
     await startScrape(query, zipCode.trim(), requiredLeads);
   };
 
@@ -139,9 +144,21 @@ export default function ScrapeLeadsPage({ onImportLeads }) {
                     <option value="Electrical">Electrical Contractors</option>
                     <option value="Roofing">Roofing Companies</option>
                     <option value="All">All Business Types</option>
+                    <option value="Custom">Custom</option>
                   </select>
                   <span className="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-brand-400 text-[20px] pointer-events-none">expand_more</span>
                 </div>
+                {businessType === "Custom" && (
+                  <div className="mt-2">
+                    <input
+                      type="text" value={customBusinessType}
+                      onChange={(e) => setCustomBusinessType(e.target.value)}
+                      placeholder="Enter custom business type..." disabled={isRunning}
+                      className={`${inputClass} ${formSubmitted && !customBusinessType ? "border-red-400" : ""}`}
+                    />
+                    {formSubmitted && !customBusinessType && <span className="text-xs text-red-500 mt-1">Custom business type is required</span>}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-col">

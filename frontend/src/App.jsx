@@ -11,7 +11,21 @@ import ScrapeLeadsPage from "./components/ScrapeLeadsPage";
 import Header from "./components/Header";
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("leads"); // "leads" or "feed"
+  const [activeTab, setActiveTab] = useState(() => {
+    const hash = window.location.hash.replace("#", "");
+    return ["leads", "feed", "scrape"].includes(hash) ? hash : "leads";
+  });
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash.replace("#", "");
+      if (["leads", "feed", "scrape"].includes(hash)) {
+        setActiveTab(hash);
+      }
+    };
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
+  }, []);
 
   // App primary CRM collections
   const [leads, setLeads] = useState([]);

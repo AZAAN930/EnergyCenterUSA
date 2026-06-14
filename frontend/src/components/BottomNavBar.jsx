@@ -14,9 +14,17 @@ export default function BottomNavBar({ activeTab, setActiveTab, unreadCount, onP
       {navItems.map(({ tab, icon, label }) => {
         const isActive = activeTab === tab;
         return (
-          <button
+          <a
             key={tab}
-            onClick={() => tab !== "settings" ? setActiveTab(tab) : onProfileClick?.()}
+            href={tab !== "settings" ? `#${tab}` : "#"}
+            onClick={(e) => {
+              if (tab === "settings") {
+                e.preventDefault();
+                onProfileClick?.();
+              } else {
+                setActiveTab(tab);
+              }
+            }}
             className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all duration-150 active:scale-95 min-w-[56px]
               ${isActive
                 ? "bg-[#042558] text-white scale-95"
@@ -33,7 +41,7 @@ export default function BottomNavBar({ activeTab, setActiveTab, unreadCount, onP
               )}
             </div>
             <span className="text-[10px] font-medium mt-1">{label}</span>
-          </button>
+          </a>
         );
       })}
     </nav>

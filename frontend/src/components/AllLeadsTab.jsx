@@ -54,7 +54,7 @@ export default function AllLeadsTab({ leads, onLoadMore, onViewLead, onTriggerSc
 
     const renderSortableHeader = (label, field, className = "") => (
       <th 
-        className={`px-4 py-3 font-medium text-xs uppercase tracking-widest text-brand-600 whitespace-nowrap cursor-pointer hover:bg-brand-100/80 transition-colors select-none group ${className}`}
+        className={`px-3 py-2 font-semibold text-[13px] text-brand-800 whitespace-nowrap cursor-pointer hover:bg-brand-100 transition-colors select-none border-b-2 border-r border-t border-brand-200 bg-[#f4f7f9] sticky top-0 z-30 ${className}`}
         onClick={() => handleSort(field)}
       >
         <div className="flex items-center gap-1">
@@ -73,13 +73,13 @@ export default function AllLeadsTab({ leads, onLoadMore, onViewLead, onTriggerSc
     );
 
     return (
-      <div className="w-full flex flex-col max-w-[1200px] mx-auto p-4 md:p-6 lg:p-8 pb-28 animate-fade-in">
+      <div className="w-full h-full flex flex-col p-2 md:p-4 pb-20 animate-fade-in flex-1">
         {/* Search and Filters Toolbar */}
-        <div className="bg-white rounded-xl shadow-sm py-[16px] px-[20px] mb-[12px] flex flex-col md:flex-row md:items-center justify-between gap-4 border border-brand-100">
+        <div className="bg-[#f4f7f9] border border-b-0 border-brand-200 p-2 flex flex-col md:flex-row md:items-center justify-between gap-2 shadow-sm z-20 relative">
           
           {/* Search Input */}
-          <div className="relative w-full md:max-w-sm">
-            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-brand-400 text-[18px] pointer-events-none">
+          <div className="relative w-full md:max-w-sm flex items-center">
+            <span className="material-symbols-outlined absolute left-2 text-brand-400 text-[16px] pointer-events-none">
               search
             </span>
             <input
@@ -87,27 +87,27 @@ export default function AllLeadsTab({ leads, onLoadMore, onViewLead, onTriggerSc
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search prospects..."
-              className="w-full pl-10 pr-4 py-2 bg-white border border-brand-400 rounded-lg outline-none focus:ring-2 focus:ring-brand-100/50 focus:border-brand-800 text-md text-brand-900 placeholder-brand-400 transition-shadow"
+              className="w-full pl-8 pr-2 py-1 bg-white border border-brand-200 rounded-sm outline-none focus:border-brand-600 text-[13px] text-brand-900 placeholder-brand-400 transition-shadow"
             />
           </div>
 
           {/* Filters Dropdown & Reset */}
-          <div className="flex items-center justify-between md:justify-end gap-3 w-full md:w-auto">
+          <div className="flex items-center justify-between md:justify-end gap-2 w-full md:w-auto">
             {(searchTerm !== "" || statusFilter !== "") && (
               <button
                 onClick={() => { setStatusFilter(""); setSearchTerm(""); }}
-                className="flex items-center gap-1.5 text-brand-400 hover:text-brand-800 px-3 py-2 rounded-md transition-colors text-md font-medium whitespace-nowrap active:scale-95 transition-transform cursor-pointer"
+                className="flex items-center gap-1 text-brand-600 hover:text-brand-900 px-2 py-1 bg-white border border-brand-200 rounded-sm transition-colors text-[11px] uppercase font-bold active:scale-95 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[16px]">restart_alt</span>
+                <span className="material-symbols-outlined text-[14px]">restart_alt</span>
                 Reset
               </button>
             )}
 
-            <div className="relative w-full md:w-auto">
+            <div className="relative w-full md:w-auto flex items-center">
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="appearance-none bg-white border border-brand-400 rounded-lg pl-3 pr-8 py-2 text-md text-brand-800 outline-none focus:ring-2 focus:ring-brand-100/50 focus:border-brand-800 transition-shadow cursor-pointer w-full md:w-auto min-w-[140px]"
+                className="appearance-none bg-white border border-brand-200 rounded-sm pl-2 pr-6 py-1 text-[13px] text-brand-800 outline-none focus:border-brand-600 transition-shadow cursor-pointer w-full min-w-[120px]"
               >
                 <option value="">All Statuses</option>
                 <option value="new">New</option>
@@ -115,7 +115,7 @@ export default function AllLeadsTab({ leads, onLoadMore, onViewLead, onTriggerSc
                 <option value="qualified">Qualified</option>
                 <option value="closed">Closed</option>
               </select>
-              <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-brand-400 text-[18px] pointer-events-none">
+              <span className="material-symbols-outlined absolute right-1.5 text-brand-400 text-[16px] pointer-events-none">
                 expand_more
               </span>
             </div>
@@ -123,20 +123,20 @@ export default function AllLeadsTab({ leads, onLoadMore, onViewLead, onTriggerSc
         </div>
 
         {/* Leads Table Container */}
-        <div className="bg-white rounded-none md:rounded-xl shadow-sm border-y md:border border-brand-100 overflow-hidden hover:shadow-md hover:border-brand-400 transition-all duration-150 relative -mx-4 md:mx-0">
-          <div className="overflow-x-auto max-h-[calc(100vh-280px)]">
+        <div className="bg-white rounded-none border border-brand-200 overflow-hidden transition-all duration-150 relative w-full flex-1 flex flex-col shadow-sm">
+          <div className="overflow-auto flex-1">
             <table className="w-full text-left border-collapse min-w-[700px]">
-              <thead className="bg-brand-100 border-b border-brand-100 sticky top-0 z-30 shadow-sm">
-                <tr className="h-[48px]">
-                  <th className="px-3 py-3 font-medium text-xs uppercase tracking-widest text-brand-600 whitespace-nowrap w-[48px] text-center sticky left-0 bg-brand-100 z-40 md:relative md:left-auto">#</th>
-                  {renderSortableHeader("Name", "name", "sticky left-[48px] bg-brand-100 z-40 shadow-[2px_0_8px_rgba(0,0,0,0.06)] md:relative md:left-auto md:shadow-none")}
+              <thead className="sticky top-0 z-40">
+                <tr className="h-[32px]">
+                  <th className="px-3 py-2 font-semibold text-[13px] text-brand-800 whitespace-nowrap w-[40px] text-center sticky top-0 left-0 bg-[#f4f7f9] z-50 md:relative md:left-auto border-b-2 border-r border-t border-l border-brand-200">#</th>
+                  {renderSortableHeader("Name", "name", "sticky left-[40px] bg-[#f4f7f9] z-50 shadow-[2px_0_8px_rgba(0,0,0,0.06)] md:relative md:left-auto md:shadow-none")}
                   {renderSortableHeader("Zipcode", "zip")}
                   {renderSortableHeader("Type", "businessType")}
                   {renderSortableHeader("Phone", "phone")}
                   {renderSortableHeader("Email", "email")}
                   {renderSortableHeader("Status", "status")}
                   {renderSortableHeader("Date", "dateAdded")}
-                  <th className="px-4 py-3 font-medium text-xs uppercase tracking-widest text-brand-600 whitespace-nowrap text-right">Action</th>
+                  <th className="px-3 py-2 font-semibold text-[13px] text-brand-800 whitespace-nowrap text-center bg-[#f4f7f9] sticky top-0 z-30 border-b-2 border-r border-t border-brand-200">Action</th>
                 </tr>
               </thead>
               <tbody className="bg-white">
@@ -144,61 +144,61 @@ export default function AllLeadsTab({ leads, onLoadMore, onViewLead, onTriggerSc
                   sortedLeads.map((lead, index) => {
                     const statusStyle = getStatusStyle(lead.status);
                     return (
-                      <tr key={lead.id} className="h-[52px] border-b border-brand-100 hover:bg-brand-100 transition-colors duration-150 group">
+                      <tr key={lead.id} className="h-[32px] hover:bg-brand-50 transition-colors duration-75 group">
                         {/* Numbering */}
-                        <td className="px-3 text-md text-brand-800 text-center sticky left-0 bg-white group-hover:bg-brand-100 md:group-hover:bg-transparent transition-colors z-10 w-[48px] md:relative md:left-auto md:bg-transparent">
+                        <td className="px-3 py-1.5 text-[13px] text-brand-800 text-center sticky left-0 bg-white group-hover:bg-brand-50 md:group-hover:bg-transparent transition-colors z-10 w-[40px] md:relative md:left-auto md:bg-transparent border border-brand-200">
                           {index + 1}
                         </td>
 
                         {/* Name */}
-                        <td className="px-4 text-md font-semibold text-brand-900 sticky left-[48px] bg-white group-hover:bg-brand-100 md:bg-transparent transition-colors z-10 shadow-[2px_0_8px_rgba(0,0,0,0.06)] md:relative md:left-auto md:shadow-none whitespace-nowrap truncate max-w-[140px] md:max-w-none">
+                        <td className="px-3 py-1.5 text-[13px] font-semibold text-brand-900 sticky left-[40px] bg-white group-hover:bg-brand-50 md:bg-transparent transition-colors z-10 shadow-[2px_0_8px_rgba(0,0,0,0.06)] md:relative md:left-auto md:shadow-none whitespace-nowrap truncate max-w-[140px] md:max-w-none border border-brand-200">
                           {lead.name}
                         </td>
 
                         {/* Zip */}
-                        <td className="px-4 text-md text-brand-800 whitespace-nowrap">
+                        <td className="px-3 py-1.5 text-[13px] text-brand-800 whitespace-nowrap border border-brand-200">
                           {lead.zip}
                         </td>
 
                         {/* Business type */}
-                        <td className="px-4 whitespace-nowrap">
-                          <span className={`inline-flex items-center px-[10px] py-[2px] rounded-full border-[1px] text-xs font-medium whitespace-nowrap ${getTypeColor(lead.businessType)}`}>
+                        <td className="px-3 py-1.5 whitespace-nowrap border border-brand-200">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap ${getTypeColor(lead.businessType)}`}>
                             {lead.businessType}
                           </span>
                         </td>
 
                         {/* Phone */}
-                        <td className="px-4 text-md text-brand-800 whitespace-nowrap">
+                        <td className="px-3 py-1.5 text-[13px] text-brand-800 whitespace-nowrap border border-brand-200">
                           {lead.phone}
                         </td>
 
                         {/* Email */}
-                        <td className="px-4 text-md text-brand-800 whitespace-nowrap truncate max-w-[180px]" title={lead.email}>
+                        <td className="px-3 py-1.5 text-[13px] text-brand-800 whitespace-nowrap truncate max-w-[180px] border border-brand-200" title={lead.email}>
                           {lead.email}
                         </td>
 
                         {/* Status */}
-                        <td className="px-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span className="w-[6px] h-[6px] rounded-full" style={{ backgroundColor: statusStyle.dot }}></span>
-                            <span className="text-md capitalize font-medium" style={{ color: statusStyle.text }}>{lead.status}</span>
+                        <td className="px-3 py-1.5 whitespace-nowrap border border-brand-200">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: statusStyle.dot }}></span>
+                            <span className="text-[13px] capitalize font-medium" style={{ color: statusStyle.text }}>{lead.status}</span>
                           </div>
                         </td>
 
                         {/* Date added */}
-                        <td className="px-4 text-md text-brand-800 whitespace-nowrap">
+                        <td className="px-3 py-1.5 text-[13px] text-brand-800 whitespace-nowrap border border-brand-200">
                           {lead.dateAdded}
                         </td>
 
                         {/* View Action Link */}
-                        <td className="px-4 text-right whitespace-nowrap">
-                          <div className="flex justify-end">
+                        <td className="px-3 py-1.5 text-center whitespace-nowrap border border-brand-200">
+                          <div className="flex justify-center">
                             <button
                               onClick={() => onViewLead(lead)}
-                              className="w-[44px] h-[44px] md:w-[32px] md:h-[32px] rounded-md text-brand-600 hover:bg-brand-100 hover:text-brand-800 flex items-center justify-center transition-all duration-150 active:scale-95 cursor-pointer"
+                              className="w-[24px] h-[24px] rounded-sm text-brand-600 hover:bg-brand-200 hover:text-brand-900 flex items-center justify-center transition-all duration-150 cursor-pointer"
                               title="View Prospect"
                             >
-                              <span className="material-symbols-outlined text-[18px]">visibility</span>
+                              <span className="material-symbols-outlined text-[16px]">visibility</span>
                             </button>
                           </div>
                         </td>
@@ -222,11 +222,12 @@ export default function AllLeadsTab({ leads, onLoadMore, onViewLead, onTriggerSc
 
           {/* Load More Button In Panel */}
           {sortedLeads.length > 0 && (
-            <div className="p-4 border-t border-brand-100 flex justify-center bg-white sticky bottom-0 z-10 shadow-[0_-1px_3px_0_rgba(0,0,0,0.05)]">
+            <div className="bg-[#f4f7f9] border-t border-brand-200 p-2 flex justify-end shrink-0 z-30">
               <button
                 onClick={onLoadMore}
-                className="border border-brand-400 text-brand-800 hover:bg-brand-100 rounded-lg px-4 py-2.5 text-md font-medium transition-all active:scale-95 cursor-pointer w-full md:w-auto min-h-[44px] md:min-h-0 flex items-center justify-center"
+                className="bg-[#042558] text-[#C2E8FF] hover:bg-[#34618d] border border-[#507CA9]/30 rounded-sm px-3 py-1 text-[11px] font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
               >
+                <span className="material-symbols-outlined text-[14px]">expand_content</span>
                 Load More
               </button>
             </div>
