@@ -9,8 +9,11 @@ import CallOverlay from "./components/CallOverlay";
 import ToastContainer from "./components/ToastContainer";
 import ScrapeLeadsPage from "./components/ScrapeLeadsPage";
 import Header from "./components/Header";
+import { useScraper } from "./hooks/useScraper";
 
 export default function App() {
+  const scraperState = useScraper();
+
   const [activeTab, setActiveTab] = useState(() => {
     const hash = window.location.hash.replace("#", "");
     return ["leads", "feed", "scrape"].includes(hash) ? hash : "leads";
@@ -197,10 +200,20 @@ export default function App() {
   };
 
   // Status updates mapping
-  const handleUpdateStatus = (leadId, nextStatus) => {
+  const handleUpdateStatus = async (leadId, nextStatus) => {
     setLeads(prev => prev.map(lead => lead.id === leadId ? { ...lead, status: nextStatus } : lead));
     if (selectedLead && selectedLead.id === leadId) {
       setSelectedLead(prev => ({ ...prev, status: nextStatus }));
+    }
+
+    try {
+      await fetch(`http://localhost:8000/leads/${leadId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus.toLowerCase() })
+      });
+    } catch (err) {
+      console.error("Failed to update status in DB:", err);
     }
   };
 
@@ -298,6 +311,7 @@ export default function App() {
           ) : activeTab === "scrape" ? (
             <ScrapeLeadsPage
               onImportLeads={handleImportLeads}
+              scraperState={scraperState}
             />
           ) : (
             <LiveFeedTab

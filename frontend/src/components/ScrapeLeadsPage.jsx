@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Loader2, CheckCircle, XCircle, Inbox } from "lucide-react";
-import { useScraper } from "../hooks/useScraper";
-
-export default function ScrapeLeadsPage({ onImportLeads }) {
+export default function ScrapeLeadsPage({ onImportLeads, scraperState }) {
   const [zipCode, setZipCode] = useState("");
   const [businessType, setBusinessType] = useState("HVAC");
   const [customBusinessType, setCustomBusinessType] = useState("");
@@ -18,7 +16,7 @@ export default function ScrapeLeadsPage({ onImportLeads }) {
     isRunning, isDone, statusMsg, validCount, rejectedCount,
     existingCount, currentPage, progress, leads, error,
     startScrape, stopScrape,
-  } = useScraper();
+  } = scraperState;
 
   const webhookStatus = isRunning ? "running" : error ? "error" : isDone ? "complete" : "idle";
   const results = isDone ? leads : null;
