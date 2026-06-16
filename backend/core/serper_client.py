@@ -6,6 +6,33 @@ from urllib.parse import urlparse
 from config.settings import SERPER_API_KEY, SERPER_MAPS_URL, SERPER_RESULTS_PER_PAGE
 from core.email_extractor import _EMAIL_RE, _is_junk_email, is_valid_business_email
 
+_GEO_CACHE: dict = {}
+
+def _get_ll(location: str) -> str:
+    """
+    Convert a location string to Serper ll parameter using free Nominatim API.
+    Returns formatted string like '@29.76,-95.36,14z' or empty string on failure.
+    """
+    if location in _GEO_CACHE:
+        return _GEO_CACHE[location]
+    try:
+        resp = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": location, "format": "json", "limit": 1},
+            headers={"User-Agent": "LeadGenBot/1.0"},
+            timeout=5,
+        )
+        data = resp.json()
+        if data:
+            lat = data[0]["lat"]
+            lon = data[0]["lon"]
+            ll = f"@{lat},{lon},14z"
+            _GEO_CACHE[location] = ll
+            return ll
+    except Exception:
+        pass
+    _GEO_CACHE[location] = ""
+    return ""
 
 def _serper_request_with_retry(url: str, payload: dict, max_retries: int = 2) -> dict:
     """Serper POST with exponential backoff on 429/timeout only. No unconditional sleep."""
@@ -42,14 +69,16 @@ _SERPER_SESSION.headers.update({
 
 
 def fetch_places(business_type: str, zip_code: str, page: int = 1) -> List[dict]:
-    """Fetch local business results from Serper Maps API."""
+    location_str = f"{zip_code}, United States"
     payload = {
-        "q":        business_type,
-        "location": f"{zip_code}, United States",
-        "page":     page,
-        "num":      SERPER_RESULTS_PER_PAGE,
+        "q": business_type,
+        "location": location_str,
+        "page": page,
     }
-    
+    if page > 1:
+        ll = _get_ll(location_str)
+        if ll:
+            payload["ll"] = ll
     try:
         data = _serper_request_with_retry(SERPER_MAPS_URL, payload)
         return data.get("places", [])

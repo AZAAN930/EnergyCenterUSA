@@ -31,6 +31,12 @@ _JUNK_PREFIXES = {
     "mailer-daemon", "bounce", "unsubscribe", "domain.operations", "domain",
 }
 
+_JUNK_EXACT = {
+    "last", "flast", "jdoe", "firstname", "lastname",
+    "mymail", "youremail", "name", "yourname", "test",
+    "noemail", "none", "user", "username",
+}
+
 # ── Blocked registrar / hosting / platform domains ───────────────────────────
 _BLOCKED_DOMAINS = {
     "godaddy.com", "domaincontrol.com", "secureserver.net",
@@ -53,6 +59,9 @@ _BLOCKED_DOMAINS = {
     "privacyprotect.org", "withheldforprivacy.com",
     "domainsbyproxy.com", "perfectprivacy.com",
     "contactprivacy.com", "web.com",
+    "networksolutionsprivateregistration.com", "wix-domains.com",
+    "virtuadrug.com", "mailservice.com", "support.aws.com",
+    "maskeddetails.com",
 }
 
 # ── Contact page fallback paths ──────────────────────────────────────────────
@@ -80,7 +89,7 @@ def _is_junk_email(email: str) -> bool:
     email_lower = email.lower()
     local, domain = email_lower.split("@", 1)
     # Layer A: blocked prefix
-    if local in _JUNK_PREFIXES:
+    if local in _JUNK_PREFIXES or local in _JUNK_EXACT:
         return True
     # Layer B: blocked domain
     if domain in _BLOCKED_DOMAINS:
@@ -337,32 +346,4 @@ def extract_email_from_website(base_url: str) -> Optional[str]:
                 for f in futures:
                     f.cancel()
                 return result
-    return None
-
-
-def extract_email_from_whois(website_url: str) -> Optional[str]:
-    """
-    LAYER 3 — WHOIS domain lookup.
-    Domain registrant email is often the real business owner contact.
-    Returns first valid email from WHOIS record, or None.
-    """
-    if not website_url:
-        return None
-    try:
-        domain = urlparse(website_url).netloc.replace("www.", "")
-        if not domain:
-            return None
-        w = whois.whois(domain)
-        emails = w.emails
-        if not emails:
-            return None
-        if isinstance(emails, str):
-            emails = [emails]
-        for e in emails:
-            if e:
-                result = _clean_email(e)
-                if result:
-                    return result
-    except Exception:
-        pass
     return None
