@@ -1,8 +1,8 @@
 import { useState, useRef, useCallback } from "react";
 
-const API_BASE = "http://localhost:8000";
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-export function useScraper() {
+export function useScraper(token) {
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [statusMsg, setStatusMsg] = useState("");
@@ -39,7 +39,10 @@ export function useScraper() {
     try {
       const response = await fetch(`${API_BASE}/scrape`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
         body: JSON.stringify({
           business_type: businessType,
           zip_code: zipCode,

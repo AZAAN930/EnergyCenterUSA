@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { Loader2, CheckCircle, XCircle, Inbox } from "lucide-react";
 export default function ScrapeLeadsPage({ onImportLeads, scraperState }) {
-  const [zipCode, setZipCode] = useState("");
-  const [businessType, setBusinessType] = useState("HVAC");
+  const [zipCode, setZipCode] = useState("10001");
+  const [businessType, setBusinessType] = useState("Steakhouses");
   const [customBusinessType, setCustomBusinessType] = useState("");
   const [keyword, setKeyword] = useState("");
   const [requiredLeads, setRequiredLeads] = useState(25);
@@ -137,6 +137,7 @@ export default function ScrapeLeadsPage({ onImportLeads, scraperState }) {
                 <label className={labelClass}>Business Type</label>
                 <div className="relative">
                   <select value={businessType} onChange={(e) => setBusinessType(e.target.value)} disabled={isRunning} className={`appearance-none cursor-pointer pr-10 ${inputClass}`}>
+                    <option value="Steakhouses">Steakhouses</option>
                     <option value="HVAC">HVAC Services</option>
                     <option value="Solar">Solar Installers</option>
                     <option value="Electrical">Electrical Contractors</option>

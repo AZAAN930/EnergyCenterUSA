@@ -3,13 +3,19 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 export default function Sidebar({
   mobileOpen, setMobileOpen, collapsed, setCollapsed,
-  activeTab, setActiveTab, unreadCount, onProfileClick
+  activeTab, setActiveTab, unreadCount, onProfileClick,
+  user, onLogout
 }) {
   const navItems = [
     { tab: "feed", icon: "sensors", label: "Live Feed" },
     { tab: "leads", icon: "groups", label: "Prospects" },
-    { tab: "scrape", icon: "troubleshoot", label: "Scrape Leads" },
   ];
+
+  if (user?.role === "admin") {
+    navItems.push({ tab: "scrape", icon: "troubleshoot", label: "Scrape Leads" });
+    navItems.push({ tab: "users", icon: "manage_accounts", label: "Users" });
+    navItems.push({ tab: "settings", icon: "settings", label: "Settings" });
+  }
 
   return (
     <>
@@ -84,6 +90,7 @@ export default function Sidebar({
         {/* Footer Nav */}
         <div className="px-3 border-t border-white/5 pt-3 space-y-1">
           <button
+            onClick={onLogout}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-[14px] font-medium text-[#7E9FC8] hover:bg-red-500/10 hover:text-red-400 transition-all
               ${collapsed ? "lg:justify-center lg:px-0 lg:w-10 lg:h-10 lg:mx-auto" : ""}`}
           >
@@ -99,14 +106,13 @@ export default function Sidebar({
           className={`mx-3 mb-3 p-4 rounded-xl bg-[#042558]/10 flex items-center gap-3 cursor-pointer hover:bg-[#042558]/20 transition-colors border border-white/5
             ${collapsed ? "lg:mx-0 lg:rounded-none lg:border-0 lg:justify-center" : ""}`}>
           <div className="relative shrink-0">
-            <img alt="Alex Mercer"
-              className="w-10 h-10 rounded-full border border-white/10 object-cover"
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuC0x93zSg5Rcht4NoHtVmu-7Rz49wbhClR3cxqv7WC-7CO8ZeDyI7-1QDYF3okB2pORlP-iRyIlJVDBx1BewrWIBLjFmrFjYxgQJY8jpXq7sOPtvlna9msnvyvPcR7kvPoxDln-fG2w5sdLtK2rxd2fkfPbwimTrbOCvRuB9_Etg6Mc3f6AuRaP1001lqBI-6BMAdqO7fELy8FLgjgkn56EMtbVmu_EadzLch5za0f55Qd4WxWs-lq79doRCB7uTD6DeJaHVDq86hmk"
-            />
+            <div className="w-10 h-10 rounded-full border border-white/10 bg-[#507CA9] flex items-center justify-center text-white font-bold uppercase text-[13px]">
+              {user?.username?.substring(0, 2) || "US"}
+            </div>
           </div>
           <div className={`flex-1 min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
-            <p className="text-white font-semibold text-[13px] truncate leading-tight">Alex Mercer</p>
-            <p className="text-[#7E9FC8] text-[10px] truncate mt-0.5">Senior Director</p>
+            <p className="text-white font-semibold text-[13px] truncate leading-tight capitalize">{user?.username || "User"}</p>
+            <p className="text-[#7E9FC8] text-[10px] truncate mt-0.5 capitalize">{user?.role?.replace("_", " ") || "Rep"}</p>
           </div>
 
         </div>

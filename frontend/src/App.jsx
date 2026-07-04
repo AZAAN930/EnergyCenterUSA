@@ -9,36 +9,79 @@ import CallOverlay from "./components/CallOverlay";
 import ToastContainer from "./components/ToastContainer";
 import ScrapeLeadsPage from "./components/ScrapeLeadsPage";
 import Header from "./components/Header";
+import LoginPage from "./components/LoginPage";
+import UserManagementTab from "./components/UserManagementTab";
+import SettingsTab from "./components/SettingsTab";
 import { useScraper } from "./hooks/useScraper";
 
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+// ─── Root: Auth Gate ───────────────────────────────────────
 export default function App() {
-  const scraperState = useScraper();
+  const [authToken, setAuthToken] = useState(() => sessionStorage.getItem("ecusa_token") || null);
+  const [authUser, setAuthUser] = useState(() => {
+    const stored = sessionStorage.getItem("ecusa_user");
+    return stored ? JSON.parse(stored) : null;
+  });
+
+  const handleLoginSuccess = (token, user) => {
+    sessionStorage.setItem("ecusa_token", token);
+    sessionStorage.setItem("ecusa_user", JSON.stringify(user));
+    setAuthToken(token);
+    setAuthUser(user);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${authToken}` }
+      });
+    } catch (_) {}
+    sessionStorage.removeItem("ecusa_token");
+    sessionStorage.removeItem("ecusa_user");
+    setAuthToken(null);
+    setAuthUser(null);
+  };
+
+  if (!authToken || !authUser) {
+    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+  }
+
+  return <AuthenticatedApp authToken={authToken} authUser={authUser} onLogout={handleLogout} />;
+}
+
+// ─── CRM App (requires auth) ───────────────────────────────
+function AuthenticatedApp({ authToken, authUser, onLogout }) {
+  const scraperState = useScraper(authToken);
+
+  const validTabs = ["leads", "feed", ...(authUser.role === "admin" ? ["scrape", "users", "settings"] : [])];
 
   const [activeTab, setActiveTab] = useState(() => {
     const hash = window.location.hash.replace("#", "");
-    return ["leads", "feed", "scrape"].includes(hash) ? hash : "leads";
+    return validTabs.includes(hash) ? hash : "leads";
   });
 
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.replace("#", "");
-      if (["leads", "feed", "scrape"].includes(hash)) {
-        setActiveTab(hash);
-      }
+      if (validTabs.includes(hash)) setActiveTab(hash);
     };
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
 
-  // App primary CRM collections
+  // Leads data
   const [leads, setLeads] = useState([]);
   const [feedEvents, setFeedEvents] = useState([]);
 
   useEffect(() => {
-    fetch("http://localhost:8000/leads")
-      .then(res => res.json())
+    fetch(`${API_BASE}/leads`, {
+      headers: { "Authorization": `Bearer ${authToken}` }
+    })
+      .then(res => { if (!res.ok) throw new Error("Unauthorized"); return res.json(); })
       .then(data => {
-        const mapped = data.map(l => ({
+        setLeads(data.map(l => ({
           id: String(l.id),
           name: l.business_name || "Unknown",
           zip: l.zip_code || "N/A",
@@ -46,19 +89,18 @@ export default function App() {
           phone: l.phone || "N/A",
           email: l.email || "N/A",
           status: (l.status || "new").charAt(0).toUpperCase() + (l.status || "new").slice(1),
-          dateAdded: l.scraped_at ? new Date(l.scraped_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-        }));
-        setLeads(mapped);
+          dateAdded: l.scraped_at
+            ? new Date(l.scraped_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+            : new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+        })));
       })
       .catch(err => console.error("Failed to fetch leads:", err));
-  }, []);
+  }, [authToken]);
 
-  // Active details / drawers
+  // UI state
   const [selectedLead, setSelectedLead] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [activeCall, setActiveCall] = useState(null);
-
-  // Alerts state
   const [toasts, setToasts] = useState([]);
   const [unreadFeedCount, setUnreadFeedCount] = useState(2);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -67,14 +109,10 @@ export default function App() {
   const [readEvents, setReadEvents] = useState(new Set(["feed-1", "feed-2", "feed-3"]));
 
   const handleMarkEventRead = (eventId) => {
-    setReadEvents(prev => {
-      const next = new Set(prev);
-      next.add(eventId);
-      return next;
-    });
+    setReadEvents(prev => { const next = new Set(prev); next.add(eventId); return next; });
   };
 
-  // Background Live CRM Event Simulator Ticker
+  // Live feed simulator
   useEffect(() => {
     const liveSimulation = setInterval(() => {
       const names = ["Diana Prince", "Bruce Wayne", "Clark Kent", "Barry Allen", "Hal Jordan"];
@@ -85,185 +123,88 @@ export default function App() {
         { action: "Opened Outreach Email", icon: "mail", urgent: true },
         { action: "Scheduled Consultation", icon: "calendar_month", urgent: true }
       ];
-
       const rName = names[Math.floor(Math.random() * names.length)];
       const rZip = zips[Math.floor(Math.random() * zips.length)];
       const rAct = actions[Math.floor(Math.random() * actions.length)];
       const cleanName = rName.toLowerCase().replace(" ", ".");
-
       const newEvent = {
-        id: "feed-sim-" + Date.now(),
-        leadName: rName,
-        action: rAct.action,
-        icon: rAct.icon,
-        timestamp: Date.now(),
+        id: "feed-sim-" + Date.now(), leadName: rName, action: rAct.action,
+        icon: rAct.icon, timestamp: Date.now(),
         phone: `(555) ${Math.floor(100 + Math.random() * 900)}-${Math.floor(1000 + Math.random() * 9000)}`,
-        zip: rZip,
-        email: `${cleanName}@galaxyprospect.com`,
-        isUrgent: rAct.urgent
+        zip: rZip, email: `${cleanName}@galaxyprospect.com`, isUrgent: rAct.urgent
       };
-
-      // Add to feed list & increase navbar unread badges
       setFeedEvents(prev => [newEvent, ...prev]);
       setUnreadFeedCount(prev => prev + 1);
-
-      // Trigger toaster alert slider
-      const newToast = {
-        id: "toast-" + Date.now(),
-        leadName: newEvent.leadName,
-        phone: newEvent.phone,
-        action: newEvent.action
-      };
+      const newToast = { id: "toast-" + Date.now(), leadName: newEvent.leadName, phone: newEvent.phone, action: newEvent.action };
       setToasts(prev => [newToast, ...prev]);
-
-      // Automatically clear toast after 8 seconds
-      setTimeout(() => {
-        setToasts(prev => prev.filter(t => t.id !== newToast.id));
-      }, 8000);
-
-    }, 22000); // Trigger every 22 seconds
-
+      setTimeout(() => setToasts(prev => prev.filter(t => t.id !== newToast.id)), 8000);
+    }, 22000);
     return () => clearInterval(liveSimulation);
   }, []);
 
-  // Sync feed view click and mark notifications read
   useEffect(() => {
-    if (activeTab === "feed") {
-      setUnreadFeedCount(0);
-    }
+    if (activeTab === "feed") setUnreadFeedCount(0);
   }, [activeTab]);
 
-  // Lead insertion handling
+  // Lead handlers
   const handleAddLead = (newLead) => {
     setLeads(prev => [newLead, ...prev]);
-
-    // Create a matching feed alert that a new lead was scraped/added
-    const newFeedItem = {
-      id: "feed-add-" + Date.now(),
-      leadName: newLead.name,
-      action: "Lead Ingested",
-      icon: "person_add",
-      timestamp: Date.now(),
-      phone: newLead.phone,
-      zip: newLead.zip,
-      email: newLead.email,
-      isUrgent: false
-    };
-    setFeedEvents(prev => [newFeedItem, ...prev]);
+    setFeedEvents(prev => [{
+      id: "feed-add-" + Date.now(), leadName: newLead.name, action: "Lead Ingested",
+      icon: "person_add", timestamp: Date.now(), phone: newLead.phone,
+      zip: newLead.zip, email: newLead.email, isUrgent: false
+    }, ...prev]);
   };
 
   const handleImportLeads = (leadsToImport) => {
     const newCRMLeads = leadsToImport.map(l => ({
       id: "lead-scraped-" + l.id + "-" + Date.now() + "-" + Math.random().toString(36).substr(2, 4),
-      name: l.name,
-      zip: l.zip,
-      businessType: l.businessType,
-      phone: l.phone,
-      email: l.email,
-      status: "New",
-      dateAdded: new Date().toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric"
-      })
+      name: l.name, zip: l.zip, businessType: l.businessType,
+      phone: l.phone, email: l.email, status: "New",
+      dateAdded: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
     }));
-
     setLeads(prev => [...newCRMLeads, ...prev]);
-
     newCRMLeads.forEach(lead => {
-      const newFeedItem = {
-        id: "feed-import-" + lead.id,
-        leadName: lead.name,
-        action: "Lead Imported",
-        icon: "person_add",
-        timestamp: Date.now(),
-        phone: lead.phone,
-        zip: lead.zip,
-        email: lead.email,
-        isUrgent: false
-      };
-      setFeedEvents(prev => [newFeedItem, ...prev]);
+      setFeedEvents(prev => [{
+        id: "feed-import-" + lead.id, leadName: lead.name, action: "Lead Imported",
+        icon: "person_add", timestamp: Date.now(), phone: lead.phone,
+        zip: lead.zip, email: lead.email, isUrgent: false
+      }, ...prev]);
     });
-
     setUnreadFeedCount(prev => prev + newCRMLeads.length);
-
-    const newToast = {
-      id: "toast-import-" + Date.now(),
-      leadName: `${newCRMLeads.length} Lead(s)`,
-      phone: "Scraper Ingest",
-      action: "Imported successfully"
-    };
-    setToasts(prev => [newToast, ...prev]);
-    setTimeout(() => {
-      setToasts(prev => prev.filter(t => t.id !== newToast.id));
-    }, 8000);
+    const t = { id: "toast-import-" + Date.now(), leadName: `${newCRMLeads.length} Lead(s)`, phone: "Scraper Ingest", action: "Imported successfully" };
+    setToasts(prev => [t, ...prev]);
+    setTimeout(() => setToasts(prev => prev.filter(x => x.id !== t.id)), 8000);
   };
 
-  // Status updates mapping
   const handleUpdateStatus = async (leadId, nextStatus) => {
     setLeads(prev => prev.map(lead => lead.id === leadId ? { ...lead, status: nextStatus } : lead));
-    if (selectedLead && selectedLead.id === leadId) {
-      setSelectedLead(prev => ({ ...prev, status: nextStatus }));
-    }
-
+    if (selectedLead && selectedLead.id === leadId) setSelectedLead(prev => ({ ...prev, status: nextStatus }));
     try {
-      await fetch(`http://localhost:8000/leads/${leadId}/status`, {
+      await fetch(`${API_BASE}/leads/${leadId}/status`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${authToken}` },
         body: JSON.stringify({ status: nextStatus.toLowerCase() })
       });
-    } catch (err) {
-      console.error("Failed to update status in DB:", err);
-    }
+    } catch (err) { console.error("Failed to update status in DB:", err); }
   };
 
-  // Dialing simulation controllers
-  const handleStartCall = (caller) => {
-    setActiveCall(caller);
-  };
+  const handleStartCall = (caller) => setActiveCall(caller);
 
   const handleHangUp = () => {
     if (!activeCall) return;
-
-    // Add call log trace into CRM live activity feed
-    const callLogItem = {
-      id: "feed-call-" + Date.now(),
-      leadName: activeCall.leadName || activeCall.name,
-      action: "Completed Call Simulation",
-      icon: "phone_callback",
-      timestamp: Date.now(),
-      phone: activeCall.phone,
-      zip: activeCall.zip || "N/A",
-      email: activeCall.email,
-      isUrgent: false
-    };
-
-    setFeedEvents(prev => [callLogItem, ...prev]);
+    setFeedEvents(prev => [{
+      id: "feed-call-" + Date.now(), leadName: activeCall.leadName || activeCall.name,
+      action: "Completed Call Simulation", icon: "phone_callback", timestamp: Date.now(),
+      phone: activeCall.phone, zip: activeCall.zip || "N/A", email: activeCall.email, isUrgent: false
+    }, ...prev]);
     setActiveCall(null);
-  };
-
-  // Load More paging trigger
-  const handleLoadMore = () => {
-    // Create random leads if exhausted
-    const randomId = Date.now();
-    const rLead = {
-      id: "lead-rnd-" + randomId,
-      name: "Peter Parker",
-      zip: "11375",
-      businessType: "Solar",
-      phone: "(555) 929-8800",
-      email: "spidey@dailybugle.net",
-      status: "New",
-      dateAdded: "Oct 17, 2023"
-    };
-    setLeads(prev => [...prev, rLead]);
   };
 
   const sidebarWidth = collapsed ? 72 : 240;
 
   return (
     <div className="bg-[#f7f9fc] text-brand-900 h-screen flex flex-col font-sans antialiased overflow-hidden">
-
       <div className="flex flex-1 relative w-full h-full overflow-hidden">
         <Sidebar
           mobileOpen={mobileOpen}
@@ -273,21 +214,17 @@ export default function App() {
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           unreadCount={unreadFeedCount}
-          onTriggerScrape={() => setIsAddModalOpen(true)}
           onProfileClick={() => setProfileOpen(true)}
+          user={authUser}
+          onLogout={onLogout}
         />
 
         {/* Top Header Bar */}
-        <div
-          style={{ left: sidebarWidth }}
-          className="fixed top-0 right-0 z-30 transition-all duration-300">
+        <div style={{ left: sidebarWidth }} className="fixed top-0 right-0 z-30 transition-all duration-300">
           <Header
             onOpenSidebar={() => {
-              if (window.innerWidth >= 1024) {
-                setCollapsed(!collapsed);
-              } else {
-                setMobileOpen(true);
-              }
+              if (window.innerWidth >= 1024) setCollapsed(!collapsed);
+              else setMobileOpen(true);
             }}
             onProfileClick={() => setProfileOpen(true)}
             isSidebarOpen={mobileOpen}
@@ -297,126 +234,68 @@ export default function App() {
           />
         </div>
 
-        {/* Main Viewport Content canvas */}
-        <main
-          style={{ marginLeft: sidebarWidth }}
-          className="flex-1 flex flex-col min-h-screen bg-[#f7f9fc] transition-all duration-300 pt-14 pb-8 overflow-y-auto">
+        {/* Main Viewport */}
+        <main style={{ marginLeft: sidebarWidth }} className="flex-1 flex flex-col min-h-screen bg-[#f7f9fc] transition-all duration-300 pt-14 pb-8 overflow-y-auto">
           {activeTab === "leads" ? (
-            <AllLeadsTab
-              leads={leads}
-              onLoadMore={handleLoadMore}
-              onViewLead={(lead) => setSelectedLead(lead)}
-              onTriggerScrape={() => setIsAddModalOpen(true)}
-            />
-          ) : activeTab === "scrape" ? (
-            <ScrapeLeadsPage
-              onImportLeads={handleImportLeads}
-              scraperState={scraperState}
-            />
+            <AllLeadsTab leads={leads} onViewLead={(lead) => setSelectedLead(lead)} onTriggerScrape={() => setIsAddModalOpen(true)} />
+          ) : activeTab === "scrape" && authUser.role === "admin" ? (
+            <ScrapeLeadsPage onImportLeads={handleImportLeads} scraperState={scraperState} />
+          ) : activeTab === "users" && authUser.role === "admin" ? (
+            <UserManagementTab token={authToken} currentUser={authUser} />
+          ) : activeTab === "settings" && authUser.role === "admin" ? (
+            <SettingsTab authToken={authToken} authUser={authUser} />
           ) : (
-            <LiveFeedTab
-              feedEvents={feedEvents}
-              onStartCall={handleStartCall}
-              readEvents={readEvents}
-              onMarkRead={handleMarkEventRead}
-            />
+            <LiveFeedTab feedEvents={feedEvents} onStartCall={handleStartCall} readEvents={readEvents} onMarkRead={handleMarkEventRead} />
           )}
         </main>
       </div>
 
-      {/* Sleek, Full-Width Colored Footer - Fixed at bottom */}
-      <footer
-        style={{ left: sidebarWidth }}
-        className="fixed bottom-[56px] lg:bottom-0 right-0 h-[32px] flex items-center justify-center bg-white z-20 border-t border-gray-200 select-none transition-all duration-300">
+      {/* Footer */}
+      <footer style={{ left: sidebarWidth }} className="fixed bottom-[56px] lg:bottom-0 right-0 h-[32px] flex items-center justify-center bg-white z-20 border-t border-gray-200 select-none transition-all duration-300">
         <p className="text-[9px] tracking-widest uppercase text-gray-400 font-medium">
           powered by{" "}
-          <a href="http://scalecarepros.com" target="_blank" rel="noopener noreferrer"
-            className="text-[#507CA9] font-bold hover:text-[#042558] transition-colors">
+          <a href="http://scalecarepros.com" target="_blank" rel="noopener noreferrer" className="text-[#507CA9] font-bold hover:text-[#042558] transition-colors">
             SCALECAREPROS
           </a>
         </p>
       </footer>
 
-      {/* Sticky Mobile Bottom Navigation Panel */}
-      <BottomNavBar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        unreadCount={unreadFeedCount}
-        onProfileClick={() => setProfileOpen(true)}
-      />
+      <BottomNavBar activeTab={activeTab} setActiveTab={setActiveTab} unreadCount={unreadFeedCount} onProfileClick={() => setProfileOpen(true)} />
 
-      {/* Overlay & Drawers Layer */}
+      {/* Modals & Overlays */}
+      <LeadDetailsModal lead={selectedLead} isOpen={!!selectedLead} onClose={() => setSelectedLead(null)} onUpdateStatus={handleUpdateStatus} onStartCall={handleStartCall} />
+      <AddLeadModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onAddLead={handleAddLead} />
+      <CallOverlay activeCall={activeCall} onClose={handleHangUp} />
+      <ToastContainer toasts={toasts} onDismiss={(id) => setToasts(prev => prev.filter(t => t.id !== id))} onTriggerCall={handleStartCall} />
 
-      {/* 1. Lead details side-slide drawer panel */}
-      <LeadDetailsModal
-        lead={selectedLead}
-        isOpen={!!selectedLead}
-        onClose={() => setSelectedLead(null)}
-        onUpdateStatus={handleUpdateStatus}
-        onStartCall={handleStartCall}
-      />
-
-      {/* 2. Automated scraper/manual add lead input modal */}
-      <AddLeadModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onAddLead={handleAddLead}
-      />
-
-      {/* 3. Outbound dialer phone overlay dialog */}
-      <CallOverlay
-        activeCall={activeCall}
-        onClose={handleHangUp}
-      />
-
-      {/* 4. Real-time toaster alerts slider queue */}
-      <ToastContainer
-        toasts={toasts}
-        onDismiss={(id) => setToasts(prev => prev.filter(t => t.id !== id))}
-        onTriggerCall={handleStartCall}
-      />
-
-      {/* 5. Sleek account profile popup modal */}
+      {/* Profile Popup */}
       {profileOpen && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-brand-darkest/60 backdrop-blur-sm" onClick={() => setProfileOpen(false)} />
-          <div className="bg-white rounded-2xl p-6 max-w-sm w-full border border-brand-lightest shadow-lg z-10 text-center flex flex-col items-center gap-4 animate-fade-in relative">
-            <button
-              onClick={() => setProfileOpen(false)}
-              className="absolute top-4 right-4 p-1 hover:bg-brand-lightest/30 rounded-full text-brand-light hover:text-brand-darkest"
-            >
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setProfileOpen(false)} />
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full border border-gray-200 shadow-lg z-10 text-center flex flex-col items-center gap-4 animate-fade-in relative">
+            <button onClick={() => setProfileOpen(false)} className="absolute top-4 right-4 p-1 hover:bg-gray-100 rounded-full text-gray-400 hover:text-gray-700">
               <span className="material-symbols-outlined text-[20px]">close</span>
             </button>
-            <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-brand-mid shadow-md">
-              <img
-                alt="Account profile avatar"
-                className="w-full h-full object-cover"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuC0x93zSg5Rcht4NoHtVmu-7Rz49wbhClR3cxqv7WC-7CO8ZeDyI7-1QDYF3okB2pORlP-iRyIlJVDBx1BewrWIBLjFmrFjYxgQJY8jpXq7sOPtvlna9msnvyvPcR7kvPoxDln-fG2w5sdLtK2rxd2fkfPbwimTrbOCvRuB9_Etg6Mc3f6AuRaP1001lqBI-6BMAdqO7fELy8FLgjgkn56EMtbVmu_EadzLch5za0f55Qd4WxWs-lq79doRCB7uTD6DeJaHVDq86hmk"
-              />
+            <div className="w-16 h-16 rounded-full bg-[#507CA9] border-2 border-[#C2E8FF] shadow-md flex items-center justify-center text-white text-[24px] font-bold uppercase">
+              {authUser.username?.substring(0, 2)}
             </div>
             <div>
-              <h3 className="text-[18px] font-bold text-brand-darkest">Alex Mercer</h3>
-              <p className="text-[12px] text-brand-mid tracking-wide uppercase mt-0.5 font-medium">Senior Sales Director</p>
-              <p className="text-[12px] text-brand-light mt-1 select-all font-mono">alex.mercer@energycenterusa.com</p>
+              <h3 className="text-[18px] font-bold text-[#000F22] capitalize">{authUser.username}</h3>
+              <p className="text-[12px] text-[#507CA9] tracking-wide uppercase mt-0.5 font-medium capitalize">{authUser.role?.replace("_", " ")}</p>
+              <p className="text-[12px] text-gray-400 mt-1 select-all font-mono">{authUser.email}</p>
             </div>
-
-            {/* Account statistics */}
-            <div className="grid grid-cols-2 gap-4 w-full bg-brand-lightest/20 p-4 rounded-xl border border-brand-lightest my-1 text-brand-dark text-[12px]">
+            <div className="grid grid-cols-2 gap-4 w-full bg-gray-50 p-4 rounded-xl border border-gray-200 my-1 text-[12px]">
               <div className="flex flex-col">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-brand-light">Leads Closed</span>
-                <span className="text-[24px] font-extrabold text-brand-dark">142</span>
+                <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400">Leads Closed</span>
+                <span className="text-[24px] font-extrabold text-[#042558]">142</span>
               </div>
-              <div className="flex flex-col border-l border-brand-lightest pl-4">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-brand-light">Conversion</span>
-                <span className="text-[24px] font-extrabold text-brand-dark">38.4%</span>
+              <div className="flex flex-col border-l border-gray-200 pl-4">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400">Conversion</span>
+                <span className="text-[24px] font-extrabold text-[#042558]">38.4%</span>
               </div>
             </div>
-
-            <button
-              onClick={() => setProfileOpen(false)}
-              className="w-full py-2 bg-brand-dark text-white rounded-lg text-[14px] font-bold hover:bg-brand-mid active:scale-95 transition-all shadow-sm mt-2"
-            >
-              Okay
+            <button onClick={() => { setProfileOpen(false); onLogout(); }} className="w-full py-2 bg-red-600 text-white rounded-lg text-[14px] font-bold hover:bg-red-700 active:scale-95 transition-all shadow-sm mt-2">
+              Log Out
             </button>
           </div>
         </div>

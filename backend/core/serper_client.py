@@ -36,9 +36,11 @@ def _get_ll(location: str) -> str:
 
 def _serper_request_with_retry(url: str, payload: dict, max_retries: int = 2) -> dict:
     """Serper POST with exponential backoff on 429/timeout only. No unconditional sleep."""
-    if not SERPER_API_KEY:
-        raise ValueError("SERPER_API_KEY is missing from environment variables.")
-    _SERPER_SESSION.headers["X-API-KEY"] = SERPER_API_KEY
+    from storage.settings_store import get_setting
+    api_key = get_setting("SERPER_API_KEY") or SERPER_API_KEY
+    if not api_key:
+        raise ValueError("SERPER_API_KEY is missing. Please set it in the Dashboard Settings.")
+    _SERPER_SESSION.headers["X-API-KEY"] = api_key
     retries = 0
     while True:
         try:
@@ -49,6 +51,16 @@ def _serper_request_with_retry(url: str, payload: dict, max_retries: int = 2) ->
                     time.sleep(2 ** retries)   # 2s, 4s
                     continue
                 raise RuntimeError("Serper rate limit exceeded after retries.")
+            if resp.status_code == 400:
+                is_out_of_credits = False
+                try:
+                    err_json = resp.json()
+                    if err_json.get("message") == "Not enough credits":
+                        is_out_of_credits = True
+                except Exception:
+                    pass
+                if is_out_of_credits:
+                    raise RuntimeError("Serper API key has run out of credits. Please check your Serper account details or use a different key.")
             resp.raise_for_status()
             return resp.json()
         except requests.exceptions.Timeout:

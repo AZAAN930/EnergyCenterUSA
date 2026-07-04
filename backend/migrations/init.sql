@@ -7,7 +7,7 @@ BEGIN
 END
 $$;
 
-GRANT ALL PRIVILEGES ON DATABASE "EnergyCenterUSA" TO posgress;
+GRANT ALL PRIVILEGES ON DATABASE "EnergycenterUSA" TO posgress;
 GRANT ALL ON SCHEMA public TO posgress;
 
 -- ────────────────────────────────────────────────────────────

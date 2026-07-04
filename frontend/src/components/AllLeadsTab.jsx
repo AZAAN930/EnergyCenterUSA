@@ -1,10 +1,16 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 
-export default function AllLeadsTab({ leads, onLoadMore, onViewLead, onTriggerScrape }) {
+export default function AllLeadsTab({ leads, onViewLead, onTriggerScrape }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sortField, setSortField] = useState(null);
   const [sortDirection, setSortDirection] = useState("asc");
+  const [visibleCount, setVisibleCount] = useState(25);
+
+  useEffect(() => {
+    setVisibleCount(25);
+  }, [searchTerm, statusFilter]);
+
 
   // Filtered Leads logic
   const filteredLeads = leads.filter((lead) => {
@@ -36,6 +42,8 @@ export default function AllLeadsTab({ leads, onLoadMore, onViewLead, onTriggerSc
     if (aValue > bValue) return sortDirection === "asc" ? 1 : -1;
     return 0;
   });
+
+  const displayedLeads = sortedLeads.slice(0, visibleCount);
 
   // Type Badge Colors
   const getTypeColor = (type) => {
@@ -141,7 +149,7 @@ export default function AllLeadsTab({ leads, onLoadMore, onViewLead, onTriggerSc
               </thead>
               <tbody className="bg-white">
                 {sortedLeads.length > 0 ? (
-                  sortedLeads.map((lead, index) => {
+                  displayedLeads.map((lead, index) => {
                     const statusStyle = getStatusStyle(lead.status);
                     return (
                       <tr key={lead.id} className="h-[32px] hover:bg-brand-50 transition-colors duration-75 group">
@@ -221,10 +229,10 @@ export default function AllLeadsTab({ leads, onLoadMore, onViewLead, onTriggerSc
           </div>
 
           {/* Load More Button In Panel */}
-          {sortedLeads.length > 0 && (
+          {sortedLeads.length > visibleCount && (
             <div className="bg-[#f4f7f9] border-t border-brand-200 p-2 flex justify-end shrink-0 z-30">
               <button
-                onClick={onLoadMore}
+                onClick={() => setVisibleCount(prev => prev + 25)}
                 className="bg-[#042558] text-[#C2E8FF] hover:bg-[#34618d] border border-[#507CA9]/30 rounded-sm px-3 py-1 text-[11px] font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
               >
                 <span className="material-symbols-outlined text-[14px]">expand_content</span>
