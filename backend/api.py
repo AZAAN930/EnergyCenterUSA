@@ -29,7 +29,10 @@ app = FastAPI(title="EnergyCenterUSA Scraper API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "https://energycenter.scalecarepros.com"
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
