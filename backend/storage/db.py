@@ -4,11 +4,16 @@ Reads DATABASE_URL from .env and provides a get_connection() function
 that returns a psycopg2 connection.
 """
 import os
+from pathlib import Path
+# pyrefly: ignore [untyped-import]
 import psycopg2
+# pyrefly: ignore [untyped-import]
 import psycopg2.extras
 from dotenv import load_dotenv
 
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parents[1]
+load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR / ".env.local", override=True)
 
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 

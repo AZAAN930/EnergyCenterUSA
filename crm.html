@@ -1,0 +1,1607 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EnergyCenterUSA — CRM Portal</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap"
+        rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        navy: { 900: '#0B1A2E', 800: '#0F2038', 700: '#162B4A', 600: '#1E385C', 500: '#2A476D' },
+                        brand: { 50: '#FFFBEB', 100: '#FEF3C7', 200: '#FDE68A', 300: '#FCD34D', 400: '#FBBF24', 500: '#F59E0B', 600: '#D97706' },
+                        slate: { 50: '#F8FAFC', 75: '#F4F6F9', 100: '#F1F5F9', 150: '#ECF0F5', 200: '#E2E8F0', 300: '#CBD5E1', 400: '#94A3B8', 500: '#64748B', 600: '#475569', 700: '#334155', 800: '#1E293B', 900: '#0F172A' }
+                    },
+                    fontFamily: {
+                        display: ['"Space Grotesk"', 'sans-serif'],
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            margin: 0;
+            background: #F8FAFC;
+            color: #1E293B;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
+
+        /* Sidebar */
+        #sidebar {
+            width: 240px;
+            min-width: 240px;
+            transition: width .25s cubic-bezier(.4, 0, .2, 1), min-width .25s cubic-bezier(.4, 0, .2, 1);
+        }
+
+        #sidebar.collapsed {
+            width: 68px;
+            min-width: 68px;
+        }
+
+        #sidebar.collapsed .nav-label,
+        #sidebar.collapsed .sidebar-brand-text,
+        #sidebar.collapsed .sidebar-section-label,
+        #sidebar.collapsed .user-info-text {
+            display: none;
+        }
+
+        #sidebar.collapsed .sidebar-brand {
+            justify-content: center;
+            padding-left: 0;
+            padding-right: 0;
+        }
+
+        #sidebar.collapsed .nav-item {
+            justify-content: center;
+            padding-left: 0;
+            padding-right: 0;
+        }
+
+        #sidebar.collapsed .nav-item .nav-icon {
+            margin-right: 0;
+        }
+
+        #sidebar.collapsed .user-section {
+            justify-content: center;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            padding: 9px 16px 9px 20px;
+            margin: 2px 8px;
+            border-radius: 6px;
+            color: #94A3B8;
+            cursor: pointer;
+            transition: all .15s ease;
+            position: relative;
+            font-size: 13.5px;
+            font-weight: 500;
+        }
+
+        .nav-item:hover {
+            color: #E2E8F0;
+            background: rgba(255, 255, 255, .05);
+        }
+
+        .nav-item.active {
+            color: #FFFFFF;
+            background: rgba(245, 158, 11, .1);
+        }
+
+        .nav-item.active::before {
+            content: '';
+            position: absolute;
+            left: -8px;
+            top: 6px;
+            bottom: 6px;
+            width: 3px;
+            background: #F59E0B;
+            border-radius: 0 3px 3px 0;
+        }
+
+        .nav-icon {
+            width: 20px;
+            text-align: center;
+            margin-right: 12px;
+            font-size: 15px;
+            flex-shrink: 0;
+        }
+
+        .nav-badge {
+            background: #F59E0B;
+            color: #0B1A2E;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 10px;
+            margin-left: auto;
+        }
+
+        /* Top bar */
+        #topbar {
+            height: 56px;
+            border-bottom: 1px solid #E2E8F0;
+            background: #FFFFFF;
+        }
+
+        /* Table */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13.5px;
+        }
+
+        .data-table thead th {
+            padding: 10px 16px;
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            color: #64748B;
+            background: #F8FAFC;
+            border-bottom: 1px solid #E2E8F0;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            white-space: nowrap;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .data-table thead th:hover {
+            color: #334155;
+        }
+
+        .data-table tbody tr {
+            border-bottom: 1px solid #F1F5F9;
+            transition: background .1s;
+        }
+
+        .data-table tbody tr:hover {
+            background: #F8FAFC;
+        }
+
+        .data-table tbody td {
+            padding: 11px 16px;
+            white-space: nowrap;
+        }
+
+        /* Status badges */
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: .01em;
+            line-height: 1.4;
+        }
+
+        .badge-new {
+            background: #DBEAFE;
+            color: #1D4ED8;
+        }
+
+        .badge-hot {
+            background: #FEF3C7;
+            color: #B45309;
+        }
+
+        .badge-qualified {
+            background: #CCFBF1;
+            color: #0F766E;
+        }
+
+        .badge-negotiation {
+            background: #EDE9FE;
+            color: #6D28D9;
+        }
+
+        .badge-proposal {
+            background: #E0E7FF;
+            color: #4338CA;
+        }
+
+        .badge-closed {
+            background: #D1FAE5;
+            color: #065F46;
+        }
+
+        .badge-cold {
+            background: #F1F5F9;
+            color: #64748B;
+        }
+
+        .badge-admin {
+            background: #FEF3C7;
+            color: #92400E;
+        }
+
+        .badge-manager {
+            background: #DBEAFE;
+            color: #1E40AF;
+        }
+
+        .badge-rep {
+            background: #F1F5F9;
+            color: #475569;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 6px;
+            flex-shrink: 0;
+        }
+
+        .status-dot-online {
+            background: #10B981;
+            box-shadow: 0 0 0 2px #D1FAE5;
+        }
+
+        .status-dot-away {
+            background: #F59E0B;
+            box-shadow: 0 0 0 2px #FEF3C7;
+        }
+
+        .status-dot-offline {
+            background: #CBD5E1;
+        }
+
+        /* Drawer */
+        #drawer-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(11, 26, 46, .4);
+            backdrop-filter: blur(2px);
+            z-index: 40;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity .25s ease;
+        }
+
+        #drawer-overlay.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        #drawer {
+            position: fixed;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            width: 460px;
+            max-width: 100vw;
+            background: #FFFFFF;
+            z-index: 50;
+            transform: translateX(100%);
+            transition: transform .3s cubic-bezier(.4, 0, .2, 1);
+            display: flex;
+            flex-direction: column;
+            box-shadow: -8px 0 30px rgba(0, 0, 0, .1);
+        }
+
+        #drawer.open {
+            transform: translateX(0);
+        }
+
+        /* Alert cards */
+        .alert-card {
+            padding: 14px 18px;
+            border-radius: 8px;
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-left: 3px solid #E2E8F0;
+            transition: all .15s;
+            cursor: pointer;
+        }
+
+        .alert-card:hover {
+            border-color: #CBD5E1;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, .04);
+        }
+
+        .alert-card.urgent {
+            border-left-color: #F59E0B;
+        }
+
+        .alert-card.new-lead {
+            border-left-color: #3B82F6;
+        }
+
+        .alert-card.info {
+            border-left-color: #94A3B8;
+        }
+
+        .alert-card.unread {
+            background: #FFFBF5;
+        }
+
+        /* Stat cards */
+        .stat-card {
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 8px;
+            padding: 18px 20px;
+        }
+
+        /* Progress bar */
+        .progress-bar {
+            height: 6px;
+            background: #F1F5F9;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #F59E0B, #FBBF24);
+            border-radius: 3px;
+            transition: width .5s ease;
+        }
+
+        /* Buttons */
+        .btn-primary {
+            background: #F59E0B;
+            color: #0B1A2E;
+            font-weight: 600;
+            padding: 8px 18px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all .15s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-primary:hover {
+            background: #D97706;
+        }
+
+        .btn-primary:active {
+            transform: scale(.97);
+        }
+
+        .btn-secondary {
+            background: #FFFFFF;
+            color: #334155;
+            font-weight: 500;
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: 1px solid #E2E8F0;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all .15s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-secondary:hover {
+            background: #F8FAFC;
+            border-color: #CBD5E1;
+        }
+
+        .btn-danger {
+            background: #FEF2F2;
+            color: #DC2626;
+            font-weight: 500;
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: 1px solid #FECACA;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all .15s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-danger:hover {
+            background: #FEE2E2;
+        }
+
+        .btn-icon {
+            width: 32px;
+            height: 32px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            border: 1px solid #E2E8F0;
+            background: #FFF;
+            color: #64748B;
+            cursor: pointer;
+            transition: all .15s;
+            font-size: 13px;
+        }
+
+        .btn-icon:hover {
+            background: #F8FAFC;
+            color: #334155;
+            border-color: #CBD5E1;
+        }
+
+        /* Toast */
+        #toast-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .toast {
+            background: #0F2038;
+            color: #FFFFFF;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, .2);
+            transform: translateY(20px);
+            opacity: 0;
+            transition: all .3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        /* Form inputs */
+        .form-input {
+            width: 100%;
+            padding: 9px 14px;
+            border: 1px solid #E2E8F0;
+            border-radius: 6px;
+            font-size: 13.5px;
+            font-family: inherit;
+            color: #1E293B;
+            background: #FFFFFF;
+            transition: border-color .15s, box-shadow .15s;
+            outline: none;
+        }
+
+        .form-input:focus {
+            border-color: #F59E0B;
+            box-shadow: 0 0 0 3px rgba(245, 158, 11, .1);
+        }
+
+        .form-input::placeholder {
+            color: #94A3B8;
+        }
+
+        .form-select {
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2364748B' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            padding-right: 32px;
+        }
+
+        /* Mobile bottom nav */
+        #bottomnav {
+            display: none;
+        }
+
+        @media(max-width:767px) {
+            #sidebar {
+                display: none !important;
+            }
+
+            #bottomnav {
+                display: flex;
+                position: fixed;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                height: 60px;
+                background: #FFFFFF;
+                border-top: 1px solid #E2E8F0;
+                z-index: 30;
+                align-items: center;
+                justify-content: space-around;
+                padding: 0 4px;
+            }
+
+            #drawer {
+                width: 100vw;
+            }
+
+            .bottomnav-item {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 2px;
+                font-size: 10px;
+                font-weight: 500;
+                color: #94A3B8;
+                cursor: pointer;
+                padding: 6px 8px;
+                border-radius: 6px;
+                transition: color .15s;
+            }
+
+            .bottomnav-item.active {
+                color: #F59E0B;
+            }
+
+            .bottomnav-item i {
+                font-size: 18px;
+            }
+        }
+
+        @media(min-width:768px) and (max-width:1279px) {
+            #sidebar {
+                width: 68px;
+                min-width: 68px;
+            }
+
+            #sidebar .nav-label,
+            #sidebar .sidebar-brand-text,
+            #sidebar .sidebar-section-label,
+            #sidebar .user-info-text {
+                display: none;
+            }
+
+            #sidebar .sidebar-brand {
+                justify-content: center;
+                padding-left: 0;
+                padding-right: 0;
+            }
+
+            #sidebar .nav-item {
+                justify-content: center;
+                padding-left: 0;
+                padding-right: 0;
+            }
+
+            #sidebar .nav-item .nav-icon {
+                margin-right: 0;
+            }
+
+            #sidebar .user-section {
+                justify-content: center;
+            }
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(6px)
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0)
+            }
+        }
+
+        .animate-in {
+            animation: fadeIn .3s ease forwards;
+        }
+
+        @keyframes pulse-ring {
+            0% {
+                box-shadow: 0 0 0 0 rgba(245, 158, 11, .4)
+            }
+
+            70% {
+                box-shadow: 0 0 0 6px rgba(245, 158, 11, 0)
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(245, 158, 11, 0)
+            }
+        }
+
+        .pulse-dot {
+            animation: pulse-ring 2s infinite;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="app" class="flex h-screen">
+
+        <!-- Sidebar -->
+        <aside id="sidebar" class="bg-navy-900 flex flex-col h-full overflow-hidden z-20">
+            <!-- Brand -->
+            <div class="sidebar-brand flex items-center h-16 px-5 border-b border-white/5 flex-shrink-0">
+                <div class="w-8 h-8 rounded-lg bg-brand-500 flex items-center justify-center flex-shrink-0">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="5" fill="#0B1A2E" />
+                        <g stroke="#0B1A2E" stroke-width="2" stroke-linecap="round">
+                            <line x1="12" y1="1" x2="12" y2="4" />
+                            <line x1="12" y1="20" x2="12" y2="23" />
+                            <line x1="4.22" y1="4.22" x2="6.34" y2="6.34" />
+                            <line x1="17.66" y1="17.66" x2="19.78" y2="19.78" />
+                            <line x1="1" y1="12" x2="4" y2="12" />
+                            <line x1="20" y1="12" x2="23" y2="12" />
+                            <line x1="4.22" y1="19.78" x2="6.34" y2="17.66" />
+                            <line x1="17.66" y1="6.34" x2="19.78" y2="4.22" />
+                        </g>
+                    </svg>
+                </div>
+                <div class="sidebar-brand-text ml-3">
+                    <div class="text-white font-display font-700 text-sm leading-tight tracking-tight">EnergyCenter
+                    </div>
+                    <div class="text-brand-400 text-[10px] font-600 tracking-widest uppercase">USA CRM</div>
+                </div>
+            </div>
+
+            <!-- Navigation -->
+            <nav class="flex-1 py-3 overflow-y-auto">
+                <div
+                    class="sidebar-section-label text-[10px] font-600 uppercase tracking-widest text-slate-500 px-6 mb-2">
+                    Operations</div>
+                <div class="nav-item active" data-tab="prospects" onclick="switchTab('prospects')">
+                    <span class="nav-icon"><i class="fa-solid fa-users"></i></span>
+                    <span class="nav-label">Prospects</span>
+                </div>
+                <div class="nav-item" data-tab="livefeed" onclick="switchTab('livefeed')">
+                    <span class="nav-icon"><i class="fa-solid fa-bolt"></i></span>
+                    <span class="nav-label">Live Feed</span>
+                    <span class="nav-badge" id="live-badge">3</span>
+                </div>
+                <div class="nav-item" data-tab="scrape" onclick="switchTab('scrape')">
+                    <span class="nav-icon"><i class="fa-solid fa-spider"></i></span>
+                    <span class="nav-label">Scrape Leads</span>
+                </div>
+                <div
+                    class="sidebar-section-label text-[10px] font-600 uppercase tracking-widest text-slate-500 px-6 mt-5 mb-2">
+                    Admin</div>
+                <div class="nav-item" data-tab="users" onclick="switchTab('users')">
+                    <span class="nav-icon"><i class="fa-solid fa-user-gear"></i></span>
+                    <span class="nav-label">Users</span>
+                </div>
+                <div class="nav-item" data-tab="settings" onclick="switchTab('settings')">
+                    <span class="nav-icon"><i class="fa-solid fa-gear"></i></span>
+                    <span class="nav-label">Settings</span>
+                </div>
+            </nav>
+
+            <!-- User -->
+            <div
+                class="user-section border-t border-white/5 px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-white/[.03] transition-colors">
+                <div
+                    class="w-8 h-8 rounded-full bg-navy-600 flex items-center justify-center text-white text-xs font-600 flex-shrink-0">
+                    JM</div>
+                <div class="user-info-text overflow-hidden">
+                    <div class="text-white text-xs font-600 truncate">James Mitchell</div>
+                    <div class="text-slate-500 text-[10px] truncate">Admin</div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Area -->
+        <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+
+            <!-- Top Bar -->
+            <header id="topbar" class="flex items-center justify-between px-6 flex-shrink-0">
+                <div class="flex items-center gap-3">
+                    <button onclick="toggleSidebar()" class="btn-icon border-0 lg:hidden" aria-label="Toggle sidebar"><i
+                            class="fa-solid fa-bars"></i></button>
+                    <div>
+                        <h1 id="page-title" class="font-display font-700 text-lg text-slate-800 leading-tight">Prospects
+                        </h1>
+                        <p id="page-subtitle" class="text-xs text-slate-400 mt-0.5">Manage and track your sales leads
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="relative hidden sm:block">
+                        <i
+                            class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="global-search" placeholder="Search anything..."
+                            class="form-input pl-9 py-1.5 text-xs w-52" oninput="handleGlobalSearch(this.value)">
+                    </div>
+                    <button class="btn-icon relative" aria-label="Notifications" onclick="switchTab('livefeed')">
+                        <i class="fa-solid fa-bell text-sm"></i>
+                        <span
+                            class="absolute -top-1 -right-1 w-4 h-4 bg-brand-500 text-navy-900 text-[9px] font-700 rounded-full flex items-center justify-center">3</span>
+                    </button>
+                    <div
+                        class="w-8 h-8 rounded-full bg-navy-800 flex items-center justify-center text-white text-xs font-600 cursor-pointer">
+                        JM</div>
+                </div>
+            </header>
+
+            <!-- Content -->
+            <main id="content" class="flex-1 overflow-y-auto p-6">
+
+                <!-- Prospects Tab -->
+                <section id="tab-prospects" class="tab-panel animate-in">
+                    <!-- Toolbar -->
+                    <div class="flex flex-wrap items-center gap-3 mb-4">
+                        <div class="relative flex-1 min-w-[200px] max-w-md">
+                            <i
+                                class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                            <input type="text" id="prospect-search" placeholder="Search by name or company..."
+                                class="form-input pl-9 py-2 text-sm" oninput="filterProspects()">
+                        </div>
+                        <select id="status-filter" class="form-input form-select py-2 text-sm w-40"
+                            onchange="filterProspects()">
+                            <option value="">All Statuses</option>
+                            <option value="New">New</option>
+                            <option value="Hot Lead">Hot Lead</option>
+                            <option value="Qualified">Qualified</option>
+                            <option value="Negotiation">Negotiation</option>
+                            <option value="Proposal Sent">Proposal Sent</option>
+                            <option value="Closed Won">Closed Won</option>
+                            <option value="Cold">Cold</option>
+                        </select>
+                        <select id="stage-filter" class="form-input form-select py-2 text-sm w-40"
+                            onchange="filterProspects()">
+                            <option value="">All Stages</option>
+                            <option value="Initial Contact">Initial Contact</option>
+                            <option value="Discovery">Discovery</option>
+                            <option value="Proposal">Proposal</option>
+                            <option value="Negotiation">Negotiation</option>
+                            <option value="Closed">Closed</option>
+                        </select>
+                        <div class="ml-auto flex items-center gap-2">
+                            <span id="prospect-count" class="text-xs text-slate-400 mr-2">10 leads</span>
+                            <button class="btn-primary text-xs py-2"
+                                onclick="showToast('Export started','fa-file-export')"><i
+                                    class="fa-solid fa-file-export"></i> Export</button>
+                        </div>
+                    </div>
+
+                    <!-- Table -->
+                    <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                        <div class="overflow-x-auto" style="max-height:calc(100vh - 260px)">
+                            <table class="data-table" id="prospects-table">
+                                <thead>
+                                    <tr>
+                                        <th onclick="sortProspects('name')">Name <i
+                                                class="fa-solid fa-sort text-slate-300 ml-1"></i></th>
+                                        <th onclick="sortProspects('company')">Company <i
+                                                class="fa-solid fa-sort text-slate-300 ml-1"></i></th>
+                                        <th>Status</th>
+                                        <th onclick="sortProspects('stage')">Stage <i
+                                                class="fa-solid fa-sort text-slate-300 ml-1"></i></th>
+                                        <th onclick="sortProspects('value')" class="text-right">Value <i
+                                                class="fa-solid fa-sort text-slate-300 ml-1"></i></th>
+                                        <th>Source</th>
+                                        <th onclick="sortProspects('lastContact')">Last Contact <i
+                                                class="fa-solid fa-sort text-slate-300 ml-1"></i></th>
+                                        <th class="text-center">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="prospects-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Live Feed Tab -->
+                <section id="tab-livefeed" class="tab-panel hidden animate-in">
+                    <div class="flex items-center justify-between mb-5">
+                        <div class="flex items-center gap-3">
+                            <span class="status-dot status-dot-online pulse-dot"></span>
+                            <span class="text-sm font-600 text-slate-700">Live Updates</span>
+                            <span class="text-xs text-slate-400">3 unread alerts</span>
+                        </div>
+                        <button class="btn-secondary text-xs" onclick="markAllRead()"><i
+                                class="fa-solid fa-check-double"></i> Mark all read</button>
+                    </div>
+                    <div class="space-y-3" id="feed-container"></div>
+                </section>
+
+                <!-- Scrape Leads Tab -->
+                <section id="tab-scrape" class="tab-panel hidden animate-in">
+                    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                        <!-- Config -->
+                        <div class="xl:col-span-1">
+                            <div class="bg-white border border-slate-200 rounded-lg p-5">
+                                <h3 class="font-display font-600 text-sm text-slate-800 mb-4">Scraper Configuration</h3>
+                                <div class="space-y-4">
+                                    <div>
+                                        <label
+                                            class="text-xs font-600 text-slate-500 uppercase tracking-wide mb-1.5 block">Source</label>
+                                        <select id="scrape-source" class="form-input form-select text-sm">
+                                            <option>Google Maps</option>
+                                            <option>Yelp</option>
+                                            <option>LinkedIn</option>
+                                            <option>Yellow Pages</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label
+                                            class="text-xs font-600 text-slate-500 uppercase tracking-wide mb-1.5 block">Keywords</label>
+                                        <input type="text" id="scrape-keywords" class="form-input text-sm"
+                                            placeholder="solar installation, solar panels"
+                                            value="solar installation commercial">
+                                    </div>
+                                    <div>
+                                        <label
+                                            class="text-xs font-600 text-slate-500 uppercase tracking-wide mb-1.5 block">Location</label>
+                                        <input type="text" id="scrape-location" class="form-input text-sm"
+                                            placeholder="City, State" value="Los Angeles, CA">
+                                    </div>
+                                    <div>
+                                        <label
+                                            class="text-xs font-600 text-slate-500 uppercase tracking-wide mb-1.5 block">Max
+                                            Results</label>
+                                        <input type="number" id="scrape-max" class="form-input text-sm" value="200"
+                                            min="10" max="1000">
+                                    </div>
+                                    <button id="scrape-btn" class="btn-primary w-full justify-center py-2.5"
+                                        onclick="toggleScrape()">
+                                        <i class="fa-solid fa-play"></i> <span>Start Scraping</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Status + Results -->
+                        <div class="xl:col-span-2 space-y-6">
+                            <!-- Progress Panel -->
+                            <div id="scrape-progress-panel" class="bg-white border border-slate-200 rounded-lg p-5">
+                                <div class="flex items-center justify-between mb-4">
+                                    <h3 class="font-display font-600 text-sm text-slate-800">Scraper Status</h3>
+                                    <span id="scrape-status-label" class="text-xs font-500 text-slate-400">Idle</span>
+                                </div>
+                                <div class="progress-bar mb-4">
+                                    <div id="scrape-progress-fill" class="progress-fill" style="width:0%"></div>
+                                </div>
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                    <div class="stat-card text-center">
+                                        <div id="stat-pages" class="font-display font-700 text-xl text-slate-800">0
+                                        </div>
+                                        <div class="text-[10px] font-600 uppercase tracking-wider text-slate-400 mt-1">
+                                            Pages Scraped</div>
+                                    </div>
+                                    <div class="stat-card text-center">
+                                        <div id="stat-found" class="font-display font-700 text-xl text-brand-600">0
+                                        </div>
+                                        <div class="text-[10px] font-600 uppercase tracking-wider text-slate-400 mt-1">
+                                            Leads Found</div>
+                                    </div>
+                                    <div class="stat-card text-center">
+                                        <div id="stat-rejected" class="font-display font-700 text-xl text-red-500">0
+                                        </div>
+                                        <div class="text-[10px] font-600 uppercase tracking-wider text-slate-400 mt-1">
+                                            Rejected</div>
+                                    </div>
+                                    <div class="stat-card text-center">
+                                        <div id="stat-existing" class="font-display font-700 text-xl text-slate-400">0
+                                        </div>
+                                        <div class="text-[10px] font-600 uppercase tracking-wider text-slate-400 mt-1">
+                                            Existing</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Results -->
+                            <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                                <div class="flex items-center justify-between px-5 py-3 border-b border-slate-100">
+                                    <h3 class="font-display font-600 text-sm text-slate-800">Scraped Results</h3>
+                                    <div class="flex items-center gap-2">
+                                        <button class="btn-primary text-xs py-1.5" onclick="importSelected()"><i
+                                                class="fa-solid fa-file-import"></i> Import Selected</button>
+                                        <button class="btn-secondary text-xs py-1.5"
+                                            onclick="showToast('CSV exported','fa-file-csv')"><i
+                                                class="fa-solid fa-file-csv"></i> Export CSV</button>
+                                    </div>
+                                </div>
+                                <div class="overflow-x-auto" style="max-height:300px">
+                                    <table class="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th class="w-10"><input type="checkbox" id="select-all-scrape"
+                                                        onchange="toggleAllScrape(this)" class="rounded"></th>
+                                                <th>Company</th>
+                                                <th>Contact</th>
+                                                <th>Phone</th>
+                                                <th>Location</th>
+                                                <th>Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="scrape-tbody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Users Tab -->
+                <section id="tab-users" class="tab-panel hidden animate-in">
+                    <div class="flex items-center justify-between mb-4">
+                        <span class="text-sm text-slate-500">5 team members</span>
+                        <button class="btn-primary text-xs" onclick="showToast('Invite sent','fa-paper-plane')"><i
+                                class="fa-solid fa-plus"></i> Invite User</button>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>User</th>
+                                        <th>Role</th>
+                                        <th>Status</th>
+                                        <th>Last Active</th>
+                                        <th>Leads Owned</th>
+                                        <th class="text-center">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="users-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Settings Tab -->
+                <section id="tab-settings" class="tab-panel hidden animate-in">
+                    <div class="max-w-3xl">
+                        <!-- API Keys -->
+                        <div class="bg-white border border-slate-200 rounded-lg mb-6">
+                            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+                                <div>
+                                    <h3 class="font-display font-600 text-sm text-slate-800">API Keys</h3>
+                                    <p class="text-xs text-slate-400 mt-0.5">Manage your third-party integrations</p>
+                                </div>
+                                <button class="btn-primary text-xs" onclick="showToast('Key created','fa-key')"><i
+                                        class="fa-solid fa-plus"></i> Add Key</button>
+                            </div>
+                            <div id="api-keys-list" class="divide-y divide-slate-100"></div>
+                        </div>
+
+                        <!-- Preferences -->
+                        <div class="bg-white border border-slate-200 rounded-lg">
+                            <div class="px-5 py-4 border-b border-slate-100">
+                                <h3 class="font-display font-600 text-sm text-slate-800">Preferences</h3>
+                                <p class="text-xs text-slate-400 mt-0.5">Notification and display settings</p>
+                            </div>
+                            <div class="p-5 space-y-5">
+                                <div class="flex items-center justify-between">
+                                    <div>
+                                        <div class="text-sm font-500 text-slate-700">Email Notifications</div>
+                                        <div class="text-xs text-slate-400 mt-0.5">Receive lead alerts via email</div>
+                                    </div>
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="checkbox" checked class="sr-only peer"
+                                            onchange="showToast('Preference updated','fa-check')">
+                                        <div
+                                            class="w-9 h-5 bg-slate-200 peer-focus:ring-2 peer-focus:ring-brand-200 rounded-full peer peer-checked:bg-brand-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-full">
+                                        </div>
+                                    </label>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <div>
+                                        <div class="text-sm font-500 text-slate-700">Push Notifications</div>
+                                        <div class="text-xs text-slate-400 mt-0.5">Browser push for urgent leads</div>
+                                    </div>
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="checkbox" checked class="sr-only peer"
+                                            onchange="showToast('Preference updated','fa-check')">
+                                        <div
+                                            class="w-9 h-5 bg-slate-200 peer-focus:ring-2 peer-focus:ring-brand-200 rounded-full peer peer-checked:bg-brand-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-full">
+                                        </div>
+                                    </label>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <div>
+                                        <div class="text-sm font-500 text-slate-700">Auto-Import Scraped Leads</div>
+                                        <div class="text-xs text-slate-400 mt-0.5">Automatically add high-confidence
+                                            leads</div>
+                                    </div>
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="checkbox" class="sr-only peer"
+                                            onchange="showToast('Preference updated','fa-check')">
+                                        <div
+                                            class="w-9 h-5 bg-slate-200 peer-focus:ring-2 peer-focus:ring-brand-200 rounded-full peer peer-checked:bg-brand-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-full">
+                                        </div>
+                                    </label>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <div>
+                                        <div class="text-sm font-500 text-slate-700">Compact Table View</div>
+                                        <div class="text-xs text-slate-400 mt-0.5">Reduce row height in data tables
+                                        </div>
+                                    </div>
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="checkbox" class="sr-only peer"
+                                            onchange="showToast('Preference updated','fa-check')">
+                                        <div
+                                            class="w-9 h-5 bg-slate-200 peer-focus:ring-2 peer-focus:ring-brand-200 rounded-full peer peer-checked:bg-brand-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-full">
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+
+        <!-- Mobile Bottom Nav -->
+        <nav id="bottomnav">
+            <div class="bottomnav-item active" data-tab="prospects" onclick="switchTab('prospects')"><i
+                    class="fa-solid fa-users"></i><span>Prospects</span></div>
+            <div class="bottomnav-item" data-tab="livefeed" onclick="switchTab('livefeed')"><i
+                    class="fa-solid fa-bolt"></i><span>Feed</span></div>
+            <div class="bottomnav-item" data-tab="scrape" onclick="switchTab('scrape')"><i
+                    class="fa-solid fa-spider"></i><span>Scrape</span></div>
+            <div class="bottomnav-item" data-tab="users" onclick="switchTab('users')"><i
+                    class="fa-solid fa-user-gear"></i><span>Users</span></div>
+            <div class="bottomnav-item" data-tab="settings" onclick="switchTab('settings')"><i
+                    class="fa-solid fa-gear"></i><span>Settings</span></div>
+        </nav>
+    </div>
+
+    <!-- Drawer Overlay -->
+    <div id="drawer-overlay" onclick="closeDrawer()"></div>
+
+    <!-- Prospect Detail Drawer -->
+    <div id="drawer" role="dialog" aria-label="Lead details">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 flex-shrink-0">
+            <h2 class="font-display font-700 text-base text-slate-800">Lead Details</h2>
+            <button onclick="closeDrawer()" class="btn-icon border-0" aria-label="Close drawer"><i
+                    class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div id="drawer-content" class="flex-1 overflow-y-auto"></div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <script>
+        // ===== DATA =====
+        const prospects = [
+            { id: 1, name: 'Marcus Rivera', company: 'SunPeak Commercial Solar', email: 'marcus@sunpeak.com', phone: '(512) 555-0147', status: 'Hot Lead', stage: 'Proposal', value: 45000, lastContact: '2h ago', source: 'Google Ads', address: '1200 Commerce Blvd, Austin, TX 78701', notes: [{ text: 'Very interested in 200kW system. Wants proposal by Friday.', time: '2h ago', author: 'JM' }, { text: 'Initial discovery call completed. Budget confirmed.', time: '1d ago', author: 'KP' }], activities: [{ text: 'Proposal email opened', time: '2h ago' }, { text: 'Follow-up call completed', time: '1d ago' }, { text: 'Lead created from Google Ads', time: '3d ago' }] },
+            { id: 2, name: 'Sarah Chen', company: 'GreenField Industries', email: 'sarah@greenfield.co', phone: '(415) 555-0283', status: 'Qualified', stage: 'Discovery', value: 28000, lastContact: '1d ago', source: 'LinkedIn', address: '890 Market St, San Francisco, CA 94102', notes: [{ text: 'Needs rooftop assessment. Building is 15,000 sqft.', time: '1d ago', author: 'DN' }], activities: [{ text: 'Discovery call scheduled', time: '1d ago' }, { text: 'LinkedIn connection accepted', time: '3d ago' }] },
+            { id: 3, name: 'David Kowalski', company: 'Meridian Logistics', email: 'dkowalski@meridian.com', phone: '(312) 555-0194', status: 'New', stage: 'Initial Contact', value: 62000, lastContact: '3h ago', source: 'Scraper', address: '456 Harbor Dr, Chicago, IL 60601', notes: [], activities: [{ text: 'Lead imported from scraper', time: '3h ago' }] },
+            { id: 4, name: 'Jennifer Torres', company: 'Pacific Retail Group', email: 'jtorres@pacificretail.com', phone: '(619) 555-0371', status: 'Negotiation', stage: 'Negotiation', value: 95000, lastContact: '5h ago', source: 'Referral', address: '789 Palm Ave, San Diego, CA 92101', notes: [{ text: 'Negotiating 5-property deal. Wants 12% volume discount.', time: '5h ago', author: 'JM' }, { text: 'Requested revised proposal with multi-site pricing.', time: '1d ago', author: 'KP' }], activities: [{ text: 'Revised proposal sent', time: '5h ago' }, { text: 'Negotiation call', time: '2d ago' }, { text: 'Initial proposal presented', time: '5d ago' }] },
+            { id: 5, name: 'Robert Chang', company: 'Eastside Manufacturing', email: 'rchang@eastside.net', phone: '(206) 555-0482', status: 'Cold', stage: 'Discovery', value: 33000, lastContact: '3d ago', source: 'Cold Call', address: '321 Industrial Way, Seattle, WA 98101', notes: [{ text: 'Not ready to commit. Follow up next quarter.', time: '3d ago', author: 'RK' }], activities: [{ text: 'Follow-up call - still evaluating', time: '3d ago' }, { text: 'Cold call made', time: '2w ago' }] },
+            { id: 6, name: 'Amanda Foster', company: 'Coastal Hotels Inc', email: 'afoster@coastalhotels.com', phone: '(949) 555-0523', status: 'Hot Lead', stage: 'Proposal', value: 120000, lastContact: '30m ago', source: 'Website', address: '1000 Coastal Hwy, Newport Beach, CA 92660', notes: [{ text: 'Requested callback urgently. Ready to sign for 3 hotel properties.', time: '30m ago', author: 'JM' }, { text: 'Wants solar for all 3 locations. Total estimate: 500kW.', time: '2h ago', author: 'DN' }], activities: [{ text: 'Callback requested via website', time: '30m ago' }, { text: 'Proposal delivered', time: '2h ago' }, { text: 'Lead captured from website form', time: '1d ago' }] },
+            { id: 7, name: 'Thomas Wright', company: 'Valley Ag Corp', email: 'twright@valleyag.com', phone: '(559) 555-0664', status: 'Qualified', stage: 'Discovery', value: 41000, lastContact: '6h ago', source: 'Scraper', address: '567 Farm Rd, Fresno, CA 93701', notes: [{ text: 'Agricultural operation. Needs ground-mount system for irrigation.', time: '6h ago', author: 'DN' }], activities: [{ text: 'Discovery call completed', time: '6h ago' }, { text: 'Lead imported from scraper', time: '2d ago' }] },
+            { id: 8, name: 'Lisa Nakamura', company: 'Summit Healthcare', email: 'lnakamura@summithc.org', phone: '(503) 555-0745', status: 'New', stage: 'Initial Contact', value: 78000, lastContact: '4h ago', source: 'Webinar', address: '234 Medical Pkwy, Portland, OR 97201', notes: [], activities: [{ text: 'Attended solar webinar', time: '4h ago' }, { text: 'Registered for webinar', time: '1w ago' }] },
+            { id: 9, name: "Kevin O'Brien", company: 'Metro Office Parks', email: 'kobrien@metrooffice.com', phone: '(303) 555-0856', status: 'Proposal Sent', stage: 'Proposal', value: 55000, lastContact: '2d ago', source: 'Referral', address: '678 Business Park Dr, Denver, CO 80201', notes: [{ text: 'Proposal sent for 150kW system. Decision expected within 2 weeks.', time: '2d ago', author: 'KP' }], activities: [{ text: 'Proposal sent via email', time: '2d ago' }, { text: 'Site assessment completed', time: '5d ago' }] },
+            { id: 10, name: 'Maria Santos', company: 'Bright Horizons Schools', email: 'msantos@brighthorizons.edu', phone: '(305) 555-0927', status: 'Closed Won', stage: 'Closed', value: 89000, lastContact: '5d ago', source: 'Google Ads', address: '345 Education Ln, Miami, FL 33101', notes: [{ text: 'Deal closed! 175kW system. Installation starts next month.', time: '5d ago', author: 'JM' }], activities: [{ text: 'Contract signed', time: '5d ago' }, { text: 'Final negotiation', time: '1w ago' }, { text: 'Proposal accepted', time: '2w ago' }] }
+        ];
+
+        const alerts = [
+            { id: 1, type: 'urgent', icon: 'fa-phone-volume', title: 'Callback Requested', message: 'Amanda Foster from Coastal Hotels Inc requested an immediate callback.', prospect: 'Amanda Foster', time: '2 min ago', unread: true, phone: '(949) 555-0523' },
+            { id: 2, type: 'new-lead', icon: 'fa-user-plus', title: 'New Lead Added', message: 'David Kowalski from Meridian Logistics was added from the scraper.', prospect: 'David Kowalski', time: '8 min ago', unread: true },
+            { id: 3, type: 'urgent', icon: 'fa-envelope-open', title: 'Proposal Viewed Twice', message: 'Thomas Wright opened your proposal email for the second time today.', prospect: 'Thomas Wright', time: '15 min ago', unread: true },
+            { id: 4, type: 'info', icon: 'fa-chart-line', title: 'Scraping Complete', message: 'California solar scraper finished: 147 leads found, 23 rejected, 12 existing.', prospect: null, time: '22 min ago', unread: false },
+            { id: 5, type: 'new-lead', icon: 'fa-globe', title: 'Website Inquiry', message: 'Lisa Nakamura from Summit Healthcare submitted a contact form.', prospect: 'Lisa Nakamura', time: '35 min ago', unread: false },
+            { id: 6, type: 'urgent', icon: 'fa-file-lines', title: 'Proposal Revision Requested', message: 'Jennifer Torres asked for a revised proposal with multi-site pricing.', prospect: 'Jennifer Torres', time: '1h ago', unread: false, phone: '(619) 555-0371' },
+            { id: 7, type: 'info', icon: 'fa-clipboard-check', title: 'Weekly Report Ready', message: '23 new leads this week. 5 hot leads requiring follow-up. Revenue pipeline: $518K.', prospect: null, time: '2h ago', unread: false },
+            { id: 8, type: 'new-lead', icon: 'fa-reply', title: 'Follow-Up Response', message: 'Marcus Rivera replied to your follow-up email with interest in scheduling a call.', prospect: 'Marcus Rivera', time: '3h ago', unread: false }
+        ];
+
+        const users = [
+            { id: 1, name: 'James Mitchell', email: 'james@energycenterusa.com', role: 'Admin', status: 'online', lastActive: 'Now', leads: 24, initials: 'JM' },
+            { id: 2, name: 'Karen Phillips', email: 'karen@energycenterusa.com', role: 'Manager', status: 'online', lastActive: '5m ago', leads: 18, initials: 'KP' },
+            { id: 3, name: 'Derek Nguyen', email: 'derek@energycenterusa.com', role: 'Sales Rep', status: 'online', lastActive: '12m ago', leads: 31, initials: 'DN' },
+            { id: 4, name: 'Rachel Kim', email: 'rachel@energycenterusa.com', role: 'Sales Rep', status: 'away', lastActive: '2h ago', leads: 15, initials: 'RK' },
+            { id: 5, name: 'Mike Harrison', email: 'mike@energycenterusa.com', role: 'Sales Rep', status: 'offline', lastActive: '1d ago', leads: 9, initials: 'MH' }
+        ];
+
+        const apiKeys = [
+            { id: 1, name: 'Google Maps API', key: 'AIzaSyB3k9T5vG8rF2nJmX0l4dG9rF2nJmX0l4d', created: 'Jan 15, 2024', visible: false },
+            { id: 2, name: 'LinkedIn Scraper Key', key: 'lkin_prod_a8f2e7b9c4d1m6n3k9p0q5r7s2t8u4v1w6x0y3z', created: 'Mar 3, 2024', visible: false },
+            { id: 3, name: 'Email Verification API', key: 'email_v2_k9m2n4p7q1r3s5t8u0v6w4x2y7z1a3b5c8d0e2f4', created: 'May 20, 2024', visible: false }
+        ];
+
+        const scrapeResults = [
+            { id: 1, company: 'SolarMax Corp', contact: 'James Wilson', phone: '(818) 555-0123', location: 'Los Angeles, CA', status: 'New', selected: false },
+            { id: 2, company: 'BrightEnergy Solutions', contact: 'Patricia Moore', phone: '(408) 555-0456', location: 'San Jose, CA', status: 'New', selected: false },
+            { id: 3, company: 'SunTech Industrial', contact: 'Alan Cooper', phone: '(925) 555-0789', location: 'Pleasanton, CA', status: 'New', selected: false },
+            { id: 4, company: 'CleanPower Systems', contact: 'Diana Reyes', phone: '(714) 555-0234', location: 'Anaheim, CA', status: 'Duplicate', selected: false },
+            { id: 5, company: 'GreenGrid Commercial', contact: 'Michael Park', phone: '(626) 555-0567', location: 'Arcadia, CA', status: 'New', selected: false }
+        ];
+
+        // ===== STATE =====
+        let currentTab = 'prospects';
+        let sortField = 'name';
+        let sortDir = 1;
+        let isScraping = false;
+        let scrapeInterval = null;
+        let scrapeProgress = { pages: 0, found: 0, rejected: 0, existing: 0 };
+
+        // ===== TAB NAVIGATION =====
+        const tabTitles = {
+            prospects: ['Prospects', 'Manage and track your sales leads'],
+            livefeed: ['Live Feed', 'Real-time alerts and lead activity'],
+            scrape: ['Scrape Leads', 'Configure and run lead scraping jobs'],
+            users: ['Users', 'Manage team members and permissions'],
+            settings: ['Settings', 'API keys and system preferences']
+        };
+
+        function switchTab(tab) {
+            currentTab = tab;
+            // Update sidebar
+            document.querySelectorAll('.nav-item').forEach(n => {
+                n.classList.toggle('active', n.dataset.tab === tab);
+            });
+            // Update bottom nav
+            document.querySelectorAll('.bottomnav-item').forEach(n => {
+                n.classList.toggle('active', n.dataset.tab === tab);
+            });
+            // Update content
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+            const panel = document.getElementById('tab-' + tab);
+            if (panel) { panel.classList.remove('hidden'); panel.classList.remove('animate-in'); void panel.offsetWidth; panel.classList.add('animate-in'); }
+            // Update header
+            document.getElementById('page-title').textContent = tabTitles[tab][0];
+            document.getElementById('page-subtitle').textContent = tabTitles[tab][1];
+        }
+
+        // ===== SIDEBAR =====
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('collapsed');
+        }
+
+        // ===== PROSPECTS =====
+        function getStatusBadgeClass(status) {
+            const map = { 'New': 'badge-new', 'Hot Lead': 'badge-hot', 'Qualified': 'badge-qualified', 'Negotiation': 'badge-negotiation', 'Proposal Sent': 'badge-proposal', 'Closed Won': 'badge-closed', 'Cold': 'badge-cold' };
+            return map[status] || 'badge-new';
+        }
+        function getInitials(name) { return name.split(' ').map(w => w[0]).join(''); }
+        function formatCurrency(v) { return '$' + v.toLocaleString(); }
+
+        function renderProspects(data) {
+            const tbody = document.getElementById('prospects-tbody');
+            if (!data.length) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center py-12 text-slate-400 text-sm">No leads match your filters</td></tr>';
+                document.getElementById('prospect-count').textContent = '0 leads';
+                return;
+            }
+            document.getElementById('prospect-count').textContent = data.length + ' lead' + (data.length !== 1 ? 's' : '');
+            const colors = ['bg-navy-700', 'bg-navy-600', 'bg-brand-500', 'bg-emerald-600', 'bg-indigo-600', 'bg-rose-600', 'bg-cyan-700', 'bg-violet-600', 'bg-amber-700', 'bg-teal-600'];
+            tbody.innerHTML = data.map((p, i) => `
+    <tr class="cursor-pointer" onclick="openDrawer(${p.id})">
+      <td>
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-full ${colors[i % colors.length]} flex items-center justify-center text-white text-[11px] font-600 flex-shrink-0">${getInitials(p.name)}</div>
+          <div>
+            <div class="font-500 text-slate-800">${p.name}</div>
+            <div class="text-xs text-slate-400">${p.email}</div>
+          </div>
+        </div>
+      </td>
+      <td class="text-slate-600">${p.company}</td>
+      <td><span class="badge ${getStatusBadgeClass(p.status)}">${p.status}</span></td>
+      <td class="text-slate-600">${p.stage}</td>
+      <td class="text-right font-500 text-slate-800">${formatCurrency(p.value)}</td>
+      <td><span class="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded">${p.source}</span></td>
+      <td class="text-slate-400 text-xs">${p.lastContact}</td>
+      <td class="text-center">
+        <div class="flex items-center justify-center gap-1">
+          <button class="btn-icon border-0 w-7 h-7" onclick="event.stopPropagation();openDrawer(${p.id})" title="View"><i class="fa-solid fa-eye text-[11px]"></i></button>
+          <button class="btn-icon border-0 w-7 h-7" onclick="event.stopPropagation();showToast('Calling ${p.name}...','fa-phone')" title="Call"><i class="fa-solid fa-phone text-[11px]"></i></button>
+          <button class="btn-icon border-0 w-7 h-7" onclick="event.stopPropagation();showToast('Email opened','fa-envelope')" title="Email"><i class="fa-solid fa-envelope text-[11px]"></i></button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+        }
+
+        function filterProspects() {
+            const q = document.getElementById('prospect-search').value.toLowerCase();
+            const sf = document.getElementById('status-filter').value;
+            const stf = document.getElementById('stage-filter').value;
+            let data = prospects.filter(p => {
+                const matchQ = !q || p.name.toLowerCase().includes(q) || p.company.toLowerCase().includes(q);
+                const matchS = !sf || p.status === sf;
+                const matchSt = !stf || p.stage === stf;
+                return matchQ && matchS && matchSt;
+            });
+            data.sort((a, b) => {
+                let va = a[sortField], vb = b[sortField];
+                if (typeof va === 'string') { va = va.toLowerCase(); vb = vb.toLowerCase(); }
+                return va < vb ? -sortDir : va > vb ? sortDir : 0;
+            });
+            renderProspects(data);
+        }
+
+        function sortProspects(field) {
+            if (sortField === field) sortDir *= -1; else { sortField = field; sortDir = 1; }
+            filterProspects();
+        }
+
+        // ===== DRAWER =====
+        function openDrawer(id) {
+            const p = prospects.find(x => x.id === id);
+            if (!p) return;
+            const drawer = document.getElementById('drawer');
+            const overlay = document.getElementById('drawer-overlay');
+            document.getElementById('drawer-content').innerHTML = `
+    <!-- Header -->
+    <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+      <div class="flex items-start justify-between mb-3">
+        <div>
+          <h3 class="font-display font-700 text-lg text-slate-800">${p.name}</h3>
+          <p class="text-sm text-slate-500">${p.company}</p>
+        </div>
+        <span class="badge ${getStatusBadgeClass(p.status)}">${p.status}</span>
+      </div>
+      <div class="flex gap-2">
+        ${p.phone ? `<a href="tel:${p.phone}" class="btn-primary flex-1 justify-center py-2.5"><i class="fa-solid fa-phone"></i> Call Now</a>` : ''}
+        <button class="btn-secondary flex-1 justify-center py-2.5" onclick="showToast('Email drafted','fa-envelope')"><i class="fa-solid fa-envelope"></i> Send Email</button>
+      </div>
+    </div>
+
+    <!-- Contact Info -->
+    <div class="px-5 py-4 border-b border-slate-100">
+      <h4 class="text-[10px] font-600 uppercase tracking-widest text-slate-400 mb-3">Contact Information</h4>
+      <div class="space-y-2.5">
+        <div class="flex items-center gap-3 text-sm"><i class="fa-solid fa-phone text-slate-300 w-4 text-center"></i><span class="text-slate-700">${p.phone}</span></div>
+        <div class="flex items-center gap-3 text-sm"><i class="fa-solid fa-envelope text-slate-300 w-4 text-center"></i><span class="text-slate-700">${p.email}</span></div>
+        <div class="flex items-center gap-3 text-sm"><i class="fa-solid fa-location-dot text-slate-300 w-4 text-center"></i><span class="text-slate-700">${p.address}</span></div>
+      </div>
+    </div>
+
+    <!-- Deal Info -->
+    <div class="px-5 py-4 border-b border-slate-100">
+      <h4 class="text-[10px] font-600 uppercase tracking-widest text-slate-400 mb-3">Deal Information</h4>
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <div class="text-xs text-slate-400 mb-1">Estimated Value</div>
+          <div class="font-display font-700 text-lg text-slate-800">${formatCurrency(p.value)}</div>
+        </div>
+        <div>
+          <div class="text-xs text-slate-400 mb-1">Source</div>
+          <div class="text-sm font-500 text-slate-700">${p.source}</div>
+        </div>
+        <div>
+          <div class="text-xs text-slate-400 mb-1.5">Stage</div>
+          <select class="form-input form-select text-xs py-1.5" onchange="showToast('Stage updated','fa-check')">
+            ${['Initial Contact', 'Discovery', 'Proposal', 'Negotiation', 'Closed'].map(s => `<option ${p.stage === s ? 'selected' : ''}>${s}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <div class="text-xs text-slate-400 mb-1.5">Status</div>
+          <select class="form-input form-select text-xs py-1.5" onchange="showToast('Status updated','fa-check')">
+            ${['New', 'Hot Lead', 'Qualified', 'Negotiation', 'Proposal Sent', 'Closed Won', 'Cold'].map(s => `<option ${p.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Notes -->
+    <div class="px-5 py-4 border-b border-slate-100">
+      <h4 class="text-[10px] font-600 uppercase tracking-widest text-slate-400 mb-3">Notes</h4>
+      ${p.notes.length ? `<div class="space-y-3 mb-4">${p.notes.map(n => `
+        <div class="bg-slate-50 rounded-lg px-3.5 py-2.5">
+          <p class="text-sm text-slate-700 leading-relaxed">${n.text}</p>
+          <div class="flex items-center gap-2 mt-1.5 text-[11px] text-slate-400"><span class="font-500">${n.author}</span><span>&middot;</span><span>${n.time}</span></div>
+        </div>
+      `).join('')}</div>` : '<p class="text-sm text-slate-400 mb-4">No notes yet</p>'}
+      <div class="flex gap-2">
+        <input type="text" id="new-note" class="form-input text-sm flex-1" placeholder="Add a note..." onkeydown="if(event.key==='Enter')addNote(${p.id})">
+        <button class="btn-primary px-3" onclick="addNote(${p.id})"><i class="fa-solid fa-paper-plane"></i></button>
+      </div>
+    </div>
+
+    <!-- Activity -->
+    <div class="px-5 py-4">
+      <h4 class="text-[10px] font-600 uppercase tracking-widest text-slate-400 mb-3">Activity Timeline</h4>
+      <div class="space-y-0">
+        ${p.activities.map((a, i) => `
+          <div class="flex gap-3 pb-3 ${i < p.activities.length - 1 ? 'border-l-2 border-slate-200 ml-[5px] pl-4' : 'ml-[5px] pl-4'}">
+            <div class="w-3 h-3 rounded-full ${i === 0 ? 'bg-brand-500' : 'bg-slate-300'} -ml-[22px] mt-0.5 flex-shrink-0"></div>
+            <div>
+              <div class="text-sm text-slate-700">${a.text}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${a.time}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+            drawer.classList.add('open');
+            overlay.classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeDrawer() {
+            document.getElementById('drawer').classList.remove('open');
+            document.getElementById('drawer-overlay').classList.remove('open');
+            document.body.style.overflow = '';
+        }
+
+        function addNote(id) {
+            const input = document.getElementById('new-note');
+            if (!input || !input.value.trim()) return;
+            const p = prospects.find(x => x.id === id);
+            if (p) {
+                p.notes.unshift({ text: input.value.trim(), time: 'Just now', author: 'JM' });
+                openDrawer(id); // re-render
+                showToast('Note added', 'fa-check');
+            }
+        }
+
+        // ===== LIVE FEED =====
+        function renderFeed() {
+            const container = document.getElementById('feed-container');
+            const unreadCount = alerts.filter(a => a.unread).length;
+            document.getElementById('live-badge').textContent = unreadCount;
+            container.innerHTML = alerts.map(a => `
+    <div class="alert-card ${a.type} ${a.unread ? 'unread' : ''}" onclick="handleAlertClick(${a.id})">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${a.type === 'urgent' ? 'bg-brand-100 text-brand-600' : a.type === 'new-lead' ? 'bg-blue-50 text-blue-500' : 'bg-slate-100 text-slate-400'}">
+          <i class="fa-solid ${a.icon} text-sm"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2 mb-0.5">
+            ${a.unread ? '<span class="w-2 h-2 rounded-full bg-brand-500 flex-shrink-0"></span>' : ''}
+            <span class="font-600 text-sm text-slate-800">${a.title}</span>
+            <span class="text-[11px] text-slate-400 ml-auto flex-shrink-0">${a.time}</span>
+          </div>
+          <p class="text-xs text-slate-500 leading-relaxed">${a.message}</p>
+          ${a.phone ? `<button class="btn-primary text-[11px] py-1 px-3 mt-2.5" onclick="event.stopPropagation();showToast('Calling ${a.prospect}...','fa-phone')"><i class="fa-solid fa-phone"></i> Call Now</button>` : ''}
+        </div>
+      </div>
+    </div>
+  `).join('');
+        }
+
+        function handleAlertClick(id) {
+            const a = alerts.find(x => x.id === id);
+            if (a) { a.unread = false; renderFeed(); }
+        }
+
+        function markAllRead() {
+            alerts.forEach(a => a.unread = false);
+            renderFeed();
+            showToast('All alerts marked as read', 'fa-check-double');
+        }
+
+        // ===== SCRAPE LEADS =====
+        function renderScrapeResults() {
+            const tbody = document.getElementById('scrape-tbody');
+            tbody.innerHTML = scrapeResults.map(r => `
+    <tr>
+      <td><input type="checkbox" class="rounded scrape-check" data-id="${r.id}" ${r.selected ? 'checked' : ''} onchange="toggleScrapeSelect(${r.id},this.checked)"></td>
+      <td class="font-500 text-slate-800">${r.company}</td>
+      <td class="text-slate-600">${r.contact}</td>
+      <td class="text-slate-500">${r.phone}</td>
+      <td class="text-slate-500">${r.location}</td>
+      <td><span class="badge ${r.status === 'New' ? 'badge-new' : 'badge-cold'}">${r.status}</span></td>
+    </tr>
+  `).join('');
+        }
+
+        function toggleScrapeSelect(id, checked) {
+            const r = scrapeResults.find(x => x.id === id);
+            if (r) r.selected = checked;
+        }
+
+        function toggleAllScrape(el) {
+            scrapeResults.forEach(r => r.selected = el.checked);
+            renderScrapeResults();
+        }
+
+        function importSelected() {
+            const selected = scrapeResults.filter(r => r.selected);
+            if (!selected.length) { showToast('No leads selected', 'fa-exclamation-triangle'); return; }
+            showToast(`${selected.length} lead(s) imported`, 'fa-file-import');
+            selected.forEach(r => r.status = 'Imported');
+            renderScrapeResults();
+        }
+
+        function toggleScrape() {
+            const btn = document.getElementById('scrape-btn');
+            if (isScraping) {
+                // Stop
+                isScraping = false;
+                clearInterval(scrapeInterval);
+                btn.innerHTML = '<i class="fa-solid fa-play"></i> <span>Start Scraping</span>';
+                btn.classList.remove('bg-red-500', 'hover:bg-red-600');
+                document.getElementById('scrape-status-label').textContent = 'Stopped';
+                document.getElementById('scrape-status-label').className = 'text-xs font-500 text-red-500';
+                showToast('Scraping stopped', 'fa-stop');
+            } else {
+                // Start
+                isScraping = true;
+                scrapeProgress = { pages: 0, found: 0, rejected: 0, existing: 0 };
+                btn.innerHTML = '<i class="fa-solid fa-stop"></i> <span>Stop Scraping</span>';
+                document.getElementById('scrape-status-label').textContent = 'Running';
+                document.getElementById('scrape-status-label').className = 'text-xs font-500 text-brand-600';
+                updateScrapeStats();
+                scrapeInterval = setInterval(() => {
+                    scrapeProgress.pages += 1;
+                    scrapeProgress.found += Math.floor(Math.random() * 4) + 1;
+                    scrapeProgress.rejected += Math.random() > 0.7 ? Math.floor(Math.random() * 3) : 0;
+                    scrapeProgress.existing += Math.random() > 0.8 ? 1 : 0;
+                    const pct = Math.min((scrapeProgress.pages / 30) * 100, 100);
+                    document.getElementById('scrape-progress-fill').style.width = pct + '%';
+                    updateScrapeStats();
+                    if (scrapeProgress.pages >= 30) {
+                        isScraping = false;
+                        clearInterval(scrapeInterval);
+                        btn.innerHTML = '<i class="fa-solid fa-play"></i> <span>Start Scraping</span>';
+                        document.getElementById('scrape-status-label').textContent = 'Complete';
+                        document.getElementById('scrape-status-label').className = 'text-xs font-500 text-emerald-600';
+                        showToast('Scraping complete: ' + scrapeProgress.found + ' leads found', 'fa-check-circle');
+                    }
+                }, 600);
+                showToast('Scraping started', 'fa-spider');
+            }
+        }
+
+        function updateScrapeStats() {
+            document.getElementById('stat-pages').textContent = scrapeProgress.pages;
+            document.getElementById('stat-found').textContent = scrapeProgress.found;
+            document.getElementById('stat-rejected').textContent = scrapeProgress.rejected;
+            document.getElementById('stat-existing').textContent = scrapeProgress.existing;
+        }
+
+        // ===== USERS =====
+        function renderUsers() {
+            const tbody = document.getElementById('users-tbody');
+            const roleBadge = r => r === 'Admin' ? 'badge-admin' : r === 'Manager' ? 'badge-manager' : 'badge-rep';
+            const statusDot = s => s === 'online' ? 'status-dot-online' : s === 'away' ? 'status-dot-away' : 'status-dot-offline';
+            const colors = ['bg-navy-700', 'bg-indigo-600', 'bg-emerald-600', 'bg-rose-600', 'bg-cyan-700'];
+            tbody.innerHTML = users.map((u, i) => `
+    <tr>
+      <td>
+        <div class="flex items-center gap-3">
+          <div class="relative">
+            <div class="w-9 h-9 rounded-full ${colors[i % colors.length]} flex items-center justify-center text-white text-xs font-600">${u.initials}</div>
+            <span class="absolute -bottom-0.5 -right-0.5 ${statusDot(u.status)} border-2 border-white" style="width:10px;height:10px;border-radius:50%;"></span>
+          </div>
+          <div>
+            <div class="font-500 text-slate-800">${u.name}</div>
+            <div class="text-xs text-slate-400">${u.email}</div>
+          </div>
+        </div>
+      </td>
+      <td><span class="badge ${roleBadge(u.role)}">${u.role}</span></td>
+      <td><div class="flex items-center gap-1.5"><span class="${statusDot(u.status)}"></span><span class="text-sm text-slate-600 capitalize">${u.status}</span></div></td>
+      <td class="text-sm text-slate-500">${u.lastActive}</td>
+      <td class="text-sm font-500 text-slate-700">${u.leads}</td>
+      <td class="text-center">
+        <div class="flex items-center justify-center gap-1">
+          <button class="btn-icon border-0 w-7 h-7" onclick="showToast('Edit user: ${u.name}','fa-pen')" title="Edit"><i class="fa-solid fa-pen text-[11px]"></i></button>
+          <button class="btn-icon border-0 w-7 h-7 text-red-400 hover:text-red-500" onclick="showToast('User deactivated','fa-user-slash')" title="Deactivate"><i class="fa-solid fa-user-slash text-[11px]"></i></button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+        }
+
+        // ===== SETTINGS =====
+        function renderApiKeys() {
+            const container = document.getElementById('api-keys-list');
+            container.innerHTML = apiKeys.map(k => `
+    <div class="flex items-center gap-4 px-5 py-4">
+      <div class="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 flex-shrink-0">
+        <i class="fa-solid fa-key text-sm"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="text-sm font-500 text-slate-800">${k.name}</div>
+        <div class="text-xs text-slate-400 mt-0.5 font-mono">${k.visible ? k.key : k.key.substring(0, 8) + '••••••••' + k.key.substring(k.key.length - 4)}</div>
+        <div class="text-[11px] text-slate-300 mt-0.5">Created ${k.created}</div>
+      </div>
+      <div class="flex items-center gap-1.5 flex-shrink-0">
+        <button class="btn-icon w-8 h-8" onclick="toggleKeyVisibility(${k.id})" title="${k.visible ? 'Hide' : 'Show'} key"><i class="fa-solid ${k.visible ? 'fa-eye-slash' : 'fa-eye'} text-[11px]"></i></button>
+        <button class="btn-icon w-8 h-8" onclick="copyKey(${k.id})" title="Copy key"><i class="fa-solid fa-copy text-[11px]"></i></button>
+        <button class="btn-icon w-8 h-8 text-red-400 hover:text-red-500" onclick="deleteKey(${k.id})" title="Delete key"><i class="fa-solid fa-trash text-[11px]"></i></button>
+      </div>
+    </div>
+  `).join('');
+        }
+
+        function toggleKeyVisibility(id) {
+            const k = apiKeys.find(x => x.id === id);
+            if (k) { k.visible = !k.visible; renderApiKeys(); }
+        }
+
+        function copyKey(id) {
+            const k = apiKeys.find(x => x.id === id);
+            if (k) {
+                navigator.clipboard.writeText(k.key).then(() => showToast('API key copied to clipboard', 'fa-copy')).catch(() => showToast('Copy failed', 'fa-exclamation'));
+            }
+        }
+
+        function deleteKey(id) {
+            const idx = apiKeys.findIndex(x => x.id === id);
+            if (idx > -1) { apiKeys.splice(idx, 1); renderApiKeys(); showToast('API key deleted', 'fa-trash'); }
+        }
+
+        // ===== TOAST =====
+        function showToast(msg, icon = 'fa-check') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.innerHTML = `<i class="fa-solid ${icon} text-brand-400"></i> ${msg}`;
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.add('show'));
+            setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, 2500);
+        }
+
+        // ===== GLOBAL SEARCH =====
+        function handleGlobalSearch(val) {
+            if (currentTab === 'prospects') {
+                document.getElementById('prospect-search').value = val;
+                filterProspects();
+            }
+        }
+
+        // ===== KEYBOARD =====
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closeDrawer();
+        });
+
+        // ===== INIT =====
+        function init() {
+            renderProspects(prospects);
+            renderFeed();
+            renderScrapeResults();
+            renderUsers();
+            renderApiKeys();
+        }
+
+        init();
+    </script>
+
+</body>
+
+</html>

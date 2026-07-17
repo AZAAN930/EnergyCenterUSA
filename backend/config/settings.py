@@ -2,7 +2,9 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parents[1]
+load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR / ".env.local", override=True)
 
 # ── API Keys ─────────────────────────────────────────────────────────────────
 SERPER_API_KEY = os.getenv("SERPER_API_KEY", "")
@@ -12,7 +14,7 @@ BOUNCER_API_KEY = os.getenv("BOUNCER_API_KEY", "")
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 
 # ── Data Directory ────────────────────────────────────────────────────────────
-DATA_DIR = Path("data")
+DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
 
 VALID_LEADS_FILE    = DATA_DIR / "valid_leads.csv"
