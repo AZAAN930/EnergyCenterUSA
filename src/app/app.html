@@ -1,0 +1,137 @@
+<div class="app-shell">
+  <aside class="sidebar" [class.open]="mobileMenuOpen()">
+    <div class="brand">
+      <div class="brand-mark"><span></span><span></span><span></span></div>
+      <span>LeadEngine</span>
+      <button class="close-menu" (click)="mobileMenuOpen.set(false)" aria-label="Close navigation">×</button>
+    </div>
+
+    <nav aria-label="Main navigation">
+      <p class="nav-label">Workspace</p>
+      <a href="#"><span class="nav-icon">♙</span> Prospects <span class="nav-count">1,284</span></a>
+      <a href="#" class="active"><span class="nav-icon">↯</span> Activity logs</a>
+      <a href="#live-feed"><span class="nav-icon live-nav-icon">●</span> Live feed <span class="live-nav-badge">Live</span></a>
+      <p class="nav-label second">Manage</p>
+      <a href="#"><span class="nav-icon">⚙</span> Settings</a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="usage-head"><span>Monthly emails</span><strong>72%</strong></div>
+      <div class="usage-bar"><span></span></div>
+      <small>7,248 of 10,000 used</small>
+      <div class="profile">
+        <div class="avatar avatar-you">JD</div>
+        <div><strong>James Davis</strong><span>james&#64;gridline.co</span></div>
+        <button aria-label="Profile menu">•••</button>
+      </div>
+    </div>
+  </aside>
+
+  @if (mobileMenuOpen()) { <button class="menu-backdrop" (click)="mobileMenuOpen.set(false)"
+    aria-label="Close menu"></button> }
+
+  <main>
+    <header class="topbar">
+      <button class="menu-button" (click)="mobileMenuOpen.set(true)" aria-label="Open navigation">☰</button>
+      <div class="breadcrumb"><span>Workspace</span><b>/</b><strong>Activity logs</strong></div>
+      <div class="header-actions">
+        <button class="icon-button" aria-label="Help">?</button>
+        <button class="icon-button notification" aria-label="Notifications">♢<span></span></button>
+        <div class="avatar avatar-you small">JD</div>
+      </div>
+    </header>
+
+    <div class="content">
+      <section class="page-heading">
+        <div class="page-title-live">
+          <span class="live-pulse"><i></i></span>
+          <div>
+            <h1>Live Feed</h1>
+            <p>Real-time activity across your workspace</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="stats-grid" aria-label="Activity summary">
+        <article>
+          <div class="stat-icon indigo">↗</div>
+          <div><span>Total activity</span><strong>1,429</strong><small class="positive">↑ 12.4% <em>vs last
+                week</em></small></div>
+        </article>
+        <article>
+          <div class="stat-icon green">✉</div>
+          <div><span>Emails opened</span><strong>824</strong><small class="positive">↑ 8.2% <em>vs last
+                week</em></small></div>
+        </article>
+        <article>
+          <div class="stat-icon amber">↩</div>
+          <div><span>Replies received</span><strong>86</strong><small class="positive">↑ 18.6% <em>vs last
+                week</em></small></div>
+        </article>
+        <article>
+          <div class="stat-icon blue">♙</div>
+          <div><span>New prospects</span><strong>124</strong><small class="neutral">— 0.8% <em>vs last week</em></small>
+          </div>
+        </article>
+      </section>
+
+      <section class="activity-card" id="live-feed">
+        <div class="card-top">
+          <div>
+            <h2>Recent activity</h2>
+            <p>Events appear here in real time across your workspace.</p>
+          </div>
+          <label class="live-toggle"><span class="live-dot"></span> Live updates <input type="checkbox"
+              [checked]="liveUpdates()" (change)="liveUpdates.set(!liveUpdates())"><i></i></label>
+        </div>
+
+        <div class="toolbar">
+          <label class="search-box"><span>⌕</span><input type="search" placeholder="Search activity..."
+              [ngModel]="search()" (ngModelChange)="search.set($event)"><kbd>⌘ K</kbd></label>
+          <div class="filters" aria-label="Filter activity type">
+            <button [class.selected]="activeType() === 'all'" (click)="setFilter('all')">All activity</button>
+            <button [class.selected]="activeType() === 'email'" (click)="setFilter('email')">Emails</button>
+            <button [class.selected]="activeType() === 'prospect'" (click)="setFilter('prospect')">Prospects</button>
+            <button [class.selected]="activeType() === 'campaign'" (click)="setFilter('campaign')">Campaigns</button>
+            <button [class.selected]="activeType() === 'system'" (click)="setFilter('system')">System</button>
+          </div>
+          <button class="date-filter">▣ <span>Last 7 days</span>⌄</button>
+        </div>
+
+        <div class="feed">
+          @if (filteredActivities().length === 0) {
+          <div class="empty-state">
+            <div>⌕</div>
+            <h3>No activity found</h3>
+            <p>Try another search or clear your filters.</p><button (click)="clearFilters()">Clear filters</button>
+          </div>
+          }
+          @for (group of activityGroups; track group) {
+          @if (groupedActivities()[group].length) {
+          <div class="date-heading"><span>{{ group }}</span><i></i></div>
+          @for (activity of groupedActivities()[group]; track activity.id) {
+          <article class="activity-row">
+            <div class="event-icon" [class]="'event-icon ' + activity.type">
+              @switch (activity.type) { @case ('email') { ✉ } @case ('prospect') { ♙ } @case ('campaign') { ◉ } @default
+              { ✓ } }
+            </div>
+            <div class="activity-copy">
+              <h3>{{ activity.title }}</h3>
+              <p>{{ activity.description }}</p>
+              <div class="actor"><span class="mini-avatar">{{ activity.initials }}</span><span>{{ activity.actor
+                  }}</span></div>
+            </div>
+            <div class="activity-meta"><span class="status" [class]="'status ' + activity.type">{{ activity.status
+                }}</span><time>{{ activity.time }}</time><button aria-label="More options">•••</button></div>
+          </article>
+          }
+          }
+          }
+        </div>
+        @if (filteredActivities().length > 0) { <button class="load-more">Load more activity <span>↓</span></button> }
+      </section>
+    </div>
+  </main>
+
+  @if (toast()) { <div class="toast"><span>✓</span>{{ toast() }}</div> }
+</div>
