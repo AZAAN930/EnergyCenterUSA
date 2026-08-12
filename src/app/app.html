@@ -7,7 +7,7 @@
     <div class="brand-row">
       <button class="brand-button" (click)="navigateTo('live-feed')" aria-label="Go to Live Feed">
         <img class="brand-logo" src="energy-center-logo.webp" alt="Energy Center" />
-        <span class="compact-logo" aria-hidden="true">EC</span>
+        <img class="compact-logo" src="energy-center-logo.webp" alt="" aria-hidden="true" />
       </button>
       <button
         class="sidebar-collapse"
@@ -599,31 +599,200 @@
         }
 
         @case ('scraper') {
-          <section class="page-heading">
-            <div>
-              <span class="eyebrow">Lead discovery</span>
-              <h1>Scraper</h1>
-              <p>Find and collect new prospect information for your workspace.</p>
-            </div>
-          </section>
-          <section class="data-card simple-page-card scraper-card">
-            <div class="data-card-title">
+          <section class="data-card scraper-workspace-card">
+            <div class="scraper-workspace-header">
               <div>
                 <h2>Scraper Workspace</h2>
-                <p>Your scraper configuration and collected leads will appear here.</p>
+                <p>Configure and run lead discovery jobs.</p>
+              </div>
+              <span class="scraper-connection"><i></i>Connected</span>
+            </div>
+
+            <div class="scraper-tabs" role="tablist" aria-label="Scraper workspace">
+              <button
+                type="button"
+                role="tab"
+                [class.active]="scraperTab() === 'single'"
+                [attr.aria-selected]="scraperTab() === 'single'"
+                (click)="setScraperTab('single')"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+                  <circle cx="12" cy="10" r="2.5" />
+                </svg>
+                <span>Single ZIP</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                [class.active]="scraperTab() === 'bulk'"
+                [attr.aria-selected]="scraperTab() === 'bulk'"
+                (click)="setScraperTab('bulk')"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" />
+                  <path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" />
+                </svg>
+                <span>Bulk Import</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                [class.active]="scraperTab() === 'scheduled'"
+                [attr.aria-selected]="scraperTab() === 'scheduled'"
+                (click)="setScraperTab('scheduled')"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3.5 2" />
+                </svg>
+                <span>Scheduled Jobs</span>
+              </button>
+            </div>
+
+            <div class="scraper-panel">
+              @switch (scraperTab()) {
+                @case ('single') {
+                  <div class="scraper-form-grid">
+                    <label>
+                      <span>ZIP Code</span>
+                      <input
+                        type="text"
+                        inputmode="numeric"
+                        maxlength="5"
+                        autocomplete="postal-code"
+                        placeholder="78701"
+                        [ngModel]="scraperZipCode()"
+                        (ngModelChange)="updateScraperZipCode($event)"
+                      />
+                    </label>
+                    <label>
+                      <span>Business Type</span>
+                      <select
+                        [ngModel]="scraperBusinessType()"
+                        (ngModelChange)="scraperBusinessType.set($event)"
+                      >
+                        <option>All Types</option>
+                        <option>Commercial</option>
+                        <option>Industrial</option>
+                        <option>Retail</option>
+                        <option>Healthcare</option>
+                        <option>Hospitality</option>
+                      </select>
+                    </label>
+                  </div>
+                  <button
+                    class="scraper-primary-action"
+                    type="button"
+                    [disabled]="!scraperZipIsValid()"
+                    (click)="startSingleZipScrape()"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m8 5 11 7-11 7Z" />
+                    </svg>
+                    Start Scraping
+                  </button>
+                }
+
+                @case ('bulk') {
+                  <div class="scraper-upload-zone">
+                    <span class="scraper-panel-icon">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" />
+                        <path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" />
+                      </svg>
+                    </span>
+                    <div>
+                      <strong>Upload ZIP Code List</strong>
+                      <p>Choose an Excel (.xlsx) or CSV file containing ZIP codes.</p>
+                    </div>
+                    <input
+                      #scraperFile
+                      class="scraper-file-input"
+                      type="file"
+                      accept=".csv,.xlsx"
+                      (change)="selectScraperFile($event)"
+                    />
+                    <button
+                      class="scraper-file-button"
+                      type="button"
+                      (click)="scraperFile.click()"
+                    >
+                      {{ scraperFileName() ? 'Change File' : 'Choose File' }}
+                    </button>
+                    @if (scraperFileName()) {
+                      <span class="scraper-file-name">{{ scraperFileName() }}</span>
+                      <button
+                        class="scraper-primary-action scraper-import-button"
+                        type="button"
+                        (click)="startBulkScrape()"
+                      >
+                        Start Bulk Scraping
+                      </button>
+                    }
+                  </div>
+                }
+
+                @case ('scheduled') {
+                  <div class="scraper-schedule-summary">
+                    <div>
+                      <strong>Automatic Scheduled Scraping</strong>
+                      <p>Runs automatically to keep your lead pipeline fresh.</p>
+                    </div>
+                    <button
+                      type="button"
+                      class="scraper-schedule-toggle"
+                      [class.paused]="!scraperScheduledEnabled()"
+                      (click)="toggleScheduledScraping()"
+                    >
+                      {{ scraperScheduledEnabled() ? 'Enabled' : 'Paused' }}
+                    </button>
+                  </div>
+                  <div class="scraper-schedule-actions">
+                    <label>
+                      <span class="sr-only">Scraping schedule</span>
+                      <select
+                        [ngModel]="scraperSchedule()"
+                        (ngModelChange)="scraperSchedule.set($event)"
+                      >
+                        <option>Daily at 6:00 AM</option>
+                        <option>Daily at 12:00 PM</option>
+                        <option>Every Monday at 6:00 AM</option>
+                        <option>Every Friday at 6:00 AM</option>
+                      </select>
+                    </label>
+                    <button
+                      class="scraper-manual-button"
+                      type="button"
+                      (click)="runScheduledScrape()"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m8 5 11 7-11 7Z" />
+                      </svg>
+                      Run Manually Now
+                    </button>
+                  </div>
+                }
+              }
+            </div>
+          </section>
+
+          <section class="data-card scraper-feed-card">
+            <div class="data-card-title">
+              <div>
+                <h2>Live Leads Feed</h2>
+                <p>{{ scraperLeadCount() }} prospects found · inserting into database</p>
               </div>
             </div>
-            <div class="scraper-placeholder">
-              <span class="log-icon">
+            <div class="scraper-empty-state">
+              <span class="scraper-panel-icon">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <circle cx="11" cy="11" r="7" />
-                  <path d="m16 16 5 5M8 8h6M8 11h4M8 14h2" />
+                  <path d="m16 16 5 5" />
                 </svg>
               </span>
-              <div>
-                <strong>Ready for scraper setup</strong>
-                <p>Add your scraper source and fields here when the configuration is available.</p>
-              </div>
+              <strong>Ready for scraper setup</strong>
+              <p>Enter a ZIP code or import a file to begin discovering leads.</p>
             </div>
           </section>
         }

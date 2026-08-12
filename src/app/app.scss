@@ -106,15 +106,11 @@ svg {
 
 .compact-logo {
   display: none;
-  width: 42px;
+  width: 27px;
   height: 42px;
-  place-items: center;
   border-radius: 12px;
-  color: #fff;
-  background: linear-gradient(135deg, #76bd38, #0b7f45);
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
+  object-fit: cover;
+  object-position: left center;
 }
 
 .sidebar-collapse {
@@ -312,7 +308,7 @@ nav {
   display: none;
 }
 .sidebar.collapsed .compact-logo {
-  display: grid;
+  display: block;
 }
 .sidebar.collapsed .brand-row {
   flex-direction: column;
@@ -992,23 +988,6 @@ main.sidebar-is-collapsed {
 .simple-page-card {
   margin-top: 27px;
   overflow: hidden;
-}
-.scraper-placeholder {
-  display: flex;
-  min-height: 220px;
-  align-items: center;
-  justify-content: center;
-  gap: 13px;
-  padding: 24px;
-  text-align: left;
-}
-.scraper-placeholder strong {
-  font-size: 12px;
-}
-.scraper-placeholder p {
-  margin: 5px 0 0;
-  color: var(--text-soft);
-  font-size: 10px;
 }
 .summary-strip + .simple-page-card {
   margin-top: 0;

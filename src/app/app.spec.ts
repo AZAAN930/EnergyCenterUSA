@@ -39,8 +39,10 @@ describe('App', () => {
     compiled.querySelector<HTMLButtonElement>('button[title="Scraper"]')?.click();
     fixture.detectChanges();
 
-    expect(compiled.querySelector('h1')?.textContent).toContain('Scraper');
-    expect(compiled.querySelector('.scraper-card')).toBeTruthy();
+    expect(compiled.querySelector('.scraper-workspace-card h2')?.textContent).toContain(
+      'Scraper Workspace',
+    );
+    expect(compiled.querySelector('.scraper-workspace-card')).toBeTruthy();
   });
   it('should open the selected lead email modal', () => {
     const fixture = TestBed.createComponent(App);

@@ -3,6 +3,7 @@ import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 type Page = 'live-feed' | 'prospects' | 'scraper' | 'activity-logs' | 'settings';
+type ScraperTab = 'single' | 'bulk' | 'scheduled';
 type ActivityType = 'Email opened' | 'Called' | 'Follow-up' | 'New prospect';
 type ActivityStatus = 'Completed' | 'Pending' | 'In progress';
 type ProspectStatus = 'Ready' | 'Processing' | 'Completed';
@@ -79,7 +80,16 @@ export class App {
   protected readonly emailDraftSubject = signal('');
   protected readonly emailDraftBody = signal('');
   protected readonly tableTooltip = signal<TableTooltip | null>(null);
+  protected readonly scraperTab = signal<ScraperTab>('single');
+  protected readonly scraperZipCode = signal('');
+  protected readonly scraperBusinessType = signal('All Types');
+  protected readonly scraperFileName = signal('');
+  protected readonly scraperSchedule = signal('Daily at 6:00 AM');
+  protected readonly scraperScheduledEnabled = signal(true);
+  protected readonly scraperLeadCount = signal(0);
   private readonly prospectEmailOverrides = signal<Record<number, EmailDraft>>({});
+
+  protected readonly scraperZipIsValid = computed(() => /^\d{5}$/.test(this.scraperZipCode()));
 
   protected readonly activities: Activity[] = [
     {
@@ -426,6 +436,51 @@ export class App {
     this.darkMode.update((value) => !value);
     document.documentElement.classList.toggle('dark-theme', this.darkMode());
     window.localStorage.setItem('energy-center-theme', this.darkMode() ? 'dark' : 'light');
+  }
+
+  protected setScraperTab(tab: ScraperTab): void {
+    this.scraperTab.set(tab);
+  }
+
+  protected updateScraperZipCode(value: string): void {
+    this.scraperZipCode.set(value.replace(/\D/g, '').slice(0, 5));
+  }
+
+  protected startSingleZipScrape(): void {
+    if (!this.scraperZipIsValid()) return;
+    this.showToast(`Scraping job queued for ZIP ${this.scraperZipCode()}`);
+  }
+
+  protected selectScraperFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    if (!/\.(csv|xlsx)$/i.test(file.name)) {
+      input.value = '';
+      this.scraperFileName.set('');
+      this.showToast('Choose a CSV or Excel (.xlsx) file');
+      return;
+    }
+
+    this.scraperFileName.set(file.name);
+  }
+
+  protected startBulkScrape(): void {
+    const fileName = this.scraperFileName();
+    if (!fileName) return;
+    this.showToast(`${fileName} is ready for lead discovery`);
+  }
+
+  protected toggleScheduledScraping(): void {
+    this.scraperScheduledEnabled.update((enabled) => !enabled);
+    this.showToast(
+      `Automatic scraping ${this.scraperScheduledEnabled() ? 'enabled' : 'paused'}`,
+    );
+  }
+
+  protected runScheduledScrape(): void {
+    this.showToast('Manual scraping job queued');
   }
 
   protected applyFilters(): void {
