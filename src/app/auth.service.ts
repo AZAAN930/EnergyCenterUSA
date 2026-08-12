@@ -1,0 +1,73 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Injectable, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  username: string;
+  fullName: string;
+  roles: string[];
+  mustChangePassword: boolean;
+}
+
+interface LoginResponse {
+  accessToken: string;
+  expiresAt: string;
+  user: AuthUser;
+}
+
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private readonly apiUrl = 'http://localhost:5080/api/auth';
+  private readonly storageKey = 'ecusa-access-token';
+  readonly user = signal<AuthUser | null>(null);
+  readonly checkingSession = signal(true);
+
+  constructor(private readonly http: HttpClient) {}
+
+  async restoreSession(): Promise<void> {
+    const token = sessionStorage.getItem(this.storageKey);
+    if (!token) {
+      this.checkingSession.set(false);
+      return;
+    }
+
+    try {
+      const user = await firstValueFrom(
+        this.http.get<AuthUser>(`${this.apiUrl}/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      );
+      this.user.set(user);
+    } catch {
+      sessionStorage.removeItem(this.storageKey);
+    } finally {
+      this.checkingSession.set(false);
+    }
+  }
+
+  async login(identifier: string, password: string): Promise<AuthUser> {
+    try {
+      const response = await firstValueFrom(
+        this.http.post<LoginResponse>(`${this.apiUrl}/login`, { identifier, password }),
+      );
+      sessionStorage.setItem(this.storageKey, response.accessToken);
+      this.user.set(response.user);
+      return response.user;
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 0) {
+        throw new Error('Cannot reach the login service. Make sure the backend API is running.');
+      }
+      if (error instanceof HttpErrorResponse && error.status === 429) {
+        throw new Error('Too many login attempts. Please wait a minute and try again.');
+      }
+      throw new Error('The username/email or password is incorrect.');
+    }
+  }
+
+  logout(): void {
+    sessionStorage.removeItem(this.storageKey);
+    this.user.set(null);
+  }
+}

@@ -1,3 +1,59 @@
+@if (auth.checkingSession()) {
+  <div class="auth-loading" aria-label="Loading your session">
+    <img src="energy-center-logo.webp" alt="Energy Center USA" />
+    <span class="auth-spinner"></span>
+  </div>
+} @else if (!auth.user()) {
+  <main class="login-page">
+    <section class="login-brand-panel">
+      <img src="energy-center-logo.webp" alt="Energy Center USA" />
+      <div>
+        <p>Energy intelligence, organized.</p>
+        <h1>Turn every opportunity into measurable progress.</h1>
+        <span>Secure workspace access for the Energy Center USA team.</span>
+      </div>
+    </section>
+    <section class="login-form-panel">
+      <form class="login-card" (ngSubmit)="login()">
+        <div class="login-mobile-logo"><img src="energy-center-logo.webp" alt="Energy Center USA" /></div>
+        <p class="login-eyebrow">Welcome back</p>
+        <h2>Sign in to your workspace</h2>
+        <p class="login-subtitle">Use your assigned username or email address.</p>
+        <label>
+          <span>Username or email</span>
+          <input
+            name="identifier"
+            type="text"
+            autocomplete="username"
+            [ngModel]="loginIdentifier()"
+            (ngModelChange)="loginIdentifier.set($event)"
+            placeholder="name@energycenter.com"
+            [disabled]="loginLoading()"
+          />
+        </label>
+        <label>
+          <span>Password</span>
+          <input
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            [ngModel]="loginPassword()"
+            (ngModelChange)="loginPassword.set($event)"
+            placeholder="Enter your password"
+            [disabled]="loginLoading()"
+          />
+        </label>
+        @if (loginError()) {
+          <p class="login-error" role="alert">{{ loginError() }}</p>
+        }
+        <button class="login-submit" type="submit" [disabled]="loginLoading()">
+          @if (loginLoading()) { <span class="button-spinner"></span> Signing in... } @else { Sign in }
+        </button>
+        <small class="login-security">Protected access · Authorized users only</small>
+      </form>
+    </section>
+  </main>
+} @else {
 <div class="app-shell" [class.dark]="darkMode()">
   <aside
     class="sidebar"
@@ -93,9 +149,9 @@
         (click)="showToast('Profile menu opened')"
         title="James Davis profile"
       >
-        <span class="avatar">JD</span>
+        <span class="avatar">{{ userInitials() }}</span>
         <span class="profile-copy"
-          ><strong>James Davis</strong><small>james&#64;energycenter.com</small></span
+          ><strong>{{ auth.user()?.fullName }}</strong><small>{{ auth.user()?.email }}</small></span
         >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="5" cy="12" r="1" />
@@ -158,7 +214,10 @@
           (click)="showToast('Profile menu opened')"
           aria-label="Open profile"
         >
-          JD
+          {{ userInitials() }}
+        </button>
+        <button class="topbar-button logout-button" (click)="logout()" aria-label="Sign out" title="Sign out">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" /></svg>
         </button>
       </div>
     </header>
@@ -467,9 +526,9 @@
                     </label>
                     <div>
                       <button class="text-button" (click)="resetProspectFilters()">Reset</button
-                      ><button class="apply-button" (click)="applyProspectFilters()"
-                        >Apply filters</button
-                      >
+                      ><button class="apply-button" (click)="applyProspectFilters()">
+                        Apply filters
+                      </button>
                     </div>
                   </div>
                 }
@@ -713,11 +772,7 @@
                       accept=".csv,.xlsx"
                       (change)="selectScraperFile($event)"
                     />
-                    <button
-                      class="scraper-file-button"
-                      type="button"
-                      (click)="scraperFile.click()"
-                    >
+                    <button class="scraper-file-button" type="button" (click)="scraperFile.click()">
                       {{ scraperFileName() ? 'Change File' : 'Choose File' }}
                     </button>
                     @if (scraperFileName()) {
@@ -901,11 +956,141 @@
                 </button>
               </div>
             </section>
+            @if (currentUserRole() === 'Super Admin') {
+              <section class="settings-card user-management-card">
+                <div class="user-management-heading">
+                  <div>
+                    <span class="eyebrow">Super Admin only</span>
+                    <h2>User Management</h2>
+                    <p>Control accounts, roles, status, and workspace module access.</p>
+                  </div>
+                  <button class="secondary-button" (click)="openAddUserForm()">Add user</button>
+                </div>
+                <div class="user-management-table-wrap">
+                  <table class="user-management-table">
+                    <thead>
+                      <tr>
+                        <th>User ID</th>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Module permissions</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (user of workspaceUsers(); track user.id) {
+                        <tr>
+                          <td>
+                            <strong class="managed-user-id"
+                              >USR-{{ user.id.toString().padStart(4, '0') }}</strong
+                            >
+                          </td>
+                          <td>
+                            <span class="managed-user">
+                              <i>{{ user.name.slice(0, 1) }}</i>
+                              <span
+                                ><strong>{{ user.username }}</strong
+                                ><small>{{ user.name }}</small></span
+                              >
+                            </span>
+                          </td>
+                          <td>{{ user.email }}</td>
+                          <td>
+                            <span class="role-badge">{{ user.role }}</span>
+                          </td>
+                          <td>
+                            <span class="user-status"><i></i>{{ user.status }}</span>
+                          </td>
+                          <td>
+                            <div class="permission-list">
+                              @for (module of user.modules; track module) {
+                                <span>{{ module }}</span>
+                              }
+                            </div>
+                          </td>
+                          <td>
+                            <div class="user-row-actions">
+                              <button (click)="openUserEditor(user)">Edit</button>
+                              <button (click)="resetUserPassword(user)">Reset password</button>
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            }
           </div>
         }
       }
     </div>
   </main>
+
+  @if (selectedManagedUser(); as user) {
+    <div class="modal-backdrop" (click)="closeUserEditor()">
+      <section
+        class="user-editor-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="user-editor-title"
+        (click)="$event.stopPropagation()"
+      >
+        <header class="user-editor-header">
+          <div>
+            <span class="eyebrow">User settings</span>
+            <h2 id="user-editor-title">Edit {{ user.username }}</h2>
+            <p>{{ user.email }} · USR-{{ user.id.toString().padStart(4, '0') }}</p>
+          </div>
+          <button class="modal-close" (click)="closeUserEditor()" aria-label="Close user settings">
+            ×
+          </button>
+        </header>
+        <div class="user-editor-body">
+          <div class="user-editor-fields">
+            <label
+              ><span>Role</span
+              ><select [ngModel]="userEditorRole()" (ngModelChange)="userEditorRole.set($event)">
+                @for (role of availableUserRoles; track role) {
+                  <option [ngValue]="role">{{ role }}</option>
+                }
+              </select></label
+            >
+            <label
+              ><span>Status</span
+              ><select
+                [ngModel]="userEditorStatus()"
+                (ngModelChange)="userEditorStatus.set($event)"
+              >
+                @for (status of availableUserStatuses; track status) {
+                  <option [ngValue]="status">{{ status }}</option>
+                }
+              </select></label
+            >
+          </div>
+          <fieldset class="module-permissions">
+            <legend>Visible modules</legend>
+            <p>Choose which workspace pages this user can access.</p>
+            @for (module of availableUserModules; track module) {
+              <label
+                ><input
+                  type="checkbox"
+                  [checked]="userEditorModules().includes(module)"
+                  (change)="toggleUserModule(module)"
+                /><span>{{ module }}</span></label
+              >
+            }
+          </fieldset>
+        </div>
+        <footer class="user-editor-footer">
+          <button class="secondary-button" (click)="closeUserEditor()">Cancel</button>
+          <button class="apply-button" (click)="saveUserSettings()">Save changes</button>
+        </footer>
+      </section>
+    </div>
+  }
 
   @if (tableTooltip(); as tooltip) {
     <div
@@ -1069,3 +1254,4 @@
     <div class="toast"><span>✓</span>{{ toast() }}</div>
   }
 </div>
+}

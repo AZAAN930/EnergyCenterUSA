@@ -1,10 +1,30 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
+import { AuthService, AuthUser } from './auth.service';
+
+const authenticatedUser: AuthUser = {
+  id: '00000000-0000-0000-0000-000000000001',
+  email: 'test@energycenter.com',
+  username: 'test.user',
+  fullName: 'Test User',
+  roles: ['super_admin'],
+  mustChangePassword: false,
+};
+
+const authMock = {
+  user: signal<AuthUser | null>(authenticatedUser),
+  checkingSession: signal(false),
+  restoreSession: async () => undefined,
+  login: async () => authenticatedUser,
+  logout: () => undefined,
+};
 
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
+      providers: [{ provide: AuthService, useValue: authMock }],
     }).compileComponents();
   });
 
@@ -142,5 +162,33 @@ describe('App', () => {
     compiled.querySelector<HTMLButtonElement>('button[aria-label="Next prospects page"]')?.click();
     fixture.detectChanges();
     expect(compiled.querySelectorAll('.prospects-table tbody tr').length).toBe(3);
+  });
+
+  it('should show Super Admin user management and edit user access', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('button[title=Settings]')?.click();
+    fixture.detectChanges();
+
+    const headers = Array.from(compiled.querySelectorAll('.user-management-table th')).map((item) =>
+      item.textContent?.trim(),
+    );
+    expect(headers).toEqual([
+      'User ID',
+      'Username',
+      'Email',
+      'Role',
+      'Status',
+      'Module permissions',
+      'Actions',
+    ]);
+    expect(compiled.querySelectorAll('.user-management-table tbody tr').length).toBe(3);
+
+    compiled.querySelector<HTMLButtonElement>('.user-row-actions button:first-child')?.click();
+    fixture.detectChanges();
+    expect(compiled.querySelector('.user-editor-modal')?.textContent).toContain('Visible modules');
+    expect(compiled.querySelectorAll('.module-permissions input').length).toBe(5);
   });
 });

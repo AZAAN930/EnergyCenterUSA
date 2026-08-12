@@ -1,12 +1,16 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { AuthService, AuthUser } from './auth.service';
 
 type Page = 'live-feed' | 'prospects' | 'scraper' | 'activity-logs' | 'settings';
 type ScraperTab = 'single' | 'bulk' | 'scheduled';
 type ActivityType = 'Email opened' | 'Called' | 'Follow-up' | 'New prospect';
 type ActivityStatus = 'Completed' | 'Pending' | 'In progress';
 type ProspectStatus = 'Ready' | 'Processing' | 'Completed';
+type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
+type UserAccountStatus = 'Active' | 'Pending' | 'Suspended';
+type UserModule = 'Live Feed' | 'Prospects' | 'Scraper' | 'Activity Logs' | 'Settings';
 
 interface Activity {
   id: number;
@@ -51,6 +55,16 @@ interface TableTooltip {
   y: number;
 }
 
+interface WorkspaceUser {
+  id: number;
+  username: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  status: UserAccountStatus;
+  modules: UserModule[];
+}
+
 @Component({
   selector: 'app-root',
   imports: [CommonModule, FormsModule],
@@ -58,6 +72,11 @@ interface TableTooltip {
   styleUrl: './app.scss',
 })
 export class App {
+  protected readonly auth = inject(AuthService);
+  protected readonly loginIdentifier = signal('');
+  protected readonly loginPassword = signal('');
+  protected readonly loginError = signal('');
+  protected readonly loginLoading = signal(false);
   protected readonly activePage = signal<Page>('live-feed');
   protected readonly sidebarCollapsed = signal(false);
   protected readonly mobileMenuOpen = signal(false);
@@ -87,6 +106,59 @@ export class App {
   protected readonly scraperSchedule = signal('Daily at 6:00 AM');
   protected readonly scraperScheduledEnabled = signal(true);
   protected readonly scraperLeadCount = signal(0);
+  protected readonly currentUserRole = signal<UserRole>('Super Admin');
+  protected readonly selectedManagedUser = signal<WorkspaceUser | null>(null);
+  protected readonly userEditorRole = signal<UserRole>('Viewer');
+  protected readonly userEditorStatus = signal<UserAccountStatus>('Active');
+  protected readonly userEditorModules = signal<UserModule[]>([]);
+  protected readonly workspaceUsers = signal<WorkspaceUser[]>([
+    {
+      id: 1,
+      username: 'jdavis',
+      name: 'James Davis',
+      email: 'james@energycenter.com',
+      role: 'Super Admin',
+      status: 'Active',
+      modules: ['Live Feed', 'Prospects', 'Scraper', 'Activity Logs', 'Settings'],
+    },
+    {
+      id: 2,
+      username: 'mpatel',
+      name: 'Maya Patel',
+      email: 'maya@energycenter.com',
+      role: 'Manager',
+      status: 'Active',
+      modules: ['Live Feed', 'Prospects', 'Scraper', 'Activity Logs'],
+    },
+    {
+      id: 3,
+      username: 'dkim',
+      name: 'Daniel Kim',
+      email: 'daniel@energycenter.com',
+      role: 'Agent',
+      status: 'Suspended',
+      modules: ['Live Feed', 'Prospects'],
+    },
+  ]);
+  protected readonly availableUserRoles: UserRole[] = [
+    'Super Admin',
+    'Administrator',
+    'Manager',
+    'Agent',
+    'Viewer',
+  ];
+  protected readonly availableUserStatuses: UserAccountStatus[] = [
+    'Active',
+    'Pending',
+    'Suspended',
+  ];
+  protected readonly availableUserModules: UserModule[] = [
+    'Live Feed',
+    'Prospects',
+    'Scraper',
+    'Activity Logs',
+    'Settings',
+  ];
   private readonly prospectEmailOverrides = signal<Record<number, EmailDraft>>({});
 
   protected readonly scraperZipIsValid = computed(() => /^\d{5}$/.test(this.scraperZipCode()));
@@ -386,8 +458,7 @@ export class App {
 
   protected readonly activeProspectFilterCount = computed(
     () =>
-      Number(this.prospectTypeFilter() !== 'All') +
-      Number(this.prospectStatusFilter() !== 'All'),
+      Number(this.prospectTypeFilter() !== 'All') + Number(this.prospectStatusFilter() !== 'All'),
   );
 
   protected readonly prospectTotalPages = computed(() =>
@@ -416,6 +487,50 @@ export class App {
     const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
     this.darkMode.set(savedTheme ? savedTheme === 'dark' : prefersDark);
     document.documentElement.classList.toggle('dark-theme', this.darkMode());
+    void this.auth.restoreSession().then(() => this.applyAuthenticatedRole(this.auth.user()));
+  }
+
+  protected async login(): Promise<void> {
+    if (!this.loginIdentifier().trim() || !this.loginPassword()) {
+      this.loginError.set('Enter your username/email and password.');
+      return;
+    }
+
+    this.loginLoading.set(true);
+    this.loginError.set('');
+    try {
+      const user = await this.auth.login(this.loginIdentifier().trim(), this.loginPassword());
+      this.applyAuthenticatedRole(user);
+      this.loginPassword.set('');
+      this.navigateTo('live-feed');
+    } catch (error) {
+      this.loginError.set(error instanceof Error ? error.message : 'Login failed.');
+    } finally {
+      this.loginLoading.set(false);
+    }
+  }
+
+  protected logout(): void {
+    this.auth.logout();
+    this.loginPassword.set('');
+    this.activePage.set('live-feed');
+  }
+
+  protected userInitials(): string {
+    const name = this.auth.user()?.fullName || this.auth.user()?.username || 'User';
+    return name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  }
+
+  private applyAuthenticatedRole(user: AuthUser | null): void {
+    const role = user?.roles[0];
+    const roleMap: Record<string, UserRole> = {
+      super_admin: 'Super Admin',
+      admin: 'Administrator',
+      manager: 'Manager',
+      agent: 'Agent',
+      viewer: 'Viewer',
+    };
+    this.currentUserRole.set(roleMap[role ?? ''] ?? 'Viewer');
   }
 
   protected navigateTo(page: Page): void {
@@ -474,9 +589,7 @@ export class App {
 
   protected toggleScheduledScraping(): void {
     this.scraperScheduledEnabled.update((enabled) => !enabled);
-    this.showToast(
-      `Automatic scraping ${this.scraperScheduledEnabled() ? 'enabled' : 'paused'}`,
-    );
+    this.showToast(`Automatic scraping ${this.scraperScheduledEnabled() ? 'enabled' : 'paused'}`);
   }
 
   protected runScheduledScrape(): void {
@@ -513,6 +626,50 @@ export class App {
 
   protected toggleLiveNotifications(): void {
     this.liveNotifications.update((value) => !value);
+  }
+
+  protected openUserEditor(user: WorkspaceUser): void {
+    this.selectedManagedUser.set(user);
+    this.userEditorRole.set(user.role);
+    this.userEditorStatus.set(user.status);
+    this.userEditorModules.set([...user.modules]);
+  }
+
+  protected closeUserEditor(): void {
+    this.selectedManagedUser.set(null);
+  }
+
+  protected toggleUserModule(module: UserModule): void {
+    this.userEditorModules.update((modules) =>
+      modules.includes(module) ? modules.filter((item) => item !== module) : [...modules, module],
+    );
+  }
+
+  protected saveUserSettings(): void {
+    const selected = this.selectedManagedUser();
+    if (!selected) return;
+    this.workspaceUsers.update((users) =>
+      users.map((user) =>
+        user.id === selected.id
+          ? {
+              ...user,
+              role: this.userEditorRole(),
+              status: this.userEditorStatus(),
+              modules: [...this.userEditorModules()],
+            }
+          : user,
+      ),
+    );
+    this.closeUserEditor();
+    this.showToast('User settings updated');
+  }
+
+  protected resetUserPassword(user: WorkspaceUser): void {
+    this.showToast(`Password reset link prepared for ${user.email}`);
+  }
+
+  protected openAddUserForm(): void {
+    this.showToast('Add user form will connect to the authentication API');
   }
 
   protected resetFilters(): void {
