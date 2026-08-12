@@ -1,137 +1,902 @@
-<div class="app-shell">
-  <aside class="sidebar" [class.open]="mobileMenuOpen()">
-    <div class="brand">
-      <div class="brand-mark"><span></span><span></span><span></span></div>
-      <span>LeadEngine</span>
-      <button class="close-menu" (click)="mobileMenuOpen.set(false)" aria-label="Close navigation">×</button>
+<div class="app-shell" [class.dark]="darkMode()">
+  <aside
+    class="sidebar"
+    [class.collapsed]="sidebarCollapsed()"
+    [class.mobile-open]="mobileMenuOpen()"
+  >
+    <div class="brand-row">
+      <button class="brand-button" (click)="navigateTo('live-feed')" aria-label="Go to Live Feed">
+        <img class="brand-logo" src="energy-center-logo.webp" alt="Energy Center" />
+        <span class="compact-logo" aria-hidden="true">EC</span>
+      </button>
+      <button
+        class="sidebar-collapse"
+        (click)="toggleSidebar()"
+        [attr.aria-label]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 18-6-6 6-6" /></svg>
+      </button>
     </div>
 
-    <nav aria-label="Main navigation">
+    <nav aria-label="Workspace navigation">
       <p class="nav-label">Workspace</p>
-      <a href="#"><span class="nav-icon">♙</span> Prospects <span class="nav-count">1,284</span></a>
-      <a href="#" class="active"><span class="nav-icon">↯</span> Activity logs</a>
-      <a href="#live-feed"><span class="nav-icon live-nav-icon">●</span> Live feed <span class="live-nav-badge">Live</span></a>
-      <p class="nav-label second">Manage</p>
-      <a href="#"><span class="nav-icon">⚙</span> Settings</a>
+      <button
+        class="nav-item"
+        [class.active]="activePage() === 'live-feed'"
+        (click)="navigateTo('live-feed')"
+        title="Live Feed"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h3l2-7 4 12 2-5h5" /></svg>
+        <span class="nav-text">Live Feed</span><span class="live-badge">Live</span>
+      </button>
+      <button
+        class="nav-item"
+        [class.active]="activePage() === 'prospects'"
+        (click)="navigateTo('prospects')"
+        title="Prospects"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M19 8v6m3-3h-6" />
+        </svg>
+        <span class="nav-text">Prospects</span><span class="nav-count">1,284</span>
+      </button>
+      <button
+        class="nav-item"
+        [class.active]="activePage() === 'scraper'"
+        (click)="navigateTo('scraper')"
+        title="Scraper"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m16 16 5 5M8 8h6M8 11h4M8 14h2" />
+        </svg>
+        <span class="nav-text">Scraper</span>
+      </button>
+      <button
+        class="nav-item"
+        [class.active]="activePage() === 'activity-logs'"
+        (click)="navigateTo('activity-logs')"
+        title="Activity Logs"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 3v5h5M3.5 13a9 9 0 1 0 2.1-6.1L3 8" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+        <span class="nav-text">Activity Logs</span>
+      </button>
+      <button
+        class="nav-item"
+        [class.active]="activePage() === 'settings'"
+        (click)="navigateTo('settings')"
+        title="Settings"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"
+          />
+        </svg>
+        <span class="nav-text">Settings</span>
+      </button>
     </nav>
 
     <div class="sidebar-footer">
-      <div class="usage-head"><span>Monthly emails</span><strong>72%</strong></div>
-      <div class="usage-bar"><span></span></div>
-      <small>7,248 of 10,000 used</small>
-      <div class="profile">
-        <div class="avatar avatar-you">JD</div>
-        <div><strong>James Davis</strong><span>james&#64;gridline.co</span></div>
-        <button aria-label="Profile menu">•••</button>
+      <div class="usage-panel">
+        <div><span>Monthly activity</span><strong>72%</strong></div>
+        <i><span></span></i>
+        <small>7,248 of 10,000 used</small>
       </div>
+      <button
+        class="profile-button"
+        (click)="showToast('Profile menu opened')"
+        title="James Davis profile"
+      >
+        <span class="avatar">JD</span>
+        <span class="profile-copy"
+          ><strong>James Davis</strong><small>james&#64;energycenter.com</small></span
+        >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="5" cy="12" r="1" />
+          <circle cx="12" cy="12" r="1" />
+          <circle cx="19" cy="12" r="1" />
+        </svg>
+      </button>
     </div>
   </aside>
 
-  @if (mobileMenuOpen()) { <button class="menu-backdrop" (click)="mobileMenuOpen.set(false)"
-    aria-label="Close menu"></button> }
+  @if (mobileMenuOpen()) {
+    <button
+      class="menu-backdrop"
+      (click)="mobileMenuOpen.set(false)"
+      aria-label="Close menu"
+    ></button>
+  }
 
-  <main>
+  <main [class.sidebar-is-collapsed]="sidebarCollapsed()">
     <header class="topbar">
-      <button class="menu-button" (click)="mobileMenuOpen.set(true)" aria-label="Open navigation">☰</button>
-      <div class="breadcrumb"><span>Workspace</span><b>/</b><strong>Activity logs</strong></div>
-      <div class="header-actions">
-        <button class="icon-button" aria-label="Help">?</button>
-        <button class="icon-button notification" aria-label="Notifications">♢<span></span></button>
-        <div class="avatar avatar-you small">JD</div>
+      <button
+        class="topbar-button mobile-menu-toggle"
+        (click)="toggleSidebar()"
+        aria-label="Open navigation"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+      </button>
+      <div class="topbar-actions">
+        <button
+          class="theme-toggle"
+          (click)="toggleTheme()"
+          [attr.aria-label]="darkMode() ? 'Use light mode' : 'Use dark mode'"
+        >
+          @if (darkMode()) {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              />
+            </svg>
+            <span>Light mode</span>
+          } @else {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20.5 14.4A8.5 8.5 0 0 1 9.6 3.5 8.5 8.5 0 1 0 20.5 14.4Z" />
+            </svg>
+            <span>Dark mode</span>
+          }
+        </button>
+        <button
+          class="topbar-button notification-button"
+          (click)="showToast('You have 3 new notifications')"
+          aria-label="Notifications"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg
+          ><i></i>
+        </button>
+        <button
+          class="top-avatar"
+          (click)="showToast('Profile menu opened')"
+          aria-label="Open profile"
+        >
+          JD
+        </button>
       </div>
     </header>
 
     <div class="content">
-      <section class="page-heading">
-        <div class="page-title-live">
-          <span class="live-pulse"><i></i></span>
-          <div>
-            <h1>Live Feed</h1>
-            <p>Real-time activity across your workspace</p>
-          </div>
-        </div>
-      </section>
+      @switch (activePage()) {
+        @case ('live-feed') {
+          <section class="kpi-grid" aria-label="Live Feed summary">
+            <article class="kpi-card green-card">
+              <span class="kpi-icon"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 13h3l2-7 4 12 2-5h5" /></svg
+              ></span>
+              <div>
+                <p>Total Activity</p>
+                <strong>1,429</strong><small><b>+12.4%</b> from last week</small>
+              </div>
+            </article>
+            <article class="kpi-card lime-card">
+              <span class="kpi-icon"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <path d="m3 7 9 6 9-6" /></svg
+              ></span>
+              <div>
+                <p>Email Opened</p>
+                <strong>824</strong><small><b>+8.2%</b> from last week</small>
+              </div>
+            </article>
+            <article class="kpi-card teal-card">
+              <span class="kpi-icon"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"
+                  /></svg
+              ></span>
+              <div>
+                <p>Called</p>
+                <strong>312</strong><small><b>+5.7%</b> from last week</small>
+              </div>
+            </article>
+          </section>
 
-      <section class="stats-grid" aria-label="Activity summary">
-        <article>
-          <div class="stat-icon indigo">↗</div>
-          <div><span>Total activity</span><strong>1,429</strong><small class="positive">↑ 12.4% <em>vs last
-                week</em></small></div>
-        </article>
-        <article>
-          <div class="stat-icon green">✉</div>
-          <div><span>Emails opened</span><strong>824</strong><small class="positive">↑ 8.2% <em>vs last
-                week</em></small></div>
-        </article>
-        <article>
-          <div class="stat-icon amber">↩</div>
-          <div><span>Replies received</span><strong>86</strong><small class="positive">↑ 18.6% <em>vs last
-                week</em></small></div>
-        </article>
-        <article>
-          <div class="stat-icon blue">♙</div>
-          <div><span>New prospects</span><strong>124</strong><small class="neutral">— 0.8% <em>vs last week</em></small>
-          </div>
-        </article>
-      </section>
-
-      <section class="activity-card" id="live-feed">
-        <div class="card-top">
-          <div>
-            <h2>Recent activity</h2>
-            <p>Events appear here in real time across your workspace.</p>
-          </div>
-          <label class="live-toggle"><span class="live-dot"></span> Live updates <input type="checkbox"
-              [checked]="liveUpdates()" (change)="liveUpdates.set(!liveUpdates())"><i></i></label>
-        </div>
-
-        <div class="toolbar">
-          <label class="search-box"><span>⌕</span><input type="search" placeholder="Search activity..."
-              [ngModel]="search()" (ngModelChange)="search.set($event)"><kbd>⌘ K</kbd></label>
-          <div class="filters" aria-label="Filter activity type">
-            <button [class.selected]="activeType() === 'all'" (click)="setFilter('all')">All activity</button>
-            <button [class.selected]="activeType() === 'email'" (click)="setFilter('email')">Emails</button>
-            <button [class.selected]="activeType() === 'prospect'" (click)="setFilter('prospect')">Prospects</button>
-            <button [class.selected]="activeType() === 'campaign'" (click)="setFilter('campaign')">Campaigns</button>
-            <button [class.selected]="activeType() === 'system'" (click)="setFilter('system')">System</button>
-          </div>
-          <button class="date-filter">▣ <span>Last 7 days</span>⌄</button>
-        </div>
-
-        <div class="feed">
-          @if (filteredActivities().length === 0) {
-          <div class="empty-state">
-            <div>⌕</div>
-            <h3>No activity found</h3>
-            <p>Try another search or clear your filters.</p><button (click)="clearFilters()">Clear filters</button>
-          </div>
-          }
-          @for (group of activityGroups; track group) {
-          @if (groupedActivities()[group].length) {
-          <div class="date-heading"><span>{{ group }}</span><i></i></div>
-          @for (activity of groupedActivities()[group]; track activity.id) {
-          <article class="activity-row">
-            <div class="event-icon" [class]="'event-icon ' + activity.type">
-              @switch (activity.type) { @case ('email') { ✉ } @case ('prospect') { ♙ } @case ('campaign') { ◉ } @default
-              { ✓ } }
+          <section class="data-card live-activity-card">
+            <div class="data-card-title">
+              <div>
+                <h2>Recent Activity</h2>
+                <p>Latest prospect engagement across your workspace.</p>
+              </div>
+              <button class="export-button" (click)="exportLiveFeed()">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
+                  <path d="M5 19h14" />
+                </svg>
+                Export Excel
+              </button>
             </div>
-            <div class="activity-copy">
-              <h3>{{ activity.title }}</h3>
-              <p>{{ activity.description }}</p>
-              <div class="actor"><span class="mini-avatar">{{ activity.initials }}</span><span>{{ activity.actor
-                  }}</span></div>
+            <div class="table-toolbar">
+              <div class="filter-wrap">
+                <button
+                  class="filter-button"
+                  [class.active]="filterOpen()"
+                  (click)="toggleFilterPanel()"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 6h16M7 12h10m-7 6h4" />
+                  </svg>
+                  Filter
+                  @if (activeFilterCount()) {
+                    <span class="filter-count">{{ activeFilterCount() }}</span>
+                  }
+                </button>
+                @if (filterOpen()) {
+                  <div class="filter-panel">
+                    <label
+                      >Activity type
+                      <select
+                        [ngModel]="activityFilter()"
+                        (ngModelChange)="activityFilter.set($event)"
+                      >
+                        <option>All</option>
+                        <option>Email opened</option>
+                        <option>Called</option>
+                        <option>Follow-up</option>
+                        <option>New prospect</option>
+                      </select>
+                    </label>
+                    <label
+                      >Status
+                      <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+                        <option>All</option>
+                        <option>Completed</option>
+                        <option>Pending</option>
+                        <option>In progress</option>
+                      </select>
+                    </label>
+                    <div>
+                      <button class="text-button" (click)="resetFilters()">Reset</button
+                      ><button class="apply-button" (click)="applyFilters()">Apply filters</button>
+                    </div>
+                  </div>
+                }
+              </div>
             </div>
-            <div class="activity-meta"><span class="status" [class]="'status ' + activity.type">{{ activity.status
-                }}</span><time>{{ activity.time }}</time><button aria-label="More options">•••</button></div>
-          </article>
-          }
-          }
-          }
-        </div>
-        @if (filteredActivities().length > 0) { <button class="load-more">Load more activity <span>↓</span></button> }
-      </section>
+
+            <div class="table-scroll">
+              <table
+                class="activity-table lead-feed-table"
+                (mouseover)="showTableTooltip($event)"
+                (mouseleave)="hideTableTooltip()"
+              >
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th>Address</th>
+                    <th>Zipcode</th>
+                    <th>Status</th>
+                    <th>Open Date &amp; Time</th>
+                    <th>Created Date &amp; Time</th>
+                    <th class="action-heading">View</th>
+                    <th class="action-heading">Call Now</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (lead of paginatedLeadRows(); track lead.id) {
+                    <tr>
+                      <td [attr.data-tooltip]="lead.displayId">
+                        <strong class="lead-id">{{ lead.displayId }}</strong>
+                      </td>
+                      <td [attr.data-tooltip]="lead.name">
+                        <span class="person-cell"
+                          ><i>{{ lead.name.slice(0, 1) }}</i
+                          >{{ lead.name }}</span
+                        >
+                      </td>
+                      <td [attr.data-tooltip]="lead.type">
+                        <span
+                          class="activity-type"
+                          [class.called]="lead.type === 'Called'"
+                          [class.follow-up]="lead.type === 'Follow-up'"
+                          [class.new-prospect]="lead.type === 'New prospect'"
+                          >{{ lead.type }}</span
+                        >
+                      </td>
+                      <td [attr.data-tooltip]="lead.phone">
+                        <a class="contact-link" [href]="'tel:' + lead.phone">{{ lead.phone }}</a>
+                      </td>
+                      <td [attr.data-tooltip]="lead.email">
+                        <a class="contact-link email-link" [href]="'mailto:' + lead.email">{{
+                          lead.email
+                        }}</a>
+                      </td>
+                      <td class="address-cell" [attr.data-tooltip]="lead.address">
+                        {{ lead.address }}
+                      </td>
+                      <td [attr.data-tooltip]="lead.zipcode">{{ lead.zipcode }}</td>
+                      <td [attr.data-tooltip]="lead.status">
+                        <span
+                          class="status-pill"
+                          [class.pending]="lead.status === 'Pending'"
+                          [class.in-progress]="lead.status === 'In progress'"
+                          ><i></i>{{ lead.status }}</span
+                        >
+                      </td>
+                      <td class="date-cell" [attr.data-tooltip]="lead.openedAt">
+                        {{ lead.openedAt }}
+                      </td>
+                      <td class="date-cell" [attr.data-tooltip]="lead.createdAt">
+                        {{ lead.createdAt }}
+                      </td>
+                      <td
+                        class="action-cell"
+                        [attr.data-tooltip]="'Preview email for ' + lead.name"
+                      >
+                        <button
+                          class="view-email-button"
+                          (click)="openEmailDetails(lead)"
+                          [attr.aria-label]="'View email opened by ' + lead.name"
+                          title="View opened email"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+                            <circle cx="12" cy="12" r="2.5" />
+                          </svg>
+                        </button>
+                      </td>
+                      <td
+                        class="action-cell"
+                        [attr.data-tooltip]="'Call ' + lead.name + ' at ' + lead.phone"
+                      >
+                        <a
+                          class="call-now-button"
+                          [href]="'tel:' + lead.phone"
+                          [attr.aria-label]="'Call ' + lead.name + ' now'"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"
+                            />
+                          </svg>
+                          <span>Call</span>
+                        </a>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="12" class="empty-table">No leads match the selected filters.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="pagination">
+              <p>
+                Showing <strong>{{ displayedStart() }}</strong
+                >–<strong>{{ displayedEnd() }}</strong> of
+                <strong>{{ filteredActivities().length }}</strong>
+              </p>
+              <div>
+                <button
+                  (click)="goToPage(currentPage() - 1)"
+                  [disabled]="currentPage() === 1"
+                  aria-label="Previous page"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+                </button>
+                @for (page of pageNumbers(); track page) {
+                  <button [class.current]="page === currentPage()" (click)="goToPage(page)">
+                    {{ page }}
+                  </button>
+                }
+                <button
+                  (click)="goToPage(currentPage() + 1)"
+                  [disabled]="currentPage() === totalPages()"
+                  aria-label="Next page"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                </button>
+              </div>
+            </div>
+          </section>
+        }
+
+        @case ('prospects') {
+          <section class="data-card prospects-table-card">
+            <div class="data-card-title">
+              <div>
+                <h2>All Prospects</h2>
+                <p>View and manage every prospect in your workspace.</p>
+              </div>
+              <button class="export-button" (click)="exportProspects()">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
+                  <path d="M5 19h14" />
+                </svg>
+                Export Excel
+              </button>
+            </div>
+
+            <div class="table-toolbar prospects-toolbar">
+              <div class="filter-wrap">
+                <button
+                  class="filter-button"
+                  [class.active]="prospectFilterOpen()"
+                  (click)="toggleProspectFilterPanel()"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 6h16M7 12h10m-7 6h4" />
+                  </svg>
+                  Filter
+                  @if (activeProspectFilterCount()) {
+                    <span class="filter-count">{{ activeProspectFilterCount() }}</span>
+                  }
+                </button>
+                @if (prospectFilterOpen()) {
+                  <div class="filter-panel">
+                    <label
+                      >Prospect type
+                      <select
+                        [ngModel]="prospectTypeFilter()"
+                        (ngModelChange)="prospectTypeFilter.set($event)"
+                      >
+                        <option>All</option>
+                        <option>Email opened</option>
+                        <option>Called</option>
+                        <option>Follow-up</option>
+                        <option>New prospect</option>
+                      </select>
+                    </label>
+                    <label
+                      >Status
+                      <select
+                        [ngModel]="prospectStatusFilter()"
+                        (ngModelChange)="prospectStatusFilter.set($event)"
+                      >
+                        <option>All</option>
+                        <option>Ready</option>
+                        <option>Processing</option>
+                        <option>Completed</option>
+                      </select>
+                    </label>
+                    <div>
+                      <button class="text-button" (click)="resetProspectFilters()">Reset</button
+                      ><button class="apply-button" (click)="applyProspectFilters()"
+                        >Apply filters</button
+                      >
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table
+                class="activity-table prospects-table"
+                (mouseover)="showTableTooltip($event)"
+                (mouseleave)="hideTableTooltip()"
+              >
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Phone #</th>
+                    <th>Email</th>
+                    <th>Address</th>
+                    <th>ZipCode</th>
+                    <th>Status</th>
+                    <th>Created Date</th>
+                    <th class="action-heading">View</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (prospect of paginatedProspectRows(); track prospect.id) {
+                    <tr>
+                      <td [attr.data-tooltip]="prospect.displayId">
+                        <strong class="lead-id">{{ prospect.displayId }}</strong>
+                      </td>
+                      <td [attr.data-tooltip]="prospect.name">
+                        <span class="person-cell"
+                          ><i>{{ prospect.name.slice(0, 1) }}</i
+                          >{{ prospect.name }}</span
+                        >
+                      </td>
+                      <td [attr.data-tooltip]="prospect.type">
+                        <span
+                          class="activity-type"
+                          [class.called]="prospect.type === 'Called'"
+                          [class.follow-up]="prospect.type === 'Follow-up'"
+                          [class.new-prospect]="prospect.type === 'New prospect'"
+                          >{{ prospect.type }}</span
+                        >
+                      </td>
+                      <td [attr.data-tooltip]="prospect.phone">
+                        <a class="contact-link" [href]="'tel:' + prospect.phone">{{
+                          prospect.phone
+                        }}</a>
+                      </td>
+                      <td [attr.data-tooltip]="prospect.email">
+                        <a class="contact-link email-link" [href]="'mailto:' + prospect.email">{{
+                          prospect.email
+                        }}</a>
+                      </td>
+                      <td class="address-cell" [attr.data-tooltip]="prospect.address">
+                        {{ prospect.address }}
+                      </td>
+                      <td [attr.data-tooltip]="prospect.zipcode">{{ prospect.zipcode }}</td>
+                      <td [attr.data-tooltip]="prospect.status">
+                        <span
+                          class="status-pill prospect-status"
+                          [class.ready]="prospect.status === 'Ready'"
+                          [class.processing]="prospect.status === 'Processing'"
+                          ><i></i>{{ prospect.status }}</span
+                        >
+                      </td>
+                      <td class="date-cell" [attr.data-tooltip]="prospect.createdAt">
+                        {{ prospect.createdAt }}
+                      </td>
+                      <td
+                        class="action-cell"
+                        [attr.data-tooltip]="'Preview email for ' + prospect.name"
+                      >
+                        <button
+                          class="view-email-button prospect-email-button"
+                          (click)="openEmailDetails(prospect)"
+                          [attr.aria-label]="'View email for ' + prospect.name"
+                          title="View email"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+                            <circle cx="12" cy="12" r="2.5" />
+                          </svg>
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="pagination">
+              <p>
+                Showing <strong>{{ prospectDisplayedStart() }}</strong
+                >–<strong>{{ prospectDisplayedEnd() }}</strong> of
+                <strong>{{ filteredProspectRows().length }}</strong>
+              </p>
+              <div>
+                <button
+                  (click)="goToProspectPage(prospectCurrentPage() - 1)"
+                  [disabled]="prospectCurrentPage() === 1"
+                  aria-label="Previous prospects page"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+                </button>
+                @for (page of prospectPageNumbers(); track page) {
+                  <button
+                    [class.current]="page === prospectCurrentPage()"
+                    (click)="goToProspectPage(page)"
+                  >
+                    {{ page }}
+                  </button>
+                }
+                <button
+                  (click)="goToProspectPage(prospectCurrentPage() + 1)"
+                  [disabled]="prospectCurrentPage() === prospectTotalPages()"
+                  aria-label="Next prospects page"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                </button>
+              </div>
+            </div>
+          </section>
+        }
+
+        @case ('scraper') {
+          <section class="page-heading">
+            <div>
+              <span class="eyebrow">Lead discovery</span>
+              <h1>Scraper</h1>
+              <p>Find and collect new prospect information for your workspace.</p>
+            </div>
+          </section>
+          <section class="data-card simple-page-card scraper-card">
+            <div class="data-card-title">
+              <div>
+                <h2>Scraper Workspace</h2>
+                <p>Your scraper configuration and collected leads will appear here.</p>
+              </div>
+            </div>
+            <div class="scraper-placeholder">
+              <span class="log-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m16 16 5 5M8 8h6M8 11h4M8 14h2" />
+                </svg>
+              </span>
+              <div>
+                <strong>Ready for scraper setup</strong>
+                <p>Add your scraper source and fields here when the configuration is available.</p>
+              </div>
+            </div>
+          </section>
+        }
+
+        @case ('activity-logs') {
+          <section class="page-heading">
+            <div>
+              <span class="eyebrow">Workspace history</span>
+              <h1>Activity Logs</h1>
+              <p>A complete audit trail of account and team actions.</p>
+            </div>
+            <button class="secondary-button" (click)="showToast('Activity log exported')">
+              Export log
+            </button>
+          </section>
+          <section class="data-card simple-page-card">
+            <div class="data-card-title">
+              <div>
+                <h2>Workspace Log</h2>
+                <p>System events and user changes from the last 30 days.</p>
+              </div>
+            </div>
+            <div class="log-list">
+              @for (activity of activities.slice(0, 8); track activity.id) {
+                <article>
+                  <span class="log-icon"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M4 13h3l2-7 4 12 2-5h5" /></svg
+                  ></span>
+                  <div>
+                    <strong>{{ activity.activity }}</strong>
+                    <p>
+                      {{ activity.owner }} updated {{ activity.prospect }} at
+                      {{ activity.company }}.
+                    </p>
+                  </div>
+                  <time>{{ activity.date }}</time>
+                </article>
+              }
+            </div>
+          </section>
+        }
+
+        @case ('settings') {
+          <section class="page-heading">
+            <div>
+              <span class="eyebrow">Account preferences</span>
+              <h1>Settings</h1>
+              <p>Configure your workspace experience and notifications.</p>
+            </div>
+          </section>
+          <div class="settings-grid">
+            <section class="settings-card">
+              <h2>Appearance</h2>
+              <p>Choose how Energy Center looks on this device.</p>
+              <div class="setting-row">
+                <div><strong>Dark mode</strong><span>Use a darker color palette.</span></div>
+                <button
+                  class="switch"
+                  [class.on]="darkMode()"
+                  (click)="toggleTheme()"
+                  aria-label="Toggle dark mode"
+                >
+                  <i></i>
+                </button>
+              </div>
+            </section>
+            <section class="settings-card">
+              <h2>Notifications</h2>
+              <p>Decide which updates you want to receive.</p>
+              <div class="setting-row">
+                <div>
+                  <strong>Email notifications</strong><span>Daily prospect activity digest.</span>
+                </div>
+                <button
+                  class="switch"
+                  [class.on]="emailNotifications()"
+                  (click)="toggleEmailNotifications()"
+                  aria-label="Toggle email notifications"
+                >
+                  <i></i>
+                </button>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <strong>Live notifications</strong><span>Real-time alerts inside the app.</span>
+                </div>
+                <button
+                  class="switch"
+                  [class.on]="liveNotifications()"
+                  (click)="toggleLiveNotifications()"
+                  aria-label="Toggle live notifications"
+                >
+                  <i></i>
+                </button>
+              </div>
+            </section>
+            <section class="settings-card account-card">
+              <h2>Account</h2>
+              <p>Your workspace profile details.</p>
+              <div class="account-profile">
+                <span class="avatar large">JD</span>
+                <div><strong>James Davis</strong><span>james&#64;energycenter.com</span></div>
+                <button class="secondary-button" (click)="showToast('Profile editor opened')">
+                  Edit profile
+                </button>
+              </div>
+            </section>
+          </div>
+        }
+      }
     </div>
   </main>
 
-  @if (toast()) { <div class="toast"><span>✓</span>{{ toast() }}</div> }
+  @if (tableTooltip(); as tooltip) {
+    <div
+      class="table-data-tooltip"
+      role="tooltip"
+      [style.left.px]="tooltip.x"
+      [style.top.px]="tooltip.y"
+    >
+      {{ tooltip.text }}
+    </div>
+  }
+
+  @if (selectedLead(); as lead) {
+    <div class="modal-backdrop" (click)="closeEmailDetails()">
+      <section
+        class="email-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="email-modal-title"
+        (click)="$event.stopPropagation()"
+      >
+        <header class="modal-header">
+          <div class="modal-title-group">
+            <span class="modal-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <path d="m3 7 9 6 9-6" />
+              </svg>
+            </span>
+            <div>
+              <span class="modal-eyebrow">{{
+                activePage() === 'prospects' ? 'Prospect email' : 'Email opened'
+              }}</span>
+              <h2 id="email-modal-title">
+                {{ emailEditMode() ? 'Edit email for' : 'Email sent to' }} {{ lead.name }}
+              </h2>
+            </div>
+          </div>
+          <button
+            class="modal-close"
+            (click)="closeEmailDetails()"
+            aria-label="Close email details"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        </header>
+
+        <div class="email-metadata">
+          <div>
+            <span>Lead ID</span><strong>{{ lead.displayId }}</strong>
+          </div>
+          <div>
+            <span>Recipient</span><strong>{{ lead.email }}</strong>
+          </div>
+          <div>
+            <span>Sent</span><strong>{{ lead.createdAt }}</strong>
+          </div>
+          <div>
+            @if (activePage() === 'prospects') {
+              <span>Status</span><strong class="opened-value"><i></i>{{ lead.status }}</strong>
+            } @else {
+              <span>Opened</span><strong class="opened-value"><i></i>{{ lead.openedAt }}</strong>
+            }
+          </div>
+        </div>
+
+        <div class="email-message" [class.editing]="emailEditMode()">
+          <div class="message-heading">
+            <img src="energy-center-logo.webp" alt="Energy Center USA" />
+            <span>{{ emailEditMode() ? 'Edit email' : 'Email preview' }}</span>
+          </div>
+
+          @if (activePage() === 'prospects' && emailEditMode()) {
+            <div class="email-editor">
+              <label>
+                <span>Recipient email</span>
+                <input
+                  type="email"
+                  name="recipient"
+                  [ngModel]="emailDraftRecipient()"
+                  (ngModelChange)="emailDraftRecipient.set($event)"
+                  placeholder="recipient@example.com"
+                />
+              </label>
+              <label>
+                <span>Subject</span>
+                <input
+                  type="text"
+                  name="subject"
+                  [ngModel]="emailDraftSubject()"
+                  (ngModelChange)="emailDraftSubject.set($event)"
+                  placeholder="Email subject"
+                />
+              </label>
+              <label>
+                <span>Email body</span>
+                <textarea
+                  name="emailBody"
+                  rows="8"
+                  [ngModel]="emailDraftBody()"
+                  (ngModelChange)="emailDraftBody.set($event)"
+                  placeholder="Write the prospect email..."
+                ></textarea>
+              </label>
+            </div>
+          } @else {
+            <div class="message-addresses">
+              <p><span>From</span> Energy Center USA &lt;outreach&#64;energycenterusa.com&gt;</p>
+              <p><span>To</span> {{ lead.name }} &lt;{{ lead.email }}&gt;</p>
+            </div>
+            <h3>{{ lead.emailSubject }}</h3>
+            <p>Hi {{ lead.name.split(' ')[0] }},</p>
+            <p>{{ lead.emailPreview }}</p>
+            <p>Best regards,<br /><strong>Energy Center USA Team</strong></p>
+          }
+        </div>
+
+        <footer class="modal-footer">
+          <span
+            ><i></i>
+            {{
+              activePage() === 'prospects'
+                ? emailEditMode()
+                  ? 'Editing email draft'
+                  : 'Email ready to review'
+                : 'Open tracked successfully'
+            }}</span
+          >
+          <div class="modal-footer-actions">
+            @if (activePage() === 'prospects' && emailEditMode()) {
+              <button class="secondary-button" (click)="cancelEmailEdit()">Cancel</button>
+              <button class="apply-button save-email-button" (click)="saveEditedEmail()">
+                Save email
+              </button>
+            } @else if (activePage() === 'prospects') {
+              <button class="secondary-button edit-email-button" (click)="startEmailEdit()">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                </svg>
+                Edit email
+              </button>
+              <button class="apply-button send-email-button" (click)="sendProspectEmail()">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m22 2-7 20-4-9-9-4Z" />
+                  <path d="M22 2 11 13" />
+                </svg>
+                Send email
+              </button>
+              <button class="secondary-button" (click)="closeEmailDetails()">Close</button>
+            } @else {
+              <button class="apply-button" (click)="closeEmailDetails()">Close</button>
+            }
+          </div>
+        </footer>
+      </section>
+    </div>
+  }
+
+  @if (toast()) {
+    <div class="toast"><span>✓</span>{{ toast() }}</div>
+  }
 </div>

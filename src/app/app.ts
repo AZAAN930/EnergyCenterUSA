@@ -2,19 +2,52 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-type ActivityType = 'email' | 'prospect' | 'system' | 'campaign';
-type ActivityGroup = 'Today' | 'Yesterday';
+type Page = 'live-feed' | 'prospects' | 'scraper' | 'activity-logs' | 'settings';
+type ActivityType = 'Email opened' | 'Called' | 'Follow-up' | 'New prospect';
+type ActivityStatus = 'Completed' | 'Pending' | 'In progress';
+type ProspectStatus = 'Ready' | 'Processing' | 'Completed';
 
 interface Activity {
   id: number;
+  date: string;
+  prospect: string;
+  company: string;
+  activity: ActivityType;
+  channel: string;
+  status: ActivityStatus;
+  owner: string;
+}
+
+interface LeadFeedRow {
+  id: number;
+  displayId: string;
+  name: string;
   type: ActivityType;
-  title: string;
-  description: string;
-  actor: string;
-  initials: string;
-  time: string;
-  group: ActivityGroup;
-  status?: string;
+  phone: string;
+  email: string;
+  address: string;
+  zipcode: string;
+  status: ActivityStatus;
+  openedAt: string;
+  createdAt: string;
+  emailSubject: string;
+  emailPreview: string;
+}
+
+interface EmailDraft {
+  email: string;
+  emailSubject: string;
+  emailPreview: string;
+}
+
+interface ProspectRow extends Omit<LeadFeedRow, 'status'> {
+  status: ProspectStatus;
+}
+
+interface TableTooltip {
+  text: string;
+  x: number;
+  y: number;
 }
 
 @Component({
@@ -24,53 +57,649 @@ interface Activity {
   styleUrl: './app.scss',
 })
 export class App {
-  protected readonly activityGroups: ActivityGroup[] = ['Today', 'Yesterday'];
-  protected readonly search = signal('');
-  protected readonly activeType = signal<'all' | ActivityType>('all');
+  protected readonly activePage = signal<Page>('live-feed');
+  protected readonly sidebarCollapsed = signal(false);
   protected readonly mobileMenuOpen = signal(false);
-  protected readonly liveUpdates = signal(true);
+  protected readonly darkMode = signal(false);
+  protected readonly filterOpen = signal(false);
+  protected readonly activityFilter = signal<'All' | ActivityType>('All');
+  protected readonly statusFilter = signal<'All' | ActivityStatus>('All');
+  protected readonly prospectFilterOpen = signal(false);
+  protected readonly prospectTypeFilter = signal<'All' | ActivityType>('All');
+  protected readonly prospectStatusFilter = signal<'All' | ProspectStatus>('All');
+  protected readonly currentPage = signal(1);
+  protected readonly prospectCurrentPage = signal(1);
+  protected readonly pageSize = 21;
   protected readonly toast = signal('');
+  protected readonly emailNotifications = signal(true);
+  protected readonly liveNotifications = signal(true);
+  protected readonly selectedLead = signal<LeadFeedRow | ProspectRow | null>(null);
+  protected readonly emailEditMode = signal(false);
+  protected readonly emailDraftRecipient = signal('');
+  protected readonly emailDraftSubject = signal('');
+  protected readonly emailDraftBody = signal('');
+  protected readonly tableTooltip = signal<TableTooltip | null>(null);
+  private readonly prospectEmailOverrides = signal<Record<number, EmailDraft>>({});
 
   protected readonly activities: Activity[] = [
-    { id: 1, type: 'email', title: 'Email opened', description: '“A smarter way to cut your energy costs” was opened by Olivia Martin.', actor: 'Olivia Martin', initials: 'OM', time: '2 min ago', group: 'Today', status: 'Opened' },
-    { id: 2, type: 'prospect', title: 'New prospect added', description: 'Ethan Brooks from Northstar Manufacturing was added to Qualified Leads.', actor: 'Ethan Brooks', initials: 'EB', time: '18 min ago', group: 'Today', status: 'New lead' },
-    { id: 3, type: 'campaign', title: 'Campaign launched', description: 'Q3 Commercial Solar Outreach was sent to 248 prospects.', actor: 'You', initials: 'JD', time: '45 min ago', group: 'Today', status: 'Sending' },
-    { id: 4, type: 'email', title: 'Prospect replied', description: 'Sophia Chen replied: “I’d like to learn more about the installation timeline.”', actor: 'Sophia Chen', initials: 'SC', time: '1 hr ago', group: 'Today', status: 'Replied' },
-    { id: 5, type: 'prospect', title: 'Prospect moved', description: 'Liam Carter moved from Contacted to Meeting Booked.', actor: 'Liam Carter', initials: 'LC', time: '2 hrs ago', group: 'Today', status: 'Updated' },
-    { id: 6, type: 'system', title: 'List import completed', description: '96 of 100 contacts from commercial_leads_aug.csv imported successfully.', actor: 'System', initials: 'SY', time: '3 hrs ago', group: 'Today', status: 'Complete' },
-    { id: 7, type: 'email', title: 'Email bounced', description: 'Delivery to alex@greenpeak.example failed due to an invalid address.', actor: 'Alex Morgan', initials: 'AM', time: 'Yesterday, 4:32 PM', group: 'Yesterday', status: 'Bounced' },
-    { id: 8, type: 'campaign', title: 'Campaign paused', description: 'Midwest Energy Audit campaign was paused by you.', actor: 'You', initials: 'JD', time: 'Yesterday, 2:18 PM', group: 'Yesterday', status: 'Paused' },
+    {
+      id: 1,
+      date: 'Aug 12, 9:42 AM',
+      prospect: 'Olivia Martin',
+      company: 'Northstar Energy',
+      activity: 'Email opened',
+      channel: 'Email',
+      status: 'Completed',
+      owner: 'James Davis',
+    },
+    {
+      id: 2,
+      date: 'Aug 12, 9:18 AM',
+      prospect: 'Ethan Brooks',
+      company: 'Apex Manufacturing',
+      activity: 'Called',
+      channel: 'Phone',
+      status: 'Completed',
+      owner: 'James Davis',
+    },
+    {
+      id: 3,
+      date: 'Aug 12, 8:56 AM',
+      prospect: 'Sophia Chen',
+      company: 'Clearwater Group',
+      activity: 'Follow-up',
+      channel: 'Email',
+      status: 'Pending',
+      owner: 'Maya Patel',
+    },
+    {
+      id: 4,
+      date: 'Aug 12, 8:31 AM',
+      prospect: 'Liam Carter',
+      company: 'Bright Grid LLC',
+      activity: 'New prospect',
+      channel: 'Website',
+      status: 'In progress',
+      owner: 'Maya Patel',
+    },
+    {
+      id: 5,
+      date: 'Aug 12, 8:04 AM',
+      prospect: 'Ava Robinson',
+      company: 'SunPeak Systems',
+      activity: 'Email opened',
+      channel: 'Email',
+      status: 'Completed',
+      owner: 'James Davis',
+    },
+    {
+      id: 6,
+      date: 'Aug 11, 5:46 PM',
+      prospect: 'Noah Wilson',
+      company: 'Evergreen Foods',
+      activity: 'Called',
+      channel: 'Phone',
+      status: 'Pending',
+      owner: 'Daniel Kim',
+    },
+    {
+      id: 7,
+      date: 'Aug 11, 4:22 PM',
+      prospect: 'Isabella Moore',
+      company: 'Metro Properties',
+      activity: 'Follow-up',
+      channel: 'LinkedIn',
+      status: 'In progress',
+      owner: 'Daniel Kim',
+    },
+    {
+      id: 8,
+      date: 'Aug 11, 3:51 PM',
+      prospect: 'Lucas Taylor',
+      company: 'Union Logistics',
+      activity: 'Email opened',
+      channel: 'Email',
+      status: 'Completed',
+      owner: 'Maya Patel',
+    },
+    {
+      id: 9,
+      date: 'Aug 11, 2:39 PM',
+      prospect: 'Mia Anderson',
+      company: 'Harbor Health',
+      activity: 'New prospect',
+      channel: 'Referral',
+      status: 'In progress',
+      owner: 'James Davis',
+    },
+    {
+      id: 10,
+      date: 'Aug 11, 1:14 PM',
+      prospect: 'Henry Thomas',
+      company: 'Stonebridge Inc.',
+      activity: 'Called',
+      channel: 'Phone',
+      status: 'Completed',
+      owner: 'Daniel Kim',
+    },
+    {
+      id: 11,
+      date: 'Aug 11, 11:48 AM',
+      prospect: 'Amelia Jackson',
+      company: 'Oak & Co.',
+      activity: 'Email opened',
+      channel: 'Email',
+      status: 'Completed',
+      owner: 'Maya Patel',
+    },
+    {
+      id: 12,
+      date: 'Aug 11, 10:06 AM',
+      prospect: 'Jack White',
+      company: 'Summit Retail',
+      activity: 'Follow-up',
+      channel: 'Email',
+      status: 'Pending',
+      owner: 'James Davis',
+    },
+    {
+      id: 13,
+      date: 'Aug 10, 4:44 PM',
+      prospect: 'Harper Harris',
+      company: 'Cobalt Labs',
+      activity: 'New prospect',
+      channel: 'Website',
+      status: 'In progress',
+      owner: 'Maya Patel',
+    },
+    {
+      id: 14,
+      date: 'Aug 10, 3:20 PM',
+      prospect: 'Leo Martin',
+      company: 'Pioneer Works',
+      activity: 'Called',
+      channel: 'Phone',
+      status: 'Completed',
+      owner: 'Daniel Kim',
+    },
+    {
+      id: 15,
+      date: 'Aug 10, 1:32 PM',
+      prospect: 'Evelyn Thompson',
+      company: 'Silverline Partners',
+      activity: 'Email opened',
+      channel: 'Email',
+      status: 'Completed',
+      owner: 'James Davis',
+    },
+    {
+      id: 16,
+      date: 'Aug 10, 11:05 AM',
+      prospect: 'Mateo Garcia',
+      company: 'Urban Solar',
+      activity: 'Follow-up',
+      channel: 'LinkedIn',
+      status: 'Pending',
+      owner: 'Maya Patel',
+    },
+    {
+      id: 17,
+      date: 'Aug 10, 9:47 AM',
+      prospect: 'Luna Martinez',
+      company: 'Terra Solutions',
+      activity: 'New prospect',
+      channel: 'Referral',
+      status: 'In progress',
+      owner: 'Daniel Kim',
+    },
+    {
+      id: 18,
+      date: 'Aug 9, 4:18 PM',
+      prospect: 'Theodore Lee',
+      company: 'Pacific Commerce',
+      activity: 'Called',
+      channel: 'Phone',
+      status: 'Completed',
+      owner: 'James Davis',
+    },
+    {
+      id: 19,
+      date: 'Aug 9, 3:42 PM',
+      prospect: 'Grace Walker',
+      company: 'Vertex Industries',
+      activity: 'Email opened',
+      channel: 'Email',
+      status: 'Completed',
+      owner: 'Maya Patel',
+    },
+    {
+      id: 20,
+      date: 'Aug 9, 2:16 PM',
+      prospect: 'Owen Hall',
+      company: 'Blue Ridge Foods',
+      activity: 'Follow-up',
+      channel: 'Email',
+      status: 'Pending',
+      owner: 'Daniel Kim',
+    },
+    {
+      id: 21,
+      date: 'Aug 9, 12:51 PM',
+      prospect: 'Chloe Allen',
+      company: 'Nova Energy Group',
+      activity: 'Called',
+      channel: 'Phone',
+      status: 'Completed',
+      owner: 'James Davis',
+    },
+    {
+      id: 22,
+      date: 'Aug 9, 11:33 AM',
+      prospect: 'Julian Young',
+      company: 'Horizon Markets',
+      activity: 'New prospect',
+      channel: 'Website',
+      status: 'In progress',
+      owner: 'Maya Patel',
+    },
+    {
+      id: 23,
+      date: 'Aug 9, 10:24 AM',
+      prospect: 'Nora King',
+      company: 'Greenway Services',
+      activity: 'Email opened',
+      channel: 'Email',
+      status: 'Completed',
+      owner: 'Daniel Kim',
+    },
+    {
+      id: 24,
+      date: 'Aug 9, 9:08 AM',
+      prospect: 'Samuel Wright',
+      company: 'Crescent Supply',
+      activity: 'Called',
+      channel: 'Phone',
+      status: 'Pending',
+      owner: 'James Davis',
+    },
   ];
 
   protected readonly filteredActivities = computed(() => {
-    const query = this.search().trim().toLowerCase();
-    const type = this.activeType();
-    return this.activities.filter((activity) => {
-      const matchesType = type === 'all' || activity.type === type;
-      const matchesQuery = !query || `${activity.title} ${activity.description} ${activity.actor}`.toLowerCase().includes(query);
-      return matchesType && matchesQuery;
+    return this.activities.filter((item) => {
+      const activityMatches =
+        this.activityFilter() === 'All' || item.activity === this.activityFilter();
+      const statusMatches = this.statusFilter() === 'All' || item.status === this.statusFilter();
+      return activityMatches && statusMatches;
     });
   });
 
-  protected readonly groupedActivities = computed(() => ({
-    Today: this.filteredActivities().filter((item) => item.group === 'Today'),
-    Yesterday: this.filteredActivities().filter((item) => item.group === 'Yesterday'),
-  }));
+  protected readonly totalPages = computed(() =>
+    Math.max(1, Math.ceil(this.filteredActivities().length / this.pageSize)),
+  );
 
-  protected setFilter(type: 'all' | ActivityType): void { this.activeType.set(type); }
+  protected readonly paginatedLeadRows = computed(() => {
+    const start = (this.currentPage() - 1) * this.pageSize;
+    return this.filteredActivities()
+      .slice(start, start + this.pageSize)
+      .map((activity) => this.toLeadFeedRow(activity));
+  });
 
-  protected clearFilters(): void {
-    this.search.set('');
-    this.activeType.set('all');
+  protected readonly pageNumbers = computed(() =>
+    Array.from({ length: this.totalPages() }, (_, index) => index + 1),
+  );
+
+  protected readonly activeFilterCount = computed(
+    () => Number(this.activityFilter() !== 'All') + Number(this.statusFilter() !== 'All'),
+  );
+
+  protected readonly displayedStart = computed(() =>
+    this.filteredActivities().length ? (this.currentPage() - 1) * this.pageSize + 1 : 0,
+  );
+
+  protected readonly displayedEnd = computed(() =>
+    Math.min(this.currentPage() * this.pageSize, this.filteredActivities().length),
+  );
+
+  protected readonly prospectRows = computed(() =>
+    this.activities.map((activity) => this.toProspectRow(activity)),
+  );
+
+  protected readonly filteredProspectRows = computed(() =>
+    this.prospectRows().filter((prospect) => {
+      const typeMatches =
+        this.prospectTypeFilter() === 'All' || prospect.type === this.prospectTypeFilter();
+      const statusMatches =
+        this.prospectStatusFilter() === 'All' || prospect.status === this.prospectStatusFilter();
+      return typeMatches && statusMatches;
+    }),
+  );
+
+  protected readonly activeProspectFilterCount = computed(
+    () =>
+      Number(this.prospectTypeFilter() !== 'All') +
+      Number(this.prospectStatusFilter() !== 'All'),
+  );
+
+  protected readonly prospectTotalPages = computed(() =>
+    Math.max(1, Math.ceil(this.filteredProspectRows().length / this.pageSize)),
+  );
+
+  protected readonly paginatedProspectRows = computed(() => {
+    const start = (this.prospectCurrentPage() - 1) * this.pageSize;
+    return this.filteredProspectRows().slice(start, start + this.pageSize);
+  });
+
+  protected readonly prospectPageNumbers = computed(() =>
+    Array.from({ length: this.prospectTotalPages() }, (_, index) => index + 1),
+  );
+
+  protected readonly prospectDisplayedStart = computed(() =>
+    this.filteredProspectRows().length ? (this.prospectCurrentPage() - 1) * this.pageSize + 1 : 0,
+  );
+
+  protected readonly prospectDisplayedEnd = computed(() =>
+    Math.min(this.prospectCurrentPage() * this.pageSize, this.filteredProspectRows().length),
+  );
+
+  constructor() {
+    const savedTheme = window.localStorage.getItem('energy-center-theme');
+    const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    this.darkMode.set(savedTheme ? savedTheme === 'dark' : prefersDark);
+    document.documentElement.classList.toggle('dark-theme', this.darkMode());
   }
 
-  protected exportLogs(): void {
-    this.showToast(`${this.filteredActivities().length} activity logs exported`);
+  protected navigateTo(page: Page): void {
+    this.activePage.set(page);
+    this.mobileMenuOpen.set(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  protected markAllRead(): void { this.showToast('All activity marked as read'); }
+  protected toggleSidebar(): void {
+    if (window.innerWidth <= 820) {
+      this.mobileMenuOpen.update((value) => !value);
+      return;
+    }
+    this.sidebarCollapsed.update((value) => !value);
+  }
 
-  private showToast(message: string): void {
+  protected toggleTheme(): void {
+    this.darkMode.update((value) => !value);
+    document.documentElement.classList.toggle('dark-theme', this.darkMode());
+    window.localStorage.setItem('energy-center-theme', this.darkMode() ? 'dark' : 'light');
+  }
+
+  protected applyFilters(): void {
+    this.currentPage.set(1);
+    this.filterOpen.set(false);
+  }
+
+  protected toggleFilterPanel(): void {
+    this.filterOpen.update((value) => !value);
+  }
+
+  protected toggleProspectFilterPanel(): void {
+    this.prospectFilterOpen.update((value) => !value);
+  }
+
+  protected applyProspectFilters(): void {
+    this.prospectCurrentPage.set(1);
+    this.prospectFilterOpen.set(false);
+  }
+
+  protected resetProspectFilters(): void {
+    this.prospectTypeFilter.set('All');
+    this.prospectStatusFilter.set('All');
+    this.prospectCurrentPage.set(1);
+  }
+
+  protected toggleEmailNotifications(): void {
+    this.emailNotifications.update((value) => !value);
+  }
+
+  protected toggleLiveNotifications(): void {
+    this.liveNotifications.update((value) => !value);
+  }
+
+  protected resetFilters(): void {
+    this.activityFilter.set('All');
+    this.statusFilter.set('All');
+    this.currentPage.set(1);
+  }
+
+  protected goToPage(page: number): void {
+    if (page >= 1 && page <= this.totalPages()) {
+      this.currentPage.set(page);
+    }
+  }
+
+  protected goToProspectPage(page: number): void {
+    if (page >= 1 && page <= this.prospectTotalPages()) {
+      this.prospectCurrentPage.set(page);
+    }
+  }
+
+  protected showTableTooltip(event: MouseEvent): void {
+    const cell = (event.target as HTMLElement).closest<HTMLElement>('td[data-tooltip]');
+    const text = cell?.dataset['tooltip']?.trim();
+    if (!cell || !text) return;
+
+    const bounds = cell.getBoundingClientRect();
+    const x = Math.max(8, Math.min(bounds.left, window.innerWidth - 328));
+    this.tableTooltip.set({ text, x, y: bounds.bottom + 6 });
+  }
+
+  protected hideTableTooltip(): void {
+    this.tableTooltip.set(null);
+  }
+
+  protected exportLiveFeed(): void {
+    const rows = this.filteredActivities().map((activity) => {
+      const lead = this.toLeadFeedRow(activity);
+      return [
+        lead.displayId,
+        lead.name,
+        lead.type,
+        lead.phone,
+        lead.email,
+        lead.address,
+        lead.zipcode,
+        lead.status,
+        lead.openedAt,
+        lead.createdAt,
+      ];
+    });
+
+    this.downloadExcel(
+      'energy-center-live-feed.xls',
+      [
+        'ID',
+        'Name',
+        'Type',
+        'Phone',
+        'Email',
+        'Address',
+        'Zipcode',
+        'Status',
+        'Open Date & Time',
+        'Created Date & Time',
+      ],
+      rows,
+      'Live Feed',
+    );
+    this.showToast(`${rows.length} Live Feed records exported to Excel`);
+  }
+
+  protected exportProspects(): void {
+    const rows = this.filteredProspectRows().map((prospect) => [
+      prospect.displayId,
+      prospect.name,
+      prospect.type,
+      prospect.phone,
+      prospect.email,
+      prospect.address,
+      prospect.zipcode,
+      prospect.status,
+      prospect.createdAt,
+    ]);
+
+    this.downloadExcel(
+      'energy-center-prospects.xls',
+      ['ID', 'Name', 'Type', 'Phone #', 'Email', 'Address', 'ZipCode', 'Status', 'Created Date'],
+      rows,
+      'All Prospects',
+    );
+    this.showToast(`${rows.length} prospect records exported to Excel`);
+  }
+
+  protected openEmailDetails(lead: LeadFeedRow | ProspectRow): void {
+    this.hideTableTooltip();
+    this.selectedLead.set(lead);
+    this.emailEditMode.set(false);
+    this.resetEmailDraft(lead);
+  }
+
+  protected startEmailEdit(): void {
+    const lead = this.selectedLead();
+    if (!lead || this.activePage() !== 'prospects') return;
+    this.resetEmailDraft(lead);
+    this.emailEditMode.set(true);
+  }
+
+  protected cancelEmailEdit(): void {
+    const lead = this.selectedLead();
+    if (lead) this.resetEmailDraft(lead);
+    this.emailEditMode.set(false);
+  }
+
+  protected saveEditedEmail(): void {
+    const lead = this.selectedLead();
+    const email = this.emailDraftRecipient().trim();
+    const emailSubject = this.emailDraftSubject().trim();
+    const emailPreview = this.emailDraftBody().trim();
+
+    if (!lead || !email || !emailSubject || !emailPreview) {
+      this.showToast('Recipient, subject, and email body are required');
+      return;
+    }
+
+    const update: EmailDraft = { email, emailSubject, emailPreview };
+    this.prospectEmailOverrides.update((overrides) => ({
+      ...overrides,
+      [lead.id]: update,
+    }));
+    this.selectedLead.set({ ...lead, ...update });
+    this.emailEditMode.set(false);
+    this.showToast('Prospect email saved');
+  }
+
+  protected sendProspectEmail(): void {
+    const lead = this.selectedLead();
+    if (!lead || this.activePage() !== 'prospects') return;
+
+    this.closeEmailDetails();
+    this.showToast(`Email sent to ${lead.email}`);
+  }
+
+  protected closeEmailDetails(): void {
+    this.selectedLead.set(null);
+    this.emailEditMode.set(false);
+  }
+
+  private resetEmailDraft(lead: LeadFeedRow | ProspectRow): void {
+    this.emailDraftRecipient.set(lead.email);
+    this.emailDraftSubject.set(lead.emailSubject);
+    this.emailDraftBody.set(lead.emailPreview);
+  }
+
+  private toProspectRow(activity: Activity): ProspectRow {
+    const base = this.toLeadFeedRow(activity);
+    const statuses: ProspectStatus[] = ['Ready', 'Processing', 'Completed'];
+
+    const override = this.prospectEmailOverrides()[activity.id];
+
+    return {
+      ...base,
+      status: statuses[(activity.id - 1) % statuses.length],
+      email: override?.email ?? base.email,
+      emailSubject: override?.emailSubject ?? `Energy Center information for ${activity.prospect}`,
+      emailPreview: override?.emailPreview ?? base.emailPreview,
+    };
+  }
+
+  private toLeadFeedRow(activity: Activity): LeadFeedRow {
+    const zipcodes = ['85001', '77002', '92101', '33101', '10001', '60601', '80202', '98101'];
+    const addresses = [
+      '2400 West Sunrise Avenue, Phoenix, AZ',
+      '815 Market Street, Houston, TX',
+      '120 Harbor Drive, San Diego, CA',
+      '445 Ocean Boulevard, Miami, FL',
+      '91 Madison Avenue, New York, NY',
+      '630 Lake Street, Chicago, IL',
+      '1700 Blake Street, Denver, CO',
+      '720 Pine Street, Seattle, WA',
+    ];
+    const createdDates = [
+      'Aug 08, 2026 10:18 AM',
+      'Aug 07, 2026 2:44 PM',
+      'Aug 06, 2026 9:31 AM',
+      'Aug 05, 2026 4:12 PM',
+      'Aug 04, 2026 11:06 AM',
+      'Aug 03, 2026 1:37 PM',
+    ];
+    const subjectByType: Record<ActivityType, string> = {
+      'Email opened': `Energy savings opportunities for ${activity.company}`,
+      Called: 'Following up on your Energy Center consultation',
+      'Follow-up': 'Your custom energy assessment is ready',
+      'New prospect': 'Welcome to Energy Center USA',
+    };
+    const email = `${activity.prospect.toLowerCase().replace(/\s+/g, '.')}@example.com`;
+
+    return {
+      id: activity.id,
+      displayId: `EC-${1000 + activity.id}`,
+      name: activity.prospect,
+      type: activity.activity,
+      phone: `+1 (555) ${String(200 + activity.id).padStart(3, '0')}-${String(1000 + activity.id).padStart(4, '0')}`,
+      email,
+      address: addresses[(activity.id - 1) % addresses.length],
+      zipcode: zipcodes[(activity.id - 1) % zipcodes.length],
+      status: activity.status,
+      openedAt: activity.date,
+      createdAt: createdDates[(activity.id - 1) % createdDates.length],
+      emailSubject: subjectByType[activity.activity],
+      emailPreview: `Hi ${activity.prospect.split(' ')[0]}, we identified new ways ${activity.company} can reduce energy costs and improve operational efficiency. This message includes your personalized recommendations and next steps.`,
+    };
+  }
+
+  private downloadExcel(
+    filename: string,
+    headers: string[],
+    rows: Array<Array<string | number>>,
+    sheetName: string,
+  ): void {
+    const escapeCell = (value: string | number) =>
+      String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    const headerHtml = headers.map((header) => `<th>${escapeCell(header)}</th>`).join('');
+    const rowsHtml = rows
+      .map((row) => `<tr>${row.map((value) => `<td>${escapeCell(value)}</td>`).join('')}</tr>`)
+      .join('');
+    const workbook = `<!doctype html><html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><title>${escapeCell(sheetName)}</title></head><body><table><thead><tr>${headerHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+    const blob = new Blob([workbook], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  protected showToast(message: string): void {
     this.toast.set(message);
     window.setTimeout(() => this.toast.set(''), 2600);
   }
