@@ -2,12 +2,13 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService, AuthUser } from './auth.service';
+import { ApiProspect, ProspectsService } from './prospects.service';
 
 type Page = 'live-feed' | 'prospects' | 'scraper' | 'activity-logs' | 'settings';
 type ScraperTab = 'single' | 'bulk' | 'scheduled';
 type ActivityType = 'Email opened' | 'Called' | 'Follow-up' | 'New prospect';
 type ActivityStatus = 'Completed' | 'Pending' | 'In progress';
-type ProspectStatus = 'Ready' | 'Processing' | 'Completed';
+type ProspectStatus = string;
 type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
 type UserAccountStatus = 'Active' | 'Pending' | 'Suspended';
 type UserModule = 'Live Feed' | 'Prospects' | 'Scraper' | 'Activity Logs' | 'Settings';
@@ -45,8 +46,10 @@ interface EmailDraft {
   emailPreview: string;
 }
 
-interface ProspectRow extends Omit<LeadFeedRow, 'status'> {
+interface ProspectRow extends Omit<LeadFeedRow, 'status' | 'type'> {
+  type: string;
   status: ProspectStatus;
+  updatedAt: string;
 }
 
 interface TableTooltip {
@@ -73,6 +76,7 @@ interface WorkspaceUser {
 })
 export class App {
   protected readonly auth = inject(AuthService);
+  private readonly prospectsApi = inject(ProspectsService);
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
   protected readonly loginError = signal('');
@@ -163,248 +167,11 @@ export class App {
 
   protected readonly scraperZipIsValid = computed(() => /^\d{5}$/.test(this.scraperZipCode()));
 
-  protected readonly activities: Activity[] = [
-    {
-      id: 1,
-      date: 'Aug 12, 9:42 AM',
-      prospect: 'Olivia Martin',
-      company: 'Northstar Energy',
-      activity: 'Email opened',
-      channel: 'Email',
-      status: 'Completed',
-      owner: 'James Davis',
-    },
-    {
-      id: 2,
-      date: 'Aug 12, 9:18 AM',
-      prospect: 'Ethan Brooks',
-      company: 'Apex Manufacturing',
-      activity: 'Called',
-      channel: 'Phone',
-      status: 'Completed',
-      owner: 'James Davis',
-    },
-    {
-      id: 3,
-      date: 'Aug 12, 8:56 AM',
-      prospect: 'Sophia Chen',
-      company: 'Clearwater Group',
-      activity: 'Follow-up',
-      channel: 'Email',
-      status: 'Pending',
-      owner: 'Maya Patel',
-    },
-    {
-      id: 4,
-      date: 'Aug 12, 8:31 AM',
-      prospect: 'Liam Carter',
-      company: 'Bright Grid LLC',
-      activity: 'New prospect',
-      channel: 'Website',
-      status: 'In progress',
-      owner: 'Maya Patel',
-    },
-    {
-      id: 5,
-      date: 'Aug 12, 8:04 AM',
-      prospect: 'Ava Robinson',
-      company: 'SunPeak Systems',
-      activity: 'Email opened',
-      channel: 'Email',
-      status: 'Completed',
-      owner: 'James Davis',
-    },
-    {
-      id: 6,
-      date: 'Aug 11, 5:46 PM',
-      prospect: 'Noah Wilson',
-      company: 'Evergreen Foods',
-      activity: 'Called',
-      channel: 'Phone',
-      status: 'Pending',
-      owner: 'Daniel Kim',
-    },
-    {
-      id: 7,
-      date: 'Aug 11, 4:22 PM',
-      prospect: 'Isabella Moore',
-      company: 'Metro Properties',
-      activity: 'Follow-up',
-      channel: 'LinkedIn',
-      status: 'In progress',
-      owner: 'Daniel Kim',
-    },
-    {
-      id: 8,
-      date: 'Aug 11, 3:51 PM',
-      prospect: 'Lucas Taylor',
-      company: 'Union Logistics',
-      activity: 'Email opened',
-      channel: 'Email',
-      status: 'Completed',
-      owner: 'Maya Patel',
-    },
-    {
-      id: 9,
-      date: 'Aug 11, 2:39 PM',
-      prospect: 'Mia Anderson',
-      company: 'Harbor Health',
-      activity: 'New prospect',
-      channel: 'Referral',
-      status: 'In progress',
-      owner: 'James Davis',
-    },
-    {
-      id: 10,
-      date: 'Aug 11, 1:14 PM',
-      prospect: 'Henry Thomas',
-      company: 'Stonebridge Inc.',
-      activity: 'Called',
-      channel: 'Phone',
-      status: 'Completed',
-      owner: 'Daniel Kim',
-    },
-    {
-      id: 11,
-      date: 'Aug 11, 11:48 AM',
-      prospect: 'Amelia Jackson',
-      company: 'Oak & Co.',
-      activity: 'Email opened',
-      channel: 'Email',
-      status: 'Completed',
-      owner: 'Maya Patel',
-    },
-    {
-      id: 12,
-      date: 'Aug 11, 10:06 AM',
-      prospect: 'Jack White',
-      company: 'Summit Retail',
-      activity: 'Follow-up',
-      channel: 'Email',
-      status: 'Pending',
-      owner: 'James Davis',
-    },
-    {
-      id: 13,
-      date: 'Aug 10, 4:44 PM',
-      prospect: 'Harper Harris',
-      company: 'Cobalt Labs',
-      activity: 'New prospect',
-      channel: 'Website',
-      status: 'In progress',
-      owner: 'Maya Patel',
-    },
-    {
-      id: 14,
-      date: 'Aug 10, 3:20 PM',
-      prospect: 'Leo Martin',
-      company: 'Pioneer Works',
-      activity: 'Called',
-      channel: 'Phone',
-      status: 'Completed',
-      owner: 'Daniel Kim',
-    },
-    {
-      id: 15,
-      date: 'Aug 10, 1:32 PM',
-      prospect: 'Evelyn Thompson',
-      company: 'Silverline Partners',
-      activity: 'Email opened',
-      channel: 'Email',
-      status: 'Completed',
-      owner: 'James Davis',
-    },
-    {
-      id: 16,
-      date: 'Aug 10, 11:05 AM',
-      prospect: 'Mateo Garcia',
-      company: 'Urban Solar',
-      activity: 'Follow-up',
-      channel: 'LinkedIn',
-      status: 'Pending',
-      owner: 'Maya Patel',
-    },
-    {
-      id: 17,
-      date: 'Aug 10, 9:47 AM',
-      prospect: 'Luna Martinez',
-      company: 'Terra Solutions',
-      activity: 'New prospect',
-      channel: 'Referral',
-      status: 'In progress',
-      owner: 'Daniel Kim',
-    },
-    {
-      id: 18,
-      date: 'Aug 9, 4:18 PM',
-      prospect: 'Theodore Lee',
-      company: 'Pacific Commerce',
-      activity: 'Called',
-      channel: 'Phone',
-      status: 'Completed',
-      owner: 'James Davis',
-    },
-    {
-      id: 19,
-      date: 'Aug 9, 3:42 PM',
-      prospect: 'Grace Walker',
-      company: 'Vertex Industries',
-      activity: 'Email opened',
-      channel: 'Email',
-      status: 'Completed',
-      owner: 'Maya Patel',
-    },
-    {
-      id: 20,
-      date: 'Aug 9, 2:16 PM',
-      prospect: 'Owen Hall',
-      company: 'Blue Ridge Foods',
-      activity: 'Follow-up',
-      channel: 'Email',
-      status: 'Pending',
-      owner: 'Daniel Kim',
-    },
-    {
-      id: 21,
-      date: 'Aug 9, 12:51 PM',
-      prospect: 'Chloe Allen',
-      company: 'Nova Energy Group',
-      activity: 'Called',
-      channel: 'Phone',
-      status: 'Completed',
-      owner: 'James Davis',
-    },
-    {
-      id: 22,
-      date: 'Aug 9, 11:33 AM',
-      prospect: 'Julian Young',
-      company: 'Horizon Markets',
-      activity: 'New prospect',
-      channel: 'Website',
-      status: 'In progress',
-      owner: 'Maya Patel',
-    },
-    {
-      id: 23,
-      date: 'Aug 9, 10:24 AM',
-      prospect: 'Nora King',
-      company: 'Greenway Services',
-      activity: 'Email opened',
-      channel: 'Email',
-      status: 'Completed',
-      owner: 'Daniel Kim',
-    },
-    {
-      id: 24,
-      date: 'Aug 9, 9:08 AM',
-      prospect: 'Samuel Wright',
-      company: 'Crescent Supply',
-      activity: 'Called',
-      channel: 'Phone',
-      status: 'Pending',
-      owner: 'James Davis',
-    },
-  ];
+  protected readonly activities: Activity[] = [];
+  protected readonly prospectRows = signal<ProspectRow[]>([]);
+  protected readonly prospectTotalCount = signal(0);
+  protected readonly prospectsLoading = signal(false);
+  protected readonly prospectsError = signal('');
 
   protected readonly filteredActivities = computed(() => {
     return this.activities.filter((item) => {
@@ -442,19 +209,7 @@ export class App {
     Math.min(this.currentPage() * this.pageSize, this.filteredActivities().length),
   );
 
-  protected readonly prospectRows = computed(() =>
-    this.activities.map((activity) => this.toProspectRow(activity)),
-  );
-
-  protected readonly filteredProspectRows = computed(() =>
-    this.prospectRows().filter((prospect) => {
-      const typeMatches =
-        this.prospectTypeFilter() === 'All' || prospect.type === this.prospectTypeFilter();
-      const statusMatches =
-        this.prospectStatusFilter() === 'All' || prospect.status === this.prospectStatusFilter();
-      return typeMatches && statusMatches;
-    }),
-  );
+  protected readonly filteredProspectRows = computed(() => this.prospectRows());
 
   protected readonly activeProspectFilterCount = computed(
     () =>
@@ -462,24 +217,24 @@ export class App {
   );
 
   protected readonly prospectTotalPages = computed(() =>
-    Math.max(1, Math.ceil(this.filteredProspectRows().length / this.pageSize)),
+    Math.max(1, Math.ceil(this.prospectTotalCount() / this.pageSize)),
   );
 
-  protected readonly paginatedProspectRows = computed(() => {
-    const start = (this.prospectCurrentPage() - 1) * this.pageSize;
-    return this.filteredProspectRows().slice(start, start + this.pageSize);
-  });
+  protected readonly paginatedProspectRows = computed(() => this.prospectRows());
 
   protected readonly prospectPageNumbers = computed(() =>
     Array.from({ length: this.prospectTotalPages() }, (_, index) => index + 1),
   );
 
   protected readonly prospectDisplayedStart = computed(() =>
-    this.filteredProspectRows().length ? (this.prospectCurrentPage() - 1) * this.pageSize + 1 : 0,
+    this.prospectRows().length ? (this.prospectCurrentPage() - 1) * this.pageSize + 1 : 0,
   );
 
   protected readonly prospectDisplayedEnd = computed(() =>
-    Math.min(this.prospectCurrentPage() * this.pageSize, this.filteredProspectRows().length),
+    Math.min(
+      this.prospectDisplayedStart() + this.prospectRows().length - 1,
+      this.prospectTotalCount(),
+    ),
   );
 
   constructor() {
@@ -487,7 +242,10 @@ export class App {
     const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
     this.darkMode.set(savedTheme ? savedTheme === 'dark' : prefersDark);
     document.documentElement.classList.toggle('dark-theme', this.darkMode());
-    void this.auth.restoreSession().then(() => this.applyAuthenticatedRole(this.auth.user()));
+    void this.auth.restoreSession().then(() => {
+      this.applyAuthenticatedRole(this.auth.user());
+      if (this.auth.user()) void this.loadProspects();
+    });
   }
 
   protected async login(): Promise<void> {
@@ -501,6 +259,7 @@ export class App {
     try {
       const user = await this.auth.login(this.loginIdentifier().trim(), this.loginPassword());
       this.applyAuthenticatedRole(user);
+      await this.loadProspects();
       this.loginPassword.set('');
       this.navigateTo('live-feed');
     } catch (error) {
@@ -514,6 +273,8 @@ export class App {
     this.auth.logout();
     this.loginPassword.set('');
     this.activePage.set('live-feed');
+    this.prospectRows.set([]);
+    this.prospectTotalCount.set(0);
   }
 
   protected userInitials(): string {
@@ -612,12 +373,14 @@ export class App {
   protected applyProspectFilters(): void {
     this.prospectCurrentPage.set(1);
     this.prospectFilterOpen.set(false);
+    void this.loadProspects();
   }
 
   protected resetProspectFilters(): void {
     this.prospectTypeFilter.set('All');
     this.prospectStatusFilter.set('All');
     this.prospectCurrentPage.set(1);
+    void this.loadProspects();
   }
 
   protected toggleEmailNotifications(): void {
@@ -687,7 +450,60 @@ export class App {
   protected goToProspectPage(page: number): void {
     if (page >= 1 && page <= this.prospectTotalPages()) {
       this.prospectCurrentPage.set(page);
+      void this.loadProspects();
     }
+  }
+
+  private async loadProspects(): Promise<void> {
+    if (!this.auth.user()) return;
+
+    this.prospectsLoading.set(true);
+    this.prospectsError.set('');
+    try {
+      const result = await this.prospectsApi.getPage(
+        this.prospectCurrentPage(),
+        this.pageSize,
+        this.prospectStatusFilter() === 'All' ? undefined : this.prospectStatusFilter(),
+        this.prospectTypeFilter() === 'All' ? undefined : this.prospectTypeFilter(),
+      );
+      this.prospectRows.set(result.items.map((item) => this.mapProspect(item)));
+      this.prospectTotalCount.set(result.totalCount);
+    } catch {
+      this.prospectRows.set([]);
+      this.prospectTotalCount.set(0);
+      this.prospectsError.set('Prospects could not be loaded. Check that the backend is running.');
+    } finally {
+      this.prospectsLoading.set(false);
+    }
+  }
+
+  private mapProspect(prospect: ApiProspect): ProspectRow {
+    return {
+      id: prospect.id,
+      displayId: prospect.displayId,
+      name: prospect.name,
+      type: prospect.type,
+      phone: prospect.phone ?? '',
+      email: prospect.email ?? '',
+      address: prospect.address ?? '',
+      zipcode: prospect.zipcode ?? '',
+      status: prospect.status,
+      openedAt: '',
+      createdAt: this.formatDateTime(prospect.createdAt),
+      updatedAt: this.formatDateTime(prospect.updatedAt),
+      emailSubject: '',
+      emailPreview: '',
+    };
+  }
+
+  private formatDateTime(value: string): string {
+    return new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(value));
   }
 
   protected showTableTooltip(event: MouseEvent): void {
@@ -821,21 +637,6 @@ export class App {
     this.emailDraftRecipient.set(lead.email);
     this.emailDraftSubject.set(lead.emailSubject);
     this.emailDraftBody.set(lead.emailPreview);
-  }
-
-  private toProspectRow(activity: Activity): ProspectRow {
-    const base = this.toLeadFeedRow(activity);
-    const statuses: ProspectStatus[] = ['Ready', 'Processing', 'Completed'];
-
-    const override = this.prospectEmailOverrides()[activity.id];
-
-    return {
-      ...base,
-      status: statuses[(activity.id - 1) % statuses.length],
-      email: override?.email ?? base.email,
-      emailSubject: override?.emailSubject ?? `Energy Center information for ${activity.prospect}`,
-      emailPreview: override?.emailPreview ?? base.emailPreview,
-    };
   }
 
   private toLeadFeedRow(activity: Activity): LeadFeedRow {

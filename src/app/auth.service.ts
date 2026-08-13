@@ -26,6 +26,10 @@ export class AuthService {
 
   constructor(private readonly http: HttpClient) {}
 
+  get accessToken(): string | null {
+    return sessionStorage.getItem(this.storageKey);
+  }
+
   async restoreSession(): Promise<void> {
     const token = sessionStorage.getItem(this.storageKey);
     if (!token) {

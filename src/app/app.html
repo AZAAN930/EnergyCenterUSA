@@ -303,6 +303,7 @@
                         <option>Called</option>
                         <option>Follow-up</option>
                         <option>New prospect</option>
+                        <option>Agency Founder</option>
                       </select>
                     </label>
                     <label
@@ -428,7 +429,7 @@
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="12" class="empty-table">No leads match the selected filters.</td>
+                      <td colspan="12" class="empty-table">No live feed records available.</td>
                     </tr>
                   }
                 </tbody>
@@ -519,7 +520,7 @@
                         (ngModelChange)="prospectStatusFilter.set($event)"
                       >
                         <option>All</option>
-                        <option>Ready</option>
+                        <option>Queued</option>
                         <option>Processing</option>
                         <option>Completed</option>
                       </select>
@@ -593,7 +594,7 @@
                       <td [attr.data-tooltip]="prospect.status">
                         <span
                           class="status-pill prospect-status"
-                          [class.ready]="prospect.status === 'Ready'"
+                          [class.ready]="prospect.status === 'Queued'"
                           [class.processing]="prospect.status === 'Processing'"
                           ><i></i>{{ prospect.status }}</span
                         >
@@ -618,6 +619,18 @@
                         </button>
                       </td>
                     </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="10" class="empty-table">
+                        @if (prospectsLoading()) {
+                          Loading prospects...
+                        } @else if (prospectsError()) {
+                          {{ prospectsError() }}
+                        } @else {
+                          No prospects available.
+                        }
+                      </td>
+                    </tr>
                   }
                 </tbody>
               </table>
@@ -627,7 +640,7 @@
               <p>
                 Showing <strong>{{ prospectDisplayedStart() }}</strong
                 >–<strong>{{ prospectDisplayedEnd() }}</strong> of
-                <strong>{{ filteredProspectRows().length }}</strong>
+                <strong>{{ prospectTotalCount() }}</strong>
               </p>
               <div>
                 <button

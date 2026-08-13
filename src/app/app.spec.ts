@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { AuthService, AuthUser } from './auth.service';
+import { ProspectsService } from './prospects.service';
 
 const authenticatedUser: AuthUser = {
   id: '00000000-0000-0000-0000-000000000001',
@@ -20,11 +21,37 @@ const authMock = {
   logout: () => undefined,
 };
 
+const prospectsMock = {
+  getPage: async () => ({
+    items: [
+      {
+        id: 123,
+        displayId: 'EC-123',
+        name: 'ScaleCarepros.com',
+        type: 'Agency Founder',
+        phone: '+923034561440',
+        email: 'ajbhatti331@gmail.com',
+        address: 'H#978/2L khyaban e Amin Lahore',
+        zipcode: '440120',
+        status: 'Queued' as const,
+        createdAt: '2026-08-13T19:52:26.505843+00:00',
+        updatedAt: '2026-08-13T19:52:26.505843+00:00',
+      },
+    ],
+    totalCount: 1,
+    page: 1,
+    pageSize: 21,
+  }),
+};
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [{ provide: AuthService, useValue: authMock }],
+      providers: [
+        { provide: AuthService, useValue: authMock },
+        { provide: ProspectsService, useValue: prospectsMock },
+      ],
     }).compileComponents();
   });
 
@@ -64,37 +91,38 @@ describe('App', () => {
     );
     expect(compiled.querySelector('.scraper-workspace-card')).toBeTruthy();
   });
-  it('should open the selected lead email modal', () => {
+  it('should keep Live Feed headers visible with no records', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    const liveHeaders = Array.from(compiled.querySelectorAll('.lead-feed-table th')).map((header) =>
+    const headers = Array.from(compiled.querySelectorAll('.lead-feed-table th')).map((header) =>
       header.textContent?.trim(),
     );
-    expect(liveHeaders).toContain('Address');
-    expect(liveHeaders).toContain('Call Now');
-    expect(compiled.querySelector<HTMLAnchorElement>('.call-now-button')?.href).toContain('tel:');
 
-    const addressCell = compiled.querySelector<HTMLElement>('.lead-feed-table .address-cell');
-    addressCell?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    fixture.detectChanges();
-    expect(compiled.querySelector('.table-data-tooltip')?.textContent).toContain(
-      '2400 West Sunrise Avenue',
+    expect(headers).toEqual([
+      'ID',
+      'Name',
+      'Type',
+      'Phone',
+      'Email',
+      'Address',
+      'Zipcode',
+      'Status',
+      'Open Date & Time',
+      'Created Date & Time',
+      'View',
+      'Call Now',
+    ]);
+    expect(compiled.querySelector('.lead-feed-table .empty-table')?.textContent).toContain(
+      'No live feed records available.',
     );
-
-    const viewButton = compiled.querySelector<HTMLButtonElement>('.view-email-button');
-
-    viewButton?.click();
-    fixture.detectChanges();
-
-    expect(compiled.querySelector('.email-modal')).toBeTruthy();
-    expect(compiled.querySelector('.email-modal')?.textContent).toContain('Olivia Martin');
-    expect(compiled.querySelector('.email-modal')?.textContent).toContain(
-      'Energy savings opportunities',
-    );
+    expect(compiled.querySelector('.lead-feed-table .call-now-button')).toBeFalsy();
   });
-  it('should paginate prospects and edit a prospect email', async () => {
+
+  it('should map the Prospects API response into the table', async () => {
     const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
 
@@ -116,52 +144,17 @@ describe('App', () => {
       'Created Date',
       'View',
     ]);
-    expect(compiled.querySelector('.prospects-table-card .export-button')?.textContent).toContain(
-      'Export Excel',
-    );
-    expect(compiled.querySelector('.prospects-toolbar .filter-button')?.textContent).toContain(
-      'Filter',
-    );
-    expect(compiled.textContent).not.toContain('Add prospect');
-    expect(compiled.querySelectorAll('.prospects-table tbody tr').length).toBe(21);
-
-    compiled.querySelector<HTMLButtonElement>('.prospect-email-button')?.click();
-    fixture.detectChanges();
-    expect(compiled.querySelector('.email-modal')?.textContent).toContain('Prospect email');
-    expect(compiled.querySelector('.email-modal')?.textContent).toContain('Ready');
-
-    compiled.querySelector<HTMLButtonElement>('.edit-email-button')?.click();
-    fixture.detectChanges();
-    expect(compiled.querySelector('.email-editor')).toBeTruthy();
-
-    const subjectInput = compiled.querySelector<HTMLInputElement>('input[name="subject"]');
-    if (subjectInput) {
-      subjectInput.value = 'Updated prospect energy proposal';
-      subjectInput.dispatchEvent(new Event('input'));
-    }
-    await fixture.whenStable();
-    fixture.detectChanges();
-    compiled.querySelector<HTMLButtonElement>('.save-email-button')?.click();
-    fixture.detectChanges();
-    expect(compiled.querySelector('.email-modal')?.textContent).toContain(
-      'Updated prospect energy proposal',
-    );
-
-    compiled.querySelector<HTMLButtonElement>('.modal-close')?.click();
-    fixture.detectChanges();
-    compiled.querySelector<HTMLButtonElement>('.prospect-email-button')?.click();
-    fixture.detectChanges();
-    expect(compiled.querySelector('.email-modal')?.textContent).toContain(
-      'Updated prospect energy proposal',
-    );
-
-    compiled.querySelector<HTMLButtonElement>('.send-email-button')?.click();
-    fixture.detectChanges();
-    expect(compiled.querySelector('.email-modal')).toBeFalsy();
-    expect(compiled.querySelector('.toast')?.textContent).toContain('Email sent to');
-    compiled.querySelector<HTMLButtonElement>('button[aria-label="Next prospects page"]')?.click();
-    fixture.detectChanges();
-    expect(compiled.querySelectorAll('.prospects-table tbody tr').length).toBe(3);
+    const row = compiled.querySelector('.prospects-table tbody tr');
+    expect(row?.textContent).toContain('EC-123');
+    expect(row?.textContent).toContain('ScaleCarepros.com');
+    expect(row?.textContent).toContain('Agency Founder');
+    expect(row?.textContent).toContain('+923034561440');
+    expect(row?.textContent).toContain('ajbhatti331@gmail.com');
+    expect(row?.textContent).toContain('H#978/2L khyaban e Amin Lahore');
+    expect(row?.textContent).toContain('440120');
+    expect(row?.textContent).toContain('Queued');
+    expect(compiled.querySelector('.prospects-table .prospect-email-button')).toBeTruthy();
+    expect(compiled.querySelector('.pagination')?.textContent).toContain('of 1');
   });
 
   it('should show Super Admin user management and edit user access', () => {
