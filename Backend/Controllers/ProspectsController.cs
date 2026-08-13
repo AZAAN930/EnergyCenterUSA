@@ -1,0 +1,87 @@
+using Backend.Contracts;
+using Backend.Data;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Backend.Controllers;
+
+[ApiController]
+[Authorize]
+[Route("api/prospects")]
+public sealed class ProspectsController(ProspectsRepository repository) : ControllerBase
+{
+    [HttpPost]
+    [ProducesResponseType<ProspectResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<ProspectResponse>> Create(
+        CreateProspectRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(new { message = "Name is required." });
+        if (string.IsNullOrWhiteSpace(request.Type))
+            return BadRequest(new { message = "Type is required." });
+        if (request.Name.Trim().Length > 200)
+            return BadRequest(new { message = "Name cannot exceed 200 characters." });
+        if (request.Type.Trim().Length > 100)
+            return BadRequest(new { message = "Type cannot exceed 100 characters." });
+        if (request.Phone?.Trim().Length > 30)
+            return BadRequest(new { message = "Phone cannot exceed 30 characters." });
+        if (request.Email?.Trim().Length > 320)
+            return BadRequest(new { message = "Email cannot exceed 320 characters." });
+        if (request.Zipcode?.Trim().Length > 10)
+            return BadRequest(new { message = "Zipcode cannot exceed 10 characters." });
+        if (request.Status is not null && string.IsNullOrWhiteSpace(request.Status))
+            return BadRequest(new { message = "Status cannot be empty when supplied." });
+
+        var normalizedRequest = request with
+        {
+            Name = request.Name.Trim(),
+            Type = request.Type.Trim(),
+            Status = request.Status?.Trim()
+        };
+        var prospect = await repository.CreateAsync(normalizedRequest, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, prospect);
+    }
+
+    [HttpGet]
+    [ProducesResponseType<ProspectsPageResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<ProspectsPageResponse>> GetPage(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 21,
+        [FromQuery] string? status = null,
+        [FromQuery] string? type = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (page < 1) return BadRequest(new { message = "Page must be at least 1." });
+        if (pageSize is < 1 or > 100)
+            return BadRequest(new { message = "Page size must be between 1 and 100." });
+
+        var result = await repository.GetPageAsync(page, pageSize, status, type, cancellationToken);
+        return Ok(new ProspectsPageResponse(result.Items, result.TotalCount, page, pageSize));
+    }
+
+    [HttpPatch("{id:long}/status")]
+    [ProducesResponseType<ProspectResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProspectResponse>> UpdateStatus(
+        long id,
+        UpdateProspectStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (id < 1) return BadRequest(new { message = "A valid numeric prospect ID is required." });
+        var status = request.Status?.Trim();
+        if (string.IsNullOrEmpty(status))
+            return BadRequest(new { message = "Status cannot be empty." });
+
+        var prospect = await repository.UpdateStatusAsync(id, status, cancellationToken);
+        return prospect is null
+            ? NotFound(new { message = $"Prospect with ID {id} was not found." })
+            : Ok(prospect);
+    }
+}

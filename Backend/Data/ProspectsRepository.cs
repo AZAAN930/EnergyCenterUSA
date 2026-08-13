@@ -1,0 +1,98 @@
+using Backend.Contracts;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace Backend.Data;
+
+public sealed class ProspectsRepository(NpgsqlDataSource dataSource)
+{
+    public async Task<ProspectResponse> CreateAsync(
+        CreateProspectRequest request,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT id, display_id, name, type, phone, email, address, zipcode,
+                   status, created_at, updated_at
+            FROM lead_management.create_prospect(
+                @name, @type, @phone, @email, @address, @zipcode, @status);
+            """;
+
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("name", NpgsqlDbType.Varchar, request.Name);
+        command.Parameters.AddWithValue("type", NpgsqlDbType.Varchar, request.Type);
+        command.Parameters.AddWithValue("phone", NpgsqlDbType.Varchar, (object?)request.Phone ?? DBNull.Value);
+        command.Parameters.AddWithValue("email", NpgsqlDbType.Varchar, (object?)request.Email ?? DBNull.Value);
+        command.Parameters.AddWithValue("address", NpgsqlDbType.Text, (object?)request.Address ?? DBNull.Value);
+        command.Parameters.AddWithValue("zipcode", NpgsqlDbType.Varchar, (object?)request.Zipcode ?? DBNull.Value);
+        command.Parameters.AddWithValue("status", NpgsqlDbType.Varchar, request.Status ?? "Queued");
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            throw new InvalidOperationException("PostgreSQL did not return the created prospect.");
+        return ReadProspect(reader);
+    }
+
+    public async Task<ProspectResponse?> UpdateStatusAsync(
+        long id,
+        string status,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT id, display_id, name, type, phone, email, address, zipcode,
+                   status, created_at, updated_at
+            FROM lead_management.update_prospect_status(@id, @status);
+            """;
+
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("status", NpgsqlDbType.Varchar, status);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+
+        return ReadProspect(reader);
+    }
+
+    public async Task<(IReadOnlyList<ProspectResponse> Items, long TotalCount)> GetPageAsync(
+        int page,
+        int pageSize,
+        string? status,
+        string? type,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT id, display_id, name, type, phone, email, address, zipcode,
+                   status, created_at, updated_at, total_count
+            FROM lead_management.get_prospects(@page, @page_size, @status, @type);
+            """;
+
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("page", page);
+        command.Parameters.AddWithValue("page_size", pageSize);
+        command.Parameters.AddWithValue("status", NpgsqlDbType.Varchar, (object?)status ?? DBNull.Value);
+        command.Parameters.AddWithValue("type", NpgsqlDbType.Varchar, (object?)type ?? DBNull.Value);
+
+        var items = new List<ProspectResponse>(pageSize);
+        long totalCount = 0;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            totalCount = reader.GetInt64(11);
+            items.Add(ReadProspect(reader));
+        }
+
+        return (items, totalCount);
+    }
+
+    private static ProspectResponse ReadProspect(NpgsqlDataReader reader) => new(
+        reader.GetInt64(0),
+        reader.GetString(1),
+        reader.GetString(2),
+        reader.GetString(3),
+        reader.IsDBNull(4) ? null : reader.GetString(4),
+        reader.IsDBNull(5) ? null : reader.GetString(5),
+        reader.IsDBNull(6) ? null : reader.GetString(6),
+        reader.IsDBNull(7) ? null : reader.GetString(7),
+        reader.GetString(8),
+        reader.GetFieldValue<DateTimeOffset>(9),
+        reader.GetFieldValue<DateTimeOffset>(10));
+}
