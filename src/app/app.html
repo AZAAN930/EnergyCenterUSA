@@ -118,7 +118,7 @@
           <circle cx="9" cy="7" r="4" />
           <path d="M19 8v6m3-3h-6" />
         </svg>
-        <span class="nav-text">Prospects</span><span class="nav-count">1,284</span>
+        <span class="nav-text">Prospects</span>
       </button>
       <button
         class="nav-item"
@@ -166,21 +166,11 @@
         <i><span></span></i>
         <small>7,248 of 10,000 used</small>
       </div>
-      <button
-        class="profile-button"
-        (click)="showToast('Profile menu opened')"
-        title="James Davis profile"
-      >
-        <span class="avatar">{{ userInitials() }}</span>
-        <span class="profile-copy"
-          ><strong>{{ auth.user()?.fullName }}</strong><small>{{ auth.user()?.email }}</small></span
-        >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="5" cy="12" r="1" />
-          <circle cx="12" cy="12" r="1" />
-          <circle cx="19" cy="12" r="1" />
-        </svg>
-      </button>
+      <div class="sidebar-logout-row">
+        <button class="sidebar-logout-button" (click)="logout()" aria-label="Sign out" title="Sign out">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" /></svg>
+        </button>
+      </div>
     </div>
   </aside>
 
@@ -238,9 +228,6 @@
         >
           {{ userInitials() }}
         </button>
-        <button class="topbar-button logout-button" (click)="logout()" aria-label="Sign out" title="Sign out">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" /></svg>
-        </button>
       </div>
     </header>
 
@@ -289,13 +276,24 @@
                 <h2>Recent Activity</h2>
                 <p>Latest prospect engagement across your workspace.</p>
               </div>
-              <button class="export-button" (click)="exportLiveFeed()">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
-                  <path d="M5 19h14" />
-                </svg>
-                Export Excel
-              </button>
+              <div class="data-card-actions">
+                <button
+                  class="refresh-button"
+                  (click)="refreshLiveFeed()"
+                  [disabled]="liveFeedLoading()"
+                  aria-label="Refresh Live Feed"
+                  title="Refresh Live Feed"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+                </button>
+                <button class="export-button" (click)="exportLiveFeed()">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
+                    <path d="M5 19h14" />
+                  </svg>
+                  Export Excel
+                </button>
+              </div>
             </div>
             <div class="table-toolbar">
               <div class="filter-wrap">
@@ -364,11 +362,19 @@
                     <th>Status</th>
                     <th>Open Date &amp; Time</th>
                     <th>Created Date &amp; Time</th>
-                    <th class="action-heading">Send</th>
                     <th class="action-heading">Call Now</th>
                   </tr>
                 </thead>
                 <tbody>
+                  @if (liveFeedLoading()) {
+                    <tr>
+                      <td colspan="11" class="empty-table">
+                        <div role="status" aria-live="polite">
+                          <span class="table-loader"></span><span>Loading Live Feed...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  } @else {
                   @for (lead of paginatedLeadRows(); track lead.id) {
                     <tr>
                       <td [attr.data-tooltip]="lead.displayId">
@@ -417,22 +423,6 @@
                       </td>
                       <td
                         class="action-cell"
-                        [attr.data-tooltip]="'Preview email for ' + lead.name"
-                      >
-                        <button
-                          class="view-email-button"
-                          (click)="openEmailDetails(lead)"
-                          [attr.aria-label]="'View email opened by ' + lead.name"
-                          title="View opened email"
-                        >
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
-                            <circle cx="12" cy="12" r="2.5" />
-                          </svg>
-                        </button>
-                      </td>
-                      <td
-                        class="action-cell"
                         [attr.data-tooltip]="'Call ' + lead.name + ' at ' + lead.phone"
                       >
                         <a
@@ -451,8 +441,11 @@
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="12" class="empty-table">No live feed records available.</td>
+                      <td colspan="11" class="empty-table">
+                        @if (liveFeedError()) { {{ liveFeedError() }} } @else { No live feed records available. }
+                      </td>
                     </tr>
+                  }
                   }
                 </tbody>
               </table>
@@ -462,7 +455,7 @@
               <p>
                 Showing <strong>{{ displayedStart() }}</strong
                 >–<strong>{{ displayedEnd() }}</strong> of
-                <strong>{{ filteredActivities().length }}</strong>
+                <strong>{{ liveFeedTotalCount() }}</strong>
               </p>
               <div>
                 <button
@@ -496,13 +489,24 @@
                 <h2>All Prospects</h2>
                 <p>View and manage every prospect in your workspace.</p>
               </div>
-              <button class="export-button" (click)="exportProspects()">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
-                  <path d="M5 19h14" />
-                </svg>
-                Export Excel
-              </button>
+              <div class="data-card-actions">
+                <button
+                  class="refresh-button"
+                  (click)="refreshProspects()"
+                  [disabled]="prospectsLoading()"
+                  aria-label="Refresh Prospects"
+                  title="Refresh Prospects"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+                </button>
+                <button class="export-button" (click)="exportProspects()">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
+                    <path d="M5 19h14" />
+                  </svg>
+                  Export Excel
+                </button>
+              </div>
             </div>
 
             <div class="table-toolbar prospects-toolbar">
@@ -522,19 +526,6 @@
                 </button>
                 @if (prospectFilterOpen()) {
                   <div class="filter-panel">
-                    <label
-                      >Prospect type
-                      <select
-                        [ngModel]="prospectTypeFilter()"
-                        (ngModelChange)="prospectTypeFilter.set($event)"
-                      >
-                        <option>All</option>
-                        <option>Email opened</option>
-                        <option>Called</option>
-                        <option>Follow-up</option>
-                        <option>New prospect</option>
-                      </select>
-                    </label>
                     <label
                       >Status
                       <select

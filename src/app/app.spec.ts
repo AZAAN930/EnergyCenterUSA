@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { AuthService, AuthUser } from './auth.service';
+import { LiveFeedService } from './live-feed.service';
 import { ProspectsService } from './prospects.service';
 
 const authenticatedUser: AuthUser = {
@@ -44,12 +45,17 @@ const prospectsMock = {
   }),
 };
 
+const liveFeedMock = {
+  getPage: async () => ({ items: [], totalCount: 0, page: 1, pageSize: 21 }),
+};
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
         { provide: AuthService, useValue: authMock },
+        { provide: LiveFeedService, useValue: liveFeedMock },
         { provide: ProspectsService, useValue: prospectsMock },
       ],
     }).compileComponents();
@@ -91,8 +97,10 @@ describe('App', () => {
     );
     expect(compiled.querySelector('.scraper-workspace-card')).toBeTruthy();
   });
-  it('should keep Live Feed headers visible with no records', () => {
+  it('should keep Live Feed headers visible with no records', async () => {
     const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     const headers = Array.from(compiled.querySelectorAll('.lead-feed-table th')).map((header) =>
@@ -110,7 +118,6 @@ describe('App', () => {
       'Status',
       'Open Date & Time',
       'Created Date & Time',
-      'View',
       'Call Now',
     ]);
     expect(compiled.querySelector('.lead-feed-table .empty-table')?.textContent).toContain(
@@ -153,7 +160,7 @@ describe('App', () => {
     expect(row?.textContent).toContain('H#978/2L khyaban e Amin Lahore');
     expect(row?.textContent).toContain('440120');
     expect(row?.textContent).toContain('Queued');
-    expect(compiled.querySelector('.prospects-table .prospect-email-button')).toBeTruthy();
+    expect(compiled.querySelector('.prospects-table .prospect-send-button')).toBeTruthy();
     expect(compiled.querySelector('.pagination')?.textContent).toContain('of 1');
   });
 

@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService, AuthUser } from './auth.service';
+import { ApiLiveFeedRecord, LiveFeedService } from './live-feed.service';
 import { ApiProspect, ProspectsService } from './prospects.service';
 
 type Page = 'live-feed' | 'prospects' | 'scraper' | 'activity-logs' | 'settings';
@@ -28,12 +29,12 @@ interface LeadFeedRow {
   id: number;
   displayId: string;
   name: string;
-  type: ActivityType;
+  type: string;
   phone: string;
   email: string;
   address: string;
   zipcode: string;
-  status: ActivityStatus;
+  status: string;
   openedAt: string;
   createdAt: string;
   emailSubject: string;
@@ -77,6 +78,7 @@ interface WorkspaceUser {
 export class App {
   protected readonly auth = inject(AuthService);
   private readonly prospectsApi = inject(ProspectsService);
+  private readonly liveFeedApi = inject(LiveFeedService);
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
   protected readonly loginPasswordVisible = signal(false);
@@ -87,10 +89,9 @@ export class App {
   protected readonly mobileMenuOpen = signal(false);
   protected readonly darkMode = signal(false);
   protected readonly filterOpen = signal(false);
-  protected readonly activityFilter = signal<'All' | ActivityType>('All');
-  protected readonly statusFilter = signal<'All' | ActivityStatus>('All');
+  protected readonly activityFilter = signal('All');
+  protected readonly statusFilter = signal('All');
   protected readonly prospectFilterOpen = signal(false);
-  protected readonly prospectTypeFilter = signal<'All' | ActivityType>('All');
   protected readonly prospectStatusFilter = signal<'All' | ProspectStatus>('All');
   protected readonly currentPage = signal(1);
   protected readonly prospectCurrentPage = signal(1);
@@ -174,6 +175,10 @@ export class App {
   protected readonly scraperZipIsValid = computed(() => /^\d{5}$/.test(this.scraperZipCode()));
 
   protected readonly activities: Activity[] = [];
+  protected readonly liveFeedRows = signal<LeadFeedRow[]>([]);
+  protected readonly liveFeedTotalCount = signal(0);
+  protected readonly liveFeedLoading = signal(false);
+  protected readonly liveFeedError = signal('');
   protected readonly prospectRows = signal<ProspectRow[]>([]);
   protected readonly prospectTotalCount = signal(0);
   protected readonly prospectsLoading = signal(false);
@@ -182,25 +187,13 @@ export class App {
   private readonly sendEmailWebhookUrl =
     'https://n8n.scalecarepros.com/webhook/SendEmail';
 
-  protected readonly filteredActivities = computed(() => {
-    return this.activities.filter((item) => {
-      const activityMatches =
-        this.activityFilter() === 'All' || item.activity === this.activityFilter();
-      const statusMatches = this.statusFilter() === 'All' || item.status === this.statusFilter();
-      return activityMatches && statusMatches;
-    });
-  });
+  protected readonly filteredActivities = computed(() => this.liveFeedRows());
 
   protected readonly totalPages = computed(() =>
-    Math.max(1, Math.ceil(this.filteredActivities().length / this.pageSize)),
+    Math.max(1, Math.ceil(this.liveFeedTotalCount() / this.pageSize)),
   );
 
-  protected readonly paginatedLeadRows = computed(() => {
-    const start = (this.currentPage() - 1) * this.pageSize;
-    return this.filteredActivities()
-      .slice(start, start + this.pageSize)
-      .map((activity) => this.toLeadFeedRow(activity));
-  });
+  protected readonly paginatedLeadRows = computed(() => this.liveFeedRows());
 
   protected readonly pageNumbers = computed(() =>
     Array.from({ length: this.totalPages() }, (_, index) => index + 1),
@@ -211,18 +204,19 @@ export class App {
   );
 
   protected readonly displayedStart = computed(() =>
-    this.filteredActivities().length ? (this.currentPage() - 1) * this.pageSize + 1 : 0,
+    this.liveFeedRows().length ? (this.currentPage() - 1) * this.pageSize + 1 : 0,
   );
 
   protected readonly displayedEnd = computed(() =>
-    Math.min(this.currentPage() * this.pageSize, this.filteredActivities().length),
+    this.liveFeedRows().length
+      ? Math.min(this.displayedStart() + this.liveFeedRows().length - 1, this.liveFeedTotalCount())
+      : 0,
   );
 
   protected readonly filteredProspectRows = computed(() => this.prospectRows());
 
-  protected readonly activeProspectFilterCount = computed(
-    () =>
-      Number(this.prospectTypeFilter() !== 'All') + Number(this.prospectStatusFilter() !== 'All'),
+  protected readonly activeProspectFilterCount = computed(() =>
+    Number(this.prospectStatusFilter() !== 'All'),
   );
 
   protected readonly prospectTotalPages = computed(() =>
@@ -253,7 +247,10 @@ export class App {
     document.documentElement.classList.toggle('dark-theme', this.darkMode());
     void this.auth.restoreSession().then(() => {
       this.applyAuthenticatedRole(this.auth.user());
-      if (this.auth.user()) void this.loadProspects();
+      if (this.auth.user()) {
+        void this.loadProspects();
+        void this.loadLiveFeed();
+      }
     });
   }
 
@@ -268,7 +265,7 @@ export class App {
     try {
       const user = await this.auth.login(this.loginIdentifier().trim(), this.loginPassword());
       this.applyAuthenticatedRole(user);
-      await this.loadProspects();
+      await Promise.all([this.loadProspects(), this.loadLiveFeed()]);
       this.loginPassword.set('');
       this.loginPasswordVisible.set(false);
       this.navigateTo('live-feed');
@@ -284,6 +281,8 @@ export class App {
     this.loginPassword.set('');
     this.loginPasswordVisible.set(false);
     this.activePage.set('live-feed');
+    this.liveFeedRows.set([]);
+    this.liveFeedTotalCount.set(0);
     this.prospectRows.set([]);
     this.prospectTotalCount.set(0);
   }
@@ -415,6 +414,7 @@ export class App {
   protected applyFilters(): void {
     this.currentPage.set(1);
     this.filterOpen.set(false);
+    void this.loadLiveFeed();
   }
 
   protected toggleFilterPanel(): void {
@@ -432,7 +432,6 @@ export class App {
   }
 
   protected resetProspectFilters(): void {
-    this.prospectTypeFilter.set('All');
     this.prospectStatusFilter.set('All');
     this.prospectCurrentPage.set(1);
     void this.loadProspects();
@@ -494,12 +493,22 @@ export class App {
     this.activityFilter.set('All');
     this.statusFilter.set('All');
     this.currentPage.set(1);
+    void this.loadLiveFeed();
   }
 
   protected goToPage(page: number): void {
-    if (page >= 1 && page <= this.totalPages()) {
+    if (!this.liveFeedLoading() && page >= 1 && page <= this.totalPages()) {
       this.currentPage.set(page);
+      void this.loadLiveFeed();
     }
+  }
+
+  protected refreshLiveFeed(): void {
+    if (!this.liveFeedLoading()) void this.loadLiveFeed();
+  }
+
+  protected refreshProspects(): void {
+    if (!this.prospectsLoading()) void this.loadProspects();
   }
 
   protected goToProspectPage(page: number): void {
@@ -519,7 +528,7 @@ export class App {
         this.prospectCurrentPage(),
         this.pageSize,
         this.prospectStatusFilter() === 'All' ? undefined : this.prospectStatusFilter(),
-        this.prospectTypeFilter() === 'All' ? undefined : this.prospectTypeFilter(),
+        undefined,
       );
       this.prospectRows.set(result.items.map((item) => this.mapProspect(item)));
       this.prospectTotalCount.set(result.totalCount);
@@ -530,6 +539,47 @@ export class App {
     } finally {
       this.prospectsLoading.set(false);
     }
+  }
+
+  private async loadLiveFeed(): Promise<void> {
+    if (!this.auth.user()) return;
+
+    this.liveFeedLoading.set(true);
+    this.liveFeedError.set('');
+    try {
+      const result = await this.liveFeedApi.getPage(
+        this.currentPage(),
+        this.pageSize,
+        this.statusFilter() === 'All' ? undefined : this.statusFilter(),
+        this.activityFilter() === 'All' ? undefined : this.activityFilter(),
+      );
+      this.liveFeedRows.set(result.items.map((item) => this.mapLiveFeedRecord(item)));
+      this.liveFeedTotalCount.set(result.totalCount);
+    } catch {
+      this.liveFeedRows.set([]);
+      this.liveFeedTotalCount.set(0);
+      this.liveFeedError.set('Live Feed could not be loaded. Check that the backend is running.');
+    } finally {
+      this.liveFeedLoading.set(false);
+    }
+  }
+
+  private mapLiveFeedRecord(record: ApiLiveFeedRecord): LeadFeedRow {
+    return {
+      id: record.id,
+      displayId: record.displayId,
+      name: record.name,
+      type: record.type,
+      phone: record.phone ?? '',
+      email: record.email ?? '',
+      address: record.address ?? '',
+      zipcode: record.zipcode ?? '',
+      status: record.status,
+      openedAt: this.formatDateTime(record.openedAt),
+      createdAt: this.formatDateTime(record.createdAt),
+      emailSubject: record.emailSubject ?? '',
+      emailPreview: record.emailBody ?? '',
+    };
   }
 
   private mapProspect(prospect: ApiProspect): ProspectRow {
@@ -576,8 +626,7 @@ export class App {
   }
 
   protected exportLiveFeed(): void {
-    const rows = this.filteredActivities().map((activity) => {
-      const lead = this.toLeadFeedRow(activity);
+    const rows = this.filteredActivities().map((lead) => {
       return [
         lead.displayId,
         lead.name,
@@ -726,51 +775,6 @@ export class App {
     this.emailDraftRecipient.set(lead.email);
     this.emailDraftSubject.set(lead.emailSubject);
     this.emailDraftBody.set(lead.emailPreview);
-  }
-
-  private toLeadFeedRow(activity: Activity): LeadFeedRow {
-    const zipcodes = ['85001', '77002', '92101', '33101', '10001', '60601', '80202', '98101'];
-    const addresses = [
-      '2400 West Sunrise Avenue, Phoenix, AZ',
-      '815 Market Street, Houston, TX',
-      '120 Harbor Drive, San Diego, CA',
-      '445 Ocean Boulevard, Miami, FL',
-      '91 Madison Avenue, New York, NY',
-      '630 Lake Street, Chicago, IL',
-      '1700 Blake Street, Denver, CO',
-      '720 Pine Street, Seattle, WA',
-    ];
-    const createdDates = [
-      'Aug 08, 2026 10:18 AM',
-      'Aug 07, 2026 2:44 PM',
-      'Aug 06, 2026 9:31 AM',
-      'Aug 05, 2026 4:12 PM',
-      'Aug 04, 2026 11:06 AM',
-      'Aug 03, 2026 1:37 PM',
-    ];
-    const subjectByType: Record<ActivityType, string> = {
-      'Email opened': `Energy savings opportunities for ${activity.company}`,
-      Called: 'Following up on your Energy Center consultation',
-      'Follow-up': 'Your custom energy assessment is ready',
-      'New prospect': 'Welcome to Energy Center USA',
-    };
-    const email = `${activity.prospect.toLowerCase().replace(/\s+/g, '.')}@example.com`;
-
-    return {
-      id: activity.id,
-      displayId: `EC-${1000 + activity.id}`,
-      name: activity.prospect,
-      type: activity.activity,
-      phone: `+1 (555) ${String(200 + activity.id).padStart(3, '0')}-${String(1000 + activity.id).padStart(4, '0')}`,
-      email,
-      address: addresses[(activity.id - 1) % addresses.length],
-      zipcode: zipcodes[(activity.id - 1) % zipcodes.length],
-      status: activity.status,
-      openedAt: activity.date,
-      createdAt: createdDates[(activity.id - 1) % createdDates.length],
-      emailSubject: subjectByType[activity.activity],
-      emailPreview: `Hi ${activity.prospect.split(' ')[0]}, we identified new ways ${activity.company} can reduce energy costs and improve operational efficiency. This message includes your personalized recommendations and next steps.`,
-    };
   }
 
   private downloadExcel(

@@ -288,6 +288,29 @@ nav {
 .sidebar-footer {
   margin-top: auto;
 }
+.sidebar-logout-row {
+  padding-top: 15px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.sidebar-logout-button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  color: #8da99a;
+  background: rgba(255, 255, 255, 0.02);
+}
+.sidebar-logout-button:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.28);
+  background: var(--sidebar-hover);
+}
+.sidebar-logout-button svg {
+  width: 19px;
+  height: 19px;
+}
 .usage-panel {
   margin: 0 6px 18px;
 }
@@ -717,6 +740,38 @@ main.sidebar-is-collapsed {
   color: var(--text-soft);
   font-size: 10px;
 }
+.data-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.refresh-button {
+  display: grid;
+  width: 33px;
+  height: 33px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #a9cec0;
+  border-radius: 8px;
+  color: #287d69;
+  background: var(--surface);
+}
+.refresh-button:hover:not(:disabled) {
+  border-color: var(--green);
+  color: var(--green);
+  background: var(--surface-hover);
+}
+.refresh-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.refresh-button:disabled svg {
+  animation: auth-spin 0.8s linear infinite;
+}
+.refresh-button svg {
+  width: 16px;
+  height: 16px;
+}
 .export-button {
   display: inline-flex;
   height: 33px;
@@ -970,6 +1025,19 @@ main.sidebar-is-collapsed {
 .empty-table {
   height: 150px !important;
   text-align: center !important;
+}
+.empty-table > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.table-loader {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(22, 139, 70, 0.2);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: auth-spin 0.8s linear infinite;
 }
 
 .pagination {
