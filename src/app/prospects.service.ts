@@ -15,6 +15,8 @@ export interface ApiProspect {
   status: string;
   createdAt: string;
   updatedAt: string;
+  emailSubject: string | null;
+  emailBody: string | null;
 }
 
 export interface ProspectsPage {

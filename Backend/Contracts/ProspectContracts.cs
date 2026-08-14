@@ -13,7 +13,9 @@ public sealed record ProspectResponse(
     string? Zipcode,
     string Status,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? EmailSubject,
+    string? EmailBody);
 
 public sealed record ProspectsPageResponse(
     IReadOnlyList<ProspectResponse> Items,

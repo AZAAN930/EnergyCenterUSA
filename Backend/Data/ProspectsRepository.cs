@@ -12,7 +12,8 @@ public sealed class ProspectsRepository(NpgsqlDataSource dataSource)
     {
         const string sql = """
             SELECT id, display_id, name, type, phone, email, address, zipcode,
-                   status, created_at, updated_at
+                   status, created_at, updated_at,
+                   NULL::text AS email_subject, NULL::text AS email_body
             FROM lead_management.create_prospect(
                 @name, @type, @phone, @email, @address, @zipcode, @status);
             """;
@@ -38,9 +39,15 @@ public sealed class ProspectsRepository(NpgsqlDataSource dataSource)
         CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT id, display_id, name, type, phone, email, address, zipcode,
-                   status, created_at, updated_at
-            FROM lead_management.update_prospect_status(@id, @status);
+            WITH updated AS (
+                SELECT *
+                FROM lead_management.update_prospect_status(@id, @status)
+            )
+            SELECT u.id, u.display_id, u.name, u.type, u.phone, u.email, u.address,
+                   u.zipcode, u.status, u.created_at, u.updated_at,
+                   p.email_subject, p.email_body
+            FROM updated AS u
+            JOIN lead_management.prospects AS p ON p.id = u.id;
             """;
 
         await using var command = dataSource.CreateCommand(sql);
@@ -88,7 +95,7 @@ public sealed class ProspectsRepository(NpgsqlDataSource dataSource)
     {
         const string sql = """
             SELECT id, display_id, name, type, phone, email, address, zipcode,
-                   status, created_at, updated_at, total_count
+                   status, created_at, updated_at, email_subject, email_body, total_count
             FROM lead_management.get_prospects(@page, @page_size, @status, @type);
             """;
 
@@ -103,7 +110,7 @@ public sealed class ProspectsRepository(NpgsqlDataSource dataSource)
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            totalCount = reader.GetInt64(11);
+            totalCount = reader.GetInt64(13);
             items.Add(ReadProspect(reader));
         }
 
@@ -119,7 +126,9 @@ public sealed class ProspectsRepository(NpgsqlDataSource dataSource)
         reader.IsDBNull(5) ? null : reader.GetString(5),
         reader.IsDBNull(6) ? null : reader.GetString(6),
         reader.IsDBNull(7) ? null : reader.GetString(7),
-        reader.GetString(8),
-        reader.GetFieldValue<DateTimeOffset>(9),
-        reader.GetFieldValue<DateTimeOffset>(10));
+            reader.GetString(8),
+            reader.GetFieldValue<DateTimeOffset>(9),
+            reader.GetFieldValue<DateTimeOffset>(10),
+            reader.IsDBNull(11) ? null : reader.GetString(11),
+            reader.IsDBNull(12) ? null : reader.GetString(12));
 }

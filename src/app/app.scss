@@ -54,8 +54,16 @@
 .login-card h2 { margin: 0; color: #17231d; font-size: 28px; letter-spacing: -0.03em; }
 .login-subtitle { margin: 10px 0 30px; color: #6c7971; font-size: 13px; }
 .login-card label { display: grid; gap: 8px; margin-top: 18px; color: #26362d; font-size: 12px; font-weight: 700; }
-.login-card input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid #ccd9d1; border-radius: 10px; outline: none; color: #17231d; background: #fbfcfb; }
+.login-card input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid #bcd1c3; border-radius: 10px; outline: none; color: #17231d; background: #eef7f1; }
 .login-card input:focus { border-color: #168b46; box-shadow: 0 0 0 4px rgba(22, 139, 70, 0.11); }
+.login-card input::placeholder { color: #718078; }
+.password-input-wrap { position: relative; display: block; }
+.password-input-wrap input { padding-right: 48px; }
+.password-toggle { position: absolute; top: 50%; right: 8px; display: grid; width: 34px; height: 34px; padding: 0; transform: translateY(-50%); place-items: center; border: 0; border-radius: 8px; color: #52675b; background: transparent; cursor: pointer; }
+.password-toggle:hover:not(:disabled) { color: #168b46; background: rgba(22, 139, 70, 0.09); }
+.password-toggle:focus-visible { outline: 2px solid #168b46; outline-offset: 1px; }
+.password-toggle:disabled { cursor: wait; opacity: 0.55; }
+.password-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .login-error { margin: 16px 0 0; padding: 11px 13px; border-radius: 9px; color: #a12828; background: #fff0f0; font-size: 12px; }
 .login-submit { display: flex; width: 100%; height: 48px; align-items: center; justify-content: center; gap: 9px; margin-top: 24px; border: 0; border-radius: 10px; color: #fff; background: #168b46; font-weight: 800; }
 .login-submit:hover:not(:disabled) { background: #0e6c35; }

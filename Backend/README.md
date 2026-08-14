@@ -25,7 +25,7 @@ Endpoints:
 - `POST /api/auth/login` with `{ "identifier": "email-or-username", "password": "..." }`
 - `GET /api/auth/me` with `Authorization: Bearer <token>`
 - `GET /health`
-- `GET /api/prospects?page=1&pageSize=21` (authenticated, paginated)
+- `GET /api/prospects?page=1&pageSize=21` (authenticated, paginated; includes `emailSubject` and `emailBody`)
 - `POST /api/prospects` (authenticated; PostgreSQL generates ID, EC display ID, and timestamps)
 - `PATCH /api/prospects/{id}/status` with any non-empty status, for example `{ "status": "Qualified" }`
 - `PATCH /api/prospects/{id}/email-content` with `{ "emailSubject": "...", "emailBody": "..." }` (plain text or HTML)

@@ -79,6 +79,7 @@ export class App {
   private readonly prospectsApi = inject(ProspectsService);
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
+  protected readonly loginPasswordVisible = signal(false);
   protected readonly loginError = signal('');
   protected readonly loginLoading = signal(false);
   protected readonly activePage = signal<Page>('live-feed');
@@ -261,6 +262,7 @@ export class App {
       this.applyAuthenticatedRole(user);
       await this.loadProspects();
       this.loginPassword.set('');
+      this.loginPasswordVisible.set(false);
       this.navigateTo('live-feed');
     } catch (error) {
       this.loginError.set(error instanceof Error ? error.message : 'Login failed.');
@@ -272,6 +274,7 @@ export class App {
   protected logout(): void {
     this.auth.logout();
     this.loginPassword.set('');
+    this.loginPasswordVisible.set(false);
     this.activePage.set('live-feed');
     this.prospectRows.set([]);
     this.prospectTotalCount.set(0);
