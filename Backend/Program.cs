@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Backend.Data;
 using Backend.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using Scalar.AspNetCore;
@@ -31,6 +32,12 @@ builder.Services.AddScoped<ProspectsRepository>();
 builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 builder.Services.AddOpenApi(options =>
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>());
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
@@ -65,6 +72,7 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseCors("Frontend");
 app.UseRateLimiter();
 app.UseAuthentication();
