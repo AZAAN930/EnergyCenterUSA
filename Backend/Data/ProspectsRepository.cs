@@ -4,7 +4,9 @@ using NpgsqlTypes;
 
 namespace Backend.Data;
 
-public sealed class ProspectsRepository(NpgsqlDataSource dataSource)
+public sealed class ProspectsRepository(
+    NpgsqlDataSource dataSource,
+    ILogger<ProspectsRepository> logger)
 {
     public async Task<ProspectResponse> CreateAsync(
         CreateProspectRequest request,
@@ -93,6 +95,26 @@ public sealed class ProspectsRepository(NpgsqlDataSource dataSource)
         string? type,
         CancellationToken cancellationToken)
     {
+        try
+        {
+            return await GetPageOnceAsync(page, pageSize, status, type, cancellationToken);
+        }
+        catch (NpgsqlException exception) when (
+            !cancellationToken.IsCancellationRequested && IsTransientConnectionFailure(exception))
+        {
+            logger.LogWarning(exception, "The PostgreSQL connection was interrupted; retrying the prospects query once.");
+            await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken);
+            return await GetPageOnceAsync(page, pageSize, status, type, cancellationToken);
+        }
+    }
+
+    private async Task<(IReadOnlyList<ProspectResponse> Items, long TotalCount)> GetPageOnceAsync(
+        int page,
+        int pageSize,
+        string? status,
+        string? type,
+        CancellationToken cancellationToken)
+    {
         const string sql = """
             SELECT id, display_id, name, type, phone, email, address, zipcode,
                    status, created_at, updated_at, email_subject, email_body, total_count
@@ -116,6 +138,9 @@ public sealed class ProspectsRepository(NpgsqlDataSource dataSource)
 
         return (items, totalCount);
     }
+
+    private static bool IsTransientConnectionFailure(NpgsqlException exception) =>
+        exception.IsTransient || exception.InnerException is IOException;
 
     private static ProspectResponse ReadProspect(NpgsqlDataReader reader) => new(
         reader.GetInt64(0),

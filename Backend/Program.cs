@@ -16,7 +16,16 @@ var jwtKey = builder.Configuration["Jwt:Key"]
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "ECUSA.Api";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ECUSA.Frontend";
 
-builder.Services.AddSingleton(new NpgsqlDataSourceBuilder(connectionString).Build());
+var connectionSettings = new NpgsqlConnectionStringBuilder(connectionString)
+{
+    // The database is remote, so proactively detect connections closed by the
+    // server or network instead of returning a stale pooled connection.
+    KeepAlive = 30,
+    TcpKeepAlive = true,
+    ConnectionIdleLifetime = 60,
+    ConnectionLifetime = 300
+};
+builder.Services.AddSingleton(new NpgsqlDataSourceBuilder(connectionSettings.ConnectionString).Build());
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<ProspectsRepository>();
 builder.Services.AddSingleton<JwtTokenService>();
