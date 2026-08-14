@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { API_BASE_URL } from './api.config';
 
 export interface AuthUser {
   id: string;
@@ -19,7 +20,7 @@ interface LoginResponse {
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly apiUrl = 'http://localhost:5080/api/auth';
+  private readonly apiUrl = `${API_BASE_URL}/auth`;
   private readonly storageKey = 'ecusa-access-token';
   readonly user = signal<AuthUser | null>(null);
   readonly checkingSession = signal(true);

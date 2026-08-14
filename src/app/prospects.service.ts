@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth.service';
+import { API_BASE_URL } from './api.config';
 
 export interface ApiProspect {
   id: number;
@@ -28,7 +29,7 @@ export interface ProspectsPage {
 
 @Injectable({ providedIn: 'root' })
 export class ProspectsService {
-  private readonly apiUrl = 'http://localhost:5080/api/prospects';
+  private readonly apiUrl = `${API_BASE_URL}/prospects`;
 
   constructor(
     private readonly http: HttpClient,
