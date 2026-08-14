@@ -1,10 +1,43 @@
 using Backend.Contracts;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace Backend.Data;
 
 public sealed class LiveFeedRepository(NpgsqlDataSource dataSource)
 {
+    public async Task<(IReadOnlyList<LiveFeedResponse> Items, long TotalCount)> GetPageAsync(
+        int page,
+        int pageSize,
+        string? status,
+        string? type,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT id, display_id, name, type, phone, email, address, zipcode,
+                   status, opened_at, created_at, email_subject, email_body,
+                   updated_at, total_count
+            FROM lead_management.get_live_feed(@page, @page_size, @status, @type);
+            """;
+
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("page", page);
+        command.Parameters.AddWithValue("page_size", pageSize);
+        command.Parameters.AddWithValue("status", NpgsqlDbType.Varchar, (object?)status ?? DBNull.Value);
+        command.Parameters.AddWithValue("type", NpgsqlDbType.Varchar, (object?)type ?? DBNull.Value);
+
+        var items = new List<LiveFeedResponse>(pageSize);
+        long totalCount = 0;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            totalCount = reader.GetInt64(14);
+            items.Add(ReadLiveFeed(reader));
+        }
+
+        return (items, totalCount);
+    }
+
     public async Task<LiveFeedResponse?> RecordEmailOpenedAsync(
         long prospectId,
         CancellationToken cancellationToken)
@@ -20,7 +53,11 @@ public sealed class LiveFeedRepository(NpgsqlDataSource dataSource)
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return null;
 
-        return new LiveFeedResponse(
+        return ReadLiveFeed(reader);
+    }
+
+    private static LiveFeedResponse ReadLiveFeed(NpgsqlDataReader reader) =>
+        new(
             reader.GetInt64(0),
             reader.GetString(1),
             reader.GetString(2),
@@ -35,5 +72,4 @@ public sealed class LiveFeedRepository(NpgsqlDataSource dataSource)
             reader.IsDBNull(11) ? null : reader.GetString(11),
             reader.IsDBNull(12) ? null : reader.GetString(12),
             reader.GetFieldValue<DateTimeOffset>(13));
-    }
 }

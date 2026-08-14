@@ -15,3 +15,9 @@ public sealed record LiveFeedResponse(
     string? EmailSubject,
     string? EmailBody,
     DateTimeOffset UpdatedAt);
+
+public sealed record LiveFeedPageResponse(
+    IReadOnlyList<LiveFeedResponse> Items,
+    long TotalCount,
+    int Page,
+    int PageSize);
