@@ -108,9 +108,14 @@ export class App {
   protected readonly scraperZipCode = signal('');
   protected readonly scraperBusinessType = signal('All Types');
   protected readonly scraperFileName = signal('');
+  protected readonly singleScrapeLoading = signal(false);
+  protected readonly bulkScrapeLoading = signal(false);
   protected readonly scraperSchedule = signal('Daily at 6:00 AM');
   protected readonly scraperScheduledEnabled = signal(true);
   protected readonly scraperLeadCount = signal(0);
+  private readonly scraperWebhookUrl =
+    'http://localhost:5678/webhook/2eef8654-808f-4ca3-be80-c9266a27a073';
+  private readonly scraperFile = signal<File | null>(null);
   protected readonly currentUserRole = signal<UserRole>('Super Admin');
   protected readonly selectedManagedUser = signal<WorkspaceUser | null>(null);
   protected readonly userEditorRole = signal<UserRole>('Viewer');
@@ -325,9 +330,23 @@ export class App {
     this.scraperZipCode.set(value.replace(/\D/g, '').slice(0, 5));
   }
 
-  protected startSingleZipScrape(): void {
-    if (!this.scraperZipIsValid()) return;
-    this.showToast(`Scraping job queued for ZIP ${this.scraperZipCode()}`);
+  protected async startSingleZipScrape(): Promise<void> {
+    if (!this.scraperZipIsValid() || this.singleScrapeLoading()) return;
+
+    this.singleScrapeLoading.set(true);
+    try {
+      await this.sendScraperWebhook({
+        mode: 'single_zip',
+        zipCode: this.scraperZipCode(),
+        businessType: this.scraperBusinessType(),
+        requestedAt: new Date().toISOString(),
+      });
+      this.showToast(`Scraping started for ZIP ${this.scraperZipCode()}`);
+    } catch {
+      this.showToast('Could not reach the n8n scraper webhook');
+    } finally {
+      this.singleScrapeLoading.set(false);
+    }
   }
 
   protected selectScraperFile(event: Event): void {
@@ -338,17 +357,47 @@ export class App {
     if (!/\.(csv|xlsx)$/i.test(file.name)) {
       input.value = '';
       this.scraperFileName.set('');
+      this.scraperFile.set(null);
       this.showToast('Choose a CSV or Excel (.xlsx) file');
       return;
     }
 
     this.scraperFileName.set(file.name);
+    this.scraperFile.set(file);
   }
 
-  protected startBulkScrape(): void {
-    const fileName = this.scraperFileName();
-    if (!fileName) return;
-    this.showToast(`${fileName} is ready for lead discovery`);
+  protected async startBulkScrape(): Promise<void> {
+    const file = this.scraperFile();
+    if (!file || this.bulkScrapeLoading()) return;
+
+    const payload = new FormData();
+    payload.append('mode', 'bulk_import');
+    payload.append('requestedAt', new Date().toISOString());
+    payload.append('fileName', file.name);
+    payload.append('file', file, file.name);
+
+    this.bulkScrapeLoading.set(true);
+    try {
+      await this.sendScraperWebhook(payload);
+      this.showToast(`${file.name} sent to the scraper`);
+    } catch {
+      this.showToast('Could not send the file to the n8n scraper webhook');
+    } finally {
+      this.bulkScrapeLoading.set(false);
+    }
+  }
+
+  private async sendScraperWebhook(payload: Record<string, string> | FormData): Promise<void> {
+    const isFormData = payload instanceof FormData;
+    const response = await fetch(this.scraperWebhookUrl, {
+      method: 'POST',
+      headers: isFormData ? undefined : { 'Content-Type': 'application/json' },
+      body: isFormData ? payload : JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      throw new Error(`n8n webhook returned HTTP ${response.status}`);
+    }
   }
 
   protected toggleScheduledScraping(): void {

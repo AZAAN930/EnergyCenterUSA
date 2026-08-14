@@ -792,13 +792,17 @@
                   <button
                     class="scraper-primary-action"
                     type="button"
-                    [disabled]="!scraperZipIsValid()"
+                    [disabled]="!scraperZipIsValid() || singleScrapeLoading()"
                     (click)="startSingleZipScrape()"
                   >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="m8 5 11 7-11 7Z" />
-                    </svg>
-                    Start Scraping
+                    @if (singleScrapeLoading()) {
+                      <span class="button-spinner"></span> Sending...
+                    } @else {
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m8 5 11 7-11 7Z" />
+                      </svg>
+                      Start Scraping
+                    }
                   </button>
                 }
 
@@ -829,9 +833,14 @@
                       <button
                         class="scraper-primary-action scraper-import-button"
                         type="button"
+                        [disabled]="bulkScrapeLoading()"
                         (click)="startBulkScrape()"
                       >
-                        Start Bulk Scraping
+                        @if (bulkScrapeLoading()) {
+                          <span class="button-spinner"></span> Uploading...
+                        } @else {
+                          Start Bulk Scraping
+                        }
                       </button>
                     }
                   </div>
