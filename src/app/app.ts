@@ -178,6 +178,9 @@ export class App {
   protected readonly prospectTotalCount = signal(0);
   protected readonly prospectsLoading = signal(false);
   protected readonly prospectsError = signal('');
+  protected readonly sendingProspectId = signal<number | null>(null);
+  private readonly sendEmailWebhookUrl =
+    'https://n8n.scalecarepros.com/webhook/SendEmail';
 
   protected readonly filteredActivities = computed(() => {
     return this.activities.filter((item) => {
@@ -636,6 +639,40 @@ export class App {
     this.selectedLead.set(lead);
     this.emailEditMode.set(false);
     this.resetEmailDraft(lead);
+  }
+
+  protected async sendProspectToWebhook(prospect: ProspectRow): Promise<void> {
+    if (prospect.status !== 'Queued' || this.sendingProspectId() !== null) return;
+
+    this.sendingProspectId.set(prospect.id);
+    try {
+      const response = await fetch(this.sendEmailWebhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: prospect.id,
+          displayId: prospect.displayId,
+          name: prospect.name,
+          type: prospect.type,
+          phone: prospect.phone,
+          email: prospect.email,
+          address: prospect.address,
+          zipcode: prospect.zipcode,
+          status: prospect.status,
+          createdAt: prospect.createdAt,
+          updatedAt: prospect.updatedAt,
+          emailSubject: prospect.emailSubject,
+          emailBody: prospect.emailPreview,
+        }),
+      });
+
+      if (!response.ok) throw new Error(`n8n webhook returned HTTP ${response.status}`);
+      this.showToast(`${prospect.displayId} sent to the email workflow`);
+    } catch {
+      this.showToast('Could not send the prospect to the email workflow');
+    } finally {
+      this.sendingProspectId.set(null);
+    }
   }
 
   protected startEmailEdit(): void {

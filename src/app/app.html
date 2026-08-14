@@ -364,7 +364,7 @@
                     <th>Status</th>
                     <th>Open Date &amp; Time</th>
                     <th>Created Date &amp; Time</th>
-                    <th class="action-heading">View</th>
+                    <th class="action-heading">Send</th>
                     <th class="action-heading">Call Now</th>
                   </tr>
                 </thead>
@@ -640,19 +640,32 @@
                       </td>
                       <td
                         class="action-cell"
-                        [attr.data-tooltip]="'Preview email for ' + prospect.name"
+                        [attr.data-tooltip]="
+                          prospect.status === 'Queued'
+                            ? 'Send email for ' + prospect.name
+                            : null
+                        "
                       >
+                        @if (prospect.status === 'Queued') {
                         <button
-                          class="view-email-button prospect-email-button"
-                          (click)="openEmailDetails(prospect)"
-                          [attr.aria-label]="'View email for ' + prospect.name"
-                          title="View email"
+                          class="prospect-send-button"
+                          (click)="sendProspectToWebhook(prospect)"
+                          [disabled]="sendingProspectId() !== null"
+                          [attr.aria-label]="'Send email for ' + prospect.name"
+                          title="Send email"
                         >
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
-                            <circle cx="12" cy="12" r="2.5" />
-                          </svg>
+                          @if (sendingProspectId() === prospect.id) {
+                            <span class="button-spinner"></span>
+                            Sending
+                          } @else {
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="m22 2-7 20-4-9-9-4Z" />
+                              <path d="M22 2 11 13" />
+                            </svg>
+                            Send
+                          }
                         </button>
+                        }
                       </td>
                     </tr>
                   } @empty {
@@ -1183,7 +1196,14 @@
                 activePage() === 'prospects' ? 'Prospect email' : 'Email opened'
               }}</span>
               <h2 id="email-modal-title">
-                {{ emailEditMode() ? 'Edit email for' : 'Email sent to' }} {{ lead.name }}
+                {{
+                  emailEditMode()
+                    ? 'Edit email for'
+                    : activePage() === 'prospects'
+                      ? 'Review email for'
+                      : 'Email sent to'
+                }}
+                {{ lead.name }}
               </h2>
             </div>
           </div>

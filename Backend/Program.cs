@@ -28,6 +28,7 @@ var connectionSettings = new NpgsqlConnectionStringBuilder(connectionString)
 builder.Services.AddSingleton(new NpgsqlDataSourceBuilder(connectionSettings.ConnectionString).Build());
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<ProspectsRepository>();
+builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi(options =>

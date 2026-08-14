@@ -1503,7 +1503,7 @@ main.sidebar-is-collapsed {
   width: 146px;
 }
 .prospects-table th:nth-child(10) {
-  width: 56px;
+  width: 72px;
 }
 .address-cell {
   overflow: hidden;
@@ -1611,6 +1611,37 @@ main.sidebar-is-collapsed {
 .view-email-button svg {
   width: 14px;
   height: 14px;
+}
+.prospect-send-button {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 1px solid var(--green);
+  border-radius: 7px;
+  color: #fff;
+  background: var(--green);
+  font-size: 8px;
+  font-weight: 800;
+}
+.prospect-send-button:hover:not(:disabled) {
+  background: var(--green-dark);
+}
+.prospect-send-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+.prospect-send-button svg {
+  width: 12px;
+  height: 12px;
+}
+.prospect-send-button .button-spinner {
+  width: 12px;
+  height: 12px;
+  border-color: rgba(255,255,255,.35);
+  border-top-color: #fff;
 }
 
 .call-now-button {
