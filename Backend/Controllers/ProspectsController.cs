@@ -84,4 +84,31 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
             ? NotFound(new { message = $"Prospect with ID {id} was not found." })
             : Ok(prospect);
     }
+
+    [HttpPatch("{id:long}/email-content")]
+    [ProducesResponseType<ProspectEmailContentResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProspectEmailContentResponse>> UpdateEmailContent(
+        long id,
+        UpdateProspectEmailContentRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (id < 1) return BadRequest(new { message = "A valid numeric prospect ID is required." });
+        if (string.IsNullOrWhiteSpace(request.EmailSubject))
+            return BadRequest(new { message = "Email subject is required." });
+        if (string.IsNullOrWhiteSpace(request.EmailBody))
+            return BadRequest(new { message = "Email body is required." });
+
+        var content = await repository.UpdateEmailContentAsync(
+            id,
+            request.EmailSubject,
+            request.EmailBody,
+            cancellationToken);
+
+        return content is null
+            ? NotFound(new { message = $"Prospect with ID {id} was not found." })
+            : Ok(content);
+    }
 }

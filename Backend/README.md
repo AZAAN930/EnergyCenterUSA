@@ -28,6 +28,7 @@ Endpoints:
 - `GET /api/prospects?page=1&pageSize=21` (authenticated, paginated)
 - `POST /api/prospects` (authenticated; PostgreSQL generates ID, EC display ID, and timestamps)
 - `PATCH /api/prospects/{id}/status` with any non-empty status, for example `{ "status": "Qualified" }`
+- `PATCH /api/prospects/{id}/email-content` with `{ "emailSubject": "...", "emailBody": "..." }` (plain text or HTML)
 
 Interactive API documentation is available in Development at `http://localhost:5080/scalar`.
 The raw OpenAPI document is available at `http://localhost:5080/openapi/v1.json`.

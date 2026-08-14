@@ -52,6 +52,33 @@ public sealed class ProspectsRepository(NpgsqlDataSource dataSource)
         return ReadProspect(reader);
     }
 
+    public async Task<ProspectEmailContentResponse?> UpdateEmailContentAsync(
+        long id,
+        string emailSubject,
+        string emailBody,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT id, display_id, email_subject, email_body, updated_at
+            FROM lead_management.update_prospect_email_content(
+                @id, @email_subject, @email_body);
+            """;
+
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("email_subject", NpgsqlDbType.Text, emailSubject);
+        command.Parameters.AddWithValue("email_body", NpgsqlDbType.Text, emailBody);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+
+        return new ProspectEmailContentResponse(
+            reader.GetInt64(0),
+            reader.GetString(1),
+            reader.GetString(2),
+            reader.GetString(3),
+            reader.GetFieldValue<DateTimeOffset>(4));
+    }
+
     public async Task<(IReadOnlyList<ProspectResponse> Items, long TotalCount)> GetPageAsync(
         int page,
         int pageSize,
