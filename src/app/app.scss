@@ -1824,7 +1824,7 @@ main.sidebar-is-collapsed {
   color: var(--text-faint);
 }
 .email-message h3 {
-  margin: 0 0 16px;
+  margin: 5px 0 16px;
   color: var(--text);
   font-size: 15px;
 }
@@ -1832,6 +1832,27 @@ main.sidebar-is-collapsed {
   color: var(--text-soft);
   font-size: 11px;
   line-height: 1.65;
+}
+.email-body-preview {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  color: var(--text-soft);
+  font-size: 11px;
+  line-height: 1.65;
+  white-space: normal;
+}
+.email-body-preview img {
+  max-width: 100%;
+  height: auto;
+}
+.email-content-empty {
+  margin: 18px 0 4px;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+  color: var(--text-faint) !important;
+  background: var(--surface);
+  text-align: center;
 }
 .email-message.editing {
   padding-bottom: 16px;

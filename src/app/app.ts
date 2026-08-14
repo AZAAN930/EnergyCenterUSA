@@ -451,7 +451,7 @@ export class App {
   }
 
   protected goToProspectPage(page: number): void {
-    if (page >= 1 && page <= this.prospectTotalPages()) {
+    if (!this.prospectsLoading() && page >= 1 && page <= this.prospectTotalPages()) {
       this.prospectCurrentPage.set(page);
       void this.loadProspects();
     }
@@ -494,8 +494,8 @@ export class App {
       openedAt: '',
       createdAt: this.formatDateTime(prospect.createdAt),
       updatedAt: this.formatDateTime(prospect.updatedAt),
-      emailSubject: '',
-      emailPreview: '',
+      emailSubject: prospect.emailSubject ?? '',
+      emailPreview: prospect.emailBody ?? '',
     };
   }
 
