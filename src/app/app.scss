@@ -1460,6 +1460,20 @@ main.sidebar-is-collapsed {
 .prospects-table tbody td {
   height: auto;
 }
+.prospects-table td:nth-child(2),
+.prospects-table td:nth-child(3) {
+  overflow: hidden;
+}
+.prospects-table .person-cell {
+  min-width: 0;
+}
+.prospects-table .person-name,
+.prospects-table .activity-type {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .prospects-table th:nth-child(1) {
   width: 76px;
 }

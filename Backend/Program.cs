@@ -71,13 +71,10 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-    app.MapScalarApiReference("/scalar", options => options
-        .WithTitle("ECUSA API")
-        .WithTheme(ScalarTheme.Moon)
-        .AddPreferredSecuritySchemes(["Bearer"]));
-}
+app.MapOpenApi();
+app.MapScalarApiReference("/scalar", options => options
+    .WithTitle("ECUSA API")
+    .WithTheme(ScalarTheme.Moon)
+    .AddPreferredSecuritySchemes(["Bearer"]));
 
 app.Run();
