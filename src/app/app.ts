@@ -114,7 +114,7 @@ export class App {
   protected readonly scraperScheduledEnabled = signal(true);
   protected readonly scraperLeadCount = signal(0);
   private readonly scraperWebhookUrl =
-    'http://localhost:5678/webhook/2eef8654-808f-4ca3-be80-c9266a27a073';
+    'https://ahadarain.app.n8n.cloud/webhook/2eef8654-808f-4ca3-be80-c9266a27a073';
   private readonly scraperFile = signal<File | null>(null);
   protected readonly currentUserRole = signal<UserRole>('Super Admin');
   protected readonly selectedManagedUser = signal<WorkspaceUser | null>(null);
@@ -467,11 +467,11 @@ export class App {
       users.map((user) =>
         user.id === selected.id
           ? {
-              ...user,
-              role: this.userEditorRole(),
-              status: this.userEditorStatus(),
-              modules: [...this.userEditorModules()],
-            }
+            ...user,
+            role: this.userEditorRole(),
+            status: this.userEditorStatus(),
+            modules: [...this.userEditorModules()],
+          }
           : user,
       ),
     );
