@@ -299,48 +299,66 @@
               <div class="filter-wrap">
                 <button
                   class="filter-button"
-                  [class.active]="filterOpen()"
+                  [class.active]="filterOpen() || activeFilterCount()"
                   (click)="toggleFilterPanel()"
+                  [attr.aria-expanded]="filterOpen()"
+                  aria-controls="live-feed-date-filter"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M4 6h16M7 12h10m-7 6h4" />
+                    <path d="M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z" />
                   </svg>
-                  Filter
+                  Dates Filter
                   @if (activeFilterCount()) {
                     <span class="filter-count">{{ activeFilterCount() }}</span>
                   }
+                  <svg class="filter-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                    <path [attr.d]="filterOpen() ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'" />
+                  </svg>
                 </button>
                 @if (filterOpen()) {
-                  <div class="filter-panel">
-                    <label
-                      >Activity type
-                      <select
-                        [ngModel]="activityFilter()"
-                        (ngModelChange)="activityFilter.set($event)"
-                      >
-                        <option>All</option>
-                        <option>Email opened</option>
-                        <option>Called</option>
-                        <option>Follow-up</option>
-                        <option>New prospect</option>
-                        <option>Agency Founder</option>
-                      </select>
-                    </label>
-                    <label
-                      >Status
-                      <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
-                        <option>All</option>
-                        <option>Completed</option>
-                        <option>Pending</option>
-                        <option>In progress</option>
-                      </select>
-                    </label>
-                    <div>
-                      <button class="text-button" (click)="resetFilters()">Reset</button
-                      ><button class="apply-button" (click)="applyFilters()">Apply filters</button>
+                  <div id="live-feed-date-filter" class="date-filter-panel" role="dialog" aria-label="Live Feed date filters">
+                    <section class="date-filter-section">
+                      <h3>OPEN DATE</h3>
+                      <div class="date-filter-range">
+                        <label><span>FROM</span><input type="date" aria-label="Open date from" [ngModel]="liveOpenedFrom()" (ngModelChange)="liveOpenedFrom.set($event)" /></label>
+                        <label><span>TO</span><input type="date" aria-label="Open date to" [ngModel]="liveOpenedTo()" (ngModelChange)="liveOpenedTo.set($event)" /></label>
+                      </div>
+                    </section>
+                    <section class="date-filter-section">
+                      <h3>CREATED DATE</h3>
+                      <div class="date-filter-range">
+                        <label><span>FROM</span><input type="date" aria-label="Created date from" [ngModel]="liveCreatedFrom()" (ngModelChange)="liveCreatedFrom.set($event)" /></label>
+                        <label><span>TO</span><input type="date" aria-label="Created date to" [ngModel]="liveCreatedTo()" (ngModelChange)="liveCreatedTo.set($event)" /></label>
+                      </div>
+                    </section>
+                    <div class="date-filter-footer">
+                      <small>Select dates, then choose Done.</small>
+                      <div>
+                        <button type="button" class="text-button" (click)="resetFilters()">Clear</button>
+                        <button type="button" class="apply-button" (click)="applyFilters()">Done</button>
+                      </div>
                     </div>
                   </div>
                 }
+              </div>
+              <div class="lead-search" role="search" aria-label="Search Live Feed">
+                <div class="lead-search-fields" role="group" aria-label="Live Feed search field">
+                  <button type="button" [class.active]="liveSearchField() === 'id'" [attr.aria-pressed]="liveSearchField() === 'id'" (click)="selectLiveSearchField('id')">ID</button>
+                  <button type="button" [class.active]="liveSearchField() === 'name'" [attr.aria-pressed]="liveSearchField() === 'name'" (click)="selectLiveSearchField('name')">Name</button>
+                  <button type="button" [class.active]="liveSearchField() === 'zipcode'" [attr.aria-pressed]="liveSearchField() === 'zipcode'" (click)="selectLiveSearchField('zipcode')">Zipcode</button>
+                </div>
+                <input
+                  class="lead-search-input"
+                  type="search"
+                  name="liveFeedSearch"
+                  autocomplete="off"
+                  spellcheck="false"
+                  [attr.aria-label]="searchPlaceholder(liveSearchField())"
+                  [placeholder]="searchPlaceholder(liveSearchField())"
+                  [ngModel]="liveSearchTerm()"
+                  (ngModelChange)="updateLiveSearchTerm($event)"
+                  (keydown.enter)="applyLiveSearch()"
+                />
               </div>
             </div>
 
@@ -513,39 +531,66 @@
               <div class="filter-wrap">
                 <button
                   class="filter-button"
-                  [class.active]="prospectFilterOpen()"
+                  [class.active]="prospectFilterOpen() || activeProspectFilterCount()"
                   (click)="toggleProspectFilterPanel()"
+                  [attr.aria-expanded]="prospectFilterOpen()"
+                  aria-controls="prospect-date-filter"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M4 6h16M7 12h10m-7 6h4" />
+                    <path d="M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z" />
                   </svg>
-                  Filter
+                  Dates Filter
                   @if (activeProspectFilterCount()) {
                     <span class="filter-count">{{ activeProspectFilterCount() }}</span>
                   }
+                  <svg class="filter-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                    <path [attr.d]="prospectFilterOpen() ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'" />
+                  </svg>
                 </button>
                 @if (prospectFilterOpen()) {
-                  <div class="filter-panel">
-                    <label
-                      >Status
-                      <select
-                        [ngModel]="prospectStatusFilter()"
-                        (ngModelChange)="prospectStatusFilter.set($event)"
-                      >
-                        <option>All</option>
-                        <option>Queued</option>
-                        <option>Processing</option>
-                        <option>Completed</option>
-                      </select>
-                    </label>
-                    <div>
-                      <button class="text-button" (click)="resetProspectFilters()">Reset</button
-                      ><button class="apply-button" (click)="applyProspectFilters()">
-                        Apply filters
-                      </button>
+                  <div id="prospect-date-filter" class="date-filter-panel" role="dialog" aria-label="Prospect date filters">
+                    <section class="date-filter-section">
+                      <h3>CREATED DATE</h3>
+                      <div class="date-filter-range">
+                        <label><span>FROM</span><input type="date" aria-label="Prospect created date from" [ngModel]="prospectCreatedFrom()" (ngModelChange)="prospectCreatedFrom.set($event)" /></label>
+                        <label><span>TO</span><input type="date" aria-label="Prospect created date to" [ngModel]="prospectCreatedTo()" (ngModelChange)="prospectCreatedTo.set($event)" /></label>
+                      </div>
+                    </section>
+                    <section class="date-filter-section">
+                      <h3>UPDATED DATE</h3>
+                      <div class="date-filter-range">
+                        <label><span>FROM</span><input type="date" aria-label="Prospect updated date from" [ngModel]="prospectUpdatedFrom()" (ngModelChange)="prospectUpdatedFrom.set($event)" /></label>
+                        <label><span>TO</span><input type="date" aria-label="Prospect updated date to" [ngModel]="prospectUpdatedTo()" (ngModelChange)="prospectUpdatedTo.set($event)" /></label>
+                      </div>
+                    </section>
+                    <div class="date-filter-footer">
+                      <small>Select dates, then choose Done.</small>
+                      <div>
+                        <button type="button" class="text-button" (click)="resetProspectFilters()">Clear</button>
+                        <button type="button" class="apply-button" (click)="applyProspectFilters()">Done</button>
+                      </div>
                     </div>
                   </div>
                 }
+              </div>
+              <div class="lead-search" role="search" aria-label="Search Prospects">
+                <div class="lead-search-fields" role="group" aria-label="Prospect search field">
+                  <button type="button" [class.active]="prospectSearchField() === 'id'" [attr.aria-pressed]="prospectSearchField() === 'id'" (click)="selectProspectSearchField('id')">ID</button>
+                  <button type="button" [class.active]="prospectSearchField() === 'name'" [attr.aria-pressed]="prospectSearchField() === 'name'" (click)="selectProspectSearchField('name')">Name</button>
+                  <button type="button" [class.active]="prospectSearchField() === 'zipcode'" [attr.aria-pressed]="prospectSearchField() === 'zipcode'" (click)="selectProspectSearchField('zipcode')">Zipcode</button>
+                </div>
+                <input
+                  class="lead-search-input"
+                  type="search"
+                  name="prospectSearch"
+                  autocomplete="off"
+                  spellcheck="false"
+                  [attr.aria-label]="searchPlaceholder(prospectSearchField())"
+                  [placeholder]="searchPlaceholder(prospectSearchField())"
+                  [ngModel]="prospectSearchTerm()"
+                  (ngModelChange)="updateProspectSearchTerm($event)"
+                  (keydown.enter)="applyProspectSearch()"
+                />
               </div>
             </div>
 

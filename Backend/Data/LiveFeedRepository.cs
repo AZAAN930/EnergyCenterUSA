@@ -11,13 +11,34 @@ public sealed class LiveFeedRepository(NpgsqlDataSource dataSource)
         int pageSize,
         string? status,
         string? type,
+        string searchField,
+        string? search,
+        DateOnly? openedFrom,
+        DateOnly? openedTo,
+        DateOnly? createdFrom,
+        DateOnly? createdTo,
         CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT id, display_id, name, type, phone, email, address, zipcode,
                    status, opened_at, created_at, email_subject, email_body,
-                   updated_at, total_count
-            FROM lead_management.get_live_feed(@page, @page_size, @status, @type);
+                   updated_at, count(*) OVER () AS total_count
+            FROM lead_management.live_feed
+            WHERE (@status IS NULL OR status = @status)
+              AND (@type IS NULL OR type = @type)
+              AND (
+                  @search IS NULL
+                  OR (@search_field = 'id' AND (display_id ILIKE @search OR id::text ILIKE @search))
+                  OR (@search_field = 'name' AND name ILIKE @search)
+                  OR (@search_field = 'zipcode' AND zipcode ILIKE @search)
+              )
+              AND (@opened_from IS NULL OR opened_at >= @opened_from::date)
+              AND (@opened_to IS NULL OR opened_at < (@opened_to::date + 1))
+              AND (@created_from IS NULL OR created_at >= @created_from::date)
+              AND (@created_to IS NULL OR created_at < (@created_to::date + 1))
+            ORDER BY opened_at DESC NULLS LAST, id DESC
+            LIMIT @page_size
+            OFFSET ((@page - 1) * @page_size);
             """;
 
         await using var command = dataSource.CreateCommand(sql);
@@ -25,6 +46,15 @@ public sealed class LiveFeedRepository(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue("page_size", pageSize);
         command.Parameters.AddWithValue("status", NpgsqlDbType.Varchar, (object?)status ?? DBNull.Value);
         command.Parameters.AddWithValue("type", NpgsqlDbType.Varchar, (object?)type ?? DBNull.Value);
+        command.Parameters.AddWithValue("search_field", NpgsqlDbType.Varchar, searchField);
+        command.Parameters.AddWithValue(
+            "search",
+            NpgsqlDbType.Text,
+            string.IsNullOrWhiteSpace(search) ? DBNull.Value : $"%{search}%");
+        command.Parameters.AddWithValue("opened_from", NpgsqlDbType.Date, (object?)openedFrom ?? DBNull.Value);
+        command.Parameters.AddWithValue("opened_to", NpgsqlDbType.Date, (object?)openedTo ?? DBNull.Value);
+        command.Parameters.AddWithValue("created_from", NpgsqlDbType.Date, (object?)createdFrom ?? DBNull.Value);
+        command.Parameters.AddWithValue("created_to", NpgsqlDbType.Date, (object?)createdTo ?? DBNull.Value);
 
         var items = new List<LiveFeedResponse>(pageSize);
         long totalCount = 0;

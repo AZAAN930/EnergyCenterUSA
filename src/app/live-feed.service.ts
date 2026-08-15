@@ -28,6 +28,15 @@ export interface LiveFeedPage {
   pageSize: number;
 }
 
+export interface LiveFeedDateFilters {
+  openedFrom?: string;
+  openedTo?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  searchField?: 'id' | 'name' | 'zipcode';
+  search?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class LiveFeedService {
   private readonly apiUrl = `${API_BASE_URL}/live-feed`;
@@ -37,13 +46,24 @@ export class LiveFeedService {
     private readonly auth: AuthService,
   ) {}
 
-  getPage(page: number, pageSize: number, status?: string, type?: string): Promise<LiveFeedPage> {
+  getPage(
+    page: number,
+    pageSize: number,
+    filters: LiveFeedDateFilters = {},
+  ): Promise<LiveFeedPage> {
     const token = this.auth.accessToken;
     if (!token) return Promise.reject(new Error('Your session has expired. Please sign in again.'));
 
     let params = new HttpParams().set('page', page).set('pageSize', pageSize);
-    if (status) params = params.set('status', status);
-    if (type) params = params.set('type', type);
+    if (filters.openedFrom) params = params.set('openedFrom', filters.openedFrom);
+    if (filters.openedTo) params = params.set('openedTo', filters.openedTo);
+    if (filters.createdFrom) params = params.set('createdFrom', filters.createdFrom);
+    if (filters.createdTo) params = params.set('createdTo', filters.createdTo);
+    if (filters.search) {
+      params = params
+        .set('searchField', filters.searchField ?? 'name')
+        .set('search', filters.search);
+    }
 
     return firstValueFrom(
       this.http.get<LiveFeedPage>(this.apiUrl, {

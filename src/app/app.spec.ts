@@ -164,7 +164,9 @@ describe('App', () => {
       'Actor',
     ]);
     expect(compiled.querySelector('.activity-log-table tbody')?.textContent).toContain('EC-123');
-    expect(compiled.querySelector('.activity-log-table tbody')?.textContent).toContain('Email Sent');
+    expect(compiled.querySelector('.activity-log-table tbody')?.textContent).toContain(
+      'Email Sent',
+    );
   });
 
   it('should keep Live Feed headers visible with no records', async () => {
@@ -194,6 +196,39 @@ describe('App', () => {
       'No live feed records available.',
     );
     expect(compiled.querySelector('.lead-feed-table .call-now-button')).toBeFalsy();
+  });
+
+  it('should show Open and Created date ranges for Live Feed filtering', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('.filter-button')?.click();
+    fixture.detectChanges();
+
+    const filter = compiled.querySelector('#live-feed-date-filter');
+    expect(filter?.textContent).toContain('OPEN DATE');
+    expect(filter?.textContent).toContain('CREATED DATE');
+    expect(filter?.querySelectorAll('input[type="date"]').length).toBe(4);
+    expect(filter?.textContent).not.toContain('Activity type');
+    expect(filter?.textContent).not.toContain('Status');
+  });
+
+  it('should offer ID, Name, and Zipcode search in Live Feed', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const search = compiled.querySelector<HTMLElement>('.lead-search');
+    const fields = Array.from(search?.querySelectorAll('button') ?? []).map((button) =>
+      button.textContent?.trim(),
+    );
+
+    expect(fields).toEqual(['ID', 'Name', 'Zipcode']);
+    expect(search?.querySelector('input')?.placeholder).toBe('Search by name...');
+
+    search?.querySelectorAll<HTMLButtonElement>('button')[2]?.click();
+    fixture.detectChanges();
+    expect(search?.querySelector('input')?.placeholder).toBe('Search by zipcode...');
   });
 
   it('should map the Prospects API response into the table', async () => {
@@ -232,6 +267,39 @@ describe('App', () => {
     expect(row?.textContent).toContain('Queued');
     expect(compiled.querySelector('.prospects-table .prospect-send-button')).toBeTruthy();
     expect(compiled.querySelector('.pagination')?.textContent).toContain('of 1');
+  });
+
+  it('should show Created and Updated date ranges for Prospect filtering', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('button[title="Prospects"]')?.click();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('.filter-button')?.click();
+    fixture.detectChanges();
+
+    const filter = compiled.querySelector('#prospect-date-filter');
+    expect(filter?.textContent).toContain('CREATED DATE');
+    expect(filter?.textContent).toContain('UPDATED DATE');
+    expect(filter?.querySelectorAll('input[type="date"]').length).toBe(4);
+    expect(filter?.textContent).not.toContain('Status');
+  });
+
+  it('should offer ID, Name, and Zipcode search in Prospects', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('button[title="Prospects"]')?.click();
+    fixture.detectChanges();
+    const search = compiled.querySelector<HTMLElement>('.lead-search');
+    const fields = Array.from(search?.querySelectorAll('button') ?? []).map((button) =>
+      button.textContent?.trim(),
+    );
+
+    expect(fields).toEqual(['ID', 'Name', 'Zipcode']);
+    expect(search?.querySelector('input')?.placeholder).toBe('Search by name...');
   });
 
   it('should show Super Admin user management and edit user access', () => {

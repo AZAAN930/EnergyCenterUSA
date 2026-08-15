@@ -13,6 +13,7 @@ import { ApiProspect, ProspectsService } from './prospects.service';
 type Page = 'live-feed' | 'prospects' | 'scraper' | 'activity-logs' | 'settings';
 type ScraperTab = 'single' | 'bulk' | 'scheduled';
 type ProspectStatus = string;
+type LeadSearchField = 'id' | 'name' | 'zipcode';
 type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
 type UserAccountStatus = 'Active' | 'Pending' | 'Suspended';
 type UserModule = 'Live Feed' | 'Prospects' | 'Scraper' | 'Activity Logs' | 'Settings';
@@ -61,6 +62,20 @@ interface WorkspaceUser {
   modules: UserModule[];
 }
 
+interface LiveFeedDateFilters {
+  openedFrom: string;
+  openedTo: string;
+  createdFrom: string;
+  createdTo: string;
+}
+
+interface ProspectDateFilters {
+  createdFrom: string;
+  createdTo: string;
+  updatedFrom: string;
+  updatedTo: string;
+}
+
 @Component({
   selector: 'app-root',
   imports: [CommonModule, FormsModule],
@@ -82,10 +97,27 @@ export class App {
   protected readonly mobileMenuOpen = signal(false);
   protected readonly darkMode = signal(false);
   protected readonly filterOpen = signal(false);
-  protected readonly activityFilter = signal('All');
-  protected readonly statusFilter = signal('All');
+  protected readonly liveOpenedFrom = signal('');
+  protected readonly liveOpenedTo = signal('');
+  protected readonly liveCreatedFrom = signal('');
+  protected readonly liveCreatedTo = signal('');
+  private readonly appliedLiveDateFilters = signal<LiveFeedDateFilters>({
+    openedFrom: '', openedTo: '', createdFrom: '', createdTo: '',
+  });
+  protected readonly liveSearchField = signal<LeadSearchField>('name');
+  protected readonly liveSearchTerm = signal('');
+  private liveSearchTimer: ReturnType<typeof setTimeout> | undefined;
   protected readonly prospectFilterOpen = signal(false);
-  protected readonly prospectStatusFilter = signal<'All' | ProspectStatus>('All');
+  protected readonly prospectCreatedFrom = signal('');
+  protected readonly prospectCreatedTo = signal('');
+  protected readonly prospectUpdatedFrom = signal('');
+  protected readonly prospectUpdatedTo = signal('');
+  private readonly appliedProspectDateFilters = signal<ProspectDateFilters>({
+    createdFrom: '', createdTo: '', updatedFrom: '', updatedTo: '',
+  });
+  protected readonly prospectSearchField = signal<LeadSearchField>('name');
+  protected readonly prospectSearchTerm = signal('');
+  private prospectSearchTimer: ReturnType<typeof setTimeout> | undefined;
   protected readonly currentPage = signal(1);
   protected readonly prospectCurrentPage = signal(1);
   protected readonly pageSize = 21;
@@ -201,9 +233,11 @@ export class App {
     Array.from({ length: this.totalPages() }, (_, index) => index + 1),
   );
 
-  protected readonly activeFilterCount = computed(
-    () => Number(this.activityFilter() !== 'All') + Number(this.statusFilter() !== 'All'),
-  );
+  protected readonly activeFilterCount = computed(() => {
+    const filters = this.appliedLiveDateFilters();
+    return Number(Boolean(filters.openedFrom || filters.openedTo))
+      + Number(Boolean(filters.createdFrom || filters.createdTo));
+  });
 
   protected readonly displayedStart = computed(() =>
     this.liveFeedRows().length ? (this.currentPage() - 1) * this.pageSize + 1 : 0,
@@ -217,9 +251,11 @@ export class App {
 
   protected readonly filteredProspectRows = computed(() => this.prospectRows());
 
-  protected readonly activeProspectFilterCount = computed(() =>
-    Number(this.prospectStatusFilter() !== 'All'),
-  );
+  protected readonly activeProspectFilterCount = computed(() => {
+    const filters = this.appliedProspectDateFilters();
+    return Number(Boolean(filters.createdFrom || filters.createdTo))
+      + Number(Boolean(filters.updatedFrom || filters.updatedTo));
+  });
 
   protected readonly prospectTotalPages = computed(() =>
     Math.max(1, Math.ceil(this.prospectTotalCount() / this.pageSize)),
@@ -546,6 +582,18 @@ export class App {
   }
 
   protected applyFilters(): void {
+    if (!this.isValidDateRange(this.liveOpenedFrom(), this.liveOpenedTo())) {
+      this.showToast('Open date From cannot be after To');
+      return;
+    }
+    if (!this.isValidDateRange(this.liveCreatedFrom(), this.liveCreatedTo())) {
+      this.showToast('Created date From cannot be after To');
+      return;
+    }
+    this.appliedLiveDateFilters.set({
+      openedFrom: this.liveOpenedFrom(), openedTo: this.liveOpenedTo(),
+      createdFrom: this.liveCreatedFrom(), createdTo: this.liveCreatedTo(),
+    });
     this.currentPage.set(1);
     this.filterOpen.set(false);
     void this.loadLiveFeed();
@@ -559,15 +607,75 @@ export class App {
     this.prospectFilterOpen.update((value) => !value);
   }
 
+  protected selectLiveSearchField(field: LeadSearchField): void {
+    this.liveSearchField.set(field);
+    if (this.liveSearchTerm().trim()) this.applyLiveSearch();
+  }
+
+  protected updateLiveSearchTerm(value: string): void {
+    this.liveSearchTerm.set(value);
+    clearTimeout(this.liveSearchTimer);
+    this.liveSearchTimer = setTimeout(() => this.applyLiveSearch(), 300);
+  }
+
+  protected applyLiveSearch(): void {
+    clearTimeout(this.liveSearchTimer);
+    this.liveSearchTimer = undefined;
+    this.currentPage.set(1);
+    void this.loadLiveFeed();
+  }
+
+  protected selectProspectSearchField(field: LeadSearchField): void {
+    this.prospectSearchField.set(field);
+    if (this.prospectSearchTerm().trim()) this.applyProspectSearch();
+  }
+
+  protected updateProspectSearchTerm(value: string): void {
+    this.prospectSearchTerm.set(value);
+    clearTimeout(this.prospectSearchTimer);
+    this.prospectSearchTimer = setTimeout(() => this.applyProspectSearch(), 300);
+  }
+
+  protected applyProspectSearch(): void {
+    clearTimeout(this.prospectSearchTimer);
+    this.prospectSearchTimer = undefined;
+    this.prospectCurrentPage.set(1);
+    void this.loadProspects();
+  }
+
+  protected searchPlaceholder(field: LeadSearchField): string {
+    const label = field === 'id' ? 'ID' : field === 'zipcode' ? 'zipcode' : 'name';
+    return `Search by ${label}...`;
+  }
+
   protected applyProspectFilters(): void {
+    if (!this.isValidDateRange(this.prospectCreatedFrom(), this.prospectCreatedTo())) {
+      this.showToast('Created date From cannot be after To');
+      return;
+    }
+    if (!this.isValidDateRange(this.prospectUpdatedFrom(), this.prospectUpdatedTo())) {
+      this.showToast('Updated date From cannot be after To');
+      return;
+    }
+    this.appliedProspectDateFilters.set({
+      createdFrom: this.prospectCreatedFrom(), createdTo: this.prospectCreatedTo(),
+      updatedFrom: this.prospectUpdatedFrom(), updatedTo: this.prospectUpdatedTo(),
+    });
     this.prospectCurrentPage.set(1);
     this.prospectFilterOpen.set(false);
     void this.loadProspects();
   }
 
   protected resetProspectFilters(): void {
-    this.prospectStatusFilter.set('All');
+    this.prospectCreatedFrom.set('');
+    this.prospectCreatedTo.set('');
+    this.prospectUpdatedFrom.set('');
+    this.prospectUpdatedTo.set('');
+    this.appliedProspectDateFilters.set({
+      createdFrom: '', createdTo: '', updatedFrom: '', updatedTo: '',
+    });
     this.prospectCurrentPage.set(1);
+    this.prospectFilterOpen.set(false);
     void this.loadProspects();
   }
 
@@ -624,10 +732,20 @@ export class App {
   }
 
   protected resetFilters(): void {
-    this.activityFilter.set('All');
-    this.statusFilter.set('All');
+    this.liveOpenedFrom.set('');
+    this.liveOpenedTo.set('');
+    this.liveCreatedFrom.set('');
+    this.liveCreatedTo.set('');
+    this.appliedLiveDateFilters.set({
+      openedFrom: '', openedTo: '', createdFrom: '', createdTo: '',
+    });
     this.currentPage.set(1);
+    this.filterOpen.set(false);
     void this.loadLiveFeed();
+  }
+
+  private isValidDateRange(from: string, to: string): boolean {
+    return !from || !to || from <= to;
   }
 
   protected goToPage(page: number): void {
@@ -725,12 +843,15 @@ export class App {
     this.prospectsLoading.set(true);
     this.prospectsError.set('');
     try {
-      const result = await this.prospectsApi.getPage(
-        this.prospectCurrentPage(),
-        this.pageSize,
-        this.prospectStatusFilter() === 'All' ? undefined : this.prospectStatusFilter(),
-        undefined,
-      );
+      const filters = this.appliedProspectDateFilters();
+      const result = await this.prospectsApi.getPage(this.prospectCurrentPage(), this.pageSize, {
+        createdFrom: filters.createdFrom || undefined,
+        createdTo: filters.createdTo || undefined,
+        updatedFrom: filters.updatedFrom || undefined,
+        updatedTo: filters.updatedTo || undefined,
+        searchField: this.prospectSearchField(),
+        search: this.prospectSearchTerm().trim() || undefined,
+      });
       this.prospectRows.set(result.items.map((item) => this.mapProspect(item)));
       this.prospectTotalCount.set(result.totalCount);
     } catch {
@@ -748,12 +869,15 @@ export class App {
     this.liveFeedLoading.set(true);
     this.liveFeedError.set('');
     try {
-      const result = await this.liveFeedApi.getPage(
-        this.currentPage(),
-        this.pageSize,
-        this.statusFilter() === 'All' ? undefined : this.statusFilter(),
-        this.activityFilter() === 'All' ? undefined : this.activityFilter(),
-      );
+      const filters = this.appliedLiveDateFilters();
+      const result = await this.liveFeedApi.getPage(this.currentPage(), this.pageSize, {
+        openedFrom: filters.openedFrom || undefined,
+        openedTo: filters.openedTo || undefined,
+        createdFrom: filters.createdFrom || undefined,
+        createdTo: filters.createdTo || undefined,
+        searchField: this.liveSearchField(),
+        search: this.liveSearchTerm().trim() || undefined,
+      });
       this.liveFeedRows.set(result.items.map((item) => this.mapLiveFeedRecord(item)));
       this.liveFeedTotalCount.set(result.totalCount);
     } catch {

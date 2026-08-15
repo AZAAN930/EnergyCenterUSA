@@ -105,18 +105,32 @@ public sealed class ProspectsRepository(
         int pageSize,
         string? status,
         string? type,
+        string searchField,
+        string? search,
+        DateOnly? createdFrom,
+        DateOnly? createdTo,
+        DateOnly? updatedFrom,
+        DateOnly? updatedTo,
         CancellationToken cancellationToken)
     {
         try
         {
-            return await GetPageOnceAsync(page, pageSize, status, type, cancellationToken);
+            return await GetPageOnceAsync(
+                page, pageSize, status, type,
+                searchField, search,
+                createdFrom, createdTo, updatedFrom, updatedTo,
+                cancellationToken);
         }
         catch (NpgsqlException exception) when (
             !cancellationToken.IsCancellationRequested && IsTransientConnectionFailure(exception))
         {
             logger.LogWarning(exception, "The PostgreSQL connection was interrupted; retrying the prospects query once.");
             await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken);
-            return await GetPageOnceAsync(page, pageSize, status, type, cancellationToken);
+            return await GetPageOnceAsync(
+                page, pageSize, status, type,
+                searchField, search,
+                createdFrom, createdTo, updatedFrom, updatedTo,
+                cancellationToken);
         }
     }
 
@@ -125,12 +139,34 @@ public sealed class ProspectsRepository(
         int pageSize,
         string? status,
         string? type,
+        string searchField,
+        string? search,
+        DateOnly? createdFrom,
+        DateOnly? createdTo,
+        DateOnly? updatedFrom,
+        DateOnly? updatedTo,
         CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT id, display_id, name, type, phone, email, address, zipcode,
-                   status, created_at, updated_at, email_subject, email_body, total_count
-            FROM lead_management.get_prospects(@page, @page_size, @status, @type);
+                   status, created_at, updated_at, email_subject, email_body,
+                   count(*) OVER () AS total_count
+            FROM lead_management.prospects
+            WHERE (@status IS NULL OR status = @status)
+              AND (@type IS NULL OR type = @type)
+              AND (
+                  @search IS NULL
+                  OR (@search_field = 'id' AND (display_id ILIKE @search OR id::text ILIKE @search))
+                  OR (@search_field = 'name' AND name ILIKE @search)
+                  OR (@search_field = 'zipcode' AND zipcode ILIKE @search)
+              )
+              AND (@created_from IS NULL OR created_at >= @created_from::date)
+              AND (@created_to IS NULL OR created_at < (@created_to::date + 1))
+              AND (@updated_from IS NULL OR updated_at >= @updated_from::date)
+              AND (@updated_to IS NULL OR updated_at < (@updated_to::date + 1))
+            ORDER BY created_at DESC, id DESC
+            LIMIT @page_size
+            OFFSET ((@page - 1) * @page_size);
             """;
 
         await using var command = dataSource.CreateCommand(sql);
@@ -138,6 +174,15 @@ public sealed class ProspectsRepository(
         command.Parameters.AddWithValue("page_size", pageSize);
         command.Parameters.AddWithValue("status", NpgsqlDbType.Varchar, (object?)status ?? DBNull.Value);
         command.Parameters.AddWithValue("type", NpgsqlDbType.Varchar, (object?)type ?? DBNull.Value);
+        command.Parameters.AddWithValue("search_field", NpgsqlDbType.Varchar, searchField);
+        command.Parameters.AddWithValue(
+            "search",
+            NpgsqlDbType.Text,
+            string.IsNullOrWhiteSpace(search) ? DBNull.Value : $"%{search}%");
+        command.Parameters.AddWithValue("created_from", NpgsqlDbType.Date, (object?)createdFrom ?? DBNull.Value);
+        command.Parameters.AddWithValue("created_to", NpgsqlDbType.Date, (object?)createdTo ?? DBNull.Value);
+        command.Parameters.AddWithValue("updated_from", NpgsqlDbType.Date, (object?)updatedFrom ?? DBNull.Value);
+        command.Parameters.AddWithValue("updated_to", NpgsqlDbType.Date, (object?)updatedTo ?? DBNull.Value);
 
         var items = new List<ProspectResponse>(pageSize);
         long totalCount = 0;

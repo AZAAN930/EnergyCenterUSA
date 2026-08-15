@@ -55,13 +55,35 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
         [FromQuery] int pageSize = 21,
         [FromQuery] string? status = null,
         [FromQuery] string? type = null,
+        [FromQuery] string? searchField = null,
+        [FromQuery] string? search = null,
+        [FromQuery] DateOnly? createdFrom = null,
+        [FromQuery] DateOnly? createdTo = null,
+        [FromQuery] DateOnly? updatedFrom = null,
+        [FromQuery] DateOnly? updatedTo = null,
         CancellationToken cancellationToken = default)
     {
         if (page < 1) return BadRequest(new { message = "Page must be at least 1." });
         if (pageSize is < 1 or > 100)
             return BadRequest(new { message = "Page size must be between 1 and 100." });
+        if (createdFrom > createdTo)
+            return BadRequest(new { message = "Created date From cannot be after To." });
+        if (updatedFrom > updatedTo)
+            return BadRequest(new { message = "Updated date From cannot be after To." });
 
-        var result = await repository.GetPageAsync(page, pageSize, status, type, cancellationToken);
+        var normalizedSearch = search?.Trim();
+        var normalizedSearchField = searchField?.Trim().ToLowerInvariant() ?? "name";
+        if (normalizedSearch?.Length > 200)
+            return BadRequest(new { message = "Search cannot exceed 200 characters." });
+        if (!string.IsNullOrEmpty(normalizedSearch)
+            && normalizedSearchField is not ("id" or "name" or "zipcode"))
+            return BadRequest(new { message = "Search field must be id, name, or zipcode." });
+
+        var result = await repository.GetPageAsync(
+            page, pageSize, status, type,
+            normalizedSearchField, normalizedSearch,
+            createdFrom, createdTo, updatedFrom, updatedTo,
+            cancellationToken);
         return Ok(new ProspectsPageResponse(result.Items, result.TotalCount, page, pageSize));
     }
 

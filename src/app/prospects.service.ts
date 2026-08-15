@@ -27,6 +27,15 @@ export interface ProspectsPage {
   pageSize: number;
 }
 
+export interface ProspectDateFilters {
+  createdFrom?: string;
+  createdTo?: string;
+  updatedFrom?: string;
+  updatedTo?: string;
+  searchField?: 'id' | 'name' | 'zipcode';
+  search?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ProspectsService {
   private readonly apiUrl = `${API_BASE_URL}/prospects`;
@@ -36,13 +45,24 @@ export class ProspectsService {
     private readonly auth: AuthService,
   ) {}
 
-  getPage(page: number, pageSize: number, status?: string, type?: string): Promise<ProspectsPage> {
+  getPage(
+    page: number,
+    pageSize: number,
+    filters: ProspectDateFilters = {},
+  ): Promise<ProspectsPage> {
     const token = this.auth.accessToken;
     if (!token) return Promise.reject(new Error('Your session has expired. Please sign in again.'));
 
     let params = new HttpParams().set('page', page).set('pageSize', pageSize);
-    if (status) params = params.set('status', status);
-    if (type) params = params.set('type', type);
+    if (filters.createdFrom) params = params.set('createdFrom', filters.createdFrom);
+    if (filters.createdTo) params = params.set('createdTo', filters.createdTo);
+    if (filters.updatedFrom) params = params.set('updatedFrom', filters.updatedFrom);
+    if (filters.updatedTo) params = params.set('updatedTo', filters.updatedTo);
+    if (filters.search) {
+      params = params
+        .set('searchField', filters.searchField ?? 'name')
+        .set('search', filters.search);
+    }
 
     return firstValueFrom(
       this.http.get<ProspectsPage>(this.apiUrl, {
