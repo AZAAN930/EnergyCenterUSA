@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Backend.Contracts;
 using Backend.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -41,7 +42,7 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
             Type = request.Type.Trim(),
             Status = request.Status?.Trim()
         };
-        var prospect = await repository.CreateAsync(normalizedRequest, cancellationToken);
+        var prospect = await repository.CreateAsync(normalizedRequest, CurrentActor(), cancellationToken);
         return StatusCode(StatusCodes.Status201Created, prospect);
     }
 
@@ -79,7 +80,7 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
         if (string.IsNullOrEmpty(status))
             return BadRequest(new { message = "Status cannot be empty." });
 
-        var prospect = await repository.UpdateStatusAsync(id, status, cancellationToken);
+        var prospect = await repository.UpdateStatusAsync(id, status, CurrentActor(), cancellationToken);
         return prospect is null
             ? NotFound(new { message = $"Prospect with ID {id} was not found." })
             : Ok(prospect);
@@ -111,4 +112,9 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
             ? NotFound(new { message = $"Prospect with ID {id} was not found." })
             : Ok(content);
     }
+
+    private string CurrentActor() => User.FindFirstValue("name")
+        ?? User.FindFirstValue("username")
+        ?? User.FindFirstValue(ClaimTypes.Email)
+        ?? "Authenticated user";
 }

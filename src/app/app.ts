@@ -1,29 +1,21 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import {
+  ActivityLogRecord,
+  ActivityLogsService,
+  ScraperRunActivity,
+} from './activity-logs.service';
 import { AuthService, AuthUser } from './auth.service';
 import { ApiLiveFeedRecord, LiveFeedService } from './live-feed.service';
 import { ApiProspect, ProspectsService } from './prospects.service';
 
 type Page = 'live-feed' | 'prospects' | 'scraper' | 'activity-logs' | 'settings';
 type ScraperTab = 'single' | 'bulk' | 'scheduled';
-type ActivityType = 'Email opened' | 'Called' | 'Follow-up' | 'New prospect';
-type ActivityStatus = 'Completed' | 'Pending' | 'In progress';
 type ProspectStatus = string;
 type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
 type UserAccountStatus = 'Active' | 'Pending' | 'Suspended';
 type UserModule = 'Live Feed' | 'Prospects' | 'Scraper' | 'Activity Logs' | 'Settings';
-
-interface Activity {
-  id: number;
-  date: string;
-  prospect: string;
-  company: string;
-  activity: ActivityType;
-  channel: string;
-  status: ActivityStatus;
-  owner: string;
-}
 
 interface LeadFeedRow {
   id: number;
@@ -79,6 +71,7 @@ export class App {
   protected readonly auth = inject(AuthService);
   private readonly prospectsApi = inject(ProspectsService);
   private readonly liveFeedApi = inject(LiveFeedService);
+  private readonly activityLogsApi = inject(ActivityLogsService);
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
   protected readonly loginPasswordVisible = signal(false);
@@ -96,6 +89,7 @@ export class App {
   protected readonly currentPage = signal(1);
   protected readonly prospectCurrentPage = signal(1);
   protected readonly pageSize = 21;
+  protected readonly activityLogPageSize = 25;
   protected readonly toast = signal('');
   protected readonly emailNotifications = signal(true);
   protected readonly liveNotifications = signal(true);
@@ -111,6 +105,7 @@ export class App {
   protected readonly scraperFileName = signal('');
   protected readonly singleScrapeLoading = signal(false);
   protected readonly bulkScrapeLoading = signal(false);
+  protected readonly bulkScrapeTotal = signal(0);
   protected readonly scraperSchedule = signal('Daily at 6:00 AM');
   protected readonly scraperScheduledEnabled = signal(true);
   protected readonly scraperLeadCount = signal(0);
@@ -174,7 +169,6 @@ export class App {
 
   protected readonly scraperZipIsValid = computed(() => /^\d{5}$/.test(this.scraperZipCode()));
 
-  protected readonly activities: Activity[] = [];
   protected readonly liveFeedRows = signal<LeadFeedRow[]>([]);
   protected readonly liveFeedTotalCount = signal(0);
   protected readonly liveFeedLoading = signal(false);
@@ -183,6 +177,14 @@ export class App {
   protected readonly prospectTotalCount = signal(0);
   protected readonly prospectsLoading = signal(false);
   protected readonly prospectsError = signal('');
+  protected readonly activityLogRows = signal<ActivityLogRecord[]>([]);
+  protected readonly activityLogTotalCount = signal(0);
+  protected readonly activityLogCurrentPage = signal(1);
+  protected readonly activityLogSource = signal('All');
+  protected readonly activityLogEventType = signal('All');
+  protected readonly activityLogSearch = signal('');
+  protected readonly activityLogsLoading = signal(false);
+  protected readonly activityLogsError = signal('');
   protected readonly sendingProspectId = signal<number | null>(null);
   private readonly sendEmailWebhookUrl =
     'https://n8n.scalecarepros.com/webhook/SendEmail';
@@ -240,6 +242,27 @@ export class App {
     ),
   );
 
+  protected readonly activityLogTotalPages = computed(() =>
+    Math.max(1, Math.ceil(this.activityLogTotalCount() / this.activityLogPageSize)),
+  );
+
+  protected readonly activityLogPageNumbers = computed(() =>
+    Array.from({ length: this.activityLogTotalPages() }, (_, index) => index + 1),
+  );
+
+  protected readonly activityLogDisplayedStart = computed(() =>
+    this.activityLogRows().length
+      ? (this.activityLogCurrentPage() - 1) * this.activityLogPageSize + 1
+      : 0,
+  );
+
+  protected readonly activityLogDisplayedEnd = computed(() =>
+    Math.min(
+      this.activityLogDisplayedStart() + this.activityLogRows().length - 1,
+      this.activityLogTotalCount(),
+    ),
+  );
+
   constructor() {
     const savedTheme = window.localStorage.getItem('energy-center-theme');
     const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
@@ -285,6 +308,8 @@ export class App {
     this.liveFeedTotalCount.set(0);
     this.prospectRows.set([]);
     this.prospectTotalCount.set(0);
+    this.activityLogRows.set([]);
+    this.activityLogTotalCount.set(0);
   }
 
   protected userInitials(): string {
@@ -307,6 +332,7 @@ export class App {
   protected navigateTo(page: Page): void {
     this.activePage.set(page);
     this.mobileMenuOpen.set(false);
+    if (page === 'activity-logs') void this.loadActivityLogs();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -335,16 +361,30 @@ export class App {
   protected async startSingleZipScrape(): Promise<void> {
     if (!this.scraperZipIsValid() || this.singleScrapeLoading()) return;
 
+    const zipCode = this.scraperZipCode();
+    const activity: Omit<ScraperRunActivity, 'state'> = {
+      mode: 'single_zip',
+      zipCount: 1,
+      zipCode,
+      businessType: this.scraperBusinessType(),
+    };
     this.singleScrapeLoading.set(true);
+    await this.recordScraperActivity({ ...activity, state: 'started' });
     try {
       await this.sendScraperWebhook({
         mode: 'single_zip',
-        zipCode: this.scraperZipCode(),
+        zipCode,
         businessType: this.scraperBusinessType(),
         requestedAt: new Date().toISOString(),
       });
-      this.showToast(`Scraping started for ZIP ${this.scraperZipCode()}`);
-    } catch {
+      await this.recordScraperActivity({ ...activity, state: 'completed' });
+      this.showToast(`Scraping started for ZIP ${zipCode}`);
+    } catch (error) {
+      await this.recordScraperActivity({
+        ...activity,
+        state: 'failed',
+        errorMessage: error instanceof Error ? error.message : 'Unknown webhook error',
+      });
       this.showToast('Could not reach the n8n scraper webhook');
     } finally {
       this.singleScrapeLoading.set(false);
@@ -360,41 +400,119 @@ export class App {
       input.value = '';
       this.scraperFileName.set('');
       this.scraperFile.set(null);
+      this.bulkScrapeTotal.set(0);
       this.showToast('Choose a CSV or Excel (.xlsx) file');
       return;
     }
 
     this.scraperFileName.set(file.name);
     this.scraperFile.set(file);
+    this.bulkScrapeTotal.set(0);
   }
 
   protected async startBulkScrape(): Promise<void> {
     const file = this.scraperFile();
     if (!file || this.bulkScrapeLoading()) return;
 
-    const payload = new FormData();
-    payload.append('mode', 'bulk_import');
-    payload.append('requestedAt', new Date().toISOString());
-    payload.append('fileName', file.name);
-    payload.append('file', file, file.name);
-
+    let zipCodes: string[] = [];
     this.bulkScrapeLoading.set(true);
+    this.bulkScrapeTotal.set(0);
     try {
-      await this.sendScraperWebhook(payload);
-      this.showToast(`${file.name} sent to the scraper`);
-    } catch {
-      this.showToast('Could not send the file to the n8n scraper webhook');
+      zipCodes = await this.readBulkZipCodes(file);
+      if (!zipCodes.length) {
+        throw new Error('No valid ZIP codes were found in the selected file');
+      }
+
+      this.bulkScrapeTotal.set(zipCodes.length);
+      const activity: Omit<ScraperRunActivity, 'state'> = {
+        mode: 'bulk_import',
+        zipCount: zipCodes.length,
+        zipCodes,
+        businessType: this.scraperBusinessType(),
+        fileName: file.name,
+      };
+      await this.recordScraperActivity({ ...activity, state: 'started' });
+      await this.sendScraperWebhook({
+        mode: 'bulk_import',
+        zipCodes,
+        businessType: this.scraperBusinessType(),
+        fileName: file.name,
+        requestedAt: new Date().toISOString(),
+      });
+      await this.recordScraperActivity({ ...activity, state: 'completed' });
+      this.showToast(`${zipCodes.length} ZIP codes sent to the scraper in one request`);
+    } catch (error) {
+      await this.recordScraperActivity({
+        mode: 'bulk_import',
+        state: 'failed',
+        zipCount: zipCodes.length,
+        zipCodes,
+        businessType: this.scraperBusinessType(),
+        fileName: file.name,
+        errorMessage: error instanceof Error ? error.message : 'Unknown bulk import error',
+      });
+      this.showToast(
+        error instanceof Error ? error.message : 'Could not process the ZIP code file',
+      );
     } finally {
       this.bulkScrapeLoading.set(false);
     }
   }
 
-  private async sendScraperWebhook(payload: Record<string, string> | FormData): Promise<void> {
-    const isFormData = payload instanceof FormData;
+  private async readBulkZipCodes(file: File): Promise<string[]> {
+    let rows: unknown[][];
+
+    if (/\.xlsx$/i.test(file.name)) {
+      const { readSheet } = await import('read-excel-file/browser');
+      rows = (await readSheet(file)) as unknown[][];
+    } else {
+      const text = (await file.text()).replace(/^\uFEFF/, '');
+      rows = text
+        .split(/\r?\n/)
+        .filter((line) => line.trim())
+        .map((line) => line.split(/[,;\t]/));
+    }
+
+    return this.extractZipCodes(rows);
+  }
+
+  private extractZipCodes(rows: unknown[][]): string[] {
+    const zipHeaders = new Set(['zip', 'zipcode', 'postal', 'postalcode']);
+    let zipColumn = -1;
+    let firstDataRow = 0;
+
+    for (let rowIndex = 0; rowIndex < Math.min(rows.length, 10); rowIndex++) {
+      const columnIndex = rows[rowIndex].findIndex((cell) =>
+        zipHeaders.has(String(cell ?? '').toLowerCase().replace(/[^a-z]/g, '')),
+      );
+      if (columnIndex >= 0) {
+        zipColumn = columnIndex;
+        firstDataRow = rowIndex + 1;
+        break;
+      }
+    }
+
+    const cells =
+      zipColumn >= 0
+        ? rows.slice(firstDataRow).map((row) => row[zipColumn])
+        : rows.flatMap((row) => row);
+    const zipCodes = new Set<string>();
+
+    for (const cell of cells) {
+      if (cell === null || cell === undefined) continue;
+      const value = String(cell).trim().replace(/^["']|["']$/g, '');
+      const match = value.match(/^(\d{1,5})(?:-\d{4})?$/);
+      if (match) zipCodes.add(match[1].padStart(5, '0'));
+    }
+
+    return [...zipCodes];
+  }
+
+  private async sendScraperWebhook(payload: Record<string, string | string[]>): Promise<void> {
     const response = await fetch(this.scraperWebhookUrl, {
       method: 'POST',
-      headers: isFormData ? undefined : { 'Content-Type': 'application/json' },
-      body: isFormData ? payload : JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     });
 
     if (!response.ok) {
@@ -408,7 +526,23 @@ export class App {
   }
 
   protected runScheduledScrape(): void {
+    void this.recordScraperActivity({
+      mode: 'scheduled',
+      state: 'started',
+      zipCount: 0,
+      schedule: this.scraperSchedule(),
+      businessType: this.scraperBusinessType(),
+    });
     this.showToast('Manual scraping job queued');
+  }
+
+  private async recordScraperActivity(activity: ScraperRunActivity): Promise<void> {
+    try {
+      await this.activityLogsApi.recordScraperRun(activity);
+      if (this.activePage() === 'activity-logs') await this.loadActivityLogs();
+    } catch {
+      // Scraping should remain available if activity logging is temporarily unavailable.
+    }
   }
 
   protected applyFilters(): void {
@@ -515,6 +649,73 @@ export class App {
     if (!this.prospectsLoading() && page >= 1 && page <= this.prospectTotalPages()) {
       this.prospectCurrentPage.set(page);
       void this.loadProspects();
+    }
+  }
+
+  protected applyActivityLogFilters(): void {
+    this.activityLogCurrentPage.set(1);
+    void this.loadActivityLogs();
+  }
+
+  protected resetActivityLogFilters(): void {
+    this.activityLogSource.set('All');
+    this.activityLogEventType.set('All');
+    this.activityLogSearch.set('');
+    this.activityLogCurrentPage.set(1);
+    void this.loadActivityLogs();
+  }
+
+  protected refreshActivityLogs(): void {
+    if (!this.activityLogsLoading()) void this.loadActivityLogs();
+  }
+
+  protected goToActivityLogPage(page: number): void {
+    if (
+      !this.activityLogsLoading() &&
+      page >= 1 &&
+      page <= this.activityLogTotalPages()
+    ) {
+      this.activityLogCurrentPage.set(page);
+      void this.loadActivityLogs();
+    }
+  }
+
+  protected activityEventLabel(eventType: string): string {
+    const labels: Record<string, string> = {
+      prospect_created: 'Prospect created',
+      prospect_status_changed: 'Status changed',
+      live_feed_created: 'Live Feed created',
+      live_feed_updated: 'Live Feed updated',
+      scraper_run_started: 'Scraper started',
+      scraper_run_completed: 'Scraper completed',
+      scraper_run_failed: 'Scraper failed',
+    };
+    return labels[eventType] ?? eventType.replaceAll('_', ' ');
+  }
+
+  private async loadActivityLogs(): Promise<void> {
+    if (!this.auth.user()) return;
+
+    this.activityLogsLoading.set(true);
+    this.activityLogsError.set('');
+    try {
+      const result = await this.activityLogsApi.getPage(
+        this.activityLogCurrentPage(),
+        this.activityLogPageSize,
+        this.activityLogSource() === 'All' ? undefined : this.activityLogSource(),
+        this.activityLogEventType() === 'All' ? undefined : this.activityLogEventType(),
+        this.activityLogSearch().trim() || undefined,
+      );
+      this.activityLogRows.set(result.items);
+      this.activityLogTotalCount.set(result.totalCount);
+    } catch {
+      this.activityLogRows.set([]);
+      this.activityLogTotalCount.set(0);
+      this.activityLogsError.set(
+        'Activity logs could not be loaded. Check that the updated backend is running.',
+      );
+    } finally {
+      this.activityLogsLoading.set(false);
     }
   }
 
@@ -681,6 +882,38 @@ export class App {
       'All Prospects',
     );
     this.showToast(`${rows.length} prospect records exported to Excel`);
+  }
+
+  protected exportActivityLogs(): void {
+    const rows = this.activityLogRows().map((activity) => [
+      this.formatDateTime(activity.createdAt),
+      this.activityEventLabel(activity.eventType),
+      activity.source,
+      activity.prospectDisplayId ?? '',
+      activity.prospectName ?? '',
+      activity.oldStatus ?? '',
+      activity.newStatus ?? '',
+      activity.message,
+      activity.actor,
+    ]);
+
+    this.downloadExcel(
+      'energy-center-activity-logs.xls',
+      [
+        'Date & Time',
+        'Event',
+        'Source',
+        'Lead ID',
+        'Lead Name',
+        'Old Status',
+        'New Status',
+        'Details',
+        'Actor',
+      ],
+      rows,
+      'Activity Logs',
+    );
+    this.showToast(`${rows.length} activity log records exported to Excel`);
   }
 
   protected openEmailDetails(lead: LeadFeedRow | ProspectRow): void {

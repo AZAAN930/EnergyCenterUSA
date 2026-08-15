@@ -27,6 +27,16 @@ The API will be available at `http://localhost:5080`. The frontend can be starte
 
 If `dotnet` is already available on your system `PATH`, you can use `dotnet restore` and `dotnet run --launch-profile http` directly.
 
+## Database audit setup
+
+Apply the idempotent activity-log migration when setting up a new database:
+
+```powershell
+& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -X -h 144.217.164.102 -p 5432 -U ecusa_mcp -d ECUSA -v ON_ERROR_STOP=1 -f '.\Database\001_activity_logs.sql'
+```
+
+The migration creates the durable activity log, adds Prospects and Live Feed audit triggers, and backfills existing creation records. It has already been applied to the configured ECUSA database.
+
 Endpoints:
 
 - `POST /api/auth/login` with `{ "identifier": "email-or-username", "password": "..." }`
@@ -36,6 +46,8 @@ Endpoints:
 - `POST /api/prospects` (authenticated; PostgreSQL generates ID, EC display ID, and timestamps)
 - `PATCH /api/prospects/{id}/status` with any non-empty status, for example `{ "status": "Qualified" }`
 - `PATCH /api/prospects/{id}/email-content` with `{ "emailSubject": "...", "emailBody": "..." }` (plain text or HTML)
+- `GET /api/activity-logs?page=1&pageSize=25` (authenticated; supports `source`, `eventType`, and `search` filters)
+- `POST /api/activity-logs/scraper-run` (authenticated; records scraper start, completion, and failure events)
 
 Interactive API documentation is available at `/scalar`.
 The raw OpenAPI document is available at `/openapi/v1.json`.

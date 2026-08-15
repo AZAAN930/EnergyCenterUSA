@@ -10,14 +10,20 @@ public sealed class ProspectsRepository(
 {
     public async Task<ProspectResponse> CreateAsync(
         CreateProspectRequest request,
+        string actor,
         CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT id, display_id, name, type, phone, email, address, zipcode,
-                   status, created_at, updated_at,
+            WITH actor_context AS MATERIALIZED (
+                SELECT set_config('app.actor', @actor, true)
+            )
+            SELECT created.id, created.display_id, created.name, created.type,
+                   created.phone, created.email, created.address, created.zipcode,
+                   created.status, created.created_at, created.updated_at,
                    NULL::text AS email_subject, NULL::text AS email_body
-            FROM lead_management.create_prospect(
-                @name, @type, @phone, @email, @address, @zipcode, @status);
+            FROM actor_context
+            CROSS JOIN LATERAL lead_management.create_prospect(
+                @name, @type, @phone, @email, @address, @zipcode, @status) AS created;
             """;
 
         await using var command = dataSource.CreateCommand(sql);
@@ -28,6 +34,7 @@ public sealed class ProspectsRepository(
         command.Parameters.AddWithValue("address", NpgsqlDbType.Text, (object?)request.Address ?? DBNull.Value);
         command.Parameters.AddWithValue("zipcode", NpgsqlDbType.Varchar, (object?)request.Zipcode ?? DBNull.Value);
         command.Parameters.AddWithValue("status", NpgsqlDbType.Varchar, request.Status ?? "Queued");
+        command.Parameters.AddWithValue("actor", NpgsqlDbType.Text, actor);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -38,12 +45,16 @@ public sealed class ProspectsRepository(
     public async Task<ProspectResponse?> UpdateStatusAsync(
         long id,
         string status,
+        string actor,
         CancellationToken cancellationToken)
     {
         const string sql = """
-            WITH updated AS (
+            WITH actor_context AS MATERIALIZED (
+                SELECT set_config('app.actor', @actor, true)
+            ), updated AS (
                 SELECT *
-                FROM lead_management.update_prospect_status(@id, @status)
+                FROM actor_context
+                CROSS JOIN LATERAL lead_management.update_prospect_status(@id, @status)
             )
             SELECT u.id, u.display_id, u.name, u.type, u.phone, u.email, u.address,
                    u.zipcode, u.status, u.created_at, u.updated_at,
@@ -55,6 +66,7 @@ public sealed class ProspectsRepository(
         await using var command = dataSource.CreateCommand(sql);
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("status", NpgsqlDbType.Varchar, status);
+        command.Parameters.AddWithValue("actor", NpgsqlDbType.Text, actor);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return null;
 

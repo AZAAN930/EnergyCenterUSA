@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { ActivityLogsService } from './activity-logs.service';
 import { App } from './app';
 import { AuthService, AuthUser } from './auth.service';
 import { LiveFeedService } from './live-feed.service';
@@ -49,6 +50,30 @@ const liveFeedMock = {
   getPage: async () => ({ items: [], totalCount: 0, page: 1, pageSize: 21 }),
 };
 
+const activityLogsMock = {
+  getPage: async () => ({
+    items: [
+      {
+        id: 1,
+        eventType: 'prospect_status_changed',
+        source: 'Prospects',
+        prospectId: 123,
+        prospectDisplayId: 'EC-123',
+        prospectName: 'ScaleCarepros.com',
+        oldStatus: 'Queued',
+        newStatus: 'Email Sent',
+        message: 'EC-123 changed status from Queued to Email Sent.',
+        actor: 'Test User',
+        createdAt: '2026-08-15T17:00:00Z',
+      },
+    ],
+    totalCount: 1,
+    page: 1,
+    pageSize: 25,
+  }),
+  recordScraperRun: async () => undefined,
+};
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -57,6 +82,7 @@ describe('App', () => {
         { provide: AuthService, useValue: authMock },
         { provide: LiveFeedService, useValue: liveFeedMock },
         { provide: ProspectsService, useValue: prospectsMock },
+        { provide: ActivityLogsService, useValue: activityLogsMock },
       ],
     }).compileComponents();
   });
@@ -97,6 +123,50 @@ describe('App', () => {
     );
     expect(compiled.querySelector('.scraper-workspace-card')).toBeTruthy();
   });
+
+  it('should extract and deduplicate ZIP codes from a named spreadsheet column', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance as unknown as {
+      extractZipCodes(rows: unknown[][]): string[];
+    };
+
+    expect(
+      app.extractZipCodes([
+        ['Utility', 'ZIP Code'],
+        ['Duke Energy', 27513],
+        ['Duke Energy', '02108'],
+        ['Duke Energy', '27513-1234'],
+        ['Duke Energy', 'Not a ZIP'],
+      ]),
+    ).toEqual(['27513', '02108']);
+  });
+
+  it('should render database activity in a table', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('button[title="Activity Logs"]')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const headers = Array.from(compiled.querySelectorAll('.activity-log-table th')).map((header) =>
+      header.textContent?.trim(),
+    );
+    expect(headers).toEqual([
+      'Date & Time',
+      'Event',
+      'Source',
+      'Lead ID',
+      'Lead Name',
+      'Status Change',
+      'Details',
+      'Actor',
+    ]);
+    expect(compiled.querySelector('.activity-log-table tbody')?.textContent).toContain('EC-123');
+    expect(compiled.querySelector('.activity-log-table tbody')?.textContent).toContain('Email Sent');
+  });
+
   it('should keep Live Feed headers visible with no records', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();

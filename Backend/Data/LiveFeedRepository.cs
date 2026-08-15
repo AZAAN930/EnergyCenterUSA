@@ -40,16 +40,23 @@ public sealed class LiveFeedRepository(NpgsqlDataSource dataSource)
 
     public async Task<LiveFeedResponse?> RecordEmailOpenedAsync(
         long prospectId,
+        string actor,
         CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT id, display_id, name, type, phone, email, address, zipcode,
-                   status, opened_at, created_at, email_subject, email_body, updated_at
-            FROM lead_management.record_email_opened(@prospect_id);
+            WITH actor_context AS MATERIALIZED (
+                SELECT set_config('app.actor', @actor, true)
+            )
+            SELECT live.id, live.display_id, live.name, live.type, live.phone,
+                   live.email, live.address, live.zipcode, live.status, live.opened_at,
+                   live.created_at, live.email_subject, live.email_body, live.updated_at
+            FROM actor_context
+            CROSS JOIN LATERAL lead_management.record_email_opened(@prospect_id) AS live;
             """;
 
         await using var command = dataSource.CreateCommand(sql);
         command.Parameters.AddWithValue("prospect_id", prospectId);
+        command.Parameters.AddWithValue("actor", NpgsqlDbType.Text, actor);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return null;
 

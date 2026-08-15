@@ -8,9 +8,9 @@
     <section class="login-brand-panel">
       <img src="energy-center-logo.webp" alt="Energy Center USA" />
       <div>
-        <p>Energy intelligence, organized.</p>
-        <h1>Turn every opportunity into measurable progress.</h1>
-        <span>Secure workspace access for the Energy Center USA team.</span>
+        <p>The lead engine for energy growth.</p>
+        <h1>Turn every lead into measurable growth.</h1>
+        <span>Discover, organize, and move the right opportunities from prospect to close.</span>
       </div>
     </section>
     <section class="login-form-panel">
@@ -841,7 +841,12 @@
                         (click)="startBulkScrape()"
                       >
                         @if (bulkScrapeLoading()) {
-                          <span class="button-spinner"></span> Uploading...
+                          <span class="button-spinner"></span>
+                          @if (bulkScrapeTotal()) {
+                            Sending {{ bulkScrapeTotal() }} ZIPs...
+                          } @else {
+                            Reading file...
+                          }
                         } @else {
                           Start Bulk Scraping
                         }
@@ -894,24 +899,6 @@
             </div>
           </section>
 
-          <section class="data-card scraper-feed-card">
-            <div class="data-card-title">
-              <div>
-                <h2>Live Leads Feed</h2>
-                <p>{{ scraperLeadCount() }} prospects found · inserting into database</p>
-              </div>
-            </div>
-            <div class="scraper-empty-state">
-              <span class="scraper-panel-icon">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="m16 16 5 5" />
-                </svg>
-              </span>
-              <strong>Ready for scraper setup</strong>
-              <p>Enter a ZIP code or import a file to begin discovering leads.</p>
-            </div>
-          </section>
         }
 
         @case ('activity-logs') {
@@ -919,36 +906,193 @@
             <div>
               <span class="eyebrow">Workspace history</span>
               <h1>Activity Logs</h1>
-              <p>A complete audit trail of account and team actions.</p>
+              <p>Trace prospect, status, Live Feed, and scraper activity.</p>
             </div>
-            <button class="secondary-button" (click)="showToast('Activity log exported')">
+            <button
+              class="secondary-button"
+              [disabled]="!activityLogRows().length"
+              (click)="exportActivityLogs()"
+            >
               Export log
             </button>
           </section>
-          <section class="data-card simple-page-card">
+          <section class="data-card simple-page-card activity-log-card">
             <div class="data-card-title">
               <div>
                 <h2>Workspace Log</h2>
-                <p>System events and user changes from the last 30 days.</p>
+                <p>{{ activityLogTotalCount() }} database and scraper events recorded.</p>
               </div>
+              <button
+                class="refresh-button"
+                type="button"
+                [disabled]="activityLogsLoading()"
+                aria-label="Refresh Activity Logs"
+                title="Refresh Activity Logs"
+                (click)="refreshActivityLogs()"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+                </svg>
+              </button>
             </div>
-            <div class="log-list">
-              @for (activity of activities.slice(0, 8); track activity.id) {
-                <article>
-                  <span class="log-icon"
-                    ><svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M4 13h3l2-7 4 12 2-5h5" /></svg
-                  ></span>
-                  <div>
-                    <strong>{{ activity.activity }}</strong>
-                    <p>
-                      {{ activity.owner }} updated {{ activity.prospect }} at
-                      {{ activity.company }}.
-                    </p>
-                  </div>
-                  <time>{{ activity.date }}</time>
-                </article>
-              }
+
+            <div class="activity-log-controls">
+              <label class="activity-log-search">
+                <span class="sr-only">Search activity logs</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m16 16 5 5" />
+                </svg>
+                <input
+                  type="search"
+                  placeholder="Search lead, event, or team member"
+                  [ngModel]="activityLogSearch()"
+                  (ngModelChange)="activityLogSearch.set($event)"
+                  (keyup.enter)="applyActivityLogFilters()"
+                />
+              </label>
+              <label>
+                <span class="sr-only">Filter by source</span>
+                <select
+                  [ngModel]="activityLogSource()"
+                  (ngModelChange)="activityLogSource.set($event)"
+                >
+                  <option>All</option>
+                  <option>Prospects</option>
+                  <option>Live Feed</option>
+                  <option>Scraper</option>
+                </select>
+              </label>
+              <label>
+                <span class="sr-only">Filter by event</span>
+                <select
+                  [ngModel]="activityLogEventType()"
+                  (ngModelChange)="activityLogEventType.set($event)"
+                >
+                  <option value="All">All events</option>
+                  <option value="prospect_created">Prospect created</option>
+                  <option value="prospect_status_changed">Status changed</option>
+                  <option value="live_feed_created">Live Feed created</option>
+                  <option value="live_feed_updated">Live Feed updated</option>
+                  <option value="scraper_run_started">Scraper started</option>
+                  <option value="scraper_run_completed">Scraper completed</option>
+                  <option value="scraper_run_failed">Scraper failed</option>
+                </select>
+              </label>
+              <button class="primary-button" type="button" (click)="applyActivityLogFilters()">
+                Apply
+              </button>
+              <button class="secondary-button" type="button" (click)="resetActivityLogFilters()">
+                Reset
+              </button>
+            </div>
+
+            <div class="table-scroll">
+              <table class="activity-table activity-log-table">
+                <thead>
+                  <tr>
+                    <th>Date &amp; Time</th>
+                    <th>Event</th>
+                    <th>Source</th>
+                    <th>Lead ID</th>
+                    <th>Lead Name</th>
+                    <th>Status Change</th>
+                    <th>Details</th>
+                    <th>Actor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @if (activityLogsLoading()) {
+                    <tr>
+                      <td colspan="8" class="empty-table">
+                        <div role="status" aria-live="polite">
+                          <span class="table-loader"></span><span>Loading Activity Logs...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  } @else {
+                    @for (activity of activityLogRows(); track activity.id) {
+                      <tr>
+                        <td class="date-cell">
+                          {{ activity.createdAt | date: 'MMM d, y, h:mm:ss a' }}
+                        </td>
+                        <td>
+                          <span
+                            class="activity-event-pill"
+                            [class.failed]="activity.eventType === 'scraper_run_failed'"
+                            [class.success]="
+                              activity.eventType === 'prospect_created' ||
+                              activity.eventType === 'scraper_run_completed'
+                            "
+                          >
+                            {{ activityEventLabel(activity.eventType) }}
+                          </span>
+                        </td>
+                        <td><span class="activity-source-pill">{{ activity.source }}</span></td>
+                        <td class="activity-lead-id">{{ activity.prospectDisplayId || '—' }}</td>
+                        <td>{{ activity.prospectName || '—' }}</td>
+                        <td>
+                          @if (activity.oldStatus || activity.newStatus) {
+                            <span class="activity-status-change">
+                              @if (activity.oldStatus) {
+                                <span>{{ activity.oldStatus }}</span><b>→</b>
+                              }
+                              <span>{{ activity.newStatus || '—' }}</span>
+                            </span>
+                          } @else {
+                            —
+                          }
+                        </td>
+                        <td class="activity-message-cell" [title]="activity.message">
+                          {{ activity.message }}
+                        </td>
+                        <td>{{ activity.actor }}</td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="8" class="empty-table">
+                          @if (activityLogsError()) {
+                            {{ activityLogsError() }}
+                          } @else {
+                            No activity records match these filters.
+                          }
+                        </td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="pagination activity-log-pagination">
+              <p>
+                Showing <strong>{{ activityLogDisplayedStart() }}</strong>&ndash;<strong>{{ activityLogDisplayedEnd() }}</strong>
+                of <strong>{{ activityLogTotalCount() }}</strong>
+              </p>
+              <div>
+                <button
+                  (click)="goToActivityLogPage(activityLogCurrentPage() - 1)"
+                  [disabled]="activityLogCurrentPage() === 1"
+                  aria-label="Previous activity log page"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+                </button>
+                @for (page of activityLogPageNumbers(); track page) {
+                  <button
+                    [class.active]="page === activityLogCurrentPage()"
+                    (click)="goToActivityLogPage(page)"
+                  >
+                    {{ page }}
+                  </button>
+                }
+                <button
+                  (click)="goToActivityLogPage(activityLogCurrentPage() + 1)"
+                  [disabled]="activityLogCurrentPage() === activityLogTotalPages()"
+                  aria-label="Next activity log page"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                </button>
+              </div>
             </div>
           </section>
         }

@@ -30,6 +30,7 @@ builder.Services.AddSingleton(new NpgsqlDataSourceBuilder(connectionSettings.Con
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<ProspectsRepository>();
 builder.Services.AddScoped<LiveFeedRepository>();
+builder.Services.AddScoped<ActivityLogsRepository>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
