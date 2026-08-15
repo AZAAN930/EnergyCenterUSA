@@ -20,6 +20,7 @@ public sealed class JwtTokenService(IConfiguration configuration)
             new("must_change_password", user.MustChangePassword.ToString().ToLowerInvariant())
         };
         claims.AddRange(user.Roles.Select(role => new Claim(ClaimTypes.Role, role)));
+        claims.AddRange(user.Modules.Select(module => new Claim("module", module)));
 
         var credentials = new SigningCredentials(
             new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!)),

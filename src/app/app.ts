@@ -9,13 +9,14 @@ import {
 import { AuthService, AuthUser } from './auth.service';
 import { ApiLiveFeedRecord, LiveFeedService } from './live-feed.service';
 import { ApiProspect, ProspectsService } from './prospects.service';
+import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
 
 type Page = 'live-feed' | 'prospects' | 'scraper' | 'activity-logs' | 'settings';
 type ScraperTab = 'single' | 'bulk' | 'scheduled';
 type ProspectStatus = string;
 type LeadSearchField = 'id' | 'name' | 'zipcode';
 type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
-type UserAccountStatus = 'Active' | 'Pending' | 'Suspended';
+type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
 type UserModule = 'Live Feed' | 'Prospects' | 'Scraper' | 'Activity Logs' | 'Settings';
 
 interface LeadFeedRow {
@@ -53,13 +54,19 @@ interface TableTooltip {
 }
 
 interface WorkspaceUser {
-  id: number;
+  id: string;
   username: string;
   name: string;
   email: string;
   role: UserRole;
   status: UserAccountStatus;
   modules: UserModule[];
+}
+
+interface TemporaryCredentials {
+  username: string;
+  password: string;
+  reason: 'created' | 'reset';
 }
 
 interface LiveFeedDateFilters {
@@ -87,11 +94,17 @@ export class App {
   private readonly prospectsApi = inject(ProspectsService);
   private readonly liveFeedApi = inject(LiveFeedService);
   private readonly activityLogsApi = inject(ActivityLogsService);
+  private readonly workspaceUsersApi = inject(WorkspaceUsersService);
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
   protected readonly loginPasswordVisible = signal(false);
   protected readonly loginError = signal('');
   protected readonly loginLoading = signal(false);
+  protected readonly currentPassword = signal('');
+  protected readonly newPassword = signal('');
+  protected readonly confirmNewPassword = signal('');
+  protected readonly passwordChangeLoading = signal(false);
+  protected readonly passwordChangeError = signal('');
   protected readonly activePage = signal<Page>('live-feed');
   protected readonly sidebarCollapsed = signal(false);
   protected readonly mobileMenuOpen = signal(false);
@@ -142,42 +155,29 @@ export class App {
   protected readonly scraperScheduledEnabled = signal(true);
   protected readonly scraperLeadCount = signal(0);
   private readonly scraperWebhookUrl =
-    'https://n8n.scalecarepros.com/webhook/Scraper';
+    'https://ahadarain.app.n8n.cloud/webhook/2eef8654-808f-4ca3-be80-c9266a27a073';
   private readonly scraperFile = signal<File | null>(null);
   protected readonly currentUserRole = signal<UserRole>('Super Admin');
   protected readonly selectedManagedUser = signal<WorkspaceUser | null>(null);
   protected readonly userEditorRole = signal<UserRole>('Viewer');
   protected readonly userEditorStatus = signal<UserAccountStatus>('Active');
   protected readonly userEditorModules = signal<UserModule[]>([]);
-  protected readonly workspaceUsers = signal<WorkspaceUser[]>([
-    {
-      id: 1,
-      username: 'jdavis',
-      name: 'James Davis',
-      email: 'james@energycenter.com',
-      role: 'Super Admin',
-      status: 'Active',
-      modules: ['Live Feed', 'Prospects', 'Scraper', 'Activity Logs', 'Settings'],
-    },
-    {
-      id: 2,
-      username: 'mpatel',
-      name: 'Maya Patel',
-      email: 'maya@energycenter.com',
-      role: 'Manager',
-      status: 'Active',
-      modules: ['Live Feed', 'Prospects', 'Scraper', 'Activity Logs'],
-    },
-    {
-      id: 3,
-      username: 'dkim',
-      name: 'Daniel Kim',
-      email: 'daniel@energycenter.com',
-      role: 'Agent',
-      status: 'Suspended',
-      modules: ['Live Feed', 'Prospects'],
-    },
-  ]);
+  protected readonly workspaceUsers = signal<WorkspaceUser[]>([]);
+  protected readonly workspaceUsersLoading = signal(false);
+  protected readonly workspaceUsersError = signal('');
+  protected readonly addUserOpen = signal(false);
+  protected readonly addUserFullName = signal('');
+  protected readonly addUserUsername = signal('');
+  protected readonly addUserEmail = signal('');
+  protected readonly addUserRole = signal<UserRole>('Agent');
+  protected readonly addUserStatus = signal<UserAccountStatus>('Active');
+  protected readonly addUserModules = signal<UserModule[]>(['Live Feed', 'Prospects']);
+  protected readonly addUserSaving = signal(false);
+  protected readonly addUserError = signal('');
+  protected readonly userEditorSaving = signal(false);
+  protected readonly userEditorError = signal('');
+  protected readonly resettingUserId = signal<string | null>(null);
+  protected readonly temporaryCredentials = signal<TemporaryCredentials | null>(null);
   protected readonly availableUserRoles: UserRole[] = [
     'Super Admin',
     'Administrator',
@@ -187,7 +187,6 @@ export class App {
   ];
   protected readonly availableUserStatuses: UserAccountStatus[] = [
     'Active',
-    'Pending',
     'Suspended',
   ];
   protected readonly availableUserModules: UserModule[] = [
@@ -306,9 +305,8 @@ export class App {
     document.documentElement.classList.toggle('dark-theme', this.darkMode());
     void this.auth.restoreSession().then(() => {
       this.applyAuthenticatedRole(this.auth.user());
-      if (this.auth.user()) {
-        void this.loadProspects();
-        void this.loadLiveFeed();
+      if (this.auth.user() && !this.auth.user()?.mustChangePassword) {
+        void this.loadAuthorizedWorkspaceData();
       }
     });
   }
@@ -324,10 +322,10 @@ export class App {
     try {
       const user = await this.auth.login(this.loginIdentifier().trim(), this.loginPassword());
       this.applyAuthenticatedRole(user);
-      await Promise.all([this.loadProspects(), this.loadLiveFeed()]);
+      if (!user.mustChangePassword) await this.loadAuthorizedWorkspaceData();
       this.loginPassword.set('');
       this.loginPasswordVisible.set(false);
-      this.navigateTo('live-feed');
+      this.navigateTo(this.firstAccessiblePage());
     } catch (error) {
       this.loginError.set(error instanceof Error ? error.message : 'Login failed.');
     } finally {
@@ -339,6 +337,10 @@ export class App {
     this.auth.logout();
     this.loginPassword.set('');
     this.loginPasswordVisible.set(false);
+    this.currentPassword.set('');
+    this.newPassword.set('');
+    this.confirmNewPassword.set('');
+    this.passwordChangeError.set('');
     this.activePage.set('live-feed');
     this.liveFeedRows.set([]);
     this.liveFeedTotalCount.set(0);
@@ -346,6 +348,8 @@ export class App {
     this.prospectTotalCount.set(0);
     this.activityLogRows.set([]);
     this.activityLogTotalCount.set(0);
+    this.workspaceUsers.set([]);
+    this.workspaceUsersError.set('');
   }
 
   protected userInitials(): string {
@@ -353,8 +357,45 @@ export class App {
     return name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
   }
 
+  protected async changeRequiredPassword(): Promise<void> {
+    if (this.passwordChangeLoading()) return;
+    if (!this.currentPassword() || !this.newPassword() || !this.confirmNewPassword()) {
+      this.passwordChangeError.set('Complete all password fields.');
+      return;
+    }
+    if (this.newPassword() !== this.confirmNewPassword()) {
+      this.passwordChangeError.set('New password and confirmation do not match.');
+      return;
+    }
+
+    this.passwordChangeLoading.set(true);
+    this.passwordChangeError.set('');
+    try {
+      const user = await this.auth.changePassword(this.currentPassword(), this.newPassword());
+      this.applyAuthenticatedRole(user);
+      this.currentPassword.set('');
+      this.newPassword.set('');
+      this.confirmNewPassword.set('');
+      await this.loadAuthorizedWorkspaceData();
+      this.navigateTo(this.firstAccessiblePage());
+      this.showToast('Password changed successfully');
+    } catch (error) {
+      this.passwordChangeError.set(
+        error instanceof Error ? error.message : 'Password change failed.',
+      );
+    } finally {
+      this.passwordChangeLoading.set(false);
+    }
+  }
+
   private applyAuthenticatedRole(user: AuthUser | null): void {
-    const role = user?.roles[0];
+    this.currentUserRole.set(this.resolveUserRole(user?.roles ?? []));
+  }
+
+  private resolveUserRole(roles: string[]): UserRole {
+    const role = ['super_admin', 'admin', 'manager', 'agent', 'viewer'].find((candidate) =>
+      roles.includes(candidate),
+    );
     const roleMap: Record<string, UserRole> = {
       super_admin: 'Super Admin',
       admin: 'Administrator',
@@ -362,13 +403,53 @@ export class App {
       agent: 'Agent',
       viewer: 'Viewer',
     };
-    this.currentUserRole.set(roleMap[role ?? ''] ?? 'Viewer');
+    return roleMap[role ?? ''] ?? 'Viewer';
+  }
+
+  protected hasModule(module: UserModule): boolean {
+    if (this.currentUserRole() === 'Super Admin') return true;
+    const moduleCodes: Record<UserModule, string> = {
+      'Live Feed': 'live_feed',
+      Prospects: 'prospects',
+      Scraper: 'scraper',
+      'Activity Logs': 'activity_logs',
+      Settings: 'settings',
+    };
+    return this.auth.user()?.modules?.includes(moduleCodes[module]) ?? false;
+  }
+
+  private canAccessPage(page: Page): boolean {
+    const pageModules: Record<Page, UserModule> = {
+      'live-feed': 'Live Feed',
+      prospects: 'Prospects',
+      scraper: 'Scraper',
+      'activity-logs': 'Activity Logs',
+      settings: 'Settings',
+    };
+    return this.hasModule(pageModules[page]);
+  }
+
+  private firstAccessiblePage(): Page {
+    const pages: Page[] = ['live-feed', 'prospects', 'scraper', 'activity-logs', 'settings'];
+    return pages.find((page) => this.canAccessPage(page)) ?? 'live-feed';
+  }
+
+  private async loadAuthorizedWorkspaceData(): Promise<void> {
+    const requests: Promise<void>[] = [];
+    if (this.hasModule('Prospects')) requests.push(this.loadProspects());
+    if (this.hasModule('Live Feed')) requests.push(this.loadLiveFeed());
+    if (!this.canAccessPage(this.activePage())) this.activePage.set(this.firstAccessiblePage());
+    await Promise.all(requests);
   }
 
   protected navigateTo(page: Page): void {
+    if (!this.canAccessPage(page)) return;
     this.activePage.set(page);
     this.mobileMenuOpen.set(false);
     if (page === 'activity-logs') void this.loadActivityLogs();
+    if (page === 'settings' && this.currentUserRole() === 'Super Admin') {
+      void this.loadWorkspaceUsers();
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -690,45 +771,190 @@ export class App {
   protected openUserEditor(user: WorkspaceUser): void {
     this.selectedManagedUser.set(user);
     this.userEditorRole.set(user.role);
-    this.userEditorStatus.set(user.status);
+    this.userEditorStatus.set(user.status === 'Suspended' ? 'Suspended' : 'Active');
     this.userEditorModules.set([...user.modules]);
+    this.userEditorError.set('');
+  }
+
+  protected workspaceUserDisplayId(id: string): string {
+    return `USR-${id.split('-')[0].toUpperCase()}`;
   }
 
   protected closeUserEditor(): void {
+    if (this.userEditorSaving()) return;
     this.selectedManagedUser.set(null);
+    this.userEditorError.set('');
+  }
+
+  protected changeUserEditorRole(role: UserRole): void {
+    this.userEditorRole.set(role);
+    if (role === 'Super Admin') this.userEditorModules.set([...this.availableUserModules]);
   }
 
   protected toggleUserModule(module: UserModule): void {
+    if (this.userEditorRole() === 'Super Admin') return;
     this.userEditorModules.update((modules) =>
       modules.includes(module) ? modules.filter((item) => item !== module) : [...modules, module],
     );
   }
 
-  protected saveUserSettings(): void {
+  protected async saveUserSettings(): Promise<void> {
     const selected = this.selectedManagedUser();
-    if (!selected) return;
-    this.workspaceUsers.update((users) =>
-      users.map((user) =>
-        user.id === selected.id
-          ? {
-            ...user,
-            role: this.userEditorRole(),
-            status: this.userEditorStatus(),
-            modules: [...this.userEditorModules()],
-          }
-          : user,
-      ),
-    );
-    this.closeUserEditor();
-    this.showToast('User settings updated');
+    if (!selected || this.userEditorSaving()) return;
+    if (!this.userEditorModules().length) {
+      this.userEditorError.set('Select at least one visible module.');
+      return;
+    }
+
+    this.userEditorSaving.set(true);
+    this.userEditorError.set('');
+    try {
+      const updated = await this.workspaceUsersApi.update(selected.id, {
+        role: this.roleCode(this.userEditorRole()),
+        isActive: this.userEditorStatus() === 'Active',
+        modules: this.userEditorModules().map((module) => this.moduleCode(module)),
+      });
+      const mapped = this.mapWorkspaceUser(updated);
+      this.workspaceUsers.update((users) =>
+        users.map((user) => user.id === mapped.id ? mapped : user),
+      );
+      this.selectedManagedUser.set(null);
+      this.showToast('User settings updated');
+    } catch (error) {
+      this.userEditorError.set(error instanceof Error ? error.message : 'User update failed.');
+    } finally {
+      this.userEditorSaving.set(false);
+    }
   }
 
-  protected resetUserPassword(user: WorkspaceUser): void {
-    this.showToast(`Password reset link prepared for ${user.email}`);
+  protected async resetUserPassword(user: WorkspaceUser): Promise<void> {
+    if (this.resettingUserId()) return;
+    this.resettingUserId.set(user.id);
+    try {
+      const result = await this.workspaceUsersApi.resetPassword(user.id);
+      this.temporaryCredentials.set({
+        username: user.username,
+        password: result.temporaryPassword,
+        reason: 'reset',
+      });
+    } catch (error) {
+      this.showToast(error instanceof Error ? error.message : 'Password reset failed.');
+    } finally {
+      this.resettingUserId.set(null);
+    }
   }
 
   protected openAddUserForm(): void {
-    this.showToast('Add user form will connect to the authentication API');
+    this.addUserFullName.set('');
+    this.addUserUsername.set('');
+    this.addUserEmail.set('');
+    this.addUserRole.set('Agent');
+    this.addUserStatus.set('Active');
+    this.addUserModules.set(['Live Feed', 'Prospects']);
+    this.addUserError.set('');
+    this.addUserOpen.set(true);
+  }
+
+  protected closeAddUserForm(): void {
+    if (this.addUserSaving()) return;
+    this.addUserOpen.set(false);
+    this.addUserError.set('');
+  }
+
+  protected changeAddUserRole(role: UserRole): void {
+    this.addUserRole.set(role);
+    this.addUserModules.set(this.defaultModulesForRole(role));
+  }
+
+  protected toggleAddUserModule(module: UserModule): void {
+    if (this.addUserRole() === 'Super Admin') return;
+    this.addUserModules.update((modules) =>
+      modules.includes(module) ? modules.filter((item) => item !== module) : [...modules, module],
+    );
+  }
+
+  protected async createWorkspaceUser(): Promise<void> {
+    if (this.addUserSaving()) return;
+    if (!this.addUserFullName().trim() || !this.addUserUsername().trim() || !this.addUserEmail().trim()) {
+      this.addUserError.set('Full name, username, and email are required.');
+      return;
+    }
+    if (!this.addUserModules().length) {
+      this.addUserError.set('Select at least one visible module.');
+      return;
+    }
+
+    this.addUserSaving.set(true);
+    this.addUserError.set('');
+    try {
+      const result = await this.workspaceUsersApi.create({
+        fullName: this.addUserFullName().trim(),
+        username: this.addUserUsername().trim(),
+        email: this.addUserEmail().trim(),
+        role: this.roleCode(this.addUserRole()),
+        isActive: this.addUserStatus() === 'Active',
+        modules: this.addUserModules().map((module) => this.moduleCode(module)),
+      });
+      const created = this.mapWorkspaceUser(result.user);
+      this.workspaceUsers.update((users) =>
+        [...users, created].sort((left, right) => left.name.localeCompare(right.name)),
+      );
+      this.addUserOpen.set(false);
+      this.temporaryCredentials.set({
+        username: created.username,
+        password: result.temporaryPassword,
+        reason: 'created',
+      });
+    } catch (error) {
+      this.addUserError.set(error instanceof Error ? error.message : 'User creation failed.');
+    } finally {
+      this.addUserSaving.set(false);
+    }
+  }
+
+  protected closeTemporaryCredentials(): void {
+    this.temporaryCredentials.set(null);
+  }
+
+  protected async copyTemporaryCredentials(credentials: TemporaryCredentials): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(
+        `Username: ${credentials.username}\nTemporary password: ${credentials.password}`,
+      );
+      this.showToast('Temporary credentials copied');
+    } catch {
+      this.showToast('Could not copy automatically. Copy the credentials manually.');
+    }
+  }
+
+  private roleCode(role: UserRole): string {
+    const codes: Record<UserRole, string> = {
+      'Super Admin': 'super_admin',
+      Administrator: 'admin',
+      Manager: 'manager',
+      Agent: 'agent',
+      Viewer: 'viewer',
+    };
+    return codes[role];
+  }
+
+  private moduleCode(module: UserModule): string {
+    const codes: Record<UserModule, string> = {
+      'Live Feed': 'live_feed',
+      Prospects: 'prospects',
+      Scraper: 'scraper',
+      'Activity Logs': 'activity_logs',
+      Settings: 'settings',
+    };
+    return codes[module];
+  }
+
+  private defaultModulesForRole(role: UserRole): UserModule[] {
+    if (role === 'Super Admin' || role === 'Administrator') {
+      return [...this.availableUserModules];
+    }
+    if (role === 'Manager') return ['Live Feed', 'Prospects', 'Scraper', 'Activity Logs'];
+    return ['Live Feed', 'Prospects'];
   }
 
   protected resetFilters(): void {
@@ -809,6 +1035,46 @@ export class App {
       scraper_run_failed: 'Scraper failed',
     };
     return labels[eventType] ?? eventType.replaceAll('_', ' ');
+  }
+
+  private async loadWorkspaceUsers(): Promise<void> {
+    if (!this.auth.user() || this.currentUserRole() !== 'Super Admin') return;
+
+    this.workspaceUsersLoading.set(true);
+    this.workspaceUsersError.set('');
+    try {
+      const users = await this.workspaceUsersApi.getAll();
+      this.workspaceUsers.set(users.map((user) => this.mapWorkspaceUser(user)));
+    } catch {
+      this.workspaceUsers.set([]);
+      this.workspaceUsersError.set(
+        'Users could not be loaded. Check that the updated backend is running.',
+      );
+    } finally {
+      this.workspaceUsersLoading.set(false);
+    }
+  }
+
+  private mapWorkspaceUser(user: ApiWorkspaceUser): WorkspaceUser {
+    const role = this.resolveUserRole(user.roles);
+    const moduleLabels: Record<string, UserModule> = {
+      live_feed: 'Live Feed',
+      prospects: 'Prospects',
+      scraper: 'Scraper',
+      activity_logs: 'Activity Logs',
+      settings: 'Settings',
+    };
+    return {
+      id: user.id,
+      username: user.username,
+      name: user.fullName,
+      email: user.email,
+      role,
+      status: user.isLocked ? 'Locked' : user.isActive ? 'Active' : 'Suspended',
+      modules: user.modules
+        .map((module) => moduleLabels[module])
+        .filter((module): module is UserModule => Boolean(module)),
+    };
   }
 
   private async loadActivityLogs(): Promise<void> {

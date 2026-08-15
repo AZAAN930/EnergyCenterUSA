@@ -604,100 +604,6 @@ main.sidebar-is-collapsed {
   }
 }
 
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin: 0 0 10px;
-}
-.kpi-card {
-  position: relative;
-  display: flex;
-  min-height: 92px;
-  align-items: center;
-  gap: 13px;
-  overflow: hidden;
-  padding: 13px 18px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-.kpi-card::after {
-  position: absolute;
-  content: '';
-  right: -38px;
-  bottom: -72px;
-  width: 112px;
-  height: 112px;
-  border-radius: 50%;
-  background: var(--glow);
-  opacity: 0.65;
-}
-.kpi-icon {
-  display: grid;
-  width: 37px;
-  height: 37px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 12px;
-  color: var(--card-color);
-  background: var(--card-bg);
-}
-.kpi-icon svg {
-  width: 18px;
-  height: 18px;
-}
-.kpi-card p {
-  margin: 0 0 5px;
-  color: var(--text-soft);
-  font-size: 11px;
-  font-weight: 600;
-}
-.kpi-card strong {
-  display: block;
-  font-size: 23px;
-  line-height: 1.1;
-  letter-spacing: -0.7px;
-}
-.kpi-card small {
-  display: block;
-  margin-top: 4px;
-  color: var(--text-faint);
-  font-size: 9px;
-}
-.kpi-card small b {
-  margin-right: 3px;
-  color: var(--card-color);
-}
-.green-card {
-  --card-color: #148044;
-  --card-bg: #e2f4e8;
-  --glow: #e7f6e5;
-}
-.lime-card {
-  --card-color: #729a24;
-  --card-bg: #eef6db;
-  --glow: #f1f8dc;
-}
-.teal-card {
-  --card-color: #168a78;
-  --card-bg: #e0f4ef;
-  --glow: #e0f4ed;
-}
-.dark .green-card {
-  --card-bg: #153723;
-  --glow: #163622;
-}
-.dark .lime-card {
-  --card-bg: #29391a;
-  --glow: #273719;
-}
-.dark .teal-card {
-  --card-bg: #12362e;
-  --glow: #12362d;
-}
-
 .data-card,
 .settings-card {
   border: 1px solid var(--line);
@@ -2266,12 +2172,6 @@ main.sidebar-is-collapsed {
 }
 
 @media (max-width: 1050px) {
-  .kpi-grid {
-    gap: 11px;
-  }
-  .kpi-card {
-    padding: 13px 15px;
-  }
   .content {
     padding-inline: 10px;
   }
@@ -2356,12 +2256,6 @@ main.sidebar-is-collapsed {
   .content {
     padding: 10px 10px 30px;
   }
-  .kpi-grid {
-    grid-template-columns: 1fr;
-  }
-  .kpi-card {
-    min-height: 86px;
-  }
   .settings-grid {
     grid-template-columns: 1fr;
   }
@@ -2393,9 +2287,6 @@ main.sidebar-is-collapsed {
   .live-heading {
     flex-direction: row;
     align-items: flex-end;
-  }
-  .kpi-grid {
-    margin-top: 21px;
   }
   .data-card-title,
   .table-toolbar {

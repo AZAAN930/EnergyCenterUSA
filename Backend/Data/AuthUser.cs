@@ -6,4 +6,5 @@ public sealed record AuthUser(
     string Username,
     string FullName,
     string[] Roles,
+    string[] Modules,
     bool MustChangePassword);

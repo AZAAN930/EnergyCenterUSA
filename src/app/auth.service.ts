@@ -9,6 +9,7 @@ export interface AuthUser {
   username: string;
   fullName: string;
   roles: string[];
+  modules: string[];
   mustChangePassword: boolean;
 }
 
@@ -68,6 +69,28 @@ export class AuthService {
         throw new Error('Too many login attempts. Please wait a minute and try again.');
       }
       throw new Error('The username/email or password is incorrect.');
+    }
+  }
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<AuthUser> {
+    const token = this.accessToken;
+    if (!token) throw new Error('Your session has expired. Please sign in again.');
+    try {
+      const response = await firstValueFrom(
+        this.http.post<LoginResponse>(
+          `${this.apiUrl}/change-password`,
+          { currentPassword, newPassword },
+          { headers: { Authorization: `Bearer ${token}` } },
+        ),
+      );
+      sessionStorage.setItem(this.storageKey, response.accessToken);
+      this.user.set(response.user);
+      return response.user;
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && typeof error.error?.message === 'string') {
+        throw new Error(error.error.message);
+      }
+      throw new Error('The password could not be changed. Please try again.');
     }
   }
 

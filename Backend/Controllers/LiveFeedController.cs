@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = "module:live_feed")]
 [Route("api/live-feed")]
 public sealed class LiveFeedController(LiveFeedRepository repository) : ControllerBase
 {

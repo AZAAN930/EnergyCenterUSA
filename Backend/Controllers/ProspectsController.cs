@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = "module:prospects")]
 [Route("api/prospects")]
 public sealed class ProspectsController(ProspectsRepository repository) : ControllerBase
 {

@@ -404,6 +404,133 @@ button {
   color: var(--text-faint);
 }
 
+.user-editor-fields input {
+  width: 100%;
+  height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  outline: 0;
+  padding: 0 11px;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 10px;
+}
+
+.user-editor-fields input:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px var(--green-soft);
+}
+
+.user-form-error {
+  margin: 14px 0 0;
+  padding: 9px 11px;
+  border: 1px solid #e8b7b7;
+  border-radius: 8px;
+  color: #a93030;
+  background: #fff2f2;
+  font-size: 9px;
+}
+
+.credentials-modal {
+  width: min(500px, 100%);
+}
+
+.credentials-body {
+  display: grid;
+  gap: 11px;
+  padding: 22px;
+}
+
+.credentials-body > div {
+  display: grid;
+  gap: 6px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.credentials-body span {
+  color: var(--text-soft);
+  font-size: 8px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.credentials-body strong,
+.credentials-body code {
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.credentials-body code {
+  color: var(--green);
+  font-weight: 800;
+}
+
+.credentials-body p {
+  margin: 2px 0 0;
+  color: var(--text-soft);
+  font-size: 9px;
+}
+
+.user-row-actions button:disabled,
+.user-editor-footer button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.password-change-backdrop {
+  z-index: 120;
+  background: rgba(3, 14, 8, 0.82);
+}
+
+.password-change-modal {
+  width: min(480px, 100%);
+}
+
+.password-change-fields {
+  display: grid;
+  gap: 13px;
+}
+
+.password-change-fields label {
+  display: grid;
+  gap: 7px;
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.password-change-fields input {
+  width: 100%;
+  height: 42px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  outline: 0;
+  padding: 0 11px;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 11px;
+}
+
+.password-change-fields input:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px var(--green-soft);
+}
+
+.password-strength-hint {
+  margin: 12px 0 0;
+  color: var(--text-soft);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.password-change-footer {
+  justify-content: space-between;
+}
+
 @media (max-width: 700px) {
   .scraper-form-grid {
     grid-template-columns: 1fr;

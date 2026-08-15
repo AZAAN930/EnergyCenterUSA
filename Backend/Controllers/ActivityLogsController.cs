@@ -27,6 +27,7 @@ public sealed class ActivityLogsController(ActivityLogsRepository repository) : 
         };
 
     [HttpGet]
+    [Authorize(Policy = "module:activity_logs")]
     [ProducesResponseType<ActivityLogsPageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -58,6 +59,7 @@ public sealed class ActivityLogsController(ActivityLogsRepository repository) : 
     }
 
     [HttpPost("scraper-run")]
+    [Authorize(Policy = "module:scraper")]
     [ProducesResponseType<ActivityLogResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

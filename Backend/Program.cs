@@ -31,6 +31,7 @@ builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<ProspectsRepository>();
 builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddScoped<ActivityLogsRepository>();
+builder.Services.AddScoped<WorkspaceUsersRepository>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -69,7 +70,23 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         ValidateLifetime = true,
         ClockSkew = TimeSpan.FromSeconds(30)
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("active-session", policy => policy.RequireAssertion(context =>
+        !string.Equals(
+            context.User.FindFirst("must_change_password")?.Value,
+            "true",
+            StringComparison.OrdinalIgnoreCase)));
+    foreach (var module in new[] { "live_feed", "prospects", "scraper", "activity_logs", "settings" })
+    {
+        options.AddPolicy($"module:{module}", policy => policy.RequireAssertion(context =>
+            !string.Equals(
+                context.User.FindFirst("must_change_password")?.Value,
+                "true",
+                StringComparison.OrdinalIgnoreCase)
+            && (context.User.IsInRole("super_admin") || context.User.HasClaim("module", module))));
+    }
+});
 
 var app = builder.Build();
 

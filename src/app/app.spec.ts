@@ -5,6 +5,7 @@ import { App } from './app';
 import { AuthService, AuthUser } from './auth.service';
 import { LiveFeedService } from './live-feed.service';
 import { ProspectsService } from './prospects.service';
+import { WorkspaceUsersService } from './workspace-users.service';
 
 const authenticatedUser: AuthUser = {
   id: '00000000-0000-0000-0000-000000000001',
@@ -12,6 +13,7 @@ const authenticatedUser: AuthUser = {
   username: 'test.user',
   fullName: 'Test User',
   roles: ['super_admin'],
+  modules: ['live_feed', 'prospects', 'scraper', 'activity_logs', 'settings'],
   mustChangePassword: false,
 };
 
@@ -20,6 +22,7 @@ const authMock = {
   checkingSession: signal(false),
   restoreSession: async () => undefined,
   login: async () => authenticatedUser,
+  changePassword: async () => ({ ...authenticatedUser, mustChangePassword: false }),
   logout: () => undefined,
 };
 
@@ -74,8 +77,34 @@ const activityLogsMock = {
   recordScraperRun: async () => undefined,
 };
 
+const workspaceUsersMock = {
+  getAll: async () => [
+    {
+      id: 'fd5f20df-ef3c-4781-9095-d28b84968516',
+      email: 'azaan@energycenter.com',
+      username: 'Azan.bhatti',
+      fullName: 'Azaan Bhatti',
+      roles: ['super_admin'],
+      modules: ['live_feed', 'prospects', 'scraper', 'activity_logs', 'settings'],
+      isActive: true,
+      isLocked: false,
+      mustChangePassword: false,
+      createdAt: '2026-08-01T00:00:00Z',
+      lastLoginAt: '2026-08-15T00:00:00Z',
+    },
+  ],
+  create: async () => {
+    throw new Error('Not used in this test.');
+  },
+  update: async () => {
+    throw new Error('Not used in this test.');
+  },
+  resetPassword: async () => ({ temporaryPassword: 'Temporary1!' }),
+};
+
 describe('App', () => {
   beforeEach(async () => {
+    authMock.user.set(authenticatedUser);
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
@@ -83,6 +112,7 @@ describe('App', () => {
         { provide: LiveFeedService, useValue: liveFeedMock },
         { provide: ProspectsService, useValue: prospectsMock },
         { provide: ActivityLogsService, useValue: activityLogsMock },
+        { provide: WorkspaceUsersService, useValue: workspaceUsersMock },
       ],
     }).compileComponents();
   });
@@ -93,12 +123,11 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render the live feed KPIs', () => {
+  it('should render the live feed without summary cards', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelectorAll('.kpi-card').length).toBe(3);
-    expect(compiled.querySelector('.kpi-card')?.textContent).toContain('Total Activity');
+    expect(compiled.querySelector('.kpi-grid')).toBeNull();
     expect(compiled.querySelector('.live-activity-card .export-button')?.textContent).toContain(
       'Export Excel',
     );
@@ -302,12 +331,13 @@ describe('App', () => {
     expect(search?.querySelector('input')?.placeholder).toBe('Search by name...');
   });
 
-  it('should show Super Admin user management and edit user access', () => {
+  it('should show real Super Admin users and edit user access', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
 
     compiled.querySelector<HTMLButtonElement>('button[title=Settings]')?.click();
+    await fixture.whenStable();
     fixture.detectChanges();
 
     const headers = Array.from(compiled.querySelectorAll('.user-management-table th')).map((item) =>
@@ -322,11 +352,66 @@ describe('App', () => {
       'Module permissions',
       'Actions',
     ]);
-    expect(compiled.querySelectorAll('.user-management-table tbody tr').length).toBe(3);
+    expect(compiled.querySelectorAll('.user-management-table tbody tr').length).toBe(1);
+    expect(compiled.querySelector('.user-management-table tbody')?.textContent).toContain(
+      'Azaan Bhatti',
+    );
+    expect(compiled.querySelector('.user-management-table tbody')?.textContent).toContain(
+      'azaan@energycenter.com',
+    );
 
     compiled.querySelector<HTMLButtonElement>('.user-row-actions button:first-child')?.click();
     fixture.detectChanges();
     expect(compiled.querySelector('.user-editor-modal')?.textContent).toContain('Visible modules');
     expect(compiled.querySelectorAll('.module-permissions input').length).toBe(5);
+  });
+
+  it('should open the Add User form with role and module controls', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('button[title=Settings]')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('.user-management-heading button')?.click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('.add-user-modal')?.textContent).toContain('Add workspace user');
+    expect(compiled.querySelectorAll('.add-user-modal input[type="text"]').length).toBe(2);
+    expect(compiled.querySelectorAll('.add-user-modal .module-permissions input').length).toBe(5);
+  });
+
+  it('should hide workspace modules that are not assigned to the signed-in user', async () => {
+    authMock.user.set({
+      ...authenticatedUser,
+      roles: ['agent'],
+      modules: ['prospects'],
+    });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('button[title="Prospects"]')).toBeTruthy();
+    expect(compiled.querySelector('button[title="Live Feed"]')).toBeFalsy();
+    expect(compiled.querySelector('button[title="Scraper"]')).toBeFalsy();
+    expect(compiled.querySelector('button[title="Activity Logs"]')).toBeFalsy();
+    expect(compiled.querySelector('button[title="Settings"]')).toBeFalsy();
+  });
+
+  it('should require temporary-password users to change their password', async () => {
+    authMock.user.set({ ...authenticatedUser, mustChangePassword: true });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('.password-change-modal')?.textContent).toContain(
+      'Change your temporary password',
+    );
+    expect(compiled.querySelectorAll('.password-change-modal input[type="password"]').length).toBe(3);
   });
 });
