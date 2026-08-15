@@ -13,12 +13,19 @@ $dotnet = Join-Path $env:LOCALAPPDATA 'dotnet\dotnet.exe'
 & $dotnet user-secrets set "Jwt:Key" "<a-random-secret-at-least-32-characters>"
 ```
 
-Run the API:
+## Run the backend
+
+From the `EnergyCenterUSA\Backend` directory, restore the dependencies and run the API:
 
 ```powershell
 $dotnet = Join-Path $env:LOCALAPPDATA 'dotnet\dotnet.exe'
+& $dotnet restore
 & $dotnet run --launch-profile http
 ```
+
+The API will be available at `http://localhost:5080`. The frontend can be started separately from the `EnergyCenterUSA` directory with `npm start` and will be available at `http://localhost:4200`.
+
+If `dotnet` is already available on your system `PATH`, you can use `dotnet restore` and `dotnet run --launch-profile http` directly.
 
 Endpoints:
 

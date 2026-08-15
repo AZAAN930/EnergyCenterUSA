@@ -2,15 +2,18 @@
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 20.3.33.
 
-## Development server
+## Run the frontend
 
-To start a local development server, run:
+From the `EnergyCenterUSA` directory, install the dependencies and start the Angular development server:
 
 ```bash
-ng serve
+npm install
+npm start
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+Once the server is running, open `http://localhost:4200/` in your browser. The application will automatically reload whenever you modify any of the source files.
+
+The backend API should also be running at `http://localhost:5080`. See [`Backend/README.md`](Backend/README.md) for its setup and run command.
 
 ## Code scaffolding
 
