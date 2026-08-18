@@ -155,7 +155,7 @@ export class App {
   protected readonly scraperScheduledEnabled = signal(true);
   protected readonly scraperLeadCount = signal(0);
   private readonly scraperWebhookUrl =
-    'https://ahadarain.app.n8n.cloud/webhook/2eef8654-808f-4ca3-be80-c9266a27a073';
+    'http://localhost:5678/webhook/2eef8654-808f-4ca3-be80-c9266a27a073';
   private readonly scraperFile = signal<File | null>(null);
   protected readonly currentUserRole = signal<UserRole>('Super Admin');
   protected readonly selectedManagedUser = signal<WorkspaceUser | null>(null);
