@@ -100,6 +100,23 @@ public sealed class ProspectsRepository(
             reader.GetFieldValue<DateTimeOffset>(4));
     }
 
+    public async Task<ProspectResponse?> GetByIdAsync(
+        long id,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT id, display_id, name, type, phone, email, address, zipcode,
+                   status, created_at, updated_at, email_subject, email_body
+            FROM lead_management.prospects
+            WHERE id = @id;
+            """;
+
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("id", id);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ReadProspect(reader) : null;
+    }
+
     public async Task<(IReadOnlyList<ProspectResponse> Items, long TotalCount)> GetPageAsync(
         int page,
         int pageSize,

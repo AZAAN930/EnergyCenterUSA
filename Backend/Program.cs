@@ -1,6 +1,7 @@
 using System.Text;
 using System.Threading.RateLimiting;
 using Backend.Data;
+using Backend.Hubs;
 using Backend.Services;
 using Backend.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -37,6 +38,8 @@ builder.Services.AddScoped<BackgroundServicesRepository>();
 builder.Services.AddScoped<BackgroundWebhookDispatcher>();
 builder.Services.AddHttpClient("background-webhooks", client =>
     client.Timeout = TimeSpan.FromSeconds(45));
+builder.Services.AddSignalR();
+builder.Services.AddHostedService<LeadPulsePostgresListener>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -50,7 +53,8 @@ builder.Services.AddOpenApi(options =>
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
     .WithOrigins(builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? ["http://localhost:4200"])
     .AllowAnyHeader()
-    .AllowAnyMethod()));
+    .AllowAnyMethod()
+    .AllowCredentials()));
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -64,17 +68,31 @@ builder.Services.AddRateLimiter(options =>
         }));
 });
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options => options.TokenValidationParameters = new TokenValidationParameters
+    .AddJwtBearer(options =>
     {
-        ValidateIssuer = true,
-        ValidIssuer = jwtIssuer,
-        ValidateAudience = true,
-        ValidAudience = jwtAudience,
-        ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
-        ValidateLifetime = true,
-        RequireExpirationTime = false,
-        ClockSkew = TimeSpan.FromSeconds(30)
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtIssuer,
+            ValidateAudience = true,
+            ValidAudience = jwtAudience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            ValidateLifetime = true,
+            RequireExpirationTime = false,
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(accessToken)
+                    && context.HttpContext.Request.Path.StartsWithSegments("/hubs/leads"))
+                    context.Token = accessToken;
+                return Task.CompletedTask;
+            }
+        };
     });
 builder.Services.AddAuthorization(options =>
 {
@@ -83,6 +101,14 @@ builder.Services.AddAuthorization(options =>
             context.User.FindFirst("must_change_password")?.Value,
             "true",
             StringComparison.OrdinalIgnoreCase)));
+    options.AddPolicy("leadpulse", policy => policy.RequireAssertion(context =>
+        !string.Equals(
+            context.User.FindFirst("must_change_password")?.Value,
+            "true",
+            StringComparison.OrdinalIgnoreCase)
+        && (context.User.IsInRole("super_admin")
+            || context.User.HasClaim("module", "prospects")
+            || context.User.HasClaim("module", "live_feed"))));
     foreach (var module in new[] { "live_feed", "prospects", "scraper", "activity_logs", "settings" })
     {
         options.AddPolicy($"module:{module}", policy => policy.RequireAssertion(context =>
@@ -102,6 +128,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<LeadPulseHub>("/hubs/leads");
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 
 app.MapOpenApi();

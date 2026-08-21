@@ -222,15 +222,55 @@
             <span>Dark mode</span>
           }
         </button>
-        <button
-          class="topbar-button notification-button"
-          (click)="showToast('You have 3 new notifications')"
-          aria-label="Notifications"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg
-          ><i></i>
-        </button>
+        <div class="notification-wrap">
+          <button
+            class="topbar-button notification-button"
+            (click)="toggleNotificationPanel()"
+            [attr.aria-expanded]="notificationPanelOpen()"
+            [attr.aria-label]="
+              unreadNotificationCount()
+                ? unreadNotificationCount() + ' unread notifications'
+                : 'Notifications'
+            "
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+            </svg>
+            @if (unreadNotificationCount()) {
+              <span class="notification-count">{{ unreadNotificationCount() }}</span>
+            }
+          </button>
+          @if (notificationPanelOpen()) {
+            <section class="notification-panel" aria-label="Recent notifications">
+              <header>
+                <div>
+                  <strong>Notifications</strong>
+                  <span>{{ unreadNotificationCount() }} unread</span>
+                </div>
+                @if (unreadNotificationCount()) {
+                  <button (click)="markAllNotificationsRead()">Mark all read</button>
+                }
+              </header>
+              <div class="notification-list">
+                @for (notification of notifications(); track notification.eventId) {
+                  <article [class.unread]="!notification.read">
+                    <i></i>
+                    <div>
+                      <strong>{{ notification.title }}</strong>
+                      <p>{{ notification.message }}</p>
+                      <time>{{ formatDateTime(notification.createdAt) }}</time>
+                    </div>
+                  </article>
+                } @empty {
+                  <div class="notification-empty">No new notifications.</div>
+                }
+              </div>
+              @if (notifications().length) {
+                <footer><button (click)="clearNotifications()">Clear notifications</button></footer>
+              }
+            </section>
+          }
+        </div>
         <button
           class="top-avatar"
           (click)="showToast('Profile menu opened')"

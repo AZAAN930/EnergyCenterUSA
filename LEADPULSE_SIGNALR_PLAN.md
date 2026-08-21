@@ -1,5 +1,7 @@
 # LeadPulse
 
+**Implementation status:** Implemented on August 21, 2026. The future dedicated Live Feed popup remains intentionally deferred.
+
 ## Future SignalR real-time update plan
 
 LeadPulse is the planned real-time data and notification pipeline for LeadForge.
@@ -165,4 +167,3 @@ For stronger guaranteed delivery in a later production-hardening phase, replace 
 8. Stop and restart the backend/database connection and verify listener recovery and frontend catch-up.
 9. Verify logout disconnects SignalR and prevents further events.
 10. Test the real Live Feed source operation and confirm its table/count updates without adding the reserved popup.
-

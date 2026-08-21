@@ -43,6 +43,13 @@ Apply the background-service migration before using configurable webhook deliver
 & 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -X -h 144.217.164.102 -p 5432 -U ecusa_mcp -d ECUSA -v ON_ERROR_STOP=1 -f '.\Database\004_background_services.sql'
 ```
 
+Apply the LeadPulse migration to enable committed PostgreSQL prospect and Live Feed
+notifications for SignalR:
+
+```powershell
+& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -X -h 144.217.164.102 -p 5432 -U ecusa_mcp -d ECUSA -v ON_ERROR_STOP=1 -f '.\Database\005_leadpulse_signalr.sql'
+```
+
 Endpoints:
 
 - `POST /api/auth/login` with `{ "identifier": "email-or-username", "password": "..." }`
@@ -58,6 +65,7 @@ Endpoints:
 - `PUT /api/background-services` (Super Admin only; updates both webhook destinations)
 - `POST /api/background-services/scraper/dispatch` (Scraper module access; proxies a scraper request)
 - `POST /api/background-services/send-email/dispatch` (Prospects module access; proxies an email workflow request)
+- `/hubs/leads` (authenticated SignalR hub for module-scoped LeadPulse events)
 
 Interactive API documentation is available at `/scalar`.
 The raw OpenAPI document is available at `/openapi/v1.json`.

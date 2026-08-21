@@ -6,6 +6,23 @@ namespace Backend.Data;
 
 public sealed class LiveFeedRepository(NpgsqlDataSource dataSource)
 {
+    public async Task<LiveFeedResponse?> GetByIdAsync(
+        long id,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT id, display_id, name, type, phone, email, address, zipcode,
+                   status, opened_at, created_at, email_subject, email_body, updated_at
+            FROM lead_management.live_feed
+            WHERE id = @id;
+            """;
+
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("id", id);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ReadLiveFeed(reader) : null;
+    }
+
     public async Task<(IReadOnlyList<LiveFeedResponse> Items, long TotalCount)> GetPageAsync(
         int page,
         int pageSize,

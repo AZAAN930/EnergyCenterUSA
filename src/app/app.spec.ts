@@ -1,11 +1,13 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
 import { ActivityLogsService } from './activity-logs.service';
 import { App } from './app';
 import { AuthService, AuthUser } from './auth.service';
 import { BackgroundServicesService } from './background-services.service';
 import { LiveFeedService } from './live-feed.service';
-import { ProspectsService } from './prospects.service';
+import { LeadPulseEvent, LeadPulseService } from './lead-pulse.service';
+import { ApiProspect, ProspectsService } from './prospects.service';
 import { WorkspaceUsersService } from './workspace-users.service';
 
 const authenticatedUser: AuthUser = {
@@ -123,6 +125,17 @@ const backgroundServicesMock = {
   dispatchSendEmail: async () => undefined,
 };
 
+const prospectCreatedSubject = new Subject<LeadPulseEvent<ApiProspect>>();
+const liveFeedChangedSubject = new Subject<LeadPulseEvent<never>>();
+const leadPulseConnectedSubject = new Subject<void>();
+const leadPulseMock = {
+  prospectCreated$: prospectCreatedSubject.asObservable(),
+  liveFeedChanged$: liveFeedChangedSubject.asObservable(),
+  connected$: leadPulseConnectedSubject.asObservable(),
+  start: async () => undefined,
+  stop: async () => undefined,
+};
+
 describe('App', () => {
   beforeEach(async () => {
     authMock.user.set(authenticatedUser);
@@ -135,6 +148,7 @@ describe('App', () => {
         { provide: ActivityLogsService, useValue: activityLogsMock },
         { provide: WorkspaceUsersService, useValue: workspaceUsersMock },
         { provide: BackgroundServicesService, useValue: backgroundServicesMock },
+        { provide: LeadPulseService, useValue: leadPulseMock },
       ],
     }).compileComponents();
   });
@@ -437,6 +451,44 @@ describe('App', () => {
     );
     expect(inputs[0].value).toBe(state.scraperWebhookDraft());
     expect(inputs[1].value).toBe(state.sendEmailWebhookDraft());
+  });
+
+  it('adds a real-time prospect notification to the notification bell', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    prospectCreatedSubject.next({
+      eventId: 'prospect-created:456',
+      eventType: 'ProspectCreated',
+      occurredAt: '2026-08-21T22:00:00Z',
+      recordId: 456,
+      record: {
+        id: 456,
+        displayId: 'EC-456',
+        name: 'Realtime Prospect',
+        type: 'Utility',
+        phone: null,
+        email: null,
+        address: null,
+        zipcode: '90210',
+        status: 'Queued',
+        createdAt: '2026-08-21T22:00:00Z',
+        updatedAt: '2026-08-21T22:00:00Z',
+        emailSubject: null,
+        emailBody: null,
+      },
+    });
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('.notification-count')?.textContent).toContain('1');
+    compiled.querySelector<HTMLButtonElement>('.notification-button')?.click();
+    fixture.detectChanges();
+    expect(compiled.querySelector('.notification-panel')?.textContent).toContain(
+      'New prospect created: EC-456 — Realtime Prospect',
+    );
   });
 
   it('hides administrative Settings tabs from non-Super Admin users', async () => {

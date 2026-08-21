@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import {
   ActivityLogRecord,
@@ -12,6 +13,7 @@ import {
   BackgroundServicesService,
 } from './background-services.service';
 import { ApiLiveFeedRecord, LiveFeedService } from './live-feed.service';
+import { LeadPulseEvent, LeadPulseService } from './lead-pulse.service';
 import { ApiProspect, ProspectsService } from './prospects.service';
 import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
 
@@ -74,6 +76,15 @@ interface TemporaryCredentials {
   reason: 'created' | 'reset';
 }
 
+interface AppNotification {
+  eventId: string;
+  recordId: number;
+  title: string;
+  message: string;
+  createdAt: string;
+  read: boolean;
+}
+
 interface LiveFeedDateFilters {
   openedFrom: string;
   openedTo: string;
@@ -101,6 +112,8 @@ export class App {
   private readonly activityLogsApi = inject(ActivityLogsService);
   private readonly workspaceUsersApi = inject(WorkspaceUsersService);
   private readonly backgroundServicesApi = inject(BackgroundServicesService);
+  private readonly leadPulse = inject(LeadPulseService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
   protected readonly loginPasswordVisible = signal(false);
@@ -144,6 +157,8 @@ export class App {
   protected readonly toast = signal('');
   protected readonly emailNotifications = signal(true);
   protected readonly liveNotifications = signal(true);
+  protected readonly notificationPanelOpen = signal(false);
+  protected readonly notifications = signal<AppNotification[]>([]);
   protected readonly selectedLead = signal<LeadFeedRow | ProspectRow | null>(null);
   protected readonly emailEditMode = signal(false);
   protected readonly emailDraftRecipient = signal('');
@@ -231,8 +246,13 @@ export class App {
   protected readonly activityLogsLoading = signal(false);
   protected readonly activityLogsError = signal('');
   protected readonly sendingProspectId = signal<number | null>(null);
+  private prospectLoadSequence = 0;
+  private liveFeedLoadSequence = 0;
 
   protected readonly filteredActivities = computed(() => this.liveFeedRows());
+  protected readonly unreadNotificationCount = computed(() =>
+    this.notifications().filter((notification) => !notification.read).length,
+  );
 
   protected readonly totalPages = computed(() =>
     Math.max(1, Math.ceil(this.liveFeedTotalCount() / this.pageSize)),
@@ -311,14 +331,27 @@ export class App {
   );
 
   constructor() {
+    this.leadPulse.prospectCreated$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((event) => this.handleProspectCreated(event));
+    this.leadPulse.liveFeedChanged$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (this.hasModule('Live Feed')) void this.loadLiveFeed();
+      });
+    this.leadPulse.connected$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshRealtimeData());
+
     const savedTheme = window.localStorage.getItem('energy-center-theme');
     const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
     this.darkMode.set(savedTheme ? savedTheme === 'dark' : prefersDark);
     document.documentElement.classList.toggle('dark-theme', this.darkMode());
-    void this.auth.restoreSession().then(() => {
+    void this.auth.restoreSession().then(async () => {
       this.applyAuthenticatedRole(this.auth.user());
       if (this.auth.user() && !this.auth.user()?.mustChangePassword) {
-        void this.loadAuthorizedWorkspaceData();
+        await this.loadAuthorizedWorkspaceData();
+        await this.leadPulse.start();
       }
     });
   }
@@ -334,7 +367,10 @@ export class App {
     try {
       const user = await this.auth.login(this.loginIdentifier().trim(), this.loginPassword());
       this.applyAuthenticatedRole(user);
-      if (!user.mustChangePassword) await this.loadAuthorizedWorkspaceData();
+      if (!user.mustChangePassword) {
+        await this.loadAuthorizedWorkspaceData();
+        await this.leadPulse.start();
+      }
       this.loginPassword.set('');
       this.loginPasswordVisible.set(false);
       this.navigateTo(this.firstAccessiblePage());
@@ -346,6 +382,7 @@ export class App {
   }
 
   protected logout(): void {
+    void this.leadPulse.stop();
     this.auth.logout();
     this.loginPassword.set('');
     this.loginPasswordVisible.set(false);
@@ -366,6 +403,8 @@ export class App {
     this.scraperWebhookDraft.set('');
     this.sendEmailWebhookDraft.set('');
     this.backgroundServicesError.set('');
+    this.notifications.set([]);
+    this.notificationPanelOpen.set(false);
   }
 
   protected userInitials(): string {
@@ -393,6 +432,7 @@ export class App {
       this.newPassword.set('');
       this.confirmNewPassword.set('');
       await this.loadAuthorizedWorkspaceData();
+      await this.leadPulse.start();
       this.navigateTo(this.firstAccessiblePage());
       this.showToast('Password changed successfully');
     } catch (error) {
@@ -458,10 +498,17 @@ export class App {
     await Promise.all(requests);
   }
 
+  private refreshRealtimeData(): void {
+    if (!this.auth.user()) return;
+    if (this.hasModule('Prospects')) void this.loadProspects();
+    if (this.hasModule('Live Feed')) void this.loadLiveFeed();
+  }
+
   protected navigateTo(page: Page): void {
     if (!this.canAccessPage(page)) return;
     this.activePage.set(page);
     this.mobileMenuOpen.set(false);
+    this.notificationPanelOpen.set(false);
     if (page === 'activity-logs') void this.loadActivityLogs();
     if (page === 'settings') this.settingsTab.set('general');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -781,6 +828,40 @@ export class App {
 
   protected toggleLiveNotifications(): void {
     this.liveNotifications.update((value) => !value);
+  }
+
+  protected toggleNotificationPanel(): void {
+    this.notificationPanelOpen.update((open) => !open);
+  }
+
+  protected markAllNotificationsRead(): void {
+    this.notifications.update((notifications) =>
+      notifications.map((notification) => ({ ...notification, read: true })),
+    );
+  }
+
+  protected clearNotifications(): void {
+    this.notifications.set([]);
+    this.notificationPanelOpen.set(false);
+  }
+
+  private handleProspectCreated(event: LeadPulseEvent<ApiProspect>): void {
+    if (this.hasModule('Prospects')) void this.loadProspects();
+    if (!this.liveNotifications()) return;
+
+    const message = `New prospect created: ${event.record.displayId} — ${event.record.name}`;
+    this.notifications.update((notifications) => [
+      {
+        eventId: event.eventId,
+        recordId: event.recordId,
+        title: 'New prospect',
+        message,
+        createdAt: event.occurredAt,
+        read: false,
+      },
+      ...notifications,
+    ].slice(0, 50));
+    this.showToast(message);
   }
 
   protected async saveBackgroundServices(): Promise<void> {
@@ -1190,6 +1271,7 @@ export class App {
   private async loadProspects(): Promise<void> {
     if (!this.auth.user()) return;
 
+    const requestSequence = ++this.prospectLoadSequence;
     this.prospectsLoading.set(true);
     this.prospectsError.set('');
     try {
@@ -1202,20 +1284,25 @@ export class App {
         searchField: this.prospectSearchField(),
         search: this.prospectSearchTerm().trim() || undefined,
       });
-      this.prospectRows.set(result.items.map((item) => this.mapProspect(item)));
-      this.prospectTotalCount.set(result.totalCount);
+      if (requestSequence === this.prospectLoadSequence) {
+        this.prospectRows.set(result.items.map((item) => this.mapProspect(item)));
+        this.prospectTotalCount.set(result.totalCount);
+      }
     } catch {
-      this.prospectRows.set([]);
-      this.prospectTotalCount.set(0);
-      this.prospectsError.set('Prospects could not be loaded. Check that the backend is running.');
+      if (requestSequence === this.prospectLoadSequence) {
+        this.prospectRows.set([]);
+        this.prospectTotalCount.set(0);
+        this.prospectsError.set('Prospects could not be loaded. Check that the backend is running.');
+      }
     } finally {
-      this.prospectsLoading.set(false);
+      if (requestSequence === this.prospectLoadSequence) this.prospectsLoading.set(false);
     }
   }
 
   private async loadLiveFeed(): Promise<void> {
     if (!this.auth.user()) return;
 
+    const requestSequence = ++this.liveFeedLoadSequence;
     this.liveFeedLoading.set(true);
     this.liveFeedError.set('');
     try {
@@ -1228,14 +1315,18 @@ export class App {
         searchField: this.liveSearchField(),
         search: this.liveSearchTerm().trim() || undefined,
       });
-      this.liveFeedRows.set(result.items.map((item) => this.mapLiveFeedRecord(item)));
-      this.liveFeedTotalCount.set(result.totalCount);
+      if (requestSequence === this.liveFeedLoadSequence) {
+        this.liveFeedRows.set(result.items.map((item) => this.mapLiveFeedRecord(item)));
+        this.liveFeedTotalCount.set(result.totalCount);
+      }
     } catch {
-      this.liveFeedRows.set([]);
-      this.liveFeedTotalCount.set(0);
-      this.liveFeedError.set('Live Feed could not be loaded. Check that the backend is running.');
+      if (requestSequence === this.liveFeedLoadSequence) {
+        this.liveFeedRows.set([]);
+        this.liveFeedTotalCount.set(0);
+        this.liveFeedError.set('Live Feed could not be loaded. Check that the backend is running.');
+      }
     } finally {
-      this.liveFeedLoading.set(false);
+      if (requestSequence === this.liveFeedLoadSequence) this.liveFeedLoading.set(false);
     }
   }
 
