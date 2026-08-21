@@ -10,4 +10,4 @@ public sealed record UserResponse(
     string[] Roles,
     string[] Modules,
     bool MustChangePassword);
-public sealed record LoginResponse(string AccessToken, DateTimeOffset ExpiresAt, UserResponse User);
+public sealed record LoginResponse(string AccessToken, DateTimeOffset? ExpiresAt, UserResponse User);

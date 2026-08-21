@@ -24,8 +24,8 @@ public sealed class AuthController(AuthRepository repository, JwtTokenService to
         var user = await repository.VerifyCredentialsAsync(request.Identifier, request.Password, cancellationToken);
         if (user is null) return Unauthorized(new { message = "Invalid username/email or password." });
 
-        var (token, expiresAt) = tokens.Create(user);
-        return Ok(new LoginResponse(token, expiresAt, ToResponse(user)));
+        var token = tokens.Create(user);
+        return Ok(new LoginResponse(token, null, ToResponse(user)));
     }
 
     [HttpGet("me")]
@@ -82,8 +82,8 @@ public sealed class AuthController(AuthRepository repository, JwtTokenService to
             cancellationToken);
         if (user is null) return BadRequest(new { message = "Current password is incorrect." });
 
-        var (token, expiresAt) = tokens.Create(user);
-        return Ok(new LoginResponse(token, expiresAt, ToResponse(user)));
+        var token = tokens.Create(user);
+        return Ok(new LoginResponse(token, null, ToResponse(user)));
     }
 
     private static bool IsStrongPassword(string? password) =>

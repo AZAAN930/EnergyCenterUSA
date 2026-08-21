@@ -1119,73 +1119,119 @@
         @case ('settings') {
           <section class="page-heading">
             <div>
-              <span class="eyebrow">Account preferences</span>
+              <span class="eyebrow">Workspace configuration</span>
               <h1>Settings</h1>
-              <p>Configure your workspace experience and notifications.</p>
+              <p>Manage personal preferences, account access, and workspace services.</p>
             </div>
           </section>
-          <div class="settings-grid">
-            <section class="settings-card">
-              <h2>Appearance</h2>
-              <p>Choose how Energy Center looks on this device.</p>
-              <div class="setting-row">
-                <div><strong>Dark mode</strong><span>Use a darker color palette.</span></div>
-                <button
-                  class="switch"
-                  [class.on]="darkMode()"
-                  (click)="toggleTheme()"
-                  aria-label="Toggle dark mode"
-                >
-                  <i></i>
-                </button>
-              </div>
-            </section>
-            <section class="settings-card">
-              <h2>Notifications</h2>
-              <p>Decide which updates you want to receive.</p>
-              <div class="setting-row">
-                <div>
-                  <strong>Email notifications</strong><span>Daily prospect activity digest.</span>
-                </div>
-                <button
-                  class="switch"
-                  [class.on]="emailNotifications()"
-                  (click)="toggleEmailNotifications()"
-                  aria-label="Toggle email notifications"
-                >
-                  <i></i>
-                </button>
-              </div>
-              <div class="setting-row">
-                <div>
-                  <strong>Live notifications</strong><span>Real-time alerts inside the app.</span>
-                </div>
-                <button
-                  class="switch"
-                  [class.on]="liveNotifications()"
-                  (click)="toggleLiveNotifications()"
-                  aria-label="Toggle live notifications"
-                >
-                  <i></i>
-                </button>
-              </div>
-            </section>
-            <section class="settings-card account-card">
-              <h2>Account</h2>
-              <p>Your workspace profile details.</p>
-              <div class="account-profile">
-                <span class="avatar large">{{ userInitials() }}</span>
-                <div>
-                  <strong>{{ auth.user()?.fullName || auth.user()?.username }}</strong>
-                  <span>{{ auth.user()?.email }}</span>
-                </div>
-                <button class="secondary-button" (click)="showToast('Profile editor opened')">
-                  Edit profile
-                </button>
-              </div>
-            </section>
+          <nav class="settings-tabs" aria-label="Settings sections">
+            <button
+              [class.active]="settingsTab() === 'general'"
+              (click)="setSettingsTab('general')"
+            >
+              General
+            </button>
+            <button
+              [class.active]="settingsTab() === 'notifications'"
+              (click)="setSettingsTab('notifications')"
+            >
+              Notifications
+            </button>
+            <button
+              [class.active]="settingsTab() === 'account'"
+              (click)="setSettingsTab('account')"
+            >
+              Account
+            </button>
             @if (currentUserRole() === 'Super Admin') {
-              <section class="settings-card user-management-card">
+              <button
+                [class.active]="settingsTab() === 'users'"
+                (click)="setSettingsTab('users')"
+              >
+                User Management
+              </button>
+              <button
+                [class.active]="settingsTab() === 'background-services'"
+                (click)="setSettingsTab('background-services')"
+              >
+                Background Services
+              </button>
+            }
+          </nav>
+
+          <div class="settings-panel">
+            @switch (settingsTab()) {
+              @case ('general') {
+                <section class="settings-card settings-section-card">
+                  <span class="eyebrow">Display</span>
+                  <h2>General</h2>
+                  <p>Choose how Energy Center looks on this device.</p>
+                  <div class="setting-row">
+                    <div><strong>Dark mode</strong><span>Use a darker color palette.</span></div>
+                    <button
+                      class="switch"
+                      [class.on]="darkMode()"
+                      (click)="toggleTheme()"
+                      aria-label="Toggle dark mode"
+                    >
+                      <i></i>
+                    </button>
+                  </div>
+                </section>
+              }
+              @case ('notifications') {
+                <section class="settings-card settings-section-card">
+                  <span class="eyebrow">Preferences</span>
+                  <h2>Notifications</h2>
+                  <p>Decide which updates you want to receive.</p>
+                  <div class="setting-row">
+                    <div>
+                      <strong>Email notifications</strong><span>Daily prospect activity digest.</span>
+                    </div>
+                    <button
+                      class="switch"
+                      [class.on]="emailNotifications()"
+                      (click)="toggleEmailNotifications()"
+                      aria-label="Toggle email notifications"
+                    >
+                      <i></i>
+                    </button>
+                  </div>
+                  <div class="setting-row">
+                    <div>
+                      <strong>Live notifications</strong><span>Real-time alerts inside the app.</span>
+                    </div>
+                    <button
+                      class="switch"
+                      [class.on]="liveNotifications()"
+                      (click)="toggleLiveNotifications()"
+                      aria-label="Toggle live notifications"
+                    >
+                      <i></i>
+                    </button>
+                  </div>
+                </section>
+              }
+              @case ('account') {
+                <section class="settings-card settings-section-card account-card">
+                  <span class="eyebrow">Profile</span>
+                  <h2>Account</h2>
+                  <p>Your workspace profile details.</p>
+                  <div class="account-profile">
+                    <span class="avatar large">{{ userInitials() }}</span>
+                    <div>
+                      <strong>{{ auth.user()?.fullName || auth.user()?.username }}</strong>
+                      <span>{{ auth.user()?.email }}</span>
+                    </div>
+                    <button class="secondary-button" (click)="showToast('Profile editor opened')">
+                      Edit profile
+                    </button>
+                  </div>
+                </section>
+              }
+              @case ('users') {
+                @if (currentUserRole() === 'Super Admin') {
+                  <section class="settings-card user-management-card">
                 <div class="user-management-heading">
                   <div>
                     <span class="eyebrow">Super Admin only</span>
@@ -1258,7 +1304,94 @@
                     </tbody>
                   </table>
                 </div>
-              </section>
+                  </section>
+                }
+              }
+              @case ('background-services') {
+                @if (currentUserRole() === 'Super Admin') {
+                  <section class="settings-card background-services-card">
+                    <div class="background-services-heading">
+                      <div>
+                        <span class="eyebrow">Super Admin only</span>
+                        <h2>Background Services</h2>
+                        <p>Configure the destination webhook used by each automated service.</p>
+                      </div>
+                      <span class="service-security-badge">Restricted access</span>
+                    </div>
+
+                    @if (backgroundServicesLoading()) {
+                      <div class="settings-loading">Loading background services...</div>
+                    } @else {
+                      <div class="background-service-list">
+                        <article class="background-service-item">
+                          <div class="service-identity">
+                            <span class="service-icon">SC</span>
+                            <div>
+                              <h3>{{ scraperServiceName() }}</h3>
+                              <p>Receives single ZIP and bulk-import scraper jobs.</p>
+                            </div>
+                          </div>
+                          <label>
+                            <span>Webhook URL</span>
+                            <input
+                              type="url"
+                              autocomplete="off"
+                              spellcheck="false"
+                              placeholder="https://automation.example.com/webhook/scraper"
+                              [value]="scraperWebhookDraft()"
+                              (input)="scraperWebhookDraft.set($any($event.target).value)"
+                            />
+                          </label>
+                          @if (scraperWebhookUpdatedAt()) {
+                            <small>Last updated {{ formatDateTime(scraperWebhookUpdatedAt()) }}</small>
+                          }
+                        </article>
+
+                        <article class="background-service-item">
+                          <div class="service-identity">
+                            <span class="service-icon email">EM</span>
+                            <div>
+                              <h3>{{ sendEmailServiceName() }}</h3>
+                              <p>Receives queued prospect data for the email workflow.</p>
+                            </div>
+                          </div>
+                          <label>
+                            <span>Webhook URL</span>
+                            <input
+                              type="url"
+                              autocomplete="off"
+                              spellcheck="false"
+                              placeholder="https://automation.example.com/webhook/send-email"
+                              [value]="sendEmailWebhookDraft()"
+                              (input)="sendEmailWebhookDraft.set($any($event.target).value)"
+                            />
+                          </label>
+                          @if (sendEmailWebhookUpdatedAt()) {
+                            <small>Last updated {{ formatDateTime(sendEmailWebhookUpdatedAt()) }}</small>
+                          }
+                        </article>
+                      </div>
+
+                      @if (backgroundServicesError()) {
+                        <p class="user-form-error background-services-error" role="alert">
+                          {{ backgroundServicesError() }}
+                        </p>
+                      }
+
+                      <div class="background-services-actions">
+                        <p>Changes apply to all future scraper and email requests.</p>
+                        <button
+                          class="apply-button"
+                          (click)="saveBackgroundServices()"
+                          [disabled]="backgroundServicesSaving()"
+                        >
+                          {{ backgroundServicesSaving() ? 'Saving...' : 'Save webhooks' }}
+                        </button>
+                      </div>
+                    }
+                  </section>
+                }
+              }
             }
           </div>
         }

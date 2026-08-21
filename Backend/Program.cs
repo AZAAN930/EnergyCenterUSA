@@ -1,6 +1,7 @@
 using System.Text;
 using System.Threading.RateLimiting;
 using Backend.Data;
+using Backend.Services;
 using Backend.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -32,6 +33,10 @@ builder.Services.AddScoped<ProspectsRepository>();
 builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddScoped<ActivityLogsRepository>();
 builder.Services.AddScoped<WorkspaceUsersRepository>();
+builder.Services.AddScoped<BackgroundServicesRepository>();
+builder.Services.AddScoped<BackgroundWebhookDispatcher>();
+builder.Services.AddHttpClient("background-webhooks", client =>
+    client.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -68,6 +73,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
         ValidateLifetime = true,
+        RequireExpirationTime = false,
         ClockSkew = TimeSpan.FromSeconds(30)
     });
 builder.Services.AddAuthorization(options =>

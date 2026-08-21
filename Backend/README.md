@@ -37,6 +37,12 @@ Apply the idempotent activity-log migration when setting up a new database:
 
 The migration creates the durable activity log, adds Prospects and Live Feed audit triggers, and backfills existing creation records. It has already been applied to the configured ECUSA database.
 
+Apply the background-service migration before using configurable webhook delivery:
+
+```powershell
+& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -X -h 144.217.164.102 -p 5432 -U ecusa_mcp -d ECUSA -v ON_ERROR_STOP=1 -f '.\Database\004_background_services.sql'
+```
+
 Endpoints:
 
 - `POST /api/auth/login` with `{ "identifier": "email-or-username", "password": "..." }`
@@ -48,6 +54,10 @@ Endpoints:
 - `PATCH /api/prospects/{id}/email-content` with `{ "emailSubject": "...", "emailBody": "..." }` (plain text or HTML)
 - `GET /api/activity-logs?page=1&pageSize=25` (authenticated; supports `source`, `eventType`, and `search` filters)
 - `POST /api/activity-logs/scraper-run` (authenticated; records scraper start, completion, and failure events)
+- `GET /api/background-services` (Super Admin only; returns the configured webhook destinations)
+- `PUT /api/background-services` (Super Admin only; updates both webhook destinations)
+- `POST /api/background-services/scraper/dispatch` (Scraper module access; proxies a scraper request)
+- `POST /api/background-services/send-email/dispatch` (Prospects module access; proxies an email workflow request)
 
 Interactive API documentation is available at `/scalar`.
 The raw OpenAPI document is available at `/openapi/v1.json`.

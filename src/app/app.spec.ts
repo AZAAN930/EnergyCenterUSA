@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivityLogsService } from './activity-logs.service';
 import { App } from './app';
 import { AuthService, AuthUser } from './auth.service';
+import { BackgroundServicesService } from './background-services.service';
 import { LiveFeedService } from './live-feed.service';
 import { ProspectsService } from './prospects.service';
 import { WorkspaceUsersService } from './workspace-users.service';
@@ -102,6 +103,26 @@ const workspaceUsersMock = {
   resetPassword: async () => ({ temporaryPassword: 'Temporary1!' }),
 };
 
+const backgroundServicesMock = {
+  getConfiguration: async () => ({
+    scraper: {
+      code: 'scraper',
+      name: 'Scraper Service',
+      webhookUrl: 'https://automation.example.com/webhook/scraper',
+      updatedAt: '2026-08-21T12:00:00Z',
+    },
+    sendEmail: {
+      code: 'send_email',
+      name: 'Send Email Service',
+      webhookUrl: 'https://automation.example.com/webhook/send-email',
+      updatedAt: '2026-08-21T12:00:00Z',
+    },
+  }),
+  updateConfiguration: async () => backgroundServicesMock.getConfiguration(),
+  dispatchScraper: async () => undefined,
+  dispatchSendEmail: async () => undefined,
+};
+
 describe('App', () => {
   beforeEach(async () => {
     authMock.user.set(authenticatedUser);
@@ -113,6 +134,7 @@ describe('App', () => {
         { provide: ProspectsService, useValue: prospectsMock },
         { provide: ActivityLogsService, useValue: activityLogsMock },
         { provide: WorkspaceUsersService, useValue: workspaceUsersMock },
+        { provide: BackgroundServicesService, useValue: backgroundServicesMock },
       ],
     }).compileComponents();
   });
@@ -337,6 +359,8 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
 
     compiled.querySelector<HTMLButtonElement>('button[title=Settings]')?.click();
+    fixture.detectChanges();
+    compiled.querySelectorAll<HTMLButtonElement>('.settings-tabs button')[3]?.click();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -372,6 +396,8 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
 
     compiled.querySelector<HTMLButtonElement>('button[title=Settings]')?.click();
+    fixture.detectChanges();
+    compiled.querySelectorAll<HTMLButtonElement>('.settings-tabs button')[3]?.click();
     await fixture.whenStable();
     fixture.detectChanges();
     compiled.querySelector<HTMLButtonElement>('.user-management-heading button')?.click();
@@ -380,6 +406,58 @@ describe('App', () => {
     expect(compiled.querySelector('.add-user-modal')?.textContent).toContain('Add workspace user');
     expect(compiled.querySelectorAll('.add-user-modal input[type="text"]').length).toBe(2);
     expect(compiled.querySelectorAll('.add-user-modal .module-permissions input').length).toBe(5);
+  });
+
+  it('loads configurable webhooks in the Super Admin Background Services tab', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('button[title=Settings]')?.click();
+    fixture.detectChanges();
+    compiled.querySelectorAll<HTMLButtonElement>('.settings-tabs button')[4]?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    const state = fixture.componentInstance as unknown as {
+      scraperWebhookDraft(): string;
+      sendEmailWebhookDraft(): string;
+      backgroundServicesError(): string;
+    };
+    const inputs = compiled.querySelectorAll<HTMLInputElement>('.background-service-item input');
+    expect(inputs.length).toBe(2);
+    expect(state.scraperWebhookDraft())
+      .withContext(state.backgroundServicesError())
+      .toBe('https://automation.example.com/webhook/scraper');
+    expect(state.sendEmailWebhookDraft()).toBe(
+      'https://automation.example.com/webhook/send-email',
+    );
+    expect(inputs[0].value).toBe(state.scraperWebhookDraft());
+    expect(inputs[1].value).toBe(state.sendEmailWebhookDraft());
+  });
+
+  it('hides administrative Settings tabs from non-Super Admin users', async () => {
+    authMock.user.set({
+      ...authenticatedUser,
+      roles: ['admin'],
+      modules: ['settings'],
+    });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('button[title=Settings]')?.click();
+    fixture.detectChanges();
+
+    const tabs = Array.from(compiled.querySelectorAll('.settings-tabs button')).map((button) =>
+      button.textContent?.trim(),
+    );
+    expect(tabs).toEqual(['General', 'Notifications', 'Account']);
   });
 
   it('should hide workspace modules that are not assigned to the signed-in user', async () => {

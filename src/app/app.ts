@@ -7,6 +7,10 @@ import {
   ScraperRunActivity,
 } from './activity-logs.service';
 import { AuthService, AuthUser } from './auth.service';
+import {
+  BackgroundServicesConfiguration,
+  BackgroundServicesService,
+} from './background-services.service';
 import { ApiLiveFeedRecord, LiveFeedService } from './live-feed.service';
 import { ApiProspect, ProspectsService } from './prospects.service';
 import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
@@ -18,6 +22,7 @@ type LeadSearchField = 'id' | 'name' | 'zipcode';
 type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
 type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
 type UserModule = 'Live Feed' | 'Prospects' | 'Scraper' | 'Activity Logs' | 'Settings';
+type SettingsTab = 'general' | 'notifications' | 'account' | 'users' | 'background-services';
 
 interface LeadFeedRow {
   id: number;
@@ -95,6 +100,7 @@ export class App {
   private readonly liveFeedApi = inject(LiveFeedService);
   private readonly activityLogsApi = inject(ActivityLogsService);
   private readonly workspaceUsersApi = inject(WorkspaceUsersService);
+  private readonly backgroundServicesApi = inject(BackgroundServicesService);
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
   protected readonly loginPasswordVisible = signal(false);
@@ -154,10 +160,18 @@ export class App {
   protected readonly scraperSchedule = signal('Daily at 6:00 AM');
   protected readonly scraperScheduledEnabled = signal(true);
   protected readonly scraperLeadCount = signal(0);
-  private readonly scraperWebhookUrl =
-    'https://n8n.scalecarepros.com/webhook/Scraper';
   private readonly scraperFile = signal<File | null>(null);
   protected readonly currentUserRole = signal<UserRole>('Super Admin');
+  protected readonly settingsTab = signal<SettingsTab>('general');
+  protected readonly scraperServiceName = signal('Scraper Service');
+  protected readonly sendEmailServiceName = signal('Send Email Service');
+  protected readonly scraperWebhookDraft = signal('');
+  protected readonly sendEmailWebhookDraft = signal('');
+  protected readonly scraperWebhookUpdatedAt = signal('');
+  protected readonly sendEmailWebhookUpdatedAt = signal('');
+  protected readonly backgroundServicesLoading = signal(false);
+  protected readonly backgroundServicesSaving = signal(false);
+  protected readonly backgroundServicesError = signal('');
   protected readonly selectedManagedUser = signal<WorkspaceUser | null>(null);
   protected readonly userEditorRole = signal<UserRole>('Viewer');
   protected readonly userEditorStatus = signal<UserAccountStatus>('Active');
@@ -217,8 +231,6 @@ export class App {
   protected readonly activityLogsLoading = signal(false);
   protected readonly activityLogsError = signal('');
   protected readonly sendingProspectId = signal<number | null>(null);
-  private readonly sendEmailWebhookUrl =
-    'https://n8n.scalecarepros.com/webhook/SendEmail';
 
   protected readonly filteredActivities = computed(() => this.liveFeedRows());
 
@@ -350,6 +362,10 @@ export class App {
     this.activityLogTotalCount.set(0);
     this.workspaceUsers.set([]);
     this.workspaceUsersError.set('');
+    this.settingsTab.set('general');
+    this.scraperWebhookDraft.set('');
+    this.sendEmailWebhookDraft.set('');
+    this.backgroundServicesError.set('');
   }
 
   protected userInitials(): string {
@@ -447,10 +463,17 @@ export class App {
     this.activePage.set(page);
     this.mobileMenuOpen.set(false);
     if (page === 'activity-logs') void this.loadActivityLogs();
-    if (page === 'settings' && this.currentUserRole() === 'Super Admin') {
-      void this.loadWorkspaceUsers();
-    }
+    if (page === 'settings') this.settingsTab.set('general');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  protected setSettingsTab(tab: SettingsTab): void {
+    const superAdminOnly = tab === 'users' || tab === 'background-services';
+    if (superAdminOnly && this.currentUserRole() !== 'Super Admin') return;
+
+    this.settingsTab.set(tab);
+    if (tab === 'users') void this.loadWorkspaceUsers();
+    if (tab === 'background-services') void this.loadBackgroundServices();
   }
 
   protected toggleSidebar(): void {
@@ -626,15 +649,7 @@ export class App {
   }
 
   private async sendScraperWebhook(payload: Record<string, string | string[]>): Promise<void> {
-    const response = await fetch(this.scraperWebhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-
-    if (!response.ok) {
-      throw new Error(`n8n webhook returned HTTP ${response.status}`);
-    }
+    await this.backgroundServicesApi.dispatchScraper(payload);
   }
 
   protected toggleScheduledScraping(): void {
@@ -766,6 +781,75 @@ export class App {
 
   protected toggleLiveNotifications(): void {
     this.liveNotifications.update((value) => !value);
+  }
+
+  protected async saveBackgroundServices(): Promise<void> {
+    if (this.currentUserRole() !== 'Super Admin' || this.backgroundServicesSaving()) return;
+
+    const scraperWebhookUrl = this.scraperWebhookDraft().trim();
+    const sendEmailWebhookUrl = this.sendEmailWebhookDraft().trim();
+    if (!this.isValidWebhookUrl(scraperWebhookUrl)) {
+      this.backgroundServicesError.set('Enter a valid HTTP or HTTPS Scraper webhook URL.');
+      return;
+    }
+    if (!this.isValidWebhookUrl(sendEmailWebhookUrl)) {
+      this.backgroundServicesError.set('Enter a valid HTTP or HTTPS Send Email webhook URL.');
+      return;
+    }
+
+    this.backgroundServicesSaving.set(true);
+    this.backgroundServicesError.set('');
+    try {
+      const configuration = await this.backgroundServicesApi.updateConfiguration({
+        scraperWebhookUrl,
+        sendEmailWebhookUrl,
+      });
+      this.applyBackgroundServicesConfiguration(configuration);
+      this.showToast('Background service webhooks updated');
+    } catch (error) {
+      this.backgroundServicesError.set(
+        error instanceof Error ? error.message : 'Background service settings could not be saved.',
+      );
+    } finally {
+      this.backgroundServicesSaving.set(false);
+    }
+  }
+
+  private async loadBackgroundServices(): Promise<void> {
+    if (this.currentUserRole() !== 'Super Admin' || this.backgroundServicesLoading()) return;
+
+    this.backgroundServicesLoading.set(true);
+    this.backgroundServicesError.set('');
+    try {
+      const configuration = await this.backgroundServicesApi.getConfiguration();
+      this.applyBackgroundServicesConfiguration(configuration);
+    } catch (error) {
+      this.backgroundServicesError.set(
+        error instanceof Error ? error.message : 'Background service settings could not be loaded.',
+      );
+    } finally {
+      this.backgroundServicesLoading.set(false);
+    }
+  }
+
+  private applyBackgroundServicesConfiguration(
+    configuration: BackgroundServicesConfiguration,
+  ): void {
+    this.scraperServiceName.set(configuration.scraper.name);
+    this.sendEmailServiceName.set(configuration.sendEmail.name);
+    this.scraperWebhookDraft.set(configuration.scraper.webhookUrl);
+    this.sendEmailWebhookDraft.set(configuration.sendEmail.webhookUrl);
+    this.scraperWebhookUpdatedAt.set(configuration.scraper.updatedAt);
+    this.sendEmailWebhookUpdatedAt.set(configuration.sendEmail.updatedAt);
+  }
+
+  private isValidWebhookUrl(value: string): boolean {
+    try {
+      const url = new URL(value);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname);
+    } catch {
+      return false;
+    }
   }
 
   protected openUserEditor(user: WorkspaceUser): void {
@@ -1192,7 +1276,7 @@ export class App {
     };
   }
 
-  private formatDateTime(value: string): string {
+  protected formatDateTime(value: string): string {
     return new Intl.DateTimeFormat('en-US', {
       month: 'short',
       day: '2-digit',
@@ -1318,27 +1402,21 @@ export class App {
 
     this.sendingProspectId.set(prospect.id);
     try {
-      const response = await fetch(this.sendEmailWebhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: prospect.id,
-          displayId: prospect.displayId,
-          name: prospect.name,
-          type: prospect.type,
-          phone: prospect.phone,
-          email: prospect.email,
-          address: prospect.address,
-          zipcode: prospect.zipcode,
-          status: prospect.status,
-          createdAt: prospect.createdAt,
-          updatedAt: prospect.updatedAt,
-          emailSubject: prospect.emailSubject,
-          emailBody: prospect.emailPreview,
-        }),
+      await this.backgroundServicesApi.dispatchSendEmail({
+        id: prospect.id,
+        displayId: prospect.displayId,
+        name: prospect.name,
+        type: prospect.type,
+        phone: prospect.phone,
+        email: prospect.email,
+        address: prospect.address,
+        zipcode: prospect.zipcode,
+        status: prospect.status,
+        createdAt: prospect.createdAt,
+        updatedAt: prospect.updatedAt,
+        emailSubject: prospect.emailSubject,
+        emailBody: prospect.emailPreview,
       });
-
-      if (!response.ok) throw new Error(`n8n webhook returned HTTP ${response.status}`);
       this.showToast(`${prospect.displayId} sent to the email workflow`);
     } catch {
       this.showToast('Could not send the prospect to the email workflow');
