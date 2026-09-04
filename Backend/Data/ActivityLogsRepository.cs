@@ -1,11 +1,10 @@
 using System.Text.Json;
 using Backend.Contracts;
-using Npgsql;
-using NpgsqlTypes;
+using Microsoft.Data.SqlClient;
 
 namespace Backend.Data;
 
-public sealed class ActivityLogsRepository(NpgsqlDataSource dataSource)
+public sealed class ActivityLogsRepository(SqlConnectionFactory factory)
 {
     public async Task<(IReadOnlyList<ActivityLogResponse> Items, long TotalCount)> GetPageAsync(
         int page,
@@ -18,28 +17,29 @@ public sealed class ActivityLogsRepository(NpgsqlDataSource dataSource)
         const string sql = """
             SELECT id, event_type, source, prospect_id, prospect_display_id,
                    prospect_name, old_status, new_status, message, actor, created_at,
-                   count(*) OVER () AS total_count
+                   COUNT_BIG(*) OVER () AS total_count
             FROM lead_management.activity_logs
             WHERE (@source IS NULL OR source = @source)
               AND (@event_type IS NULL OR event_type = @event_type)
               AND (
                   @search IS NULL
-                  OR prospect_display_id ILIKE '%' || @search || '%'
-                  OR prospect_name ILIKE '%' || @search || '%'
-                  OR message ILIKE '%' || @search || '%'
-                  OR actor ILIKE '%' || @search || '%'
+                  OR prospect_display_id LIKE '%' + @search + '%'
+                  OR prospect_name LIKE '%' + @search + '%'
+                  OR message LIKE '%' + @search + '%'
+                  OR actor LIKE '%' + @search + '%'
               )
             ORDER BY created_at DESC, id DESC
-            LIMIT @page_size
-            OFFSET ((@page - 1) * @page_size);
+            OFFSET ((@page - 1) * @page_size) ROWS FETCH NEXT @page_size ROWS ONLY;
             """;
 
-        await using var command = dataSource.CreateCommand(sql);
-        command.Parameters.AddWithValue("page", page);
-        command.Parameters.AddWithValue("page_size", pageSize);
-        command.Parameters.AddWithValue("source", NpgsqlDbType.Varchar, (object?)source ?? DBNull.Value);
-        command.Parameters.AddWithValue("event_type", NpgsqlDbType.Varchar, (object?)eventType ?? DBNull.Value);
-        command.Parameters.AddWithValue("search", NpgsqlDbType.Text, (object?)search ?? DBNull.Value);
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue("@page", page);
+        command.Parameters.AddWithValue("@page_size", pageSize);
+        command.Parameters.AddWithValue("@source", (object?)source ?? DBNull.Value);
+        command.Parameters.AddWithValue("@event_type", (object?)eventType ?? DBNull.Value);
+        command.Parameters.AddWithValue("@search", (object?)search ?? DBNull.Value);
 
         var items = new List<ActivityLogResponse>(pageSize);
         long totalCount = 0;
@@ -93,21 +93,24 @@ public sealed class ActivityLogsRepository(NpgsqlDataSource dataSource)
         const string sql = """
             INSERT INTO lead_management.activity_logs (
                 event_type, source, new_status, message, actor, metadata)
-            VALUES (@event_type, 'Scraper', @state, @message, @actor, @metadata)
-            RETURNING id, event_type, source, prospect_id, prospect_display_id,
-                      prospect_name, old_status, new_status, message, actor, created_at;
+            OUTPUT inserted.id, inserted.event_type, inserted.source, inserted.prospect_id,
+                   inserted.prospect_display_id, inserted.prospect_name, inserted.old_status,
+                   inserted.new_status, inserted.message, inserted.actor, inserted.created_at
+            VALUES (@event_type, 'Scraper', @state, @message, @actor, @metadata);
             """;
 
-        await using var command = dataSource.CreateCommand(sql);
-        command.Parameters.AddWithValue("event_type", NpgsqlDbType.Varchar, eventType);
-        command.Parameters.AddWithValue("state", NpgsqlDbType.Varchar, state);
-        command.Parameters.AddWithValue("message", NpgsqlDbType.Text, message);
-        command.Parameters.AddWithValue("actor", NpgsqlDbType.Varchar, actor);
-        command.Parameters.AddWithValue("metadata", NpgsqlDbType.Jsonb, metadata);
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue("@event_type", eventType);
+        command.Parameters.AddWithValue("@state", state);
+        command.Parameters.AddWithValue("@message", message);
+        command.Parameters.AddWithValue("@actor", actor);
+        command.Parameters.AddWithValue("@metadata", metadata);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
-            throw new InvalidOperationException("PostgreSQL did not return the created activity log.");
+            throw new InvalidOperationException("SQL Server did not return the created activity log.");
         return ReadActivityLog(reader);
     }
 
@@ -119,7 +122,7 @@ public sealed class ActivityLogsRepository(NpgsqlDataSource dataSource)
         _ => "Scraper"
     };
 
-    private static ActivityLogResponse ReadActivityLog(NpgsqlDataReader reader) => new(
+    private static ActivityLogResponse ReadActivityLog(SqlDataReader reader) => new(
         reader.GetInt64(0),
         reader.GetString(1),
         reader.GetString(2),

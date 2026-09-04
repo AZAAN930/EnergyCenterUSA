@@ -4,7 +4,9 @@ Independent ASP.NET Core authentication API for the ECUSA frontend.
 
 ## Local setup
 
-The PostgreSQL password is not stored in this project. Npgsql reads the existing Windows PostgreSQL passfile at `%APPDATA%\postgresql\pgpass.conf`.
+The backend uses Microsoft SQL Server. The default development connection targets the
+local `SQLEXPRESS` instance and the `ECUSA` database with Windows authentication.
+Override `ConnectionStrings__ECUSA` in production rather than committing credentials.
 
 Configure the JWT signing key once:
 
@@ -27,28 +29,18 @@ The API will be available at `http://localhost:5080`. The frontend can be starte
 
 If `dotnet` is already available on your system `PATH`, you can use `dotnet restore` and `dotnet run --launch-profile http` directly.
 
-## Database audit setup
+## Database setup
 
-Apply the idempotent activity-log migration when setting up a new database:
-
-```powershell
-& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -X -h 144.217.164.102 -p 5432 -U ecusa_mcp -d ECUSA -v ON_ERROR_STOP=1 -f '.\Database\001_activity_logs.sql'
-```
-
-The migration creates the durable activity log, adds Prospects and Live Feed audit triggers, and backfills existing creation records. It has already been applied to the configured ECUSA database.
-
-Apply the background-service migration before using configurable webhook delivery:
+Run the SQL Server schema on a new, empty `ECUSA` database in SSMS or with `sqlcmd`:
 
 ```powershell
-& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -X -h 144.217.164.102 -p 5432 -U ecusa_mcp -d ECUSA -v ON_ERROR_STOP=1 -f '.\Database\004_background_services.sql'
+sqlcmd -S .\SQLEXPRESS -d ECUSA -E -b -i .\Database\001_sqlserver_full.sql
 ```
 
-Apply the LeadPulse migration to enable committed PostgreSQL prospect and Live Feed
-notifications for SignalR:
-
-```powershell
-& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -X -h 144.217.164.102 -p 5432 -U ecusa_mcp -d ECUSA -v ON_ERROR_STOP=1 -f '.\Database\005_leadpulse_signalr.sql'
-```
+The script creates all application schemas, tables, keys, indexes, audit triggers,
+and the durable SQL Server event outbox used by SignalR. The older numbered scripts
+in this folder are retained only as PostgreSQL migration history and must not be run
+against SQL Server.
 
 Endpoints:
 
@@ -56,7 +48,7 @@ Endpoints:
 - `GET /api/auth/me` with `Authorization: Bearer <token>`
 - `GET /health`
 - `GET /api/prospects?page=1&pageSize=21` (authenticated, paginated; includes `emailSubject` and `emailBody`)
-- `POST /api/prospects` (authenticated; PostgreSQL generates ID, EC display ID, and timestamps)
+- `POST /api/prospects` (authenticated; SQL Server generates ID, EC display ID, and timestamps)
 - `PATCH /api/prospects/{id}/status` with any non-empty status, for example `{ "status": "Qualified" }`
 - `PATCH /api/prospects/{id}/email-content` with `{ "emailSubject": "...", "emailBody": "..." }` (plain text or HTML)
 - `GET /api/activity-logs?page=1&pageSize=25` (authenticated; supports `source`, `eventType`, and `search` filters)

@@ -7,7 +7,7 @@ using Backend.Contracts;
 using Backend.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Npgsql;
+using Microsoft.Data.SqlClient;
 
 namespace Backend.Controllers;
 
@@ -73,9 +73,9 @@ public sealed partial class WorkspaceUsersController(WorkspaceUsersRepository re
                 StatusCodes.Status201Created,
                 new CreatedWorkspaceUserResponse(user, temporaryPassword));
         }
-        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
+        catch (SqlException exception) when (exception.Number is 2601 or 2627)
         {
-            var field = exception.ConstraintName?.Contains("email", StringComparison.OrdinalIgnoreCase) == true
+            var field = exception.Message.Contains("email", StringComparison.OrdinalIgnoreCase)
                 ? "email"
                 : "username";
             return Conflict(new { message = $"A user with this {field} already exists." });

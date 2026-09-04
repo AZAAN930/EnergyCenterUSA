@@ -7,7 +7,7 @@ using Backend.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
-using Npgsql;
+using Microsoft.Data.SqlClient;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,16 +19,7 @@ var jwtKey = builder.Configuration["Jwt:Key"]
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "ECUSA.Api";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ECUSA.Frontend";
 
-var connectionSettings = new NpgsqlConnectionStringBuilder(connectionString)
-{
-    // The database is remote, so proactively detect connections closed by the
-    // server or network instead of returning a stale pooled connection.
-    KeepAlive = 30,
-    TcpKeepAlive = true,
-    ConnectionIdleLifetime = 60,
-    ConnectionLifetime = 300
-};
-builder.Services.AddSingleton(new NpgsqlDataSourceBuilder(connectionSettings.ConnectionString).Build());
+builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<ProspectsRepository>();
 builder.Services.AddScoped<LiveFeedRepository>();
@@ -39,7 +30,7 @@ builder.Services.AddScoped<BackgroundWebhookDispatcher>();
 builder.Services.AddHttpClient("background-webhooks", client =>
     client.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddSignalR();
-builder.Services.AddHostedService<LeadPulsePostgresListener>();
+builder.Services.AddHostedService<LeadPulseSqlServerListener>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
