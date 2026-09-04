@@ -38,9 +38,7 @@ sqlcmd -S .\SQLEXPRESS -d ECUSA -E -b -i .\Database\001_sqlserver_full.sql
 ```
 
 The script creates all application schemas, tables, keys, indexes, audit triggers,
-and the durable SQL Server event outbox used by SignalR. The older numbered scripts
-in this folder are retained only as PostgreSQL migration history and must not be run
-against SQL Server.
+and the durable SQL Server event outbox used by SignalR.
 
 Endpoints:
 
