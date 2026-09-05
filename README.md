@@ -1,28 +1,62 @@
-# LeadScraper
+# EnergyCenter
 
-Full-stack lead generation system: Python scraper + FastAPI backend, React + Vite dashboard.
+This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 20.3.33.
 
-## Setup (one time)
+## Run the frontend
 
-git clone https://github.com/AhadxArain/LeadScraper.git
-cd LeadScraper
+From the `EnergyCenterUSA` directory, install the dependencies and start the Angular development server:
 
-### Backend
-cd backend
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-copy .env.example .env
-(then add your SERPER_API_KEY to .env)
-
-### Frontend
-cd ../frontend
+```bash
 npm install
+npm start
+```
 
-## Run (every time)
-Double-click start.bat
-or manually:
-  Terminal 1:  cd backend ; venv\Scripts\activate ; uvicorn api:app --port 8000
-  Terminal 2:  cd frontend ; npm run dev
+Once the server is running, open `http://localhost:4200/` in your browser. The application will automatically reload whenever you modify any of the source files.
 
-Open http://localhost:5173
+The backend API should also be running at `http://localhost:5080`. See [`Backend/README.md`](Backend/README.md) for its setup and run command.
+
+## Code scaffolding
+
+Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+
+```bash
+ng generate component component-name
+```
+
+For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+
+```bash
+ng generate --help
+```
+
+## Building
+
+To build the project run:
+
+```bash
+ng build
+```
+
+This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+
+## Running unit tests
+
+To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
+
+```bash
+ng test
+```
+
+## Running end-to-end tests
+
+For end-to-end (e2e) testing, run:
+
+```bash
+ng e2e
+```
+
+Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+
+## Additional Resources
+
+For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.

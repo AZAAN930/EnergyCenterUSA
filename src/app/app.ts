@@ -1,0 +1,1604 @@
+import { CommonModule } from '@angular/common';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import {
+  ActivityLogRecord,
+  ActivityLogsService,
+  ScraperRunActivity,
+} from './activity-logs.service';
+import { AuthService, AuthUser } from './auth.service';
+import {
+  BackgroundServicesConfiguration,
+  BackgroundServicesService,
+} from './background-services.service';
+import { ApiLiveFeedRecord, LiveFeedService } from './live-feed.service';
+import { LeadPulseEvent, LeadPulseService } from './lead-pulse.service';
+import { ApiProspect, ProspectsService } from './prospects.service';
+import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
+
+type Page = 'live-feed' | 'prospects' | 'scraper' | 'activity-logs' | 'settings';
+type ScraperTab = 'single' | 'bulk' | 'scheduled';
+type ProspectStatus = string;
+type LeadSearchField = 'id' | 'name' | 'zipcode';
+type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
+type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
+type UserModule = 'Live Feed' | 'Prospects' | 'Scraper' | 'Activity Logs' | 'Settings';
+type SettingsTab = 'general' | 'notifications' | 'account' | 'users' | 'background-services';
+
+interface LeadFeedRow {
+  id: number;
+  displayId: string;
+  name: string;
+  type: string;
+  phone: string;
+  email: string;
+  address: string;
+  zipcode: string;
+  status: string;
+  openedAt: string;
+  createdAt: string;
+  emailSubject: string;
+  emailPreview: string;
+}
+
+interface EmailDraft {
+  email: string;
+  emailSubject: string;
+  emailPreview: string;
+}
+
+interface ProspectRow extends Omit<LeadFeedRow, 'status' | 'type'> {
+  type: string;
+  status: ProspectStatus;
+  updatedAt: string;
+}
+
+interface TableTooltip {
+  text: string;
+  x: number;
+  y: number;
+}
+
+interface WorkspaceUser {
+  id: string;
+  username: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  status: UserAccountStatus;
+  modules: UserModule[];
+}
+
+interface TemporaryCredentials {
+  username: string;
+  password: string;
+  reason: 'created' | 'reset';
+}
+
+interface AppNotification {
+  eventId: string;
+  recordId: number;
+  title: string;
+  message: string;
+  createdAt: string;
+  read: boolean;
+}
+
+interface LiveFeedDateFilters {
+  openedFrom: string;
+  openedTo: string;
+  createdFrom: string;
+  createdTo: string;
+}
+
+interface ProspectDateFilters {
+  createdFrom: string;
+  createdTo: string;
+  updatedFrom: string;
+  updatedTo: string;
+}
+
+@Component({
+  selector: 'app-root',
+  imports: [CommonModule, FormsModule],
+  templateUrl: './app.html',
+  styleUrl: './app.scss',
+})
+export class App {
+  protected readonly auth = inject(AuthService);
+  private readonly prospectsApi = inject(ProspectsService);
+  private readonly liveFeedApi = inject(LiveFeedService);
+  private readonly activityLogsApi = inject(ActivityLogsService);
+  private readonly workspaceUsersApi = inject(WorkspaceUsersService);
+  private readonly backgroundServicesApi = inject(BackgroundServicesService);
+  private readonly leadPulse = inject(LeadPulseService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly loginIdentifier = signal('');
+  protected readonly loginPassword = signal('');
+  protected readonly loginPasswordVisible = signal(false);
+  protected readonly loginError = signal('');
+  protected readonly loginLoading = signal(false);
+  protected readonly currentPassword = signal('');
+  protected readonly newPassword = signal('');
+  protected readonly confirmNewPassword = signal('');
+  protected readonly passwordChangeLoading = signal(false);
+  protected readonly passwordChangeError = signal('');
+  protected readonly activePage = signal<Page>('live-feed');
+  protected readonly sidebarCollapsed = signal(false);
+  protected readonly mobileMenuOpen = signal(false);
+  protected readonly darkMode = signal(false);
+  protected readonly filterOpen = signal(false);
+  protected readonly liveOpenedFrom = signal('');
+  protected readonly liveOpenedTo = signal('');
+  protected readonly liveCreatedFrom = signal('');
+  protected readonly liveCreatedTo = signal('');
+  private readonly appliedLiveDateFilters = signal<LiveFeedDateFilters>({
+    openedFrom: '', openedTo: '', createdFrom: '', createdTo: '',
+  });
+  protected readonly liveSearchField = signal<LeadSearchField>('name');
+  protected readonly liveSearchTerm = signal('');
+  private liveSearchTimer: ReturnType<typeof setTimeout> | undefined;
+  protected readonly prospectFilterOpen = signal(false);
+  protected readonly prospectCreatedFrom = signal('');
+  protected readonly prospectCreatedTo = signal('');
+  protected readonly prospectUpdatedFrom = signal('');
+  protected readonly prospectUpdatedTo = signal('');
+  private readonly appliedProspectDateFilters = signal<ProspectDateFilters>({
+    createdFrom: '', createdTo: '', updatedFrom: '', updatedTo: '',
+  });
+  protected readonly prospectSearchField = signal<LeadSearchField>('name');
+  protected readonly prospectSearchTerm = signal('');
+  private prospectSearchTimer: ReturnType<typeof setTimeout> | undefined;
+  protected readonly currentPage = signal(1);
+  protected readonly prospectCurrentPage = signal(1);
+  protected readonly pageSize = 21;
+  protected readonly activityLogPageSize = 25;
+  protected readonly toast = signal('');
+  protected readonly emailNotifications = signal(true);
+  protected readonly liveNotifications = signal(true);
+  protected readonly notificationPanelOpen = signal(false);
+  protected readonly notifications = signal<AppNotification[]>([]);
+  protected readonly selectedLead = signal<LeadFeedRow | ProspectRow | null>(null);
+  protected readonly emailEditMode = signal(false);
+  protected readonly emailDraftRecipient = signal('');
+  protected readonly emailDraftSubject = signal('');
+  protected readonly emailDraftBody = signal('');
+  protected readonly tableTooltip = signal<TableTooltip | null>(null);
+  protected readonly scraperTab = signal<ScraperTab>('single');
+  protected readonly scraperZipCode = signal('');
+  protected readonly scraperBusinessType = signal('All Types');
+  protected readonly scraperFileName = signal('');
+  protected readonly singleScrapeLoading = signal(false);
+  protected readonly bulkScrapeLoading = signal(false);
+  protected readonly bulkScrapeTotal = signal(0);
+  protected readonly scraperSchedule = signal('Daily at 6:00 AM');
+  protected readonly scraperScheduledEnabled = signal(true);
+  protected readonly scraperLeadCount = signal(0);
+  private readonly scraperFile = signal<File | null>(null);
+  protected readonly currentUserRole = signal<UserRole>('Super Admin');
+  protected readonly settingsTab = signal<SettingsTab>('general');
+  protected readonly scraperServiceName = signal('Scraper Service');
+  protected readonly sendEmailServiceName = signal('Send Email Service');
+  protected readonly scraperWebhookDraft = signal('');
+  protected readonly sendEmailWebhookDraft = signal('');
+  protected readonly scraperWebhookUpdatedAt = signal('');
+  protected readonly sendEmailWebhookUpdatedAt = signal('');
+  protected readonly backgroundServicesLoading = signal(false);
+  protected readonly backgroundServicesSaving = signal(false);
+  protected readonly backgroundServicesError = signal('');
+  protected readonly selectedManagedUser = signal<WorkspaceUser | null>(null);
+  protected readonly userEditorRole = signal<UserRole>('Viewer');
+  protected readonly userEditorStatus = signal<UserAccountStatus>('Active');
+  protected readonly userEditorModules = signal<UserModule[]>([]);
+  protected readonly workspaceUsers = signal<WorkspaceUser[]>([]);
+  protected readonly workspaceUsersLoading = signal(false);
+  protected readonly workspaceUsersError = signal('');
+  protected readonly addUserOpen = signal(false);
+  protected readonly addUserFullName = signal('');
+  protected readonly addUserUsername = signal('');
+  protected readonly addUserEmail = signal('');
+  protected readonly addUserRole = signal<UserRole>('Agent');
+  protected readonly addUserStatus = signal<UserAccountStatus>('Active');
+  protected readonly addUserModules = signal<UserModule[]>(['Live Feed', 'Prospects']);
+  protected readonly addUserSaving = signal(false);
+  protected readonly addUserError = signal('');
+  protected readonly userEditorSaving = signal(false);
+  protected readonly userEditorError = signal('');
+  protected readonly resettingUserId = signal<string | null>(null);
+  protected readonly temporaryCredentials = signal<TemporaryCredentials | null>(null);
+  protected readonly availableUserRoles: UserRole[] = [
+    'Super Admin',
+    'Administrator',
+    'Manager',
+    'Agent',
+    'Viewer',
+  ];
+  protected readonly availableUserStatuses: UserAccountStatus[] = [
+    'Active',
+    'Suspended',
+  ];
+  protected readonly availableUserModules: UserModule[] = [
+    'Live Feed',
+    'Prospects',
+    'Scraper',
+    'Activity Logs',
+    'Settings',
+  ];
+  private readonly prospectEmailOverrides = signal<Record<number, EmailDraft>>({});
+
+  protected readonly scraperZipIsValid = computed(() => /^\d{5}$/.test(this.scraperZipCode()));
+
+  protected readonly liveFeedRows = signal<LeadFeedRow[]>([]);
+  protected readonly liveFeedTotalCount = signal(0);
+  protected readonly liveFeedLoading = signal(false);
+  protected readonly liveFeedError = signal('');
+  protected readonly prospectRows = signal<ProspectRow[]>([]);
+  protected readonly prospectTotalCount = signal(0);
+  protected readonly prospectsLoading = signal(false);
+  protected readonly prospectsError = signal('');
+  protected readonly activityLogRows = signal<ActivityLogRecord[]>([]);
+  protected readonly activityLogTotalCount = signal(0);
+  protected readonly activityLogCurrentPage = signal(1);
+  protected readonly activityLogSource = signal('All');
+  protected readonly activityLogEventType = signal('All');
+  protected readonly activityLogSearch = signal('');
+  protected readonly activityLogsLoading = signal(false);
+  protected readonly activityLogsError = signal('');
+  protected readonly sendingProspectId = signal<number | null>(null);
+  private prospectLoadSequence = 0;
+  private liveFeedLoadSequence = 0;
+
+  protected readonly filteredActivities = computed(() => this.liveFeedRows());
+  protected readonly unreadNotificationCount = computed(() =>
+    this.notifications().filter((notification) => !notification.read).length,
+  );
+
+  protected readonly totalPages = computed(() =>
+    Math.max(1, Math.ceil(this.liveFeedTotalCount() / this.pageSize)),
+  );
+
+  protected readonly paginatedLeadRows = computed(() => this.liveFeedRows());
+
+  protected readonly pageNumbers = computed(() =>
+    Array.from({ length: this.totalPages() }, (_, index) => index + 1),
+  );
+
+  protected readonly activeFilterCount = computed(() => {
+    const filters = this.appliedLiveDateFilters();
+    return Number(Boolean(filters.openedFrom || filters.openedTo))
+      + Number(Boolean(filters.createdFrom || filters.createdTo));
+  });
+
+  protected readonly displayedStart = computed(() =>
+    this.liveFeedRows().length ? (this.currentPage() - 1) * this.pageSize + 1 : 0,
+  );
+
+  protected readonly displayedEnd = computed(() =>
+    this.liveFeedRows().length
+      ? Math.min(this.displayedStart() + this.liveFeedRows().length - 1, this.liveFeedTotalCount())
+      : 0,
+  );
+
+  protected readonly filteredProspectRows = computed(() => this.prospectRows());
+
+  protected readonly activeProspectFilterCount = computed(() => {
+    const filters = this.appliedProspectDateFilters();
+    return Number(Boolean(filters.createdFrom || filters.createdTo))
+      + Number(Boolean(filters.updatedFrom || filters.updatedTo));
+  });
+
+  protected readonly prospectTotalPages = computed(() =>
+    Math.max(1, Math.ceil(this.prospectTotalCount() / this.pageSize)),
+  );
+
+  protected readonly paginatedProspectRows = computed(() => this.prospectRows());
+
+  protected readonly prospectPageNumbers = computed(() =>
+    Array.from({ length: this.prospectTotalPages() }, (_, index) => index + 1),
+  );
+
+  protected readonly prospectDisplayedStart = computed(() =>
+    this.prospectRows().length ? (this.prospectCurrentPage() - 1) * this.pageSize + 1 : 0,
+  );
+
+  protected readonly prospectDisplayedEnd = computed(() =>
+    Math.min(
+      this.prospectDisplayedStart() + this.prospectRows().length - 1,
+      this.prospectTotalCount(),
+    ),
+  );
+
+  protected readonly activityLogTotalPages = computed(() =>
+    Math.max(1, Math.ceil(this.activityLogTotalCount() / this.activityLogPageSize)),
+  );
+
+  protected readonly activityLogPageNumbers = computed(() =>
+    Array.from({ length: this.activityLogTotalPages() }, (_, index) => index + 1),
+  );
+
+  protected readonly activityLogDisplayedStart = computed(() =>
+    this.activityLogRows().length
+      ? (this.activityLogCurrentPage() - 1) * this.activityLogPageSize + 1
+      : 0,
+  );
+
+  protected readonly activityLogDisplayedEnd = computed(() =>
+    Math.min(
+      this.activityLogDisplayedStart() + this.activityLogRows().length - 1,
+      this.activityLogTotalCount(),
+    ),
+  );
+
+  constructor() {
+    this.leadPulse.prospectCreated$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((event) => this.handleProspectCreated(event));
+    this.leadPulse.liveFeedChanged$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (this.hasModule('Live Feed')) void this.loadLiveFeed();
+      });
+    this.leadPulse.connected$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshRealtimeData());
+
+    const savedTheme = window.localStorage.getItem('energy-center-theme');
+    const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    this.darkMode.set(savedTheme ? savedTheme === 'dark' : prefersDark);
+    document.documentElement.classList.toggle('dark-theme', this.darkMode());
+    void this.auth.restoreSession().then(async () => {
+      this.applyAuthenticatedRole(this.auth.user());
+      if (this.auth.user() && !this.auth.user()?.mustChangePassword) {
+        await this.loadAuthorizedWorkspaceData();
+        await this.leadPulse.start();
+      }
+    });
+  }
+
+  protected async login(): Promise<void> {
+    if (!this.loginIdentifier().trim() || !this.loginPassword()) {
+      this.loginError.set('Enter your username/email and password.');
+      return;
+    }
+
+    this.loginLoading.set(true);
+    this.loginError.set('');
+    try {
+      const user = await this.auth.login(this.loginIdentifier().trim(), this.loginPassword());
+      this.applyAuthenticatedRole(user);
+      if (!user.mustChangePassword) {
+        await this.loadAuthorizedWorkspaceData();
+        await this.leadPulse.start();
+      }
+      this.loginPassword.set('');
+      this.loginPasswordVisible.set(false);
+      this.navigateTo(this.firstAccessiblePage());
+    } catch (error) {
+      this.loginError.set(error instanceof Error ? error.message : 'Login failed.');
+    } finally {
+      this.loginLoading.set(false);
+    }
+  }
+
+  protected logout(): void {
+    void this.leadPulse.stop();
+    this.auth.logout();
+    this.loginPassword.set('');
+    this.loginPasswordVisible.set(false);
+    this.currentPassword.set('');
+    this.newPassword.set('');
+    this.confirmNewPassword.set('');
+    this.passwordChangeError.set('');
+    this.activePage.set('live-feed');
+    this.liveFeedRows.set([]);
+    this.liveFeedTotalCount.set(0);
+    this.prospectRows.set([]);
+    this.prospectTotalCount.set(0);
+    this.activityLogRows.set([]);
+    this.activityLogTotalCount.set(0);
+    this.workspaceUsers.set([]);
+    this.workspaceUsersError.set('');
+    this.settingsTab.set('general');
+    this.scraperWebhookDraft.set('');
+    this.sendEmailWebhookDraft.set('');
+    this.backgroundServicesError.set('');
+    this.notifications.set([]);
+    this.notificationPanelOpen.set(false);
+  }
+
+  protected userInitials(): string {
+    const name = this.auth.user()?.fullName || this.auth.user()?.username || 'User';
+    return name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  }
+
+  protected async changeRequiredPassword(): Promise<void> {
+    if (this.passwordChangeLoading()) return;
+    if (!this.currentPassword() || !this.newPassword() || !this.confirmNewPassword()) {
+      this.passwordChangeError.set('Complete all password fields.');
+      return;
+    }
+    if (this.newPassword() !== this.confirmNewPassword()) {
+      this.passwordChangeError.set('New password and confirmation do not match.');
+      return;
+    }
+
+    this.passwordChangeLoading.set(true);
+    this.passwordChangeError.set('');
+    try {
+      const user = await this.auth.changePassword(this.currentPassword(), this.newPassword());
+      this.applyAuthenticatedRole(user);
+      this.currentPassword.set('');
+      this.newPassword.set('');
+      this.confirmNewPassword.set('');
+      await this.loadAuthorizedWorkspaceData();
+      await this.leadPulse.start();
+      this.navigateTo(this.firstAccessiblePage());
+      this.showToast('Password changed successfully');
+    } catch (error) {
+      this.passwordChangeError.set(
+        error instanceof Error ? error.message : 'Password change failed.',
+      );
+    } finally {
+      this.passwordChangeLoading.set(false);
+    }
+  }
+
+  private applyAuthenticatedRole(user: AuthUser | null): void {
+    this.currentUserRole.set(this.resolveUserRole(user?.roles ?? []));
+  }
+
+  private resolveUserRole(roles: string[]): UserRole {
+    const role = ['super_admin', 'admin', 'manager', 'agent', 'viewer'].find((candidate) =>
+      roles.includes(candidate),
+    );
+    const roleMap: Record<string, UserRole> = {
+      super_admin: 'Super Admin',
+      admin: 'Administrator',
+      manager: 'Manager',
+      agent: 'Agent',
+      viewer: 'Viewer',
+    };
+    return roleMap[role ?? ''] ?? 'Viewer';
+  }
+
+  protected hasModule(module: UserModule): boolean {
+    if (this.currentUserRole() === 'Super Admin') return true;
+    const moduleCodes: Record<UserModule, string> = {
+      'Live Feed': 'live_feed',
+      Prospects: 'prospects',
+      Scraper: 'scraper',
+      'Activity Logs': 'activity_logs',
+      Settings: 'settings',
+    };
+    return this.auth.user()?.modules?.includes(moduleCodes[module]) ?? false;
+  }
+
+  private canAccessPage(page: Page): boolean {
+    const pageModules: Record<Page, UserModule> = {
+      'live-feed': 'Live Feed',
+      prospects: 'Prospects',
+      scraper: 'Scraper',
+      'activity-logs': 'Activity Logs',
+      settings: 'Settings',
+    };
+    return this.hasModule(pageModules[page]);
+  }
+
+  private firstAccessiblePage(): Page {
+    const pages: Page[] = ['live-feed', 'prospects', 'scraper', 'activity-logs', 'settings'];
+    return pages.find((page) => this.canAccessPage(page)) ?? 'live-feed';
+  }
+
+  private async loadAuthorizedWorkspaceData(): Promise<void> {
+    const requests: Promise<void>[] = [];
+    if (this.hasModule('Prospects')) requests.push(this.loadProspects());
+    if (this.hasModule('Live Feed')) requests.push(this.loadLiveFeed());
+    if (!this.canAccessPage(this.activePage())) this.activePage.set(this.firstAccessiblePage());
+    await Promise.all(requests);
+  }
+
+  private refreshRealtimeData(): void {
+    if (!this.auth.user()) return;
+    if (this.hasModule('Prospects')) void this.loadProspects();
+    if (this.hasModule('Live Feed')) void this.loadLiveFeed();
+  }
+
+  protected navigateTo(page: Page): void {
+    if (!this.canAccessPage(page)) return;
+    this.activePage.set(page);
+    this.mobileMenuOpen.set(false);
+    this.notificationPanelOpen.set(false);
+    if (page === 'activity-logs') void this.loadActivityLogs();
+    if (page === 'settings') this.settingsTab.set('general');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  protected setSettingsTab(tab: SettingsTab): void {
+    const superAdminOnly = tab === 'users' || tab === 'background-services';
+    if (superAdminOnly && this.currentUserRole() !== 'Super Admin') return;
+
+    this.settingsTab.set(tab);
+    if (tab === 'users') void this.loadWorkspaceUsers();
+    if (tab === 'background-services') void this.loadBackgroundServices();
+  }
+
+  protected toggleSidebar(): void {
+    if (window.innerWidth <= 820) {
+      this.mobileMenuOpen.update((value) => !value);
+      return;
+    }
+    this.sidebarCollapsed.update((value) => !value);
+  }
+
+  protected toggleTheme(): void {
+    this.darkMode.update((value) => !value);
+    document.documentElement.classList.toggle('dark-theme', this.darkMode());
+    window.localStorage.setItem('energy-center-theme', this.darkMode() ? 'dark' : 'light');
+  }
+
+  protected setScraperTab(tab: ScraperTab): void {
+    this.scraperTab.set(tab);
+  }
+
+  protected updateScraperZipCode(value: string): void {
+    this.scraperZipCode.set(value.replace(/\D/g, '').slice(0, 5));
+  }
+
+  protected async startSingleZipScrape(): Promise<void> {
+    if (!this.scraperZipIsValid() || this.singleScrapeLoading()) return;
+
+    const zipCode = this.scraperZipCode();
+    const activity: Omit<ScraperRunActivity, 'state'> = {
+      mode: 'single_zip',
+      zipCount: 1,
+      zipCode,
+      businessType: this.scraperBusinessType(),
+    };
+    this.singleScrapeLoading.set(true);
+    await this.recordScraperActivity({ ...activity, state: 'started' });
+    try {
+      await this.sendScraperWebhook({
+        mode: 'single_zip',
+        zipCode,
+        businessType: this.scraperBusinessType(),
+        requestedAt: new Date().toISOString(),
+      });
+      await this.recordScraperActivity({ ...activity, state: 'completed' });
+      this.showToast(`Scraping started for ZIP ${zipCode}`);
+    } catch (error) {
+      await this.recordScraperActivity({
+        ...activity,
+        state: 'failed',
+        errorMessage: error instanceof Error ? error.message : 'Unknown webhook error',
+      });
+      this.showToast('Could not reach the n8n scraper webhook');
+    } finally {
+      this.singleScrapeLoading.set(false);
+    }
+  }
+
+  protected selectScraperFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    if (!/\.(csv|xlsx)$/i.test(file.name)) {
+      input.value = '';
+      this.scraperFileName.set('');
+      this.scraperFile.set(null);
+      this.bulkScrapeTotal.set(0);
+      this.showToast('Choose a CSV or Excel (.xlsx) file');
+      return;
+    }
+
+    this.scraperFileName.set(file.name);
+    this.scraperFile.set(file);
+    this.bulkScrapeTotal.set(0);
+  }
+
+  protected async startBulkScrape(): Promise<void> {
+    const file = this.scraperFile();
+    if (!file || this.bulkScrapeLoading()) return;
+
+    let zipCodes: string[] = [];
+    this.bulkScrapeLoading.set(true);
+    this.bulkScrapeTotal.set(0);
+    try {
+      zipCodes = await this.readBulkZipCodes(file);
+      if (!zipCodes.length) {
+        throw new Error('No valid ZIP codes were found in the selected file');
+      }
+
+      this.bulkScrapeTotal.set(zipCodes.length);
+      const activity: Omit<ScraperRunActivity, 'state'> = {
+        mode: 'bulk_import',
+        zipCount: zipCodes.length,
+        zipCodes,
+        businessType: this.scraperBusinessType(),
+        fileName: file.name,
+      };
+      await this.recordScraperActivity({ ...activity, state: 'started' });
+      await this.sendScraperWebhook({
+        mode: 'bulk_import',
+        zipCodes,
+        businessType: this.scraperBusinessType(),
+        fileName: file.name,
+        requestedAt: new Date().toISOString(),
+      });
+      await this.recordScraperActivity({ ...activity, state: 'completed' });
+      this.showToast(`${zipCodes.length} ZIP codes sent to the scraper in one request`);
+    } catch (error) {
+      await this.recordScraperActivity({
+        mode: 'bulk_import',
+        state: 'failed',
+        zipCount: zipCodes.length,
+        zipCodes,
+        businessType: this.scraperBusinessType(),
+        fileName: file.name,
+        errorMessage: error instanceof Error ? error.message : 'Unknown bulk import error',
+      });
+      this.showToast(
+        error instanceof Error ? error.message : 'Could not process the ZIP code file',
+      );
+    } finally {
+      this.bulkScrapeLoading.set(false);
+    }
+  }
+
+  private async readBulkZipCodes(file: File): Promise<string[]> {
+    let rows: unknown[][];
+
+    if (/\.xlsx$/i.test(file.name)) {
+      const { readSheet } = await import('read-excel-file/browser');
+      rows = (await readSheet(file)) as unknown[][];
+    } else {
+      const text = (await file.text()).replace(/^\uFEFF/, '');
+      rows = text
+        .split(/\r?\n/)
+        .filter((line) => line.trim())
+        .map((line) => line.split(/[,;\t]/));
+    }
+
+    return this.extractZipCodes(rows);
+  }
+
+  private extractZipCodes(rows: unknown[][]): string[] {
+    const zipHeaders = new Set(['zip', 'zipcode', 'postal', 'postalcode']);
+    let zipColumn = -1;
+    let firstDataRow = 0;
+
+    for (let rowIndex = 0; rowIndex < Math.min(rows.length, 10); rowIndex++) {
+      const columnIndex = rows[rowIndex].findIndex((cell) =>
+        zipHeaders.has(String(cell ?? '').toLowerCase().replace(/[^a-z]/g, '')),
+      );
+      if (columnIndex >= 0) {
+        zipColumn = columnIndex;
+        firstDataRow = rowIndex + 1;
+        break;
+      }
+    }
+
+    const cells =
+      zipColumn >= 0
+        ? rows.slice(firstDataRow).map((row) => row[zipColumn])
+        : rows.flatMap((row) => row);
+    const zipCodes = new Set<string>();
+
+    for (const cell of cells) {
+      if (cell === null || cell === undefined) continue;
+      const value = String(cell).trim().replace(/^["']|["']$/g, '');
+      const match = value.match(/^(\d{1,5})(?:-\d{4})?$/);
+      if (match) zipCodes.add(match[1].padStart(5, '0'));
+    }
+
+    return [...zipCodes];
+  }
+
+  private async sendScraperWebhook(payload: Record<string, string | string[]>): Promise<void> {
+    await this.backgroundServicesApi.dispatchScraper(payload);
+  }
+
+  protected toggleScheduledScraping(): void {
+    this.scraperScheduledEnabled.update((enabled) => !enabled);
+    this.showToast(`Automatic scraping ${this.scraperScheduledEnabled() ? 'enabled' : 'paused'}`);
+  }
+
+  protected runScheduledScrape(): void {
+    void this.recordScraperActivity({
+      mode: 'scheduled',
+      state: 'started',
+      zipCount: 0,
+      schedule: this.scraperSchedule(),
+      businessType: this.scraperBusinessType(),
+    });
+    this.showToast('Manual scraping job queued');
+  }
+
+  private async recordScraperActivity(activity: ScraperRunActivity): Promise<void> {
+    try {
+      await this.activityLogsApi.recordScraperRun(activity);
+      if (this.activePage() === 'activity-logs') await this.loadActivityLogs();
+    } catch {
+      // Scraping should remain available if activity logging is temporarily unavailable.
+    }
+  }
+
+  protected applyFilters(): void {
+    if (!this.isValidDateRange(this.liveOpenedFrom(), this.liveOpenedTo())) {
+      this.showToast('Open date From cannot be after To');
+      return;
+    }
+    if (!this.isValidDateRange(this.liveCreatedFrom(), this.liveCreatedTo())) {
+      this.showToast('Created date From cannot be after To');
+      return;
+    }
+    this.appliedLiveDateFilters.set({
+      openedFrom: this.liveOpenedFrom(), openedTo: this.liveOpenedTo(),
+      createdFrom: this.liveCreatedFrom(), createdTo: this.liveCreatedTo(),
+    });
+    this.currentPage.set(1);
+    this.filterOpen.set(false);
+    void this.loadLiveFeed();
+  }
+
+  protected toggleFilterPanel(): void {
+    this.filterOpen.update((value) => !value);
+  }
+
+  protected toggleProspectFilterPanel(): void {
+    this.prospectFilterOpen.update((value) => !value);
+  }
+
+  protected selectLiveSearchField(field: LeadSearchField): void {
+    this.liveSearchField.set(field);
+    if (this.liveSearchTerm().trim()) this.applyLiveSearch();
+  }
+
+  protected updateLiveSearchTerm(value: string): void {
+    this.liveSearchTerm.set(value);
+    clearTimeout(this.liveSearchTimer);
+    this.liveSearchTimer = setTimeout(() => this.applyLiveSearch(), 300);
+  }
+
+  protected applyLiveSearch(): void {
+    clearTimeout(this.liveSearchTimer);
+    this.liveSearchTimer = undefined;
+    this.currentPage.set(1);
+    void this.loadLiveFeed();
+  }
+
+  protected selectProspectSearchField(field: LeadSearchField): void {
+    this.prospectSearchField.set(field);
+    if (this.prospectSearchTerm().trim()) this.applyProspectSearch();
+  }
+
+  protected updateProspectSearchTerm(value: string): void {
+    this.prospectSearchTerm.set(value);
+    clearTimeout(this.prospectSearchTimer);
+    this.prospectSearchTimer = setTimeout(() => this.applyProspectSearch(), 300);
+  }
+
+  protected applyProspectSearch(): void {
+    clearTimeout(this.prospectSearchTimer);
+    this.prospectSearchTimer = undefined;
+    this.prospectCurrentPage.set(1);
+    void this.loadProspects();
+  }
+
+  protected searchPlaceholder(field: LeadSearchField): string {
+    const label = field === 'id' ? 'ID' : field === 'zipcode' ? 'zipcode' : 'name';
+    return `Search by ${label}...`;
+  }
+
+  protected applyProspectFilters(): void {
+    if (!this.isValidDateRange(this.prospectCreatedFrom(), this.prospectCreatedTo())) {
+      this.showToast('Created date From cannot be after To');
+      return;
+    }
+    if (!this.isValidDateRange(this.prospectUpdatedFrom(), this.prospectUpdatedTo())) {
+      this.showToast('Updated date From cannot be after To');
+      return;
+    }
+    this.appliedProspectDateFilters.set({
+      createdFrom: this.prospectCreatedFrom(), createdTo: this.prospectCreatedTo(),
+      updatedFrom: this.prospectUpdatedFrom(), updatedTo: this.prospectUpdatedTo(),
+    });
+    this.prospectCurrentPage.set(1);
+    this.prospectFilterOpen.set(false);
+    void this.loadProspects();
+  }
+
+  protected resetProspectFilters(): void {
+    this.prospectCreatedFrom.set('');
+    this.prospectCreatedTo.set('');
+    this.prospectUpdatedFrom.set('');
+    this.prospectUpdatedTo.set('');
+    this.appliedProspectDateFilters.set({
+      createdFrom: '', createdTo: '', updatedFrom: '', updatedTo: '',
+    });
+    this.prospectCurrentPage.set(1);
+    this.prospectFilterOpen.set(false);
+    void this.loadProspects();
+  }
+
+  protected toggleEmailNotifications(): void {
+    this.emailNotifications.update((value) => !value);
+  }
+
+  protected toggleLiveNotifications(): void {
+    this.liveNotifications.update((value) => !value);
+  }
+
+  protected toggleNotificationPanel(): void {
+    this.notificationPanelOpen.update((open) => !open);
+  }
+
+  protected markAllNotificationsRead(): void {
+    this.notifications.update((notifications) =>
+      notifications.map((notification) => ({ ...notification, read: true })),
+    );
+  }
+
+  protected clearNotifications(): void {
+    this.notifications.set([]);
+    this.notificationPanelOpen.set(false);
+  }
+
+  private handleProspectCreated(event: LeadPulseEvent<ApiProspect>): void {
+    if (this.hasModule('Prospects')) void this.loadProspects();
+    if (!this.liveNotifications()) return;
+
+    const message = `New prospect created: ${event.record.displayId} — ${event.record.name}`;
+    this.notifications.update((notifications) => [
+      {
+        eventId: event.eventId,
+        recordId: event.recordId,
+        title: 'New prospect',
+        message,
+        createdAt: event.occurredAt,
+        read: false,
+      },
+      ...notifications,
+    ].slice(0, 50));
+    this.showToast(message);
+  }
+
+  protected async saveBackgroundServices(): Promise<void> {
+    if (this.currentUserRole() !== 'Super Admin' || this.backgroundServicesSaving()) return;
+
+    const scraperWebhookUrl = this.scraperWebhookDraft().trim();
+    const sendEmailWebhookUrl = this.sendEmailWebhookDraft().trim();
+    if (!this.isValidWebhookUrl(scraperWebhookUrl)) {
+      this.backgroundServicesError.set('Enter a valid HTTP or HTTPS Scraper webhook URL.');
+      return;
+    }
+    if (!this.isValidWebhookUrl(sendEmailWebhookUrl)) {
+      this.backgroundServicesError.set('Enter a valid HTTP or HTTPS Send Email webhook URL.');
+      return;
+    }
+
+    this.backgroundServicesSaving.set(true);
+    this.backgroundServicesError.set('');
+    try {
+      const configuration = await this.backgroundServicesApi.updateConfiguration({
+        scraperWebhookUrl,
+        sendEmailWebhookUrl,
+      });
+      this.applyBackgroundServicesConfiguration(configuration);
+      this.showToast('Background service webhooks updated');
+    } catch (error) {
+      this.backgroundServicesError.set(
+        error instanceof Error ? error.message : 'Background service settings could not be saved.',
+      );
+    } finally {
+      this.backgroundServicesSaving.set(false);
+    }
+  }
+
+  private async loadBackgroundServices(): Promise<void> {
+    if (this.currentUserRole() !== 'Super Admin' || this.backgroundServicesLoading()) return;
+
+    this.backgroundServicesLoading.set(true);
+    this.backgroundServicesError.set('');
+    try {
+      const configuration = await this.backgroundServicesApi.getConfiguration();
+      this.applyBackgroundServicesConfiguration(configuration);
+    } catch (error) {
+      this.backgroundServicesError.set(
+        error instanceof Error ? error.message : 'Background service settings could not be loaded.',
+      );
+    } finally {
+      this.backgroundServicesLoading.set(false);
+    }
+  }
+
+  private applyBackgroundServicesConfiguration(
+    configuration: BackgroundServicesConfiguration,
+  ): void {
+    this.scraperServiceName.set(configuration.scraper.name);
+    this.sendEmailServiceName.set(configuration.sendEmail.name);
+    this.scraperWebhookDraft.set(configuration.scraper.webhookUrl);
+    this.sendEmailWebhookDraft.set(configuration.sendEmail.webhookUrl);
+    this.scraperWebhookUpdatedAt.set(configuration.scraper.updatedAt);
+    this.sendEmailWebhookUpdatedAt.set(configuration.sendEmail.updatedAt);
+  }
+
+  private isValidWebhookUrl(value: string): boolean {
+    try {
+      const url = new URL(value);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname);
+    } catch {
+      return false;
+    }
+  }
+
+  protected openUserEditor(user: WorkspaceUser): void {
+    this.selectedManagedUser.set(user);
+    this.userEditorRole.set(user.role);
+    this.userEditorStatus.set(user.status === 'Suspended' ? 'Suspended' : 'Active');
+    this.userEditorModules.set([...user.modules]);
+    this.userEditorError.set('');
+  }
+
+  protected workspaceUserDisplayId(id: string): string {
+    return `USR-${id.split('-')[0].toUpperCase()}`;
+  }
+
+  protected closeUserEditor(): void {
+    if (this.userEditorSaving()) return;
+    this.selectedManagedUser.set(null);
+    this.userEditorError.set('');
+  }
+
+  protected changeUserEditorRole(role: UserRole): void {
+    this.userEditorRole.set(role);
+    if (role === 'Super Admin') this.userEditorModules.set([...this.availableUserModules]);
+  }
+
+  protected toggleUserModule(module: UserModule): void {
+    if (this.userEditorRole() === 'Super Admin') return;
+    this.userEditorModules.update((modules) =>
+      modules.includes(module) ? modules.filter((item) => item !== module) : [...modules, module],
+    );
+  }
+
+  protected async saveUserSettings(): Promise<void> {
+    const selected = this.selectedManagedUser();
+    if (!selected || this.userEditorSaving()) return;
+    if (!this.userEditorModules().length) {
+      this.userEditorError.set('Select at least one visible module.');
+      return;
+    }
+
+    this.userEditorSaving.set(true);
+    this.userEditorError.set('');
+    try {
+      const updated = await this.workspaceUsersApi.update(selected.id, {
+        role: this.roleCode(this.userEditorRole()),
+        isActive: this.userEditorStatus() === 'Active',
+        modules: this.userEditorModules().map((module) => this.moduleCode(module)),
+      });
+      const mapped = this.mapWorkspaceUser(updated);
+      this.workspaceUsers.update((users) =>
+        users.map((user) => user.id === mapped.id ? mapped : user),
+      );
+      this.selectedManagedUser.set(null);
+      this.showToast('User settings updated');
+    } catch (error) {
+      this.userEditorError.set(error instanceof Error ? error.message : 'User update failed.');
+    } finally {
+      this.userEditorSaving.set(false);
+    }
+  }
+
+  protected async resetUserPassword(user: WorkspaceUser): Promise<void> {
+    if (this.resettingUserId()) return;
+    this.resettingUserId.set(user.id);
+    try {
+      const result = await this.workspaceUsersApi.resetPassword(user.id);
+      this.temporaryCredentials.set({
+        username: user.username,
+        password: result.temporaryPassword,
+        reason: 'reset',
+      });
+    } catch (error) {
+      this.showToast(error instanceof Error ? error.message : 'Password reset failed.');
+    } finally {
+      this.resettingUserId.set(null);
+    }
+  }
+
+  protected openAddUserForm(): void {
+    this.addUserFullName.set('');
+    this.addUserUsername.set('');
+    this.addUserEmail.set('');
+    this.addUserRole.set('Agent');
+    this.addUserStatus.set('Active');
+    this.addUserModules.set(['Live Feed', 'Prospects']);
+    this.addUserError.set('');
+    this.addUserOpen.set(true);
+  }
+
+  protected closeAddUserForm(): void {
+    if (this.addUserSaving()) return;
+    this.addUserOpen.set(false);
+    this.addUserError.set('');
+  }
+
+  protected changeAddUserRole(role: UserRole): void {
+    this.addUserRole.set(role);
+    this.addUserModules.set(this.defaultModulesForRole(role));
+  }
+
+  protected toggleAddUserModule(module: UserModule): void {
+    if (this.addUserRole() === 'Super Admin') return;
+    this.addUserModules.update((modules) =>
+      modules.includes(module) ? modules.filter((item) => item !== module) : [...modules, module],
+    );
+  }
+
+  protected async createWorkspaceUser(): Promise<void> {
+    if (this.addUserSaving()) return;
+    if (!this.addUserFullName().trim() || !this.addUserUsername().trim() || !this.addUserEmail().trim()) {
+      this.addUserError.set('Full name, username, and email are required.');
+      return;
+    }
+    if (!this.addUserModules().length) {
+      this.addUserError.set('Select at least one visible module.');
+      return;
+    }
+
+    this.addUserSaving.set(true);
+    this.addUserError.set('');
+    try {
+      const result = await this.workspaceUsersApi.create({
+        fullName: this.addUserFullName().trim(),
+        username: this.addUserUsername().trim(),
+        email: this.addUserEmail().trim(),
+        role: this.roleCode(this.addUserRole()),
+        isActive: this.addUserStatus() === 'Active',
+        modules: this.addUserModules().map((module) => this.moduleCode(module)),
+      });
+      const created = this.mapWorkspaceUser(result.user);
+      this.workspaceUsers.update((users) =>
+        [...users, created].sort((left, right) => left.name.localeCompare(right.name)),
+      );
+      this.addUserOpen.set(false);
+      this.temporaryCredentials.set({
+        username: created.username,
+        password: result.temporaryPassword,
+        reason: 'created',
+      });
+    } catch (error) {
+      this.addUserError.set(error instanceof Error ? error.message : 'User creation failed.');
+    } finally {
+      this.addUserSaving.set(false);
+    }
+  }
+
+  protected closeTemporaryCredentials(): void {
+    this.temporaryCredentials.set(null);
+  }
+
+  protected async copyTemporaryCredentials(credentials: TemporaryCredentials): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(
+        `Username: ${credentials.username}\nTemporary password: ${credentials.password}`,
+      );
+      this.showToast('Temporary credentials copied');
+    } catch {
+      this.showToast('Could not copy automatically. Copy the credentials manually.');
+    }
+  }
+
+  private roleCode(role: UserRole): string {
+    const codes: Record<UserRole, string> = {
+      'Super Admin': 'super_admin',
+      Administrator: 'admin',
+      Manager: 'manager',
+      Agent: 'agent',
+      Viewer: 'viewer',
+    };
+    return codes[role];
+  }
+
+  private moduleCode(module: UserModule): string {
+    const codes: Record<UserModule, string> = {
+      'Live Feed': 'live_feed',
+      Prospects: 'prospects',
+      Scraper: 'scraper',
+      'Activity Logs': 'activity_logs',
+      Settings: 'settings',
+    };
+    return codes[module];
+  }
+
+  private defaultModulesForRole(role: UserRole): UserModule[] {
+    if (role === 'Super Admin' || role === 'Administrator') {
+      return [...this.availableUserModules];
+    }
+    if (role === 'Manager') return ['Live Feed', 'Prospects', 'Scraper', 'Activity Logs'];
+    return ['Live Feed', 'Prospects'];
+  }
+
+  protected resetFilters(): void {
+    this.liveOpenedFrom.set('');
+    this.liveOpenedTo.set('');
+    this.liveCreatedFrom.set('');
+    this.liveCreatedTo.set('');
+    this.appliedLiveDateFilters.set({
+      openedFrom: '', openedTo: '', createdFrom: '', createdTo: '',
+    });
+    this.currentPage.set(1);
+    this.filterOpen.set(false);
+    void this.loadLiveFeed();
+  }
+
+  private isValidDateRange(from: string, to: string): boolean {
+    return !from || !to || from <= to;
+  }
+
+  protected goToPage(page: number): void {
+    if (!this.liveFeedLoading() && page >= 1 && page <= this.totalPages()) {
+      this.currentPage.set(page);
+      void this.loadLiveFeed();
+    }
+  }
+
+  protected refreshLiveFeed(): void {
+    if (!this.liveFeedLoading()) void this.loadLiveFeed();
+  }
+
+  protected refreshProspects(): void {
+    if (!this.prospectsLoading()) void this.loadProspects();
+  }
+
+  protected goToProspectPage(page: number): void {
+    if (!this.prospectsLoading() && page >= 1 && page <= this.prospectTotalPages()) {
+      this.prospectCurrentPage.set(page);
+      void this.loadProspects();
+    }
+  }
+
+  protected applyActivityLogFilters(): void {
+    this.activityLogCurrentPage.set(1);
+    void this.loadActivityLogs();
+  }
+
+  protected resetActivityLogFilters(): void {
+    this.activityLogSource.set('All');
+    this.activityLogEventType.set('All');
+    this.activityLogSearch.set('');
+    this.activityLogCurrentPage.set(1);
+    void this.loadActivityLogs();
+  }
+
+  protected refreshActivityLogs(): void {
+    if (!this.activityLogsLoading()) void this.loadActivityLogs();
+  }
+
+  protected goToActivityLogPage(page: number): void {
+    if (
+      !this.activityLogsLoading() &&
+      page >= 1 &&
+      page <= this.activityLogTotalPages()
+    ) {
+      this.activityLogCurrentPage.set(page);
+      void this.loadActivityLogs();
+    }
+  }
+
+  protected activityEventLabel(eventType: string): string {
+    const labels: Record<string, string> = {
+      prospect_created: 'Prospect created',
+      prospect_status_changed: 'Status changed',
+      live_feed_created: 'Live Feed created',
+      live_feed_updated: 'Live Feed updated',
+      scraper_run_started: 'Scraper started',
+      scraper_run_completed: 'Scraper completed',
+      scraper_run_failed: 'Scraper failed',
+    };
+    return labels[eventType] ?? eventType.replaceAll('_', ' ');
+  }
+
+  private async loadWorkspaceUsers(): Promise<void> {
+    if (!this.auth.user() || this.currentUserRole() !== 'Super Admin') return;
+
+    this.workspaceUsersLoading.set(true);
+    this.workspaceUsersError.set('');
+    try {
+      const users = await this.workspaceUsersApi.getAll();
+      this.workspaceUsers.set(users.map((user) => this.mapWorkspaceUser(user)));
+    } catch {
+      this.workspaceUsers.set([]);
+      this.workspaceUsersError.set(
+        'Users could not be loaded. Check that the updated backend is running.',
+      );
+    } finally {
+      this.workspaceUsersLoading.set(false);
+    }
+  }
+
+  private mapWorkspaceUser(user: ApiWorkspaceUser): WorkspaceUser {
+    const role = this.resolveUserRole(user.roles);
+    const moduleLabels: Record<string, UserModule> = {
+      live_feed: 'Live Feed',
+      prospects: 'Prospects',
+      scraper: 'Scraper',
+      activity_logs: 'Activity Logs',
+      settings: 'Settings',
+    };
+    return {
+      id: user.id,
+      username: user.username,
+      name: user.fullName,
+      email: user.email,
+      role,
+      status: user.isLocked ? 'Locked' : user.isActive ? 'Active' : 'Suspended',
+      modules: user.modules
+        .map((module) => moduleLabels[module])
+        .filter((module): module is UserModule => Boolean(module)),
+    };
+  }
+
+  private async loadActivityLogs(): Promise<void> {
+    if (!this.auth.user()) return;
+
+    this.activityLogsLoading.set(true);
+    this.activityLogsError.set('');
+    try {
+      const result = await this.activityLogsApi.getPage(
+        this.activityLogCurrentPage(),
+        this.activityLogPageSize,
+        this.activityLogSource() === 'All' ? undefined : this.activityLogSource(),
+        this.activityLogEventType() === 'All' ? undefined : this.activityLogEventType(),
+        this.activityLogSearch().trim() || undefined,
+      );
+      this.activityLogRows.set(result.items);
+      this.activityLogTotalCount.set(result.totalCount);
+    } catch {
+      this.activityLogRows.set([]);
+      this.activityLogTotalCount.set(0);
+      this.activityLogsError.set(
+        'Activity logs could not be loaded. Check that the updated backend is running.',
+      );
+    } finally {
+      this.activityLogsLoading.set(false);
+    }
+  }
+
+  private async loadProspects(): Promise<void> {
+    if (!this.auth.user()) return;
+
+    const requestSequence = ++this.prospectLoadSequence;
+    this.prospectsLoading.set(true);
+    this.prospectsError.set('');
+    try {
+      const filters = this.appliedProspectDateFilters();
+      const result = await this.prospectsApi.getPage(this.prospectCurrentPage(), this.pageSize, {
+        createdFrom: filters.createdFrom || undefined,
+        createdTo: filters.createdTo || undefined,
+        updatedFrom: filters.updatedFrom || undefined,
+        updatedTo: filters.updatedTo || undefined,
+        searchField: this.prospectSearchField(),
+        search: this.prospectSearchTerm().trim() || undefined,
+      });
+      if (requestSequence === this.prospectLoadSequence) {
+        this.prospectRows.set(result.items.map((item) => this.mapProspect(item)));
+        this.prospectTotalCount.set(result.totalCount);
+      }
+    } catch {
+      if (requestSequence === this.prospectLoadSequence) {
+        this.prospectRows.set([]);
+        this.prospectTotalCount.set(0);
+        this.prospectsError.set('Prospects could not be loaded. Check that the backend is running.');
+      }
+    } finally {
+      if (requestSequence === this.prospectLoadSequence) this.prospectsLoading.set(false);
+    }
+  }
+
+  private async loadLiveFeed(): Promise<void> {
+    if (!this.auth.user()) return;
+
+    const requestSequence = ++this.liveFeedLoadSequence;
+    this.liveFeedLoading.set(true);
+    this.liveFeedError.set('');
+    try {
+      const filters = this.appliedLiveDateFilters();
+      const result = await this.liveFeedApi.getPage(this.currentPage(), this.pageSize, {
+        openedFrom: filters.openedFrom || undefined,
+        openedTo: filters.openedTo || undefined,
+        createdFrom: filters.createdFrom || undefined,
+        createdTo: filters.createdTo || undefined,
+        searchField: this.liveSearchField(),
+        search: this.liveSearchTerm().trim() || undefined,
+      });
+      if (requestSequence === this.liveFeedLoadSequence) {
+        this.liveFeedRows.set(result.items.map((item) => this.mapLiveFeedRecord(item)));
+        this.liveFeedTotalCount.set(result.totalCount);
+      }
+    } catch {
+      if (requestSequence === this.liveFeedLoadSequence) {
+        this.liveFeedRows.set([]);
+        this.liveFeedTotalCount.set(0);
+        this.liveFeedError.set('Live Feed could not be loaded. Check that the backend is running.');
+      }
+    } finally {
+      if (requestSequence === this.liveFeedLoadSequence) this.liveFeedLoading.set(false);
+    }
+  }
+
+  private mapLiveFeedRecord(record: ApiLiveFeedRecord): LeadFeedRow {
+    return {
+      id: record.id,
+      displayId: record.displayId,
+      name: record.name,
+      type: record.type,
+      phone: record.phone ?? '',
+      email: record.email ?? '',
+      address: record.address ?? '',
+      zipcode: record.zipcode ?? '',
+      status: record.status,
+      openedAt: this.formatDateTime(record.openedAt),
+      createdAt: this.formatDateTime(record.createdAt),
+      emailSubject: record.emailSubject ?? '',
+      emailPreview: record.emailBody ?? '',
+    };
+  }
+
+  private mapProspect(prospect: ApiProspect): ProspectRow {
+    return {
+      id: prospect.id,
+      displayId: prospect.displayId,
+      name: prospect.name,
+      type: prospect.type,
+      phone: prospect.phone ?? '',
+      email: prospect.email ?? '',
+      address: prospect.address ?? '',
+      zipcode: prospect.zipcode ?? '',
+      status: prospect.status,
+      openedAt: '',
+      createdAt: this.formatDateTime(prospect.createdAt),
+      updatedAt: this.formatDateTime(prospect.updatedAt),
+      emailSubject: prospect.emailSubject ?? '',
+      emailPreview: prospect.emailBody ?? '',
+    };
+  }
+
+  protected formatDateTime(value: string): string {
+    return new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(value));
+  }
+
+  protected showTableTooltip(event: MouseEvent): void {
+    const cell = (event.target as HTMLElement).closest<HTMLElement>('td[data-tooltip]');
+    const text = cell?.dataset['tooltip']?.trim();
+    if (!cell || !text) return;
+
+    const bounds = cell.getBoundingClientRect();
+    const x = Math.max(8, Math.min(bounds.left, window.innerWidth - 328));
+    this.tableTooltip.set({ text, x, y: bounds.bottom + 6 });
+  }
+
+  protected hideTableTooltip(): void {
+    this.tableTooltip.set(null);
+  }
+
+  protected exportLiveFeed(): void {
+    const rows = this.filteredActivities().map((lead) => {
+      return [
+        lead.displayId,
+        lead.name,
+        lead.type,
+        lead.phone,
+        lead.email,
+        lead.address,
+        lead.zipcode,
+        lead.status,
+        lead.openedAt,
+        lead.createdAt,
+      ];
+    });
+
+    this.downloadExcel(
+      'energy-center-live-feed.xls',
+      [
+        'ID',
+        'Name',
+        'Type',
+        'Phone',
+        'Email',
+        'Address',
+        'Zipcode',
+        'Status',
+        'Open Date & Time',
+        'Created Date & Time',
+      ],
+      rows,
+      'Live Feed',
+    );
+    this.showToast(`${rows.length} Live Feed records exported to Excel`);
+  }
+
+  protected exportProspects(): void {
+    const rows = this.filteredProspectRows().map((prospect) => [
+      prospect.displayId,
+      prospect.name,
+      prospect.type,
+      prospect.phone,
+      prospect.email,
+      prospect.address,
+      prospect.zipcode,
+      prospect.status,
+      prospect.createdAt,
+    ]);
+
+    this.downloadExcel(
+      'energy-center-prospects.xls',
+      ['ID', 'Name', 'Type', 'Phone #', 'Email', 'Address', 'ZipCode', 'Status', 'Created Date'],
+      rows,
+      'All Prospects',
+    );
+    this.showToast(`${rows.length} prospect records exported to Excel`);
+  }
+
+  protected exportActivityLogs(): void {
+    const rows = this.activityLogRows().map((activity) => [
+      this.formatDateTime(activity.createdAt),
+      this.activityEventLabel(activity.eventType),
+      activity.source,
+      activity.prospectDisplayId ?? '',
+      activity.prospectName ?? '',
+      activity.oldStatus ?? '',
+      activity.newStatus ?? '',
+      activity.message,
+      activity.actor,
+    ]);
+
+    this.downloadExcel(
+      'energy-center-activity-logs.xls',
+      [
+        'Date & Time',
+        'Event',
+        'Source',
+        'Lead ID',
+        'Lead Name',
+        'Old Status',
+        'New Status',
+        'Details',
+        'Actor',
+      ],
+      rows,
+      'Activity Logs',
+    );
+    this.showToast(`${rows.length} activity log records exported to Excel`);
+  }
+
+  protected openEmailDetails(lead: LeadFeedRow | ProspectRow): void {
+    this.hideTableTooltip();
+    this.selectedLead.set(lead);
+    this.emailEditMode.set(false);
+    this.resetEmailDraft(lead);
+  }
+
+  protected async sendProspectToWebhook(prospect: ProspectRow): Promise<void> {
+    if (prospect.status !== 'Queued' || this.sendingProspectId() !== null) return;
+
+    this.sendingProspectId.set(prospect.id);
+    try {
+      await this.backgroundServicesApi.dispatchSendEmail({
+        id: prospect.id,
+        displayId: prospect.displayId,
+        name: prospect.name,
+        type: prospect.type,
+        phone: prospect.phone,
+        email: prospect.email,
+        address: prospect.address,
+        zipcode: prospect.zipcode,
+        status: prospect.status,
+        createdAt: prospect.createdAt,
+        updatedAt: prospect.updatedAt,
+        emailSubject: prospect.emailSubject,
+        emailBody: prospect.emailPreview,
+      });
+      this.showToast(`${prospect.displayId} sent to the email workflow`);
+    } catch {
+      this.showToast('Could not send the prospect to the email workflow');
+    } finally {
+      this.sendingProspectId.set(null);
+    }
+  }
+
+  protected startEmailEdit(): void {
+    const lead = this.selectedLead();
+    if (!lead || this.activePage() !== 'prospects') return;
+    this.resetEmailDraft(lead);
+    this.emailEditMode.set(true);
+  }
+
+  protected cancelEmailEdit(): void {
+    const lead = this.selectedLead();
+    if (lead) this.resetEmailDraft(lead);
+    this.emailEditMode.set(false);
+  }
+
+  protected saveEditedEmail(): void {
+    const lead = this.selectedLead();
+    const email = this.emailDraftRecipient().trim();
+    const emailSubject = this.emailDraftSubject().trim();
+    const emailPreview = this.emailDraftBody().trim();
+
+    if (!lead || !email || !emailSubject || !emailPreview) {
+      this.showToast('Recipient, subject, and email body are required');
+      return;
+    }
+
+    const update: EmailDraft = { email, emailSubject, emailPreview };
+    this.prospectEmailOverrides.update((overrides) => ({
+      ...overrides,
+      [lead.id]: update,
+    }));
+    this.selectedLead.set({ ...lead, ...update });
+    this.emailEditMode.set(false);
+    this.showToast('Prospect email saved');
+  }
+
+  protected sendProspectEmail(): void {
+    const lead = this.selectedLead();
+    if (!lead || this.activePage() !== 'prospects') return;
+
+    this.closeEmailDetails();
+    this.showToast(`Email sent to ${lead.email}`);
+  }
+
+  protected closeEmailDetails(): void {
+    this.selectedLead.set(null);
+    this.emailEditMode.set(false);
+  }
+
+  private resetEmailDraft(lead: LeadFeedRow | ProspectRow): void {
+    this.emailDraftRecipient.set(lead.email);
+    this.emailDraftSubject.set(lead.emailSubject);
+    this.emailDraftBody.set(lead.emailPreview);
+  }
+
+  private downloadExcel(
+    filename: string,
+    headers: string[],
+    rows: Array<Array<string | number>>,
+    sheetName: string,
+  ): void {
+    const escapeCell = (value: string | number) =>
+      String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    const headerHtml = headers.map((header) => `<th>${escapeCell(header)}</th>`).join('');
+    const rowsHtml = rows
+      .map((row) => `<tr>${row.map((value) => `<td>${escapeCell(value)}</td>`).join('')}</tr>`)
+      .join('');
+    const workbook = `<!doctype html><html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><title>${escapeCell(sheetName)}</title></head><body><table><thead><tr>${headerHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+    const blob = new Blob([workbook], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  protected showToast(message: string): void {
+    this.toast.set(message);
+    window.setTimeout(() => this.toast.set(''), 2600);
+  }
+}
