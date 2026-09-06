@@ -17,7 +17,6 @@ public sealed class BackgroundServicesController(
     BackgroundServicesRepository repository,
     DndEmailsRepository dndEmails,
     BackgroundWebhookDispatcher dispatcher,
-    IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
     ILogger<BackgroundServicesController> logger) : ControllerBase
 {
@@ -81,18 +80,8 @@ public sealed class BackgroundServicesController(
         if(payload.ValueKind!=JsonValueKind.Object||!payload.TryGetProperty("email",out var emailValue)||string.IsNullOrWhiteSpace(emailValue.GetString()))return BadRequest(new{message="A recipient email is required."});
         if(await dndEmails.IsSuppressedAsync(emailValue.GetString()!,cancellationToken))return Conflict(new{message="This recipient has unsubscribed and is blocked from marketing emails."});
         var enriched=JsonNode.Parse(payload.GetRawText())!.AsObject();
-        var portalBase=(configuration["Unsubscribe:ServiceBaseUrl"]??"http://localhost:5090").TrimEnd('/');
-        var portalKey=configuration["Unsubscribe:ApiKey"];
-        if(!string.IsNullOrWhiteSpace(portalKey))
-        {
-            var client=httpClientFactory.CreateClient("background-webhooks");
-            using var request=new HttpRequestMessage(HttpMethod.Post,$"{portalBase}/api/links");
-            request.Headers.Add("X-Unsubscribe-Api-Key",portalKey);
-            request.Content=JsonContent.Create(new{email=emailValue.GetString(),prospectId=enriched["id"]?.GetValue<long?>()});
-            using var response=await client.SendAsync(request,cancellationToken);response.EnsureSuccessStatusCode();
-            var link=await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);
-            enriched["unsubscribeUrl"]=link?["unsubscribeUrl"]?.GetValue<string>();
-        }
+        var portalBase=(configuration["Unsubscribe:PublicBaseUrl"]??"https://unsubscribe.ecusa.scalecarepros.com").TrimEnd('/');
+        enriched["unsubscribeUrl"]=$"{portalBase}/";
         using var document=JsonDocument.Parse(enriched.ToJsonString());
         return await Dispatch(BackgroundServicesRepository.SendEmailCode,document.RootElement.Clone(),cancellationToken);
     }

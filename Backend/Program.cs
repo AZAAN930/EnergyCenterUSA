@@ -59,6 +59,14 @@ builder.Services.AddRateLimiter(options =>
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));
+    options.AddPolicy("public-unsubscribe", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
 });
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -118,11 +126,16 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseCors("Frontend");
 app.UseRateLimiter();
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<LeadPulseHub>("/hubs/leads");
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
+app.MapGet("/", (IWebHostEnvironment environment) =>
+    Results.File(
+        Path.Combine(environment.WebRootPath, "unsubscribe", "index.html"),
+        "text/html; charset=utf-8"));
 
 app.MapOpenApi();
 app.MapScalarApiReference("/scalar", options => options
