@@ -37,6 +37,18 @@ Run the SQL Server schema on a new, empty `ECUSA` database in SSMS or with `sqlc
 sqlcmd -S .\SQLEXPRESS -d ECUSA -E -b -i .\Database\001_sqlserver_full.sql
 ```
 
+For an existing database, add the Offers module and table once:
+
+```powershell
+sqlcmd -S .\SQLEXPRESS -d ECUSA -E -b -i .\Database\002_offers.sql
+```
+
+Add the compliance approval workflow to an existing database:
+
+```powershell
+sqlcmd -S .\SQLEXPRESS -d ECUSA -E -b -i .\Database\003_offer_approvals.sql
+```
+
 The script creates all application schemas, tables, keys, indexes, audit triggers,
 and the durable SQL Server event outbox used by SignalR.
 
@@ -55,6 +67,13 @@ Endpoints:
 - `PUT /api/background-services` (Super Admin only; updates both webhook destinations)
 - `POST /api/background-services/scraper/dispatch` (Scraper module access; proxies a scraper request)
 - `POST /api/background-services/send-email/dispatch` (Prospects module access; proxies an email workflow request)
+- `GET /api/offers` (Offers module access; lists reusable email offers)
+- `POST /api/offers` (Offers module access; creates an email offer)
+- `PATCH /api/offers/{id}/status` (Offers module access; activates or deactivates an offer)
+- `PUT /api/offers/{id}` (Offers module access; updates an email offer)
+- `DELETE /api/offers/{id}` (Offers module access; permanently deletes an offer)
+- `GET /api/offer-approvals/pending` (Offer Approvals access; lists offers awaiting compliance)
+- `POST /api/offer-approvals/{id}/review` (Offer Approvals access; approves or rejects with a reason)
 - `/hubs/leads` (authenticated SignalR hub for module-scoped LeadPulse events)
 
 Interactive API documentation is available at `/scalar`.

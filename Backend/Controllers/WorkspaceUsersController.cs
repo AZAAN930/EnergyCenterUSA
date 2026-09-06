@@ -17,7 +17,7 @@ namespace Backend.Controllers;
 public sealed partial class WorkspaceUsersController(WorkspaceUsersRepository repository) : ControllerBase
 {
     private static readonly string[] AllModules =
-        ["live_feed", "prospects", "scraper", "activity_logs", "settings"];
+        ["live_feed", "prospects", "offers", "offer_approvals", "scraper", "activity_logs", "settings"];
     private static readonly HashSet<string> AllowedRoles =
         ["super_admin", "admin", "manager", "agent", "viewer"];
     private static readonly HashSet<string> AllowedModules = new(AllModules);

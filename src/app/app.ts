@@ -13,17 +13,20 @@ import {
   BackgroundServicesService,
 } from './background-services.service';
 import { ApiLiveFeedRecord, LiveFeedService } from './live-feed.service';
+import { DndEmail, DndEmailsService } from './dnd-emails.service';
 import { LeadPulseEvent, LeadPulseService } from './lead-pulse.service';
+import { Offer, OffersService } from './offers.service';
 import { ApiProspect, ProspectsService } from './prospects.service';
 import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
 
-type Page = 'live-feed' | 'prospects' | 'scraper' | 'activity-logs' | 'settings';
+type Page = 'live-feed' | 'prospects' | 'dnd-emails' | 'offers' | 'scraper' | 'activity-logs' | 'settings';
 type ScraperTab = 'single' | 'bulk' | 'scheduled';
 type ProspectStatus = string;
 type LeadSearchField = 'id' | 'name' | 'zipcode';
 type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
 type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
-type UserModule = 'Live Feed' | 'Prospects' | 'Scraper' | 'Activity Logs' | 'Settings';
+type UserModule = 'Live Feed' | 'Prospects' | 'Offers' | 'Offer Approvals' | 'Scraper' | 'Activity Logs' | 'Settings';
+type OffersTab = 'library' | 'pending-approvals';
 type SettingsTab = 'general' | 'notifications' | 'account' | 'users' | 'background-services';
 
 interface LeadFeedRow {
@@ -108,6 +111,8 @@ interface ProspectDateFilters {
 export class App {
   protected readonly auth = inject(AuthService);
   private readonly prospectsApi = inject(ProspectsService);
+  private readonly dndEmailsApi = inject(DndEmailsService);
+  private readonly offersApi = inject(OffersService);
   private readonly liveFeedApi = inject(LiveFeedService);
   private readonly activityLogsApi = inject(ActivityLogsService);
   private readonly workspaceUsersApi = inject(WorkspaceUsersService);
@@ -201,6 +206,27 @@ export class App {
   protected readonly addUserRole = signal<UserRole>('Agent');
   protected readonly addUserStatus = signal<UserAccountStatus>('Active');
   protected readonly addUserModules = signal<UserModule[]>(['Live Feed', 'Prospects']);
+  protected readonly offers = signal<Offer[]>([]);
+  protected readonly dndEmails = signal<DndEmail[]>([]);
+  protected readonly dndEmailsLoading = signal(false);
+  protected readonly offersTab = signal<OffersTab>('library');
+  protected readonly pendingOffers = signal<Offer[]>([]);
+  protected readonly pendingOffersLoading = signal(false);
+  protected readonly reviewOffer = signal<Offer | null>(null);
+  protected readonly reviewDecision = signal<'approve' | 'reject'>('approve');
+  protected readonly reviewReason = signal('');
+  protected readonly reviewSaving = signal(false);
+  protected readonly offersLoading = signal(false);
+  protected readonly offersError = signal('');
+  protected readonly offerComposerOpen = signal(false);
+  protected readonly editingOfferId = signal<number | null>(null);
+  protected readonly offerMenuId = signal<number | null>(null);
+  protected readonly offerName = signal('');
+  protected readonly offerSubject = signal('');
+  protected readonly offerBody = signal('');
+  protected readonly offerSaving = signal(false);
+  protected readonly togglingOfferId = signal<number | null>(null);
+  protected readonly deletingOfferId = signal<number | null>(null);
   protected readonly addUserSaving = signal(false);
   protected readonly addUserError = signal('');
   protected readonly userEditorSaving = signal(false);
@@ -221,6 +247,8 @@ export class App {
   protected readonly availableUserModules: UserModule[] = [
     'Live Feed',
     'Prospects',
+    'Offers',
+    'Offer Approvals',
     'Scraper',
     'Activity Logs',
     'Settings',
@@ -467,6 +495,8 @@ export class App {
     const moduleCodes: Record<UserModule, string> = {
       'Live Feed': 'live_feed',
       Prospects: 'prospects',
+      Offers: 'offers',
+      'Offer Approvals': 'offer_approvals',
       Scraper: 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
@@ -478,6 +508,8 @@ export class App {
     const pageModules: Record<Page, UserModule> = {
       'live-feed': 'Live Feed',
       prospects: 'Prospects',
+      'dnd-emails': 'Prospects',
+      offers: 'Offers',
       scraper: 'Scraper',
       'activity-logs': 'Activity Logs',
       settings: 'Settings',
@@ -486,7 +518,7 @@ export class App {
   }
 
   private firstAccessiblePage(): Page {
-    const pages: Page[] = ['live-feed', 'prospects', 'scraper', 'activity-logs', 'settings'];
+    const pages: Page[] = ['live-feed', 'prospects', 'dnd-emails', 'offers', 'scraper', 'activity-logs', 'settings'];
     return pages.find((page) => this.canAccessPage(page)) ?? 'live-feed';
   }
 
@@ -494,6 +526,8 @@ export class App {
     const requests: Promise<void>[] = [];
     if (this.hasModule('Prospects')) requests.push(this.loadProspects());
     if (this.hasModule('Live Feed')) requests.push(this.loadLiveFeed());
+    if (this.hasModule('Offers')) requests.push(this.loadOffers());
+    if (this.hasModule('Offer Approvals')) requests.push(this.loadPendingOffers());
     if (!this.canAccessPage(this.activePage())) this.activePage.set(this.firstAccessiblePage());
     await Promise.all(requests);
   }
@@ -510,6 +544,8 @@ export class App {
     this.mobileMenuOpen.set(false);
     this.notificationPanelOpen.set(false);
     if (page === 'activity-logs') void this.loadActivityLogs();
+    if (page === 'offers') void this.loadOffers();
+    if (page === 'dnd-emails') void this.loadDndEmails();
     if (page === 'settings') this.settingsTab.set('general');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -1107,6 +1143,8 @@ export class App {
     const codes: Record<UserModule, string> = {
       'Live Feed': 'live_feed',
       Prospects: 'prospects',
+      Offers: 'offers',
+      'Offer Approvals': 'offer_approvals',
       Scraper: 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
@@ -1118,7 +1156,7 @@ export class App {
     if (role === 'Super Admin' || role === 'Administrator') {
       return [...this.availableUserModules];
     }
-    if (role === 'Manager') return ['Live Feed', 'Prospects', 'Scraper', 'Activity Logs'];
+    if (role === 'Manager') return ['Live Feed', 'Prospects', 'Offers', 'Scraper', 'Activity Logs'];
     return ['Live Feed', 'Prospects'];
   }
 
@@ -1225,6 +1263,8 @@ export class App {
     const moduleLabels: Record<string, UserModule> = {
       live_feed: 'Live Feed',
       prospects: 'Prospects',
+      offers: 'Offers',
+      offer_approvals: 'Offer Approvals',
       scraper: 'Scraper',
       activity_logs: 'Activity Logs',
       settings: 'Settings',
@@ -1266,6 +1306,173 @@ export class App {
     } finally {
       this.activityLogsLoading.set(false);
     }
+  }
+
+  protected async loadOffers(): Promise<void> {
+    if (!this.auth.user() || !this.hasModule('Offers')) return;
+    this.offersLoading.set(true);
+    this.offersError.set('');
+    try {
+      this.offers.set(await this.offersApi.getAll());
+    } catch {
+      this.offers.set([]);
+      this.offersError.set('Offers could not be loaded. Run the offers database migration and restart the backend.');
+    } finally {
+      this.offersLoading.set(false);
+    }
+  }
+
+  protected setOffersTab(tab: OffersTab): void {
+    if (tab === 'pending-approvals' && !this.hasModule('Offer Approvals')) return;
+    this.offersTab.set(tab);
+    this.offerMenuId.set(null);
+    if (tab === 'pending-approvals') void this.loadPendingOffers();
+  }
+
+  protected async loadPendingOffers(): Promise<void> {
+    if (!this.auth.user() || !this.hasModule('Offer Approvals')) return;
+    this.pendingOffersLoading.set(true);
+    try {
+      this.pendingOffers.set(await this.offersApi.getPendingApprovals());
+    } catch {
+      this.showToast('Pending approvals could not be loaded');
+    } finally {
+      this.pendingOffersLoading.set(false);
+    }
+  }
+
+  protected openOfferReview(offer: Offer, decision: 'approve' | 'reject'): void {
+    this.reviewOffer.set(offer);
+    this.reviewDecision.set(decision);
+    this.reviewReason.set('');
+  }
+
+  protected closeOfferReview(): void {
+    if (!this.reviewSaving()) this.reviewOffer.set(null);
+  }
+
+  protected async submitOfferReview(): Promise<void> {
+    const offer = this.reviewOffer();
+    const reason = this.reviewReason().trim();
+    if (!offer || !reason || this.reviewSaving()) {
+      if (!reason) this.showToast('A compliance reason is required');
+      return;
+    }
+    this.reviewSaving.set(true);
+    try {
+      const approved = this.reviewDecision() === 'approve';
+      const updated = await this.offersApi.review(offer.id, approved, reason);
+      this.pendingOffers.update((items) => items.filter((item) => item.id !== offer.id));
+      this.offers.update((items) => items.map((item) => item.id === updated.id ? updated : item));
+      this.reviewOffer.set(null);
+      this.showToast(`${offer.name} ${approved ? 'approved' : 'rejected'}`);
+    } catch {
+      this.showToast('The compliance decision could not be saved');
+    } finally {
+      this.reviewSaving.set(false);
+    }
+  }
+
+  protected openOfferComposer(): void {
+    this.editingOfferId.set(null);
+    this.offerName.set('');
+    this.offerSubject.set('');
+    this.offerBody.set('');
+    this.offersError.set('');
+    this.offerComposerOpen.set(true);
+  }
+
+  protected closeOfferComposer(): void {
+    if (!this.offerSaving()) {
+      this.offerComposerOpen.set(false);
+      this.editingOfferId.set(null);
+    }
+  }
+
+  protected editOffer(offer: Offer): void {
+    this.editingOfferId.set(offer.id);
+    this.offerName.set(offer.name);
+    this.offerSubject.set(offer.emailSubject);
+    this.offerBody.set(offer.emailBody);
+    this.offersError.set('');
+    this.offerMenuId.set(null);
+    this.offerComposerOpen.set(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  protected toggleOfferMenu(id: number): void {
+    this.offerMenuId.update((current) => current === id ? null : id);
+  }
+
+  protected async createOffer(): Promise<void> {
+    const name = this.offerName().trim();
+    const subject = this.offerSubject().trim();
+    const body = this.offerBody().trim();
+    if (!name || !subject || !body) {
+      this.offersError.set('Offer name, email subject, and email body are required.');
+      return;
+    }
+    this.offerSaving.set(true);
+    this.offersError.set('');
+    try {
+      const editingId = this.editingOfferId();
+      const offer = editingId === null
+        ? await this.offersApi.create(name, subject, body)
+        : await this.offersApi.update(editingId, name, subject, body);
+      this.offers.update((items) => editingId === null
+        ? [offer, ...items]
+        : items.map((item) => item.id === offer.id ? offer : item));
+      this.offerComposerOpen.set(false);
+      this.editingOfferId.set(null);
+      this.showToast(`Offer “${offer.name}” ${editingId === null ? 'created' : 'updated'}`);
+      if (this.hasModule('Offer Approvals')) void this.loadPendingOffers();
+    } catch {
+      this.offersError.set('The offer could not be created. Please try again.');
+    } finally {
+      this.offerSaving.set(false);
+    }
+  }
+
+  protected async toggleOffer(offer: Offer): Promise<void> {
+    if (offer.approvalStatus !== 'Approved') {
+      this.showToast('Only approved offers can be activated');
+      return;
+    }
+    if (this.togglingOfferId() !== null) return;
+    this.togglingOfferId.set(offer.id);
+    try {
+      const updated = await this.offersApi.setActive(offer.id, !offer.isActive);
+      this.offers.update((items) => items.map((item) => item.id === updated.id ? updated : item));
+      this.showToast(`${updated.name} is now ${updated.isActive ? 'active' : 'inactive'}`);
+    } catch {
+      this.showToast('Offer status could not be updated');
+    } finally {
+      this.togglingOfferId.set(null);
+    }
+  }
+
+  protected async deleteOffer(offer: Offer): Promise<void> {
+    this.offerMenuId.set(null);
+    if (!window.confirm(`Delete “${offer.name}”? This action cannot be undone.`)) return;
+    this.deletingOfferId.set(offer.id);
+    try {
+      await this.offersApi.delete(offer.id);
+      this.offers.update((items) => items.filter((item) => item.id !== offer.id));
+      if (this.editingOfferId() === offer.id) this.closeOfferComposer();
+      this.showToast(`Offer “${offer.name}” deleted`);
+    } catch {
+      this.showToast('Offer could not be deleted');
+    } finally {
+      this.deletingOfferId.set(null);
+    }
+  }
+
+  protected async loadDndEmails(): Promise<void> {
+    if (!this.auth.user()) return;
+    this.dndEmailsLoading.set(true);
+    try { this.dndEmails.set(await this.dndEmailsApi.getAll()); }
+    catch { this.dndEmails.set([]); this.showToast('DND emails could not be loaded'); }
+    finally { this.dndEmailsLoading.set(false); }
   }
 
   private async loadProspects(): Promise<void> {

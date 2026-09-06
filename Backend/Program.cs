@@ -22,6 +22,8 @@ var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ECUSA.Frontend";
 builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<ProspectsRepository>();
+builder.Services.AddScoped<OffersRepository>();
+builder.Services.AddScoped<DndEmailsRepository>();
 builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddScoped<ActivityLogsRepository>();
 builder.Services.AddScoped<WorkspaceUsersRepository>();
@@ -100,7 +102,7 @@ builder.Services.AddAuthorization(options =>
         && (context.User.IsInRole("super_admin")
             || context.User.HasClaim("module", "prospects")
             || context.User.HasClaim("module", "live_feed"))));
-    foreach (var module in new[] { "live_feed", "prospects", "scraper", "activity_logs", "settings" })
+    foreach (var module in new[] { "live_feed", "prospects", "offers", "offer_approvals", "scraper", "activity_logs", "settings" })
     {
         options.AddPolicy($"module:{module}", policy => policy.RequireAssertion(context =>
             !string.Equals(
