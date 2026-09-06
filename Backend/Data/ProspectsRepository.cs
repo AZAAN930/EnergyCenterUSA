@@ -43,7 +43,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
         const string sql="""
             SELECT id,display_id,name,type,phone,email,address,zipcode,status,created_at,updated_at,email_subject,email_body,COUNT_BIG(*) OVER()
             FROM lead_management.prospects
-            WHERE (@status IS NULL OR status=@status) AND (@type IS NULL OR type=@type)
+            WHERE email_opted_out=0 AND (@status IS NULL OR status=@status) AND (@type IS NULL OR type=@type)
               AND (@search IS NULL OR (@field='id' AND (display_id LIKE @search OR CONVERT(varchar(30),id) LIKE @search)) OR (@field='name' AND name LIKE @search) OR (@field='zipcode' AND zipcode LIKE @search))
               AND (@cf IS NULL OR created_at>=@cf) AND (@ct IS NULL OR created_at<DATEADD(day,1,@ct)) AND (@uf IS NULL OR updated_at>=@uf) AND (@ut IS NULL OR updated_at<DATEADD(day,1,@ut))
             ORDER BY created_at DESC,id DESC OFFSET ((@page-1)*@size) ROWS FETCH NEXT @size ROWS ONLY;

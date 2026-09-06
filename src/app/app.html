@@ -124,6 +124,24 @@
         <span class="nav-text">Prospects</span>
       </button>
       }
+      @if (hasModule('Prospects')) {
+      <button class="nav-item" [class.active]="activePage() === 'dnd-emails'" (click)="navigateTo('dnd-emails')" title="DND Emails">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 7l8 6 8-6M5 19 19 5" /></svg><span class="nav-text">DND Emails</span>
+      </button>
+      }
+      @if (hasModule('Offers')) {
+      <button
+        class="nav-item"
+        [class.active]="activePage() === 'offers'"
+        (click)="navigateTo('offers')"
+        title="Offers"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
+        </svg>
+        <span class="nav-text">Offers</span>
+      </button>
+      }
       @if (hasModule('Scraper')) {
       <button
         class="nav-item"
@@ -192,7 +210,10 @@
     ></button>
   }
 
-  <main [class.sidebar-is-collapsed]="sidebarCollapsed()">
+  <main
+    [class.sidebar-is-collapsed]="sidebarCollapsed()"
+    [class.keep-topbar-space]="activePage() === 'live-feed' || activePage() === 'prospects'"
+  >
     <header class="topbar">
       <button
         class="topbar-button mobile-menu-toggle"
@@ -415,7 +436,7 @@
                       <td [attr.data-tooltip]="lead.name">
                         <span class="person-cell"
                           ><i>{{ lead.name.slice(0, 1) }}</i
-                          >{{ lead.name }}</span
+                          ><span class="person-name">{{ lead.name }}</span></span
                         >
                       </td>
                       <td [attr.data-tooltip]="lead.type">
@@ -512,6 +533,146 @@
               </div>
             </div>
           </section>
+        }
+
+        @case ('dnd-emails') {
+          <section class="page-heading"><div><span class="eyebrow">Email suppression</span><h1>DND Emails</h1><p>Recipients who must not receive marketing emails.</p></div><button class="secondary-button" type="button" (click)="loadDndEmails()">Refresh</button></section>
+          <section class="data-card"><div class="data-card-title"><div><h2>Unsubscribed Emails</h2><p>{{ dndEmails().length }} active email suppressions.</p></div></div><div class="table-scroll"><table class="activity-table dnd-table"><thead><tr><th>Email</th><th>Lead ID</th><th>Name</th><th>Source</th><th>Reason</th><th>Unsubscribed</th></tr></thead><tbody>
+            @if(dndEmailsLoading()){<tr><td colspan="6" class="empty-table"><span class="table-loader"></span> Loading DND emails...</td></tr>}@else{@for(item of dndEmails();track item.id){<tr><td><strong>{{item.email}}</strong></td><td>{{item.prospectDisplayId||'—'}}</td><td>{{item.prospectName||'—'}}</td><td>{{item.source}}</td><td>{{item.reason||'—'}}</td><td>{{item.unsubscribedAt|date:'MMM d, y, h:mm a'}}</td></tr>}@empty{<tr><td colspan="6" class="empty-table">No unsubscribed email addresses.</td></tr>}}
+          </tbody></table></div></section>
+        }
+
+        @case ('offers') {
+          <section class="page-heading offers-heading">
+            <div>
+              <span class="eyebrow">Email templates</span>
+              <h1>Offers</h1>
+              <p>Create reusable email offers and control which ones are active.</p>
+            </div>
+            <button class="primary-button" type="button" (click)="openOfferComposer()">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              Create Offer
+            </button>
+          </section>
+
+          <div class="offers-tabs" role="tablist" aria-label="Offers sections">
+            <button type="button" role="tab" [class.active]="offersTab() === 'library'" [attr.aria-selected]="offersTab() === 'library'" (click)="setOffersTab('library')">Offer Library</button>
+            @if (hasModule('Offer Approvals')) {
+              <button type="button" role="tab" [class.active]="offersTab() === 'pending-approvals'" [attr.aria-selected]="offersTab() === 'pending-approvals'" (click)="setOffersTab('pending-approvals')">
+                Pending Approvals <span>{{ pendingOffers().length }}</span>
+              </button>
+            }
+          </div>
+
+          @if (offersTab() === 'library') {
+          @if (offerComposerOpen()) {
+            <section class="data-card offer-composer">
+              <div class="data-card-title">
+                <div><h2>{{ editingOfferId() === null ? 'New Email Offer' : 'Edit Email Offer' }}</h2><p>{{ editingOfferId() === null ? 'Build a template your team can reuse.' : 'Update this reusable email template.' }}</p></div>
+                <button class="modal-close" type="button" (click)="closeOfferComposer()" aria-label="Close offer form">×</button>
+              </div>
+              <form class="offer-form" (ngSubmit)="createOffer()">
+                <label><span>Offer name</span><input name="offerName" maxlength="200" placeholder="Example: Summer Solar Savings" [ngModel]="offerName()" (ngModelChange)="offerName.set($event)" /></label>
+                <label><span>Email subject</span><input name="offerSubject" maxlength="500" placeholder="Save on your energy bill this summer" [ngModel]="offerSubject()" (ngModelChange)="offerSubject.set($event)" /></label>
+                <label class="offer-body-field"><span>Email body</span><textarea name="offerBody" rows="10" placeholder="Write the offer email here..." [ngModel]="offerBody()" (ngModelChange)="offerBody.set($event)"></textarea></label>
+                @if (offersError()) { <p class="form-error" role="alert">{{ offersError() }}</p> }
+                <div class="offer-form-actions">
+                  <button class="secondary-button" type="button" (click)="closeOfferComposer()">Cancel</button>
+                  <button class="primary-button" type="submit" [disabled]="offerSaving()">
+                    @if (offerSaving()) { <span class="button-spinner"></span> Saving... } @else { {{ editingOfferId() === null ? 'Create Offer' : 'Save Changes' }} }
+                  </button>
+                </div>
+              </form>
+            </section>
+          }
+
+          <section class="data-card offers-list-card">
+            <div class="data-card-title">
+              <div><h2>Offer Library</h2><p>{{ offers().length }} email offers available in this workspace.</p></div>
+              <button class="refresh-button" type="button" (click)="loadOffers()" [disabled]="offersLoading()" aria-label="Refresh Offers" title="Refresh Offers">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+              </button>
+            </div>
+            <div class="offer-list">
+              @if (offersLoading()) {
+                <div class="offer-empty"><span class="table-loader"></span> Loading offers...</div>
+              } @else {
+                @for (offer of offers(); track offer.id) {
+                  <article class="offer-row" [class.offer-inactive]="!offer.isActive">
+                    <div class="offer-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 7l8 6 8-6" /></svg></div>
+                    <div class="offer-copy">
+                      <div><h3>{{ offer.name }}</h3><span class="offer-state" [class.active]="offer.isActive">{{ offer.isActive ? 'Active' : 'Inactive' }}</span></div>
+                      <span class="approval-badge" [class.approved]="offer.approvalStatus === 'Approved'" [class.rejected]="offer.approvalStatus === 'Rejected'">{{ offer.approvalStatus }}</span>
+                      <strong>{{ offer.emailSubject }}</strong>
+                      <p>{{ offer.emailBody }}</p>
+                      <small>Created by {{ offer.createdBy }} · {{ offer.createdAt | date: 'MMM d, y, h:mm a' }}</small>
+                      @if (offer.reviewedBy) { <small class="review-summary">Reviewed by {{ offer.reviewedBy }} · {{ offer.reviewedAt | date: 'MMM d, y, h:mm a' }} — {{ offer.reviewReason }}</small> }
+                    </div>
+                    <div class="offer-actions">
+                      <button class="switch-control" type="button" role="switch" [attr.aria-checked]="offer.isActive" [attr.aria-label]="(offer.isActive ? 'Deactivate ' : 'Activate ') + offer.name" [class.on]="offer.isActive" [disabled]="togglingOfferId() === offer.id || offer.approvalStatus !== 'Approved'" [title]="offer.approvalStatus === 'Approved' ? 'Change active status' : 'Compliance approval required'" (click)="toggleOffer(offer)"><span></span></button>
+                      <div class="offer-menu-wrap">
+                        <button class="offer-menu-button" type="button" aria-label="Offer actions" [attr.aria-expanded]="offerMenuId() === offer.id" (click)="toggleOfferMenu(offer.id)">
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                        </button>
+                        @if (offerMenuId() === offer.id) {
+                          <div class="offer-action-menu">
+                            <button type="button" (click)="editOffer(offer)">
+                              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg>
+                              Edit
+                            </button>
+                            <button class="danger" type="button" [disabled]="deletingOfferId() === offer.id" (click)="deleteOffer(offer)">
+                              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6M10 11v6M14 11v6" /></svg>
+                              Delete
+                            </button>
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  </article>
+                } @empty {
+                  <div class="offer-empty">
+                    @if (offersError()) { {{ offersError() }} } @else { No offers yet. Create your first reusable email offer. }
+                  </div>
+                }
+              }
+            </div>
+          </section>
+          } @else {
+            <section class="data-card pending-approvals-card">
+              <div class="data-card-title">
+                <div><h2>Pending Approvals</h2><p>Review new and updated offers before they can be activated.</p></div>
+                <button class="refresh-button" type="button" (click)="loadPendingOffers()" [disabled]="pendingOffersLoading()" aria-label="Refresh Pending Approvals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg></button>
+              </div>
+              <div class="approval-list">
+                @if (pendingOffersLoading()) {
+                  <div class="offer-empty"><span class="table-loader"></span> Loading pending approvals...</div>
+                } @else {
+                  @for (offer of pendingOffers(); track offer.id) {
+                    <article class="approval-card">
+                      <header><div><span class="approval-badge">Pending</span><h3>{{ offer.name }}</h3></div><time>{{ offer.createdAt | date: 'MMM d, y, h:mm a' }}</time></header>
+                      <dl><div><dt>Created by</dt><dd>{{ offer.createdBy }}</dd></div><div><dt>Email subject</dt><dd>{{ offer.emailSubject }}</dd></div></dl>
+                      <section><span>Email body</span><p>{{ offer.emailBody }}</p></section>
+                      <footer>
+                        <button class="reject-button" type="button" (click)="openOfferReview(offer, 'reject')">Reject</button>
+                        <button class="approve-button" type="button" (click)="openOfferReview(offer, 'approve')">Approve</button>
+                      </footer>
+                    </article>
+                  } @empty { <div class="offer-empty">No offers are waiting for compliance approval.</div> }
+                }
+              </div>
+            </section>
+          }
+
+          @if (reviewOffer()) {
+            <div class="modal-backdrop" (click)="closeOfferReview()">
+              <section class="review-dialog" role="dialog" aria-modal="true" aria-labelledby="review-title" (click)="$event.stopPropagation()">
+                <header><div><span class="eyebrow">Compliance decision</span><h2 id="review-title">{{ reviewDecision() === 'approve' ? 'Approve' : 'Reject' }} {{ reviewOffer()!.name }}</h2></div><button class="modal-close" type="button" (click)="closeOfferReview()" aria-label="Close">×</button></header>
+                <p>This decision and your reason will be saved with your name and the current date and time.</p>
+                <label><span>Reason</span><textarea rows="5" maxlength="1000" placeholder="Explain the compliance decision..." [ngModel]="reviewReason()" (ngModelChange)="reviewReason.set($event)"></textarea></label>
+                <footer><button class="secondary-button" type="button" (click)="closeOfferReview()">Cancel</button><button [class]="reviewDecision() === 'approve' ? 'approve-button' : 'reject-button'" type="button" [disabled]="reviewSaving() || !reviewReason().trim()" (click)="submitOfferReview()">{{ reviewSaving() ? 'Saving...' : reviewDecision() === 'approve' ? 'Approve Offer' : 'Reject Offer' }}</button></footer>
+              </section>
+            </div>
+          }
         }
 
         @case ('prospects') {
