@@ -6,19 +6,48 @@ namespace Backend.Data;
 
 public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<ProspectsRepository> logger)
 {
+    private const string IdempotencyIndexName = "UX_prospects_idempotency_key";
     private const string Columns = "id,display_id,name,type,phone,email,address,zipcode,status,created_at,updated_at,email_subject,email_body";
 
-    public async Task<ProspectResponse> CreateAsync(CreateProspectRequest request, string actor, CancellationToken token)
+    public async Task<(ProspectResponse Prospect, bool Created)> CreateAsync(
+        CreateProspectRequest request,
+        string actor,
+        string? idempotencyKey,
+        CancellationToken token)
     {
+        if (idempotencyKey is not null)
+        {
+            var existing = await GetByIdempotencyKeyAsync(idempotencyKey, token);
+            if (existing is not null) return (existing, false);
+        }
+
         const string sql = """
             EXEC sys.sp_set_session_context @key=N'app.actor', @value=@actor;
-            INSERT INTO lead_management.prospects(name,type,phone,email,address,zipcode,status)
-            VALUES(@name,@type,NULLIF(LTRIM(RTRIM(@phone)),''),NULLIF(LTRIM(RTRIM(@email)),''),NULLIF(LTRIM(RTRIM(@address)),''),NULLIF(LTRIM(RTRIM(@zipcode)),''),@status);
+            INSERT INTO lead_management.prospects(name,type,phone,email,address,zipcode,status,idempotency_key)
+            VALUES(@name,@type,NULLIF(LTRIM(RTRIM(@phone)),''),NULLIF(LTRIM(RTRIM(@email)),''),NULLIF(LTRIM(RTRIM(@address)),''),NULLIF(LTRIM(RTRIM(@zipcode)),''),@status,@idempotencyKey);
             SELECT id,display_id,name,type,phone,email,address,zipcode,status,created_at,updated_at,email_subject,email_body FROM lead_management.prospects WHERE id=CONVERT(bigint,SCOPE_IDENTITY());
             """;
-        await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(sql,c);
-        Add(cmd,"@actor",actor); Add(cmd,"@name",request.Name.Trim()); Add(cmd,"@type",request.Type.Trim()); Add(cmd,"@phone",request.Phone); Add(cmd,"@email",request.Email); Add(cmd,"@address",request.Address); Add(cmd,"@zipcode",request.Zipcode); Add(cmd,"@status",request.Status?.Trim() ?? "Queued");
-        await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException("SQL Server did not return the created prospect."); return Read(r);
+        try
+        {
+            await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(sql,c);
+            Add(cmd,"@actor",actor); Add(cmd,"@name",request.Name.Trim()); Add(cmd,"@type",request.Type.Trim()); Add(cmd,"@phone",request.Phone); Add(cmd,"@email",request.Email); Add(cmd,"@address",request.Address); Add(cmd,"@zipcode",request.Zipcode); Add(cmd,"@status",request.Status?.Trim() ?? "Queued");
+            cmd.Parameters.Add("@idempotencyKey", SqlDbType.VarChar, 128).Value = (object?)idempotencyKey ?? DBNull.Value;
+            await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException("SQL Server did not return the created prospect."); return (Read(r), true);
+        }
+        catch (SqlException ex) when (idempotencyKey is not null && IsIdempotencyKeyConflict(ex))
+        {
+            var existing = await GetByIdempotencyKeyAsync(idempotencyKey, token);
+            return existing is null
+                ? throw new InvalidOperationException("The idempotent prospect insert conflicted, but the existing prospect could not be read.", ex)
+                : (existing, false);
+        }
+    }
+
+    public async Task<ProspectResponse?> GetByIdempotencyKeyAsync(string idempotencyKey, CancellationToken token)
+    {
+        await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand($"SELECT {Columns} FROM lead_management.prospects WHERE idempotency_key=@idempotencyKey",c);
+        cmd.Parameters.Add("@idempotencyKey", SqlDbType.VarChar, 128).Value=idempotencyKey;
+        await using var r=await cmd.ExecuteReaderAsync(token); return await r.ReadAsync(token)?Read(r):null;
     }
 
     public async Task<ProspectResponse?> UpdateStatusAsync(long id,string status,string actor,CancellationToken token)
@@ -53,5 +82,9 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
     }
 
     private static void Add(SqlCommand c,string n,object? v)=>c.Parameters.AddWithValue(n,v??DBNull.Value);
+    private static bool IsIdempotencyKeyConflict(SqlException exception) =>
+        exception.Errors.Cast<SqlError>().Any(error =>
+            error.Number is 2601 or 2627
+            && error.Message.Contains(IdempotencyIndexName, StringComparison.OrdinalIgnoreCase));
     private static ProspectResponse Read(SqlDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),r.IsDBNull(4)?null:r.GetString(4),r.IsDBNull(5)?null:r.GetString(5),r.IsDBNull(6)?null:r.GetString(6),r.IsDBNull(7)?null:r.GetString(7),r.GetString(8),r.GetFieldValue<DateTimeOffset>(9),r.GetFieldValue<DateTimeOffset>(10),r.IsDBNull(11)?null:r.GetString(11),r.IsDBNull(12)?null:r.GetString(12));
 }

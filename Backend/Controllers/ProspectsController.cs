@@ -13,12 +13,24 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
 {
     [HttpPost]
     [ProducesResponseType<ProspectResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProspectResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<ProspectResponse>> Create(
         CreateProspectRequest request,
         CancellationToken cancellationToken)
     {
+        string? idempotencyKey = null;
+        if (Request.Headers.TryGetValue("Idempotency-Key", out var idempotencyKeyValues))
+        {
+            if (idempotencyKeyValues.Count != 1 || string.IsNullOrWhiteSpace(idempotencyKeyValues[0]))
+                return BadRequest(new { message = "Idempotency-Key must contain one non-empty value." });
+
+            idempotencyKey = idempotencyKeyValues[0]!.Trim();
+            if (idempotencyKey.Length > 128)
+                return BadRequest(new { message = "Idempotency-Key cannot exceed 128 characters." });
+        }
+
         if (string.IsNullOrWhiteSpace(request.Name))
             return BadRequest(new { message = "Name is required." });
         if (string.IsNullOrWhiteSpace(request.Type))
@@ -42,8 +54,14 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
             Type = request.Type.Trim(),
             Status = request.Status?.Trim()
         };
-        var prospect = await repository.CreateAsync(normalizedRequest, CurrentActor(), cancellationToken);
-        return StatusCode(StatusCodes.Status201Created, prospect);
+        var result = await repository.CreateAsync(
+            normalizedRequest,
+            CurrentActor(),
+            idempotencyKey,
+            cancellationToken);
+        return result.Created
+            ? StatusCode(StatusCodes.Status201Created, result.Prospect)
+            : Ok(result.Prospect);
     }
 
     [HttpGet]
