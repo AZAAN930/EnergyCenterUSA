@@ -19,6 +19,23 @@ export interface LeadPulseEvent<TRecord> {
   record: TRecord;
 }
 
+export interface LeadSearchJobProgressEvent {
+  eventId: string;
+  eventType: 'LeadSearchJobProgress';
+  occurredAt: string;
+  jobId: string;
+  status: string;
+  targetLeads: number;
+  verifiedLeads: number;
+  reservedLeads: number;
+  deliveredLeads: number;
+  serperRequests: number;
+  currentZip: string | null;
+  totalZips: number;
+  exhaustedZips: number;
+  failureSummary: string | null;
+}
+
 export type LeadPulseConnectionState =
   | 'disconnected'
   | 'connecting'
@@ -31,6 +48,7 @@ export class LeadPulseService {
   private readonly prospectCreatedSubject = new Subject<LeadPulseEvent<ApiProspect>>();
   private readonly liveFeedChangedSubject = new Subject<LeadPulseEvent<ApiLiveFeedRecord>>();
   private readonly connectedSubject = new Subject<void>();
+  private readonly jobProgressSubject = new Subject<LeadSearchJobProgressEvent>();
   private readonly seenEventIds = new Set<string>();
   private readonly seenProspectIds = new Set<number>();
   private readonly seenEventQueue: string[] = [];
@@ -44,6 +62,7 @@ export class LeadPulseService {
   readonly prospectCreated$ = this.prospectCreatedSubject.asObservable();
   readonly liveFeedChanged$ = this.liveFeedChangedSubject.asObservable();
   readonly connected$ = this.connectedSubject.asObservable();
+  readonly jobProgress$ = this.jobProgressSubject.asObservable();
 
   constructor(private readonly auth: AuthService) {}
 
@@ -87,6 +106,8 @@ export class LeadPulseService {
       if (!this.acceptEvent(message.eventId)) return;
       this.liveFeedChangedSubject.next(message);
     });
+    connection.on('LeadSearchJobProgress', (message: LeadSearchJobProgressEvent) =>
+      this.handleJobProgress(message));
     connection.onreconnecting(() => this.connectionState.set('reconnecting'));
     connection.onreconnected(() => {
       this.connectionState.set('connected');
@@ -135,6 +156,11 @@ export class LeadPulseService {
     }
     this.remember(this.seenProspectIds, this.seenProspectQueue, message.recordId);
     return true;
+  }
+
+  private handleJobProgress(message: LeadSearchJobProgressEvent): void {
+    if (!message?.jobId || !this.acceptEvent(message.eventId)) return;
+    this.jobProgressSubject.next(message);
   }
 
   private acceptEvent(eventId: string): boolean {

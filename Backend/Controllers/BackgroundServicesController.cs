@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Backend.Contracts;
 using Backend.Data;
+using Backend.Security;
 using Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -43,7 +44,7 @@ public sealed class BackgroundServicesController(
             return BadRequest(new { message = "Enter a valid HTTP or HTTPS Scraper webhook URL." });
         if (!TryValidateWebhookUrl(request.SendEmailWebhookUrl, out var sendEmailUrl))
             return BadRequest(new { message = "Enter a valid HTTP or HTTPS Send Email webhook URL." });
-        if (!TryCurrentUserId(out var userId)) return Unauthorized();
+        if (!AuthenticatedUserIdentity.TryGetUserId(User, out var userId)) return Unauthorized();
 
         var configuration = await repository.UpdateAsync(
             request with
@@ -62,10 +63,17 @@ public sealed class BackgroundServicesController(
     [ProducesResponseType(StatusCodes.Status502BadGateway)]
     [ProducesResponseType(StatusCodes.Status504GatewayTimeout)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
-    public Task<IActionResult> DispatchScraper(
+    public async Task<IActionResult> DispatchScraper(
         [FromBody] JsonElement payload,
-        CancellationToken cancellationToken) =>
-        Dispatch(BackgroundServicesRepository.ScraperCode, payload, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        if (!TryCurrentUserId(out var userId)) return Unauthorized();
+        var trustedPayload = LeadEngineRequestIdentity.AddAuthenticatedUserId(payload, userId);
+        return await Dispatch(
+            BackgroundServicesRepository.ScraperCode,
+            trustedPayload,
+            cancellationToken);
+    }
 
     [HttpPost("send-email/dispatch")]
     [Authorize(Policy = "module:prospects")]

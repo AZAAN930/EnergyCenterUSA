@@ -35,7 +35,13 @@ Run the SQL Server schema on a new, empty `ECUSA` database in SSMS or with `sqlc
 
 ```powershell
 sqlcmd -S .\SQLEXPRESS -d ECUSA -E -b -i .\Database\001_sqlserver_full.sql
+sqlcmd -S .\SQLEXPRESS -d ECUSA -E -b -i .\Database\005_prospect_idempotency.sql
+sqlcmd -S .\SQLEXPRESS -d ECUSA -E -b -i .\Database\006_lead_chat_ownership.sql
+sqlcmd -S .\SQLEXPRESS -d ECUSA -E -b -i .\Database\007_prospect_normalized_email.sql
 ```
+
+Run every command in order. The API expects both the idempotency and normalized-email
+columns; omitting `005` or `007` makes prospect creation unavailable or unsafe.
 
 For an existing database, add the Offers module and table once:
 
@@ -57,8 +63,9 @@ Endpoints:
 - `POST /api/auth/login` with `{ "identifier": "email-or-username", "password": "..." }`
 - `GET /api/auth/me` with `Authorization: Bearer <token>`
 - `GET /health`
-- `GET /api/prospects?page=1&pageSize=21` (authenticated, paginated; includes `emailSubject` and `emailBody`)
+- `GET /api/prospects?page=1&pageSize=21` (authenticated, paginated; supports exact normalized-email lookup with `searchField=email&search=person@example.com`)
 - `POST /api/prospects` (authenticated; SQL Server generates ID, EC display ID, and timestamps)
+- `POST /api/internal/prospects/duplicates:lookup` (authenticated `module:prospects`; accepts 1–500 emails and returns one ordered normalized-email result per input with backward-compatible `exists`/`matchedRule` fields plus `matchTypes`, containing `existing_prospect`, `email_suppressed`, both, or neither)
 - `PATCH /api/prospects/{id}/status` with any non-empty status, for example `{ "status": "Qualified" }`
 - `PATCH /api/prospects/{id}/email-content` with `{ "emailSubject": "...", "emailBody": "..." }` (plain text or HTML)
 - `GET /api/activity-logs?page=1&pageSize=25` (authenticated; supports `source`, `eventType`, and `search` filters)

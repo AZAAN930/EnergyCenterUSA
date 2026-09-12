@@ -16,6 +16,7 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
     [ProducesResponseType<ProspectResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ProspectResponse>> Create(
         CreateProspectRequest request,
         CancellationToken cancellationToken)
@@ -48,20 +49,52 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
         if (request.Status is not null && string.IsNullOrWhiteSpace(request.Status))
             return BadRequest(new { message = "Status cannot be empty when supplied." });
 
+        string? normalizedEmail;
+        try
+        {
+            normalizedEmail = ProspectEmailNormalizer.Normalize(request.Email);
+        }
+        catch (FormatException exception)
+        {
+            return BadRequest(new { message = exception.Message });
+        }
+
         var normalizedRequest = request with
         {
             Name = request.Name.Trim(),
             Type = request.Type.Trim(),
+            Email = normalizedEmail,
             Status = request.Status?.Trim()
         };
-        var result = await repository.CreateAsync(
-            normalizedRequest,
-            CurrentActor(),
-            idempotencyKey,
-            cancellationToken);
-        return result.Created
-            ? StatusCode(StatusCodes.Status201Created, result.Prospect)
-            : Ok(result.Prospect);
+        try
+        {
+            var result = await repository.CreateAsync(
+                normalizedRequest,
+                CurrentActor(),
+                idempotencyKey,
+                cancellationToken);
+            return result.Created
+                ? StatusCode(StatusCodes.Status201Created, result.Prospect)
+                : Ok(result.Prospect);
+        }
+        catch (ProspectEmailAlreadyExistsException exception)
+        {
+            return Conflict(new
+            {
+                code = "prospect_email_already_exists",
+                message = "A prospect with this email already exists.",
+                normalizedEmail = exception.NormalizedEmail
+            });
+        }
+        catch (ProspectEmailSuppressedException exception)
+        {
+            return Conflict(new
+            {
+                code = "email_suppressed",
+                message = "This email address cannot be added because it is suppressed.",
+                normalizedEmail = exception.NormalizedEmail
+            });
+        }
     }
 
     [HttpGet]
@@ -91,11 +124,24 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
 
         var normalizedSearch = search?.Trim();
         var normalizedSearchField = searchField?.Trim().ToLowerInvariant() ?? "name";
-        if (normalizedSearch?.Length > 200)
+        if (normalizedSearchField == "email" && !string.IsNullOrEmpty(normalizedSearch))
+        {
+            try
+            {
+                normalizedSearch = ProspectEmailNormalizer.Normalize(normalizedSearch);
+            }
+            catch (FormatException exception)
+            {
+                return BadRequest(new { message = exception.Message });
+            }
+        }
+        else if (normalizedSearch?.Length > 200)
+        {
             return BadRequest(new { message = "Search cannot exceed 200 characters." });
+        }
         if (!string.IsNullOrEmpty(normalizedSearch)
-            && normalizedSearchField is not ("id" or "name" or "zipcode"))
-            return BadRequest(new { message = "Search field must be id, name, or zipcode." });
+            && normalizedSearchField is not ("id" or "name" or "zipcode" or "email"))
+            return BadRequest(new { message = "Search field must be id, name, zipcode, or email." });
 
         var result = await repository.GetPageAsync(
             page, pageSize, status, type,

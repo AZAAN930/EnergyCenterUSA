@@ -7,4 +7,5 @@ public interface ILeadPulseClient
     Task ProspectCreated(LeadPulseEvent<ProspectResponse> message);
     Task LiveFeedRecordCreated(LeadPulseEvent<LiveFeedResponse> message);
     Task LiveFeedRecordUpdated(LeadPulseEvent<LiveFeedResponse> message);
+    Task LeadSearchJobProgress(LeadSearchJobProgressEvent message);
 }

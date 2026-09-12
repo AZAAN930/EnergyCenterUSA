@@ -28,9 +28,14 @@ builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddScoped<ActivityLogsRepository>();
 builder.Services.AddScoped<WorkspaceUsersRepository>();
 builder.Services.AddScoped<BackgroundServicesRepository>();
+builder.Services.AddScoped<LeadChatOwnershipRepository>();
 builder.Services.AddScoped<BackgroundWebhookDispatcher>();
+builder.Services.AddScoped<LeadChatServiceClient>();
 builder.Services.AddHttpClient("background-webhooks", client =>
     client.Timeout = TimeSpan.FromSeconds(45));
+builder.Services.AddHttpClient("lead-engine", client =>
+    client.Timeout = TimeSpan.FromSeconds(
+        builder.Configuration.GetValue<int?>("LeadEngine:RequestTimeoutSeconds") ?? 45));
 builder.Services.AddSignalR();
 builder.Services.AddHostedService<LeadPulseSqlServerListener>();
 builder.Services.AddSingleton<JwtTokenService>();
@@ -109,7 +114,8 @@ builder.Services.AddAuthorization(options =>
             StringComparison.OrdinalIgnoreCase)
         && (context.User.IsInRole("super_admin")
             || context.User.HasClaim("module", "prospects")
-            || context.User.HasClaim("module", "live_feed"))));
+            || context.User.HasClaim("module", "live_feed")
+            || context.User.HasClaim("module", "scraper"))));
     foreach (var module in new[] { "live_feed", "prospects", "offers", "offer_approvals", "scraper", "activity_logs", "settings" })
     {
         options.AddPolicy($"module:{module}", policy => policy.RequireAssertion(context =>

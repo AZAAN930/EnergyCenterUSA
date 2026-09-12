@@ -1,0 +1,104 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Backend.Controllers;
+using Backend.Data;
+using Backend.Security;
+using Backend.Services;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+
+namespace Backend.Tests;
+
+public sealed class LeadChatAuthenticationIntegrationTests
+{
+    private const string JwtKey = "integration-test-signing-key-at-least-32-bytes";
+
+    [Fact]
+    public async Task Internal_duplicate_lookup_rejects_unauthenticated_requests()
+    {
+        await using var application = new LeadChatApplication();
+        var response = await application.CreateClient().PostAsJsonAsync(
+            "/api/internal/prospects/duplicates:lookup",
+            new { emails = new[] { "redacted@example.test" } });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Generated_jwt_reaches_lead_chat_controller_through_authentication_middleware()
+    {
+        await using var application = new LeadChatApplication();
+        var client = application.CreateClient();
+        var user = new AuthUser(
+            Guid.NewGuid(),
+            "integration@example.test",
+            "integration-user",
+            "Integration User",
+            ["user"],
+            ["scraper"],
+            false);
+        var token = new JwtTokenService(application.JwtConfiguration).Create(user);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/lead-chat/messages",
+            new
+            {
+                clientMessageId = "integration-message",
+                message = "Find leads",
+                user_id = Guid.NewGuid()
+            });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        using var forwarded = JsonDocument.Parse(application.LeadEngine.RequestBody!);
+        Assert.Equal(user.Id, forwarded.RootElement.GetProperty("user_id").GetGuid());
+    }
+
+    private sealed class LeadChatApplication : WebApplicationFactory<LeadChatController>
+    {
+        internal RejectingLeadEngineHandler LeadEngine { get; } = new();
+
+        public IConfiguration JwtConfiguration { get; } = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:Key"] = JwtKey,
+                ["Jwt:Issuer"] = "ECUSA.IntegrationTests",
+                ["Jwt:Audience"] = "ECUSA.IntegrationTests.Client"
+            })
+            .Build();
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseSetting("ConnectionStrings:ECUSA", "Server=unused");
+            builder.UseSetting("Jwt:Key", JwtKey);
+            builder.UseSetting("Jwt:Issuer", JwtConfiguration["Jwt:Issuer"]);
+            builder.UseSetting("Jwt:Audience", JwtConfiguration["Jwt:Audience"]);
+            builder.UseSetting("LeadEngine:BaseUrl", "https://lead-engine.test");
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IHostedService>();
+                services.AddHttpClient("lead-engine")
+                    .ConfigurePrimaryHttpMessageHandler(() => LeadEngine);
+            });
+        }
+    }
+
+    internal sealed class RejectingLeadEngineHandler : HttpMessageHandler
+    {
+        public string? RequestBody { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            RequestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.UnprocessableEntity);
+        }
+    }
+}

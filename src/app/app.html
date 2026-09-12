@@ -212,7 +212,7 @@
 
   <main
     [class.sidebar-is-collapsed]="sidebarCollapsed()"
-    [class.keep-topbar-space]="activePage() === 'live-feed' || activePage() === 'prospects'"
+    [class.keep-topbar-space]="activePage() === 'live-feed' || activePage() === 'prospects' || activePage() === 'scraper'"
   >
     <header class="topbar">
       <button
@@ -931,13 +931,21 @@
         }
 
         @case ('scraper') {
-          <section class="data-card scraper-workspace-card">
+          <section class="data-card scraper-workspace-card flex h-[calc(100dvh-82px)] min-h-[560px] flex-col max-[820px]:h-[calc(100dvh-94px)] max-[820px]:min-h-[500px] max-[560px]:h-[calc(100dvh-102px)]">
             <div class="scraper-workspace-header">
               <div>
                 <h2>Scraper Workspace</h2>
                 <p>Configure and run lead discovery jobs.</p>
               </div>
-              <span class="scraper-connection"><i></i>Connected</span>
+              <div class="flex flex-wrap items-center justify-end gap-[9px]">
+                @if (scraperTab() === 'single' && leadChatHasConversation()) {
+                  <button type="button" class="inline-flex min-h-[36px] items-center gap-[7px] rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-[13px] text-[10px] font-extrabold text-[var(--text)] transition-[border-color,color,background-color] duration-150 hover:border-[var(--green)] hover:bg-[var(--green-soft)] hover:text-[var(--green)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]" (click)="newLeadSearch()">
+                    <svg class="h-[14px] w-[14px]" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    New Lead Search
+                  </button>
+                }
+                <span class="scraper-connection"><i></i>Connected</span>
+              </div>
             </div>
 
             <div class="scraper-tabs" role="tablist" aria-label="Scraper workspace">
@@ -949,10 +957,10 @@
                 (click)="setScraperTab('single')"
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
-                  <circle cx="12" cy="10" r="2.5" />
+                  <path d="m12 3 1.2 4.2L17 9l-3.8 1.8L12 15l-1.2-4.2L7 9l3.8-1.8L12 3Z" />
+                  <path d="m19 15 .7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15Z" />
                 </svg>
-                <span>Single ZIP</span>
+                <span>AI Lead Search</span>
               </button>
               <button
                 type="button"
@@ -982,52 +990,160 @@
               </button>
             </div>
 
-            <div class="scraper-panel">
+            <div class="scraper-panel flex min-h-0 flex-1 flex-col">
               @switch (scraperTab()) {
                 @case ('single') {
-                  <div class="scraper-form-grid">
-                    <label>
-                      <span>ZIP Code</span>
-                      <input
-                        type="text"
-                        inputmode="numeric"
-                        maxlength="5"
-                        autocomplete="postal-code"
-                        placeholder="78701"
-                        [ngModel]="scraperZipCode()"
-                        (ngModelChange)="updateScraperZipCode($event)"
-                      />
-                    </label>
-                    <label>
-                      <span>Business Type</span>
-                      <select
-                        [ngModel]="scraperBusinessType()"
-                        (ngModelChange)="scraperBusinessType.set($event)"
-                      >
-                        <option>All Types</option>
-                        <option>Commercial</option>
-                        <option>Industrial</option>
-                        <option>Retail</option>
-                        <option>Healthcare</option>
-                        <option>Hospitality</option>
-                      </select>
-                    </label>
-                  </div>
-                  <button
-                    class="scraper-primary-action"
-                    type="button"
-                    [disabled]="!scraperZipIsValid() || singleScrapeLoading()"
-                    (click)="startSingleZipScrape()"
-                  >
-                    @if (singleScrapeLoading()) {
-                      <span class="button-spinner"></span> Sending...
+                  <section class="mx-auto flex min-h-0 w-[min(880px,100%)] flex-1 flex-col overflow-hidden" aria-label="AI Lead Search">
+                    @if (leadChatRecoveryError()) {
+                      <div class="m-auto flex max-w-[520px] flex-col items-center rounded-[14px] border border-[#e8b7b7] bg-[#fff2f2] px-[22px] py-[20px] text-center text-[#8e2929] [.dark_&]:border-[#633838] [.dark_&]:bg-[#2b1818] [.dark_&]:text-[#f1a6a6]" role="alert">
+                        <strong class="text-[12px]">{{ leadChatRecoveryError() }}</strong>
+                        <p class="mt-[6px] mb-[14px] text-[10px] opacity-80">Your saved search is still available. Try restoring it again.</p>
+                        <button class="min-h-[38px] rounded-[9px] border border-current bg-transparent px-[15px] text-[10px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]" type="button" (click)="restoreLeadChatSession()" [disabled]="leadChatRecoveryLoading()">Retry</button>
+                      </div>
+                    } @else if (leadChatRecoveryLoading()) {
+                      <div class="lead-recovery-loader" role="status" aria-live="polite">
+                        <div class="lead-recovery-loader__mark" aria-hidden="true">
+                          <span></span>
+                          <svg viewBox="0 0 24 24"><path d="m12 2.5 1.4 5L18 9.6l-4.6 2.1-1.4 5-1.4-5L6 9.6l4.6-2.1 1.4-5Z" /><path d="m19 15 .7 2.3 2.3.7-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15Z" /></svg>
+                        </div>
+                        <strong>Restoring your lead workspace</strong>
+                        <span>Your conversation and live progress are being securely synchronized.</span>
+                        <div class="lead-recovery-loader__skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
+                      </div>
                     } @else {
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="m8 5 11 7-11 7Z" />
-                      </svg>
-                      Start Scraping
+                      @if (!leadChatHasConversation()) {
+                        <div class="grid min-h-0 flex-1 content-center justify-items-center overflow-y-auto px-[18px] pt-[34px] pb-[26px] text-center max-[700px]:px-0">
+                          <span class="mb-[18px] grid h-[54px] w-[54px] place-items-center rounded-[15px] bg-[var(--green-soft)] text-[var(--green)] shadow-[0_10px_24px_rgba(22,139,70,.11)]" aria-hidden="true">
+                            <svg class="h-[27px] w-[27px]" viewBox="0 0 24 24"><path d="m12 2.5 1.4 5L18 9.6l-4.6 2.1-1.4 5-1.4-5L6 9.6l4.6-2.1 1.4-5Z" /><path d="m19 15 .7 2.3 2.3.7-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15Z" /></svg>
+                          </span>
+                          <h3 class="m-0 text-[clamp(20px,2.5vw,28px)] tracking-[-.025em]">AI Lead Search</h3>
+                          <p class="mt-[9px] mb-[22px] max-w-[570px] text-[13px] leading-[1.6] text-[var(--text-soft)]">Describe the businesses you need using a location, category, target count, or exclusions.</p>
+                        </div>
+                      } @else {
+                        <div class="grid min-h-0 flex-1 content-start gap-[18px] overflow-y-auto px-[4px] pt-[8px] pb-[22px]" aria-live="polite" aria-label="Lead search conversation">
+                          @for (chatMessage of leadChatMessages(); track chatMessage.clientMessageId || $index) {
+                            <article class="lead-chat-message" [class.user]="chatMessage.role === 'user'">
+                              @if (chatMessage.role === 'assistant') {
+                                <span class="lead-chat-message__avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 4h6M12 4V2M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3Z" /><path d="M8 12h.01M16 12h.01M9 16h6M4 13H2M22 13h-2" /></svg></span>
+                              }
+                              <div class="lead-chat-message__content">
+                                <span class="lead-chat-message__author">{{ chatMessage.role === 'user' ? 'You' : 'ECUSA AI' }}</span>
+                                <p>{{ chatMessage.text }}</p>
+                              </div>
+                            </article>
+                          }
+                          @if (leadChatLoading()) {
+                            <div class="lead-ai-typing" role="status" aria-label="ECUSA AI is responding">
+                              <span class="lead-ai-typing__avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 4h6M12 4V2M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3Z" /><path d="M8 12h.01M16 12h.01M9 16h6M4 13H2M22 13h-2" /></svg></span>
+                              <span class="lead-ai-typing__bubble" aria-hidden="true"><i></i><i></i><i></i></span>
+                              <span class="sr-only">ECUSA AI is responding</span>
+                            </div>
+                          }
+                          @if (leadChatState() === 'awaiting_confirmation' && !leadChatLoading()) {
+                            <div class="lead-confirmation-actions" aria-label="Confirm lead search">
+                              <button type="button" class="lead-confirmation-actions__secondary" (click)="editLeadSearchPlan()">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.2-1 10.5-10.5a2.1 2.1 0 0 0-3-3L5.2 16 4 20Z" /><path d="m13.8 7.2 3 3" /></svg>
+                                Adjust request
+                              </button>
+                              <button type="button" class="lead-confirmation-actions__primary" (click)="startLeadSearch()">
+                                Start search
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5" /></svg>
+                              </button>
+                            </div>
+                          }
+                          @if (leadChatState() === 'job_created' || leadChatState() === 'completed' || leadChatState() === 'partially_completed' || leadChatState() === 'failed' || leadChatState() === 'cancelled' || leadChatState() === 'expired') {
+                            @if (leadChatJob(); as job) {
+                              <article class="lead-task" [class.is-running]="leadChatState() === 'job_created'" [class.is-failed]="leadChatState() === 'failed'" aria-label="Lead search status">
+                                <span class="lead-task__avatar" aria-hidden="true">
+                                  <svg viewBox="0 0 24 24"><path d="M9 4h6M12 4V2M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3Z" /><path d="M8 12h.01M16 12h.01M9 16h6M4 13H2M22 13h-2" /></svg>
+                                </span>
+                                <div class="lead-task__content">
+                                  <span class="lead-task__author">ECUSA AI</span>
+                                  <div class="lead-task__status" role="status" aria-live="polite">
+                                    @if (leadChatState() === 'job_created') { <span class="lead-task__spinner" aria-hidden="true"></span> }
+                                    <strong>{{ leadSearchCurrentActivity() }}</strong>
+                                  </div>
+                                  <div class="lead-task__progress" role="progressbar" aria-label="Prospects found" aria-valuemin="0" [attr.aria-valuemax]="job.targetLeads" [attr.aria-valuenow]="job.deliveredLeads">
+                                    <span><i [style.transform]="'scaleX(' + leadSearchProgress() / 100 + ')' "></i></span>
+                                    <small>{{ job.deliveredLeads }} of {{ job.targetLeads }} prospects</small>
+                                  </div>
+
+                                  @if (leadSearchProspects().length) {
+                                    <div class="lead-task__matches" aria-live="polite" aria-relevant="additions">
+                                      @for (prospect of leadSearchProspects().slice(0, 3); track prospect.id) {
+                                        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12 4 4 8-9" /></svg>{{ prospect.name }}</span>
+                                      }
+                                      @if (leadSearchProspects().length > 3) { <small>+{{ leadSearchProspects().length - 3 }} more</small> }
+                                    </div>
+                                  }
+
+                                  <div class="lead-task__actions">
+                                    @if (leadChatCancelError()) {
+                                      <span class="lead-task__error" role="alert">{{ leadChatCancelError() }} <button type="button" (click)="retryLeadSearchCancellation()" [disabled]="leadChatCancelling()">Retry</button></span>
+                                    }
+                                    @if (leadChatJobCancellable() || leadChatCancelling()) {
+                                      <button type="button" class="lead-task__cancel" (click)="requestLeadSearchCancellation()" [disabled]="leadChatCancelling()">{{ leadChatCancelling() ? 'Cancelling…' : 'Cancel' }}</button>
+                                    } @else if (leadChatState() === 'completed' || leadChatState() === 'partially_completed' || leadChatState() === 'cancelled') {
+                                      <button type="button" class="lead-task__primary" (click)="viewLeadSearchResults()">View prospects</button>
+                                      <button type="button" (click)="newLeadSearch()">New search</button>
+                                    } @else if (leadChatState() === 'failed' || leadChatState() === 'expired') {
+                                      <button type="button" class="lead-task__primary" (click)="newLeadSearch()">Try again</button>
+                                    }
+                                  </div>
+                                </div>
+                              </article>
+                            }
+                          }
+                        </div>
+                      }
+
+                      @if (leadChatError()) {
+                        <div class="lead-chat-error mb-[14px] flex items-center justify-between gap-[16px] rounded-[10px] border border-[#e8b7b7] bg-[#fff2f2] px-[14px] py-[12px] text-[#8e2929] [.dark_&]:border-[#633838] [.dark_&]:bg-[#2b1818] [.dark_&]:text-[#f1a6a6] max-[480px]:flex-col max-[480px]:items-stretch" role="alert">
+                          <div><strong class="text-[10px]">Message not sent</strong><p class="mt-[3px] mb-0 text-[10px]">{{ leadChatError() }}</p></div>
+                          @if (leadChatCanRetry()) { <button class="min-h-[38px] flex-none rounded-[9px] border border-current bg-transparent px-[15px] text-[10px] font-extrabold text-inherit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]" type="button" (click)="retryLeadChatMessage()" [disabled]="leadChatLoading()">Retry</button> }
+                        </div>
+                      }
+
+                      @if (!leadChatHasConversation()) {
+                        <div class="lead-examples" aria-label="Example lead searches">
+                          <span>Try an example</span>
+                          <div>
+                            @for (example of leadChatExamples; track example) {
+                              <button type="button" (click)="sendLeadChatMessage(example)" [title]="example">{{ example }}</button>
+                            }
+                          </div>
+                        </div>
+                      }
+
+                      @if (leadChatComposerLocked()) {
+                        <div class="flex min-h-[54px] shrink-0 items-center gap-[10px] rounded-[14px] bg-[var(--surface-soft)] px-[15px] text-[10px] text-[var(--text-soft)]" role="status">
+                          <svg class="h-[16px] w-[16px] flex-none text-[var(--green)]" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2M6 10h12v10H6z" /></svg>
+                          <span>{{ leadChatState() === 'job_created' ? 'Search in progress — live updates appear in the conversation above.' : 'This search is closed. Start a new lead search to continue.' }}</span>
+                        </div>
+                      } @else {
+                        <form class="lead-composer" (submit)="$event.preventDefault(); sendLeadChatMessage()">
+                          <label class="sr-only" for="lead-chat-composer">Describe the leads you want</label>
+                          <textarea id="lead-chat-composer" rows="1" placeholder="Describe the leads you want..." [ngModel]="leadChatInput()" (ngModelChange)="leadChatInput.set($event)" (keydown)="handleLeadChatKeydown($event)" name="leadChatInput"></textarea>
+                          <button type="submit" aria-label="Send message" [disabled]="!leadChatInput().trim()">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 14-7-4 14-3-6-7-1Z" /><path d="m12 13 7-8" /></svg>
+                          </button>
+                        </form>
+                        <p class="mt-[7px] mr-[3px] mb-0 text-right text-[9px] text-[var(--text-faint)] max-[480px]:hidden">Enter to send · Shift + Enter for a new line</p>
+                      }
                     }
-                  </button>
+                    @if (leadChatCancelConfirmationOpen()) {
+                      <div class="fixed inset-0 z-[1000] grid place-items-center bg-[rgba(16,25,20,.56)] p-[18px]" (click)="keepLeadSearchRunning()">
+                        <section class="w-[min(430px,100%)] rounded-[14px] bg-[var(--surface)] p-[22px] shadow-[0_20px_55px_rgba(0,0,0,.24)]" role="dialog" aria-modal="true" aria-labelledby="cancel-lead-search-title" aria-describedby="cancel-lead-search-description" (click)="$event.stopPropagation()">
+                          <h3 id="cancel-lead-search-title" class="mt-0 mb-[9px] text-[18px] tracking-[-.025em]">Cancel this search?</h3>
+                          <p id="cancel-lead-search-description" class="mt-0 mb-[20px] text-[11px] leading-[1.6] text-[var(--text-soft)]">Any work already in progress may finish its current network request, but no new leads will be reserved or delivered after cancellation commits.</p>
+                          <div class="flex justify-end gap-[9px] max-[480px]:flex-col-reverse">
+                            <button type="button" class="min-h-[38px] rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-[15px] text-[10px] font-extrabold text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)] disabled:cursor-not-allowed disabled:opacity-55" (click)="keepLeadSearchRunning()" [disabled]="leadChatCancelling()">Keep Running</button>
+                            <button type="button" class="min-h-[38px] rounded-[9px] border border-[#a33434] bg-[#a33434] px-[15px] text-[10px] font-extrabold text-white hover:not-disabled:bg-[#872929] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bd4b4b] disabled:cursor-not-allowed disabled:opacity-55" (click)="confirmLeadSearchCancellation()" [disabled]="leadChatCancelling()">{{ leadChatCancelling() ? 'Cancelling...' : 'Cancel Search' }}</button>
+                          </div>
+                        </section>
+                      </div>
+                    }
+                  </section>
                 }
 
                 @case ('bulk') {

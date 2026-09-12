@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, NgZone, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import {
@@ -14,13 +14,23 @@ import {
 } from './background-services.service';
 import { ApiLiveFeedRecord, LiveFeedService } from './live-feed.service';
 import { DndEmail, DndEmailsService } from './dnd-emails.service';
-import { LeadPulseEvent, LeadPulseService } from './lead-pulse.service';
+import { LeadPulseEvent, LeadPulseService, LeadSearchJobProgressEvent } from './lead-pulse.service';
+import {
+  LeadChatMessageRequest,
+  LeadChatConversationResponse,
+  LeadChatJobResponse,
+  LeadChatRequestError,
+  LeadChatService,
+  StructuredLeadRequest,
+} from './lead-chat.service';
 import { Offer, OffersService } from './offers.service';
 import { ApiProspect, ProspectsService } from './prospects.service';
 import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
 
 type Page = 'live-feed' | 'prospects' | 'dnd-emails' | 'offers' | 'scraper' | 'activity-logs' | 'settings';
 type ScraperTab = 'single' | 'bulk' | 'scheduled';
+type LeadChatRole = 'user' | 'assistant';
+type LeadChatState = 'fresh' | 'collecting' | 'awaiting_confirmation' | 'job_created' | 'completed' | 'partially_completed' | 'failed' | 'cancelled' | 'expired';
 type ProspectStatus = string;
 type LeadSearchField = 'id' | 'name' | 'zipcode';
 type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
@@ -102,6 +112,30 @@ interface ProspectDateFilters {
   updatedTo: string;
 }
 
+interface LeadChatUiMessage {
+  role: LeadChatRole;
+  text: string;
+  clientMessageId?: string;
+}
+
+interface LeadChatProgressSnapshot {
+  jobId: string;
+  status: string;
+  targetLeads: number;
+  verifiedLeads: number;
+  reservedLeads: number;
+  deliveredLeads: number;
+  serperRequests: number;
+  currentZip: string | null;
+  totalZips: number;
+  exhaustedZips: number;
+  failureSummary: string | null;
+  createdAt?: string;
+  startedAt?: string | null;
+  updatedAt?: string;
+  completedAt?: string | null;
+}
+
 @Component({
   selector: 'app-root',
   imports: [CommonModule, FormsModule],
@@ -117,8 +151,10 @@ export class App {
   private readonly activityLogsApi = inject(ActivityLogsService);
   private readonly workspaceUsersApi = inject(WorkspaceUsersService);
   private readonly backgroundServicesApi = inject(BackgroundServicesService);
-  private readonly leadPulse = inject(LeadPulseService);
+  protected readonly leadPulse = inject(LeadPulseService);
+  private readonly leadChatApi = inject(LeadChatService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly ngZone = inject(NgZone);
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
   protected readonly loginPasswordVisible = signal(false);
@@ -171,16 +207,42 @@ export class App {
   protected readonly emailDraftBody = signal('');
   protected readonly tableTooltip = signal<TableTooltip | null>(null);
   protected readonly scraperTab = signal<ScraperTab>('single');
-  protected readonly scraperZipCode = signal('');
   protected readonly scraperBusinessType = signal('All Types');
   protected readonly scraperFileName = signal('');
-  protected readonly singleScrapeLoading = signal(false);
   protected readonly bulkScrapeLoading = signal(false);
   protected readonly bulkScrapeTotal = signal(0);
   protected readonly scraperSchedule = signal('Daily at 6:00 AM');
   protected readonly scraperScheduledEnabled = signal(true);
   protected readonly scraperLeadCount = signal(0);
   private readonly scraperFile = signal<File | null>(null);
+  protected readonly leadChatMessages = signal<LeadChatUiMessage[]>([]);
+  protected readonly leadChatInput = signal('');
+  protected readonly leadChatConversationId = signal<string | null>(null);
+  protected readonly leadChatLoading = signal(false);
+  protected readonly leadChatState = signal<LeadChatState>('fresh');
+  protected readonly leadChatError = signal('');
+  protected readonly leadChatStructuredRequest = signal<StructuredLeadRequest | null>(null);
+  protected readonly leadChatMissingFields = signal<string[]>([]);
+  protected readonly leadChatJobId = signal<string | null>(null);
+  protected readonly leadChatFailedMessage = signal<LeadChatMessageRequest | null>(null);
+  protected readonly leadChatCanRetry = signal(false);
+  protected readonly leadChatJob = signal<LeadChatProgressSnapshot | null>(null);
+  protected readonly leadChatRecoveryLoading = signal(false);
+  protected readonly leadChatRecoveryError = signal('');
+  protected readonly leadChatCancelConfirmationOpen = signal(false);
+  protected readonly leadChatCancelling = signal(false);
+  protected readonly leadChatCancelError = signal('');
+  protected readonly leadSearchProspects = signal<ApiProspect[]>([]);
+  private readonly leadChatConversationStorageKey = 'ecusa-lead-chat-conversation-id';
+  private readonly leadChatJobStorageKey = 'ecusa-lead-chat-job-id';
+  private readonly leadChatJobPollIntervalMs = 2500;
+  private leadChatJobPollTimer: ReturnType<typeof setTimeout> | null = null;
+  private leadChatJobPollInFlight = false;
+  protected readonly leadChatExamples = [
+    'Find 20 plumbers in Columbus, Ohio',
+    'Find 15 restaurants in 43215',
+    'Find 30 local HVAC companies around Columbus and exclude large chains',
+  ];
   protected readonly currentUserRole = signal<UserRole>('Super Admin');
   protected readonly settingsTab = signal<SettingsTab>('general');
   protected readonly scraperServiceName = signal('Scraper Service');
@@ -255,8 +317,34 @@ export class App {
   ];
   private readonly prospectEmailOverrides = signal<Record<number, EmailDraft>>({});
 
-  protected readonly scraperZipIsValid = computed(() => /^\d{5}$/.test(this.scraperZipCode()));
-
+  protected readonly leadChatHasConversation = computed(() => this.leadChatMessages().length > 0);
+  protected readonly leadChatComposerLocked = computed(() =>
+    this.leadChatLoading() || this.leadChatRecoveryLoading()
+      || ['job_created', 'completed', 'partially_completed', 'failed', 'cancelled', 'expired'].includes(this.leadChatState()),
+  );
+  protected readonly leadChatJobCancellable = computed(() => {
+    const status = this.leadChatJob()?.status;
+    return !this.leadChatCancelling()
+      && (status === 'pending' || status === 'running' || (!status && this.leadChatState() === 'job_created'));
+  });
+  protected readonly leadSearchProgress = computed(() => {
+    const job = this.leadChatJob();
+    if (!job?.targetLeads) return 0;
+    return Math.min(100, Math.round((job.deliveredLeads / job.targetLeads) * 100));
+  });
+  protected readonly leadSearchCurrentActivity = computed(() => {
+    if (this.leadChatCancelling()) return 'Stopping the search safely';
+    const job = this.leadChatJob();
+    if (!job) return 'Preparing your search';
+    if (job.status === 'completed') return 'All requested prospects were delivered';
+    if (job.status === 'partially_completed') return 'Available qualifying businesses were exhausted';
+    if (job.status === 'cancelled') return 'Search stopped — delivered prospects were preserved';
+    if (job.status === 'failed') return job.failureSummary || 'The search encountered a system error';
+    if (job.reservedLeads > job.deliveredLeads) return 'Adding a qualified prospect';
+    if (job.verifiedLeads > job.deliveredLeads) return 'Checking verified contacts for duplicates';
+    if (job.currentZip) return `Searching for qualified businesses in ${job.currentZip}`;
+    return 'Discovering businesses';
+  });
   protected readonly liveFeedRows = signal<LeadFeedRow[]>([]);
   protected readonly liveFeedTotalCount = signal(0);
   protected readonly liveFeedLoading = signal(false);
@@ -359,6 +447,7 @@ export class App {
   );
 
   constructor() {
+    this.destroyRef.onDestroy(() => this.stopLeadChatJobPolling());
     this.leadPulse.prospectCreated$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => this.handleProspectCreated(event));
@@ -369,17 +458,32 @@ export class App {
       });
     this.leadPulse.connected$
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.refreshRealtimeData());
+      .subscribe(() => {
+        this.refreshRealtimeData();
+        void this.resyncCurrentLeadChatJob();
+      });
+    this.leadPulse.jobProgress$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((event) => this.handleLeadSearchJobProgress(event));
 
     const savedTheme = window.localStorage.getItem('energy-center-theme');
     const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
     this.darkMode.set(savedTheme ? savedTheme === 'dark' : prefersDark);
     document.documentElement.classList.toggle('dark-theme', this.darkMode());
+
+    const hasSavedLeadSearch = window.sessionStorage.getItem(this.leadChatConversationStorageKey)
+      || window.sessionStorage.getItem(this.leadChatJobStorageKey);
+    if (hasSavedLeadSearch) {
+      this.activePage.set('scraper');
+      this.scraperTab.set('single');
+    }
+
     void this.auth.restoreSession().then(async () => {
       this.applyAuthenticatedRole(this.auth.user());
       if (this.auth.user() && !this.auth.user()?.mustChangePassword) {
         await this.loadAuthorizedWorkspaceData();
         await this.leadPulse.start();
+        await this.restoreLeadChatSession();
       }
     });
   }
@@ -433,6 +537,7 @@ export class App {
     this.backgroundServicesError.set('');
     this.notifications.set([]);
     this.notificationPanelOpen.set(false);
+    this.newLeadSearch();
   }
 
   protected userInitials(): string {
@@ -577,41 +682,369 @@ export class App {
     this.scraperTab.set(tab);
   }
 
-  protected updateScraperZipCode(value: string): void {
-    this.scraperZipCode.set(value.replace(/\D/g, '').slice(0, 5));
+  protected sendLeadChatMessage(message = this.leadChatInput()): void {
+    const normalizedMessage = message.trim();
+    if (!normalizedMessage || this.leadChatComposerLocked()) return;
+    const request: LeadChatMessageRequest = {
+      conversationId: this.leadChatConversationId(),
+      clientMessageId: crypto.randomUUID(),
+      message: normalizedMessage,
+    };
+    this.leadChatMessages.update((messages) => [
+      ...messages,
+      { role: 'user', text: normalizedMessage, clientMessageId: request.clientMessageId },
+    ]);
+    this.leadChatInput.set('');
+    void this.submitLeadChatRequest(request);
   }
 
-  protected async startSingleZipScrape(): Promise<void> {
-    if (!this.scraperZipIsValid() || this.singleScrapeLoading()) return;
+  protected retryLeadChatMessage(): void {
+    const request = this.leadChatFailedMessage();
+    if (!request || this.leadChatLoading()) return;
+    void this.submitLeadChatRequest(request);
+  }
 
-    const zipCode = this.scraperZipCode();
-    const activity: Omit<ScraperRunActivity, 'state'> = {
-      mode: 'single_zip',
-      zipCount: 1,
-      zipCode,
-      businessType: this.scraperBusinessType(),
-    };
-    this.singleScrapeLoading.set(true);
-    await this.recordScraperActivity({ ...activity, state: 'started' });
+  protected startLeadSearch(): void {
+    this.sendLeadChatMessage('Start');
+  }
+
+  protected editLeadSearchPlan(): void {
+    if (this.leadChatLoading() || this.leadChatState() !== 'awaiting_confirmation') return;
+    setTimeout(() => document.querySelector<HTMLTextAreaElement>('#lead-chat-composer')?.focus());
+  }
+
+  protected handleLeadChatKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || event.shiftKey) return;
+    event.preventDefault();
+    if (!this.leadChatComposerLocked()) this.sendLeadChatMessage();
+  }
+
+  protected newLeadSearch(): void {
+    this.stopLeadChatJobPolling();
+    this.clearLeadChatRecoveryIds();
+    this.leadChatMessages.set([]);
+    this.leadChatInput.set('');
+    this.leadChatConversationId.set(null);
+    this.leadChatLoading.set(false);
+    this.leadChatState.set('fresh');
+    this.leadChatError.set('');
+    this.leadChatStructuredRequest.set(null);
+    this.leadChatMissingFields.set([]);
+    this.leadChatJobId.set(null);
+    this.leadChatFailedMessage.set(null);
+    this.leadChatCanRetry.set(false);
+    this.leadChatJob.set(null);
+    this.leadChatRecoveryLoading.set(false);
+    this.leadChatRecoveryError.set('');
+    this.leadChatCancelConfirmationOpen.set(false);
+    this.leadChatCancelling.set(false);
+    this.leadChatCancelError.set('');
+    this.leadSearchProspects.set([]);
+  }
+
+  protected viewLeadSearchResults(): void {
+    this.navigateTo('prospects');
+  }
+
+  protected requestLeadSearchCancellation(): void {
+    if (!this.leadChatJobCancellable() || !this.leadChatJobId()) return;
+    this.leadChatCancelError.set('');
+    this.leadChatCancelConfirmationOpen.set(true);
+  }
+
+  protected keepLeadSearchRunning(): void {
+    if (this.leadChatCancelling()) return;
+    this.leadChatCancelConfirmationOpen.set(false);
+  }
+
+  protected confirmLeadSearchCancellation(): void {
+    if (this.leadChatCancelling()) return;
+    const jobId = this.leadChatJobId();
+    if (!jobId) return;
+    this.leadChatCancelling.set(true);
+    this.leadChatCancelError.set('');
+    void this.cancelLeadSearch(jobId);
+  }
+
+  protected retryLeadSearchCancellation(): void {
+    if (this.leadChatCancelling()) return;
+    const jobId = this.leadChatJobId();
+    if (!jobId) return;
+    this.leadChatCancelling.set(true);
+    this.leadChatCancelError.set('');
+    void this.cancelLeadSearch(jobId);
+  }
+
+  private async cancelLeadSearch(jobId: string): Promise<void> {
     try {
-      await this.sendScraperWebhook({
-        mode: 'single_zip',
-        zipCode,
-        businessType: this.scraperBusinessType(),
-        requestedAt: new Date().toISOString(),
-      });
-      await this.recordScraperActivity({ ...activity, state: 'completed' });
-      this.showToast(`Scraping started for ZIP ${zipCode}`);
+      const job = await this.leadChatApi.cancelJob(jobId);
+      this.applyRecoveredJob(job);
+      this.leadChatCancelConfirmationOpen.set(false);
     } catch (error) {
-      await this.recordScraperActivity({
-        ...activity,
-        state: 'failed',
-        errorMessage: error instanceof Error ? error.message : 'Unknown webhook error',
-      });
-      this.showToast('Could not reach the n8n scraper webhook');
+      if (error instanceof LeadChatRequestError && error.status === 401) {
+        this.logout();
+        return;
+      }
+      if (error instanceof LeadChatRequestError && error.status === 409) {
+        try {
+          this.applyRecoveredJob(await this.leadChatApi.getJob(jobId));
+          this.leadChatCancelConfirmationOpen.set(false);
+          return;
+        } catch (recoveryError) {
+          if (recoveryError instanceof LeadChatRequestError && recoveryError.status === 401) {
+            this.logout();
+            return;
+          }
+          this.leadChatCancelError.set('Could not restore the current search status.');
+          this.leadChatCancelConfirmationOpen.set(false);
+          return;
+        }
+      }
+      this.leadChatCancelError.set(
+        error instanceof LeadChatRequestError && error.status === 404
+          ? 'This lead search could not be found. Restore your saved search or start a new one.'
+          : 'Could not cancel the search.',
+      );
+      this.leadChatCancelConfirmationOpen.set(false);
     } finally {
-      this.singleScrapeLoading.set(false);
+      this.leadChatCancelling.set(false);
     }
+  }
+
+  private async submitLeadChatRequest(request: LeadChatMessageRequest): Promise<void> {
+    if (this.leadChatLoading()) return;
+    this.leadChatLoading.set(true);
+    this.leadChatError.set('');
+    this.leadChatFailedMessage.set(null);
+    this.leadChatCanRetry.set(false);
+    try {
+      const response = await this.leadChatApi.sendMessage(request);
+      if (response.state === 'job_created' && !response.jobId) {
+        throw new LeadChatRequestError(
+          'The lead search started without a job reference. Retry the confirmation.',
+          502,
+          true,
+        );
+      }
+      this.leadChatConversationId.set(response.conversationId);
+      window.sessionStorage.setItem(this.leadChatConversationStorageKey, response.conversationId);
+      this.leadChatStructuredRequest.set(response.structuredRequest);
+      this.leadChatMissingFields.set(response.missingFields);
+      this.leadChatJobId.set(response.jobId);
+      if (response.jobId) {
+        window.sessionStorage.setItem(this.leadChatJobStorageKey, response.jobId);
+        this.startLeadChatJobPolling();
+        void this.resyncCurrentLeadChatJob();
+      } else if (response.state !== 'job_created') {
+        window.sessionStorage.removeItem(this.leadChatJobStorageKey);
+      }
+      this.leadChatState.set(this.normalizeLeadChatState(response.state));
+      if (response.state !== 'job_created' && response.assistantMessage.trim()) {
+        this.leadChatMessages.update((messages) => [
+          ...messages,
+          { role: 'assistant', text: response.assistantMessage },
+        ]);
+      }
+    } catch (error) {
+      if (error instanceof LeadChatRequestError && error.status === 401) {
+        this.logout();
+        return;
+      }
+      this.leadChatError.set(
+        error instanceof Error ? error.message : 'Your message could not be sent.',
+      );
+      this.leadChatFailedMessage.set(request);
+      this.leadChatCanRetry.set(error instanceof LeadChatRequestError && error.retryable);
+    } finally {
+      this.leadChatLoading.set(false);
+    }
+  }
+
+  private normalizeLeadChatState(state: string): LeadChatState {
+    const states: LeadChatState[] = [
+      'collecting', 'awaiting_confirmation', 'job_created', 'completed', 'partially_completed', 'failed', 'cancelled', 'expired',
+    ];
+    return states.includes(state as LeadChatState) ? state as LeadChatState : 'collecting';
+  }
+
+  protected async restoreLeadChatSession(): Promise<void> {
+    if (this.leadChatRecoveryLoading()) return;
+    const storedConversationId = window.sessionStorage.getItem(this.leadChatConversationStorageKey);
+    const storedJobId = window.sessionStorage.getItem(this.leadChatJobStorageKey);
+    if (!storedConversationId && !storedJobId) return;
+
+    this.leadChatRecoveryLoading.set(true);
+    this.leadChatRecoveryError.set('');
+    this.activePage.set('scraper');
+    this.scraperTab.set('single');
+    try {
+      let recoveredJobId = storedJobId;
+      let expired = false;
+      if (storedConversationId) {
+        const conversation = await this.leadChatApi.getConversation(storedConversationId);
+        this.applyRecoveredConversation(conversation);
+        recoveredJobId = conversation.jobId;
+        if (!conversation.jobId && conversation.state !== 'job_created') {
+          window.sessionStorage.removeItem(this.leadChatJobStorageKey);
+        }
+        expired = conversation.isExpired;
+      }
+      if (recoveredJobId && !expired) {
+        const job = await this.leadChatApi.getJob(recoveredJobId);
+        this.applyRecoveredJob(job);
+        await this.resyncLeadSearchProspects(job);
+      }
+    } catch (error) {
+      if (error instanceof LeadChatRequestError && error.status === 401) {
+        this.logout();
+        return;
+      }
+      if (error instanceof LeadChatRequestError && error.status === 404) {
+        this.newLeadSearch();
+        return;
+      }
+      this.leadChatRecoveryError.set('Could not restore your lead search.');
+    } finally {
+      this.leadChatRecoveryLoading.set(false);
+    }
+  }
+
+  private applyRecoveredConversation(conversation: LeadChatConversationResponse): void {
+    this.leadChatConversationId.set(conversation.conversationId);
+    this.leadChatMessages.set(conversation.messages
+      .filter((message) => !this.isInternalJobConfirmation(message.content))
+      .map((message) => ({
+        role: message.role,
+        text: message.content,
+      })));
+    this.leadChatStructuredRequest.set(conversation.structuredRequest);
+    this.leadChatMissingFields.set(conversation.missingFields);
+    this.leadChatJobId.set(conversation.jobId);
+    this.leadChatState.set(conversation.isExpired
+      ? 'expired'
+      : this.normalizeLeadChatState(conversation.state));
+    window.sessionStorage.setItem(this.leadChatConversationStorageKey, conversation.conversationId);
+    if (conversation.jobId) {
+      window.sessionStorage.setItem(this.leadChatJobStorageKey, conversation.jobId);
+    }
+  }
+
+  private applyRecoveredJob(job: LeadChatJobResponse): void {
+    this.leadChatJobId.set(job.jobId);
+    window.sessionStorage.setItem(this.leadChatJobStorageKey, job.jobId);
+    this.applyLeadChatJobSnapshot(job);
+  }
+
+  private isInternalJobConfirmation(message: string): boolean {
+    return /^Request confirmed\. Job [0-9a-f-]+ was created\.$/i.test(message.trim());
+  }
+
+  private applyLeadChatJobSnapshot(job: LeadChatProgressSnapshot): void {
+    this.leadChatJob.set(job);
+    const terminalStates: LeadChatState[] = ['completed', 'partially_completed', 'failed', 'cancelled'];
+    this.leadChatState.set(terminalStates.includes(job.status as LeadChatState)
+      ? job.status as LeadChatState
+      : 'job_created');
+    if (terminalStates.includes(job.status as LeadChatState)) {
+      this.stopLeadChatJobPolling();
+    } else {
+      this.startLeadChatJobPolling();
+    }
+  }
+
+  private handleLeadSearchJobProgress(event: LeadSearchJobProgressEvent): void {
+    if (event.jobId !== this.leadChatJobId()) return;
+    this.applyLeadChatJobSnapshot({ ...event, updatedAt: event.occurredAt });
+  }
+
+  private startLeadChatJobPolling(): void {
+    if (this.leadChatJobPollTimer || !this.leadChatJobId()) return;
+    this.ngZone.runOutsideAngular(() => {
+      this.leadChatJobPollTimer = setTimeout(
+        () => this.ngZone.run(() => void this.pollCurrentLeadChatJob()),
+        this.leadChatJobPollIntervalMs,
+      );
+    });
+  }
+
+  private stopLeadChatJobPolling(): void {
+    if (this.leadChatJobPollTimer) clearTimeout(this.leadChatJobPollTimer);
+    this.leadChatJobPollTimer = null;
+  }
+
+  private async pollCurrentLeadChatJob(): Promise<void> {
+    this.leadChatJobPollTimer = null;
+    const jobId = this.leadChatJobId();
+    if (!jobId || this.leadChatState() !== 'job_created') return;
+    if (this.leadChatJobPollInFlight) {
+      this.startLeadChatJobPolling();
+      return;
+    }
+
+    this.leadChatJobPollInFlight = true;
+    try {
+      const job = await this.leadChatApi.getJob(jobId);
+      if (jobId !== this.leadChatJobId()) return;
+      this.applyRecoveredJob(job);
+      await this.resyncLeadSearchProspects(job);
+      this.leadChatRecoveryError.set('');
+    } catch (error) {
+      if (error instanceof LeadChatRequestError && error.status === 401) {
+        this.logout();
+        return;
+      }
+      // SignalR may still be connected, so a transient polling failure should not
+      // replace useful job progress with an error state.
+    } finally {
+      this.leadChatJobPollInFlight = false;
+      if (jobId === this.leadChatJobId() && this.leadChatState() === 'job_created') {
+        this.startLeadChatJobPolling();
+      }
+    }
+  }
+
+  private async resyncCurrentLeadChatJob(): Promise<void> {
+    const jobId = this.leadChatJobId();
+    if (!jobId || this.leadChatRecoveryLoading()) return;
+    try {
+      const job = await this.leadChatApi.getJob(jobId);
+      this.applyRecoveredJob(job);
+      await this.resyncLeadSearchProspects(job);
+      this.leadChatRecoveryError.set('');
+    } catch (error) {
+      if (error instanceof LeadChatRequestError && error.status === 401) {
+        this.logout();
+        return;
+      }
+      if (error instanceof LeadChatRequestError && error.status === 404) {
+        this.newLeadSearch();
+        return;
+      }
+      this.leadChatRecoveryError.set('Could not restore your lead search.');
+    }
+  }
+
+  private async resyncLeadSearchProspects(job: LeadChatProgressSnapshot): Promise<void> {
+    const since = job.startedAt || job.createdAt;
+    if (!since || job.deliveredLeads < 1) return;
+    try {
+      const page = await this.prospectsApi.getPage(1, 100, {
+        createdFrom: since.slice(0, 10),
+      });
+      const requestZips = new Set(this.leadChatStructuredRequest()?.zipCodes ?? []);
+      const sinceTime = Date.parse(since);
+      const matches = page.items.filter((prospect) =>
+        Date.parse(prospect.createdAt) >= sinceTime
+        && (!requestZips.size || (!!prospect.zipcode && requestZips.has(prospect.zipcode))));
+      this.leadSearchProspects.set(matches.slice(0, job.deliveredLeads));
+    } catch {
+      // Job progress remains authoritative if result recovery is temporarily unavailable.
+    }
+  }
+
+  private clearLeadChatRecoveryIds(): void {
+    window.sessionStorage.removeItem(this.leadChatConversationStorageKey);
+    window.sessionStorage.removeItem(this.leadChatJobStorageKey);
   }
 
   protected selectScraperFile(event: Event): void {
@@ -883,6 +1316,19 @@ export class App {
 
   private handleProspectCreated(event: LeadPulseEvent<ApiProspect>): void {
     if (this.hasModule('Prospects')) void this.loadProspects();
+    const job = this.leadChatJob();
+    const jobStartedAt = job?.startedAt || job?.createdAt;
+    const requestZips = new Set(this.leadChatStructuredRequest()?.zipCodes ?? []);
+    const belongsToVisibleSearch = !!job
+      && ['pending', 'running'].includes(job.status)
+      && (!jobStartedAt || Date.parse(event.record.createdAt) >= Date.parse(jobStartedAt))
+      && (!requestZips.size || (!!event.record.zipcode && requestZips.has(event.record.zipcode)));
+    if (belongsToVisibleSearch) {
+      this.leadSearchProspects.update((prospects) =>
+        prospects.some((prospect) => prospect.id === event.record.id)
+          ? prospects
+          : [event.record, ...prospects].slice(0, Math.max(job.targetLeads, 10)));
+    }
     if (!this.liveNotifications()) return;
 
     const message = `New prospect created: ${event.record.displayId} — ${event.record.name}`;
