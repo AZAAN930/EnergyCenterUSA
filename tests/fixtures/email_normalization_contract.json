@@ -1,0 +1,18 @@
+[
+  {
+    "input": " Sales@EXAMPLE.com ",
+    "normalizedEmail": "sales@example.com"
+  },
+  {
+    "input": "info@bücher.de",
+    "normalizedEmail": "info@xn--bcher-kva.de"
+  },
+  {
+    "input": "first.last+plumbing@example.com",
+    "normalizedEmail": "first.last+plumbing@example.com"
+  },
+  {
+    "input": "not-an-email",
+    "normalizedEmail": null
+  }
+]

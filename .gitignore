@@ -48,3 +48,30 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Python scraper secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Keep repository-local Markdown out of new commits.
+# Markdown already tracked on the remote branch remains unchanged.
+*.md
+
+# Python caches, environments, and build output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.cache/
+.venv/
+venv/
+build/
+*.egg-info/
+
+# Python local logs and databases
+*.log
+*.sqlite3

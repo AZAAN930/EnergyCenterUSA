@@ -1,0 +1,4 @@
+SQL Server migrations for ECUSA Lead Engine objects owned by Python.
+
+Alembic metadata, schema filtering, and its version table are restricted to the
+lead_scraper schema. Never import or manage .NET-owned schema metadata here.

@@ -1,0 +1,6 @@
+US	43001	Alexandria	Ohio	OH	Licking	089			40.0887	-82.6129	4
+US	43004	Blacklick	Ohio	OH	Franklin	049			40.0212	-82.8079	4
+US	43085	Columbus	Ohio	OH	Franklin	049			40.0992	-83.0166	4
+US	43201	Columbus	Ohio	OH	Franklin	049			39.9908	-83.0007	4
+US	43215	Columbus	Ohio	OH	Franklin	049			39.9657	-83.0047	4
+US	31901	Columbus	Georgia	GA	Muscogee	215			32.4649	-84.9802	4

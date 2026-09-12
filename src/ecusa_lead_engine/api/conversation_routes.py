@@ -1,0 +1,57 @@
+"""Production conversational intake endpoint for the .NET gateway."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from ecusa_lead_engine.api.dependencies import (
+    get_conversation_read_service,
+    get_conversation_service,
+)
+from ecusa_lead_engine.models.conversations import (
+    ConversationMessageRequest,
+    ConversationRecoveryResponse,
+    ConversationResponse,
+)
+from ecusa_lead_engine.repositories.errors import RecordNotFoundError
+from ecusa_lead_engine.services.conversations import (
+    ConversationConflictError,
+    ConversationProcessingError,
+    ConversationReadService,
+    ConversationService,
+)
+
+router = APIRouter(prefix="/api/v1/conversations", tags=["conversations"])
+
+
+@router.get("/{conversation_id}", response_model=ConversationRecoveryResponse)
+async def get_conversation(
+    conversation_id: UUID,
+    service: Annotated[ConversationReadService, Depends(get_conversation_read_service)],
+) -> ConversationRecoveryResponse:
+    try:
+        return await service.get_conversation(conversation_id)
+    except RecordNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="conversation was not found",
+        ) from exc
+
+
+@router.post("/messages", response_model=ConversationResponse)
+async def post_conversation_message(
+    message: ConversationMessageRequest,
+    service: Annotated[ConversationService, Depends(get_conversation_service)],
+) -> ConversationResponse:
+    try:
+        return await service.handle(message)
+    except RecordNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ConversationConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ConversationProcessingError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc

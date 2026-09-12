@@ -1,0 +1,68 @@
+"""Exact ECUSA prospect DTO mapping tests."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from ecusa_lead_engine.delivery.mapping import ProspectMappingError, ProspectPayloadMapper
+
+
+def candidate(**overrides: object) -> SimpleNamespace:
+    values = {
+        "normalized_business_name": "acme heating",
+        "category": "HVAC Contractor",
+        "phone": "(614) 555-0100",
+        "normalized_phone": "+16145550100",
+        "final_verified_email": "Sales@example.com",
+        "address": "1 Main St, Columbus, OH 43001",
+        "normalized_address": "1 main st columbus oh 43001",
+        "zip_code": "43001",
+        "website": "https://example.com",
+        "domain": "example.com",
+        "provider_place_id": "provider-secret",
+        "id": "internal-id",
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_candidate_maps_to_exact_backend_dto() -> None:
+    payload = ProspectPayloadMapper().build(candidate())
+    assert payload == {
+        "name": "acme heating",
+        "type": "HVAC Contractor",
+        "phone": "(614) 555-0100",
+        "email": "Sales@example.com",
+        "address": "1 Main St, Columbus, OH 43001",
+        "zipcode": "43001",
+        "status": "Queued",
+    }
+    assert not {"website", "domain", "provider_place_id", "id"} & payload.keys()
+
+
+@pytest.mark.parametrize("category", [None, "", "   "])
+def test_missing_type_blocks_mapping(category: str | None) -> None:
+    with pytest.raises(ProspectMappingError, match="missing_type"):
+        ProspectPayloadMapper().build(candidate(category=category))
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "expected"),
+    [
+        ("normalized_business_name", "n" * 201, "field_too_long:name"),
+        ("category", "t" * 101, "field_too_long:type"),
+        ("phone", "1" * 31, "field_too_long:phone"),
+        ("final_verified_email", f"x@{'e' * 319}", "field_too_long:email"),
+        ("zip_code", "1" * 11, "field_too_long:zipcode"),
+    ],
+)
+def test_backend_length_violation_blocks_mapping(field: str, value: str, expected: str) -> None:
+    with pytest.raises(ProspectMappingError, match=expected):
+        ProspectPayloadMapper().build(candidate(**{field: value}))
+
+
+def test_mapper_uses_only_persisted_candidate_data() -> None:
+    mapper = ProspectPayloadMapper()
+    assert not hasattr(mapper, "client")
+    assert not hasattr(mapper, "crawler")
+    assert not hasattr(mapper, "verifier")

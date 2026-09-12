@@ -1,0 +1,67 @@
+[project]
+name = "ecusa-lead-engine"
+version = "0.1.0"
+description = "Production lead discovery and delivery engine for ECUSA"
+readme = "README.md"
+authors = [{ name = "AhadxArain", email = "ahadarain985@gmail.com" }]
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "aioodbc>=0.5,<1",
+    "aiosmtplib>=5.1,<6",
+    "alembic>=1.16,<2",
+    "celery>=5.6,<6",
+    "dnspython>=2.8,<3",
+    "email-validator>=2.2,<3",
+    "fastapi>=0.116,<1",
+    "httpx>=0.28,<1",
+    "lxml>=6,<7",
+    "openpyxl>=3.1,<4",
+    "prometheus-client>=0.22,<1",
+    "pyodbc>=5.2,<6",
+    "pydantic-settings>=2.10,<3",
+    "python-multipart>=0.0.20,<1",
+    "rapidfuzz>=3.0,<4",
+    "scrapling[fetchers]>=0.4.15,<0.5",
+    "sqlalchemy[asyncio]>=2.0,<3",
+    "structlog>=25.4,<26",
+    "temporalio==1.32.0",
+    "uvicorn[standard]>=0.35,<1",
+]
+
+[project.optional-dependencies]
+semantic = [
+    "sentence-transformers>=3.0,<4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4,<9",
+    "pytest-asyncio>=1.1,<2",
+    "ruff>=0.12,<1",
+]
+
+[project.scripts]
+ecusa-lead-engine = "ecusa_lead_engine.__main__:main"
+ecusa-lead-scheduler = "ecusa_lead_engine.scheduler_main:main"
+ecusa-lead-temporal-worker = "ecusa_lead_engine.temporal.worker_main:main"
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+addopts = "-ra --strict-config --strict-markers"
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

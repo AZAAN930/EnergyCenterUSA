@@ -1,0 +1,7 @@
+# User-provided real-site benchmark corpus. Availability may change over time.
+https://www.enviro-construction.com/
+http://ohiorm.com/
+http://carrionair.com/
+https://buckeyeheat.com/
+https://heartlandheating.org/
+https://smartcaresolutions.com/providers/advanced-mechanical-plus/
