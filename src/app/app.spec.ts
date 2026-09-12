@@ -1,14 +1,16 @@
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, flushMicrotasks, TestBed, tick } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { ActivityLogsService } from './activity-logs.service';
 import { App } from './app';
 import { AuthService, AuthUser } from './auth.service';
 import { BackgroundServicesService } from './background-services.service';
+import { DndEmailsService } from './dnd-emails.service';
 import { LiveFeedService } from './live-feed.service';
 import { LeadPulseEvent, LeadPulseService, LeadSearchJobProgressEvent } from './lead-pulse.service';
 import { LeadChatRequestError, LeadChatService } from './lead-chat.service';
 import { ApiProspect, ProspectsService } from './prospects.service';
+import { OffersService } from './offers.service';
 import { WorkspaceUsersService } from './workspace-users.service';
 
 const authenticatedUser: AuthUser = {
@@ -194,6 +196,8 @@ describe('App', () => {
         { provide: AuthService, useValue: authMock },
         { provide: LiveFeedService, useValue: liveFeedMock },
         { provide: ProspectsService, useValue: prospectsMock },
+        { provide: DndEmailsService, useValue: {} },
+        { provide: OffersService, useValue: {} },
         { provide: ActivityLogsService, useValue: activityLogsMock },
         { provide: WorkspaceUsersService, useValue: workspaceUsersMock },
         { provide: BackgroundServicesService, useValue: backgroundServicesMock },
@@ -1053,6 +1057,54 @@ describe('App', () => {
       'New prospect created: EC-456 — Realtime Prospect',
     );
   });
+
+  it('counts new prospects in the sidebar and highlights them for two seconds after opening', fakeAsync(() => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    flushMicrotasks();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    prospectCreatedSubject.next({
+      eventId: 'prospect-created:123',
+      eventType: 'ProspectCreated',
+      occurredAt: '2026-08-21T22:00:00Z',
+      recordId: 123,
+      record: {
+        id: 123,
+        displayId: 'EC-123',
+        name: 'ScaleCarepros.com',
+        type: 'Agency Founder',
+        phone: '+923034561440',
+        email: 'ajbhatti331@gmail.com',
+        address: 'Lahore',
+        zipcode: '440120',
+        status: 'Queued',
+        createdAt: '2026-08-21T22:00:00Z',
+        updatedAt: '2026-08-21T22:00:00Z',
+        emailSubject: null,
+        emailBody: null,
+      },
+    });
+    flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('.prospect-nav-count')?.textContent?.trim()).toBe('1');
+    compiled.querySelector<HTMLButtonElement>('button[title="Prospects"]')?.click();
+    flushMicrotasks();
+    fixture.detectChanges();
+    expect(compiled.querySelector('.prospects-table tbody tr')?.classList).toContain(
+      'new-prospect-row',
+    );
+
+    tick(2_000);
+    fixture.detectChanges();
+    expect(compiled.querySelector('.prospect-nav-count')).toBeNull();
+    expect(compiled.querySelector('.prospects-table tbody tr')?.classList).not.toContain(
+      'new-prospect-row',
+    );
+    fixture.destroy();
+  }));
 
   it('hides administrative Settings tabs from non-Super Admin users', async () => {
     authMock.user.set({

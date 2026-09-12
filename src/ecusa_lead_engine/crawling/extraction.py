@@ -160,6 +160,19 @@ BLOCKED_SCORE_PATHS = (
     "/wp-content",
     "/wp-includes",
     "/cdn-cgi",
+    # Content archives are extremely unlikely to contain a business contact
+    # address and can expose hundreds of crawlable pages.
+    "/blog/",
+    "/blogs/",
+    "/news/",
+    "/article/",
+    "/articles/",
+    "/knowledge-center/",
+    "/category/",
+    "/product/",
+    "/products/",
+    "/portfolio/",
+    "/projects/",
 )
 
 

@@ -254,6 +254,25 @@ export class App {
   protected readonly backgroundServicesLoading = signal(false);
   protected readonly backgroundServicesSaving = signal(false);
   protected readonly backgroundServicesError = signal('');
+  protected readonly scraperDiscoveryProvider = signal('google_only');
+  protected readonly scraperGoogleKey = signal('');
+  protected readonly scraperGoogleUrl = signal('https://places.googleapis.com/v1');
+  protected readonly scraperSerperKey = signal('');
+  protected readonly scraperSerperUrl = signal('https://google.serper.dev');
+  protected readonly scraperIntentProvider = signal('groq');
+  protected readonly scraperPrimaryModel = signal('openai/gpt-oss-20b');
+  protected readonly scraperPrimaryUrl = signal('https://api.groq.com/openai/v1');
+  protected readonly scraperPrimaryKey = signal('');
+  protected readonly scraperFallbackProvider = signal('gemini');
+  protected readonly scraperFallbackModel = signal('gemini-2.5-flash-lite');
+  protected readonly scraperFallbackUrl = signal('https://generativelanguage.googleapis.com/v1beta');
+  protected readonly scraperFallbackKey = signal('');
+  protected readonly scraperAiModels: Record<string, string[]> = {
+    groq: ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+    gemini: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+    ollama: ['gpt-oss:20b-cloud', 'gpt-oss:120b-cloud', 'llama3.2', 'qwen3'],
+    auto: ['openai/gpt-oss-20b'],
+  };
   protected readonly selectedManagedUser = signal<WorkspaceUser | null>(null);
   protected readonly userEditorRole = signal<UserRole>('Viewer');
   protected readonly userEditorStatus = signal<UserAccountStatus>('Active');
@@ -351,6 +370,8 @@ export class App {
   protected readonly liveFeedError = signal('');
   protected readonly prospectRows = signal<ProspectRow[]>([]);
   protected readonly prospectTotalCount = signal(0);
+  private readonly unreadProspectIds = signal<ReadonlySet<number>>(new Set());
+  protected readonly unreadProspectCount = computed(() => this.unreadProspectIds().size);
   protected readonly prospectsLoading = signal(false);
   protected readonly prospectsError = signal('');
   protected readonly activityLogRows = signal<ActivityLogRecord[]>([]);
@@ -364,6 +385,7 @@ export class App {
   protected readonly sendingProspectId = signal<number | null>(null);
   private prospectLoadSequence = 0;
   private liveFeedLoadSequence = 0;
+  private prospectHighlightTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly filteredActivities = computed(() => this.liveFeedRows());
   protected readonly unreadNotificationCount = computed(() =>
@@ -447,7 +469,10 @@ export class App {
   );
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.stopLeadChatJobPolling());
+    this.destroyRef.onDestroy(() => {
+      this.stopLeadChatJobPolling();
+      if (this.prospectHighlightTimer) clearTimeout(this.prospectHighlightTimer);
+    });
     this.leadPulse.prospectCreated$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => this.handleProspectCreated(event));
@@ -527,6 +552,7 @@ export class App {
     this.liveFeedTotalCount.set(0);
     this.prospectRows.set([]);
     this.prospectTotalCount.set(0);
+    this.unreadProspectIds.set(new Set());
     this.activityLogRows.set([]);
     this.activityLogTotalCount.set(0);
     this.workspaceUsers.set([]);
@@ -648,6 +674,7 @@ export class App {
     this.activePage.set(page);
     this.mobileMenuOpen.set(false);
     this.notificationPanelOpen.set(false);
+    if (page === 'prospects') this.acknowledgeNewProspects();
     if (page === 'activity-logs') void this.loadActivityLogs();
     if (page === 'offers') void this.loadOffers();
     if (page === 'dnd-emails') void this.loadDndEmails();
@@ -1315,6 +1342,12 @@ export class App {
   }
 
   private handleProspectCreated(event: LeadPulseEvent<ApiProspect>): void {
+    this.unreadProspectIds.update((ids) => {
+      const updated = new Set(ids);
+      updated.add(event.record.id);
+      return updated;
+    });
+    if (this.activePage() === 'prospects') this.acknowledgeNewProspects();
     if (this.hasModule('Prospects')) void this.loadProspects();
     const job = this.leadChatJob();
     const jobStartedAt = job?.startedAt || job?.createdAt;
@@ -1346,6 +1379,19 @@ export class App {
     this.showToast(message);
   }
 
+  protected isNewProspect(prospectId: number): boolean {
+    return this.unreadProspectIds().has(prospectId);
+  }
+
+  private acknowledgeNewProspects(): void {
+    if (this.prospectHighlightTimer) clearTimeout(this.prospectHighlightTimer);
+    if (!this.unreadProspectIds().size) return;
+    this.prospectHighlightTimer = setTimeout(() => {
+      this.unreadProspectIds.set(new Set());
+      this.prospectHighlightTimer = undefined;
+    }, 2_000);
+  }
+
   protected async saveBackgroundServices(): Promise<void> {
     if (this.currentUserRole() !== 'Super Admin' || this.backgroundServicesSaving()) return;
 
@@ -1366,6 +1412,7 @@ export class App {
       const configuration = await this.backgroundServicesApi.updateConfiguration({
         scraperWebhookUrl,
         sendEmailWebhookUrl,
+        discoveryProvider:this.scraperDiscoveryProvider(), googlePlacesBaseUrl:this.scraperGoogleUrl(), googlePlacesApiKey:this.scraperPrepped(this.scraperGoogleKey()), serperBaseUrl:this.scraperSerperUrl(), serperApiKey:this.scraperPrepped(this.scraperSerperKey()), intentProvider:this.scraperIntentProvider(), primaryBaseUrl:this.scraperPrimaryUrl(), primaryModel:this.scraperPrimaryModel(), primaryApiKey:this.scraperPrepped(this.scraperPrimaryKey()), fallbackProvider:this.scraperFallbackProvider(), fallbackBaseUrl:this.scraperFallbackUrl(), fallbackModel:this.scraperFallbackModel(), fallbackApiKey:this.scraperPrepped(this.scraperFallbackKey()),
       });
       this.applyBackgroundServicesConfiguration(configuration);
       this.showToast('Background service webhooks updated');
@@ -1404,6 +1451,33 @@ export class App {
     this.sendEmailWebhookDraft.set(configuration.sendEmail.webhookUrl);
     this.scraperWebhookUpdatedAt.set(configuration.scraper.updatedAt);
     this.sendEmailWebhookUpdatedAt.set(configuration.sendEmail.updatedAt);
+    const c=configuration.scraperConfiguration;
+    if (!c) return;
+    this.scraperDiscoveryProvider.set(c.discoveryProvider); this.scraperIntentProvider.set(c.intentProvider); this.scraperPrimaryModel.set(c.primaryModel??''); this.scraperFallbackProvider.set(c.fallbackProvider??''); this.scraperFallbackModel.set(c.fallbackModel??'');
+    this.scraperGoogleUrl.set(c.googlePlacesBaseUrl??'https://places.googleapis.com/v1'); this.scraperSerperUrl.set(c.serperBaseUrl??'https://google.serper.dev'); this.scraperPrimaryUrl.set(c.primaryBaseUrl??''); this.scraperFallbackUrl.set(c.fallbackBaseUrl??'');
+    this.scraperGoogleKey.set(c.googlePlacesApiKeyConfigured?'••••••••':''); this.scraperSerperKey.set(c.serperApiKeyConfigured?'••••••••':''); this.scraperPrimaryKey.set(c.primaryApiKeyConfigured?'••••••••':''); this.scraperFallbackKey.set(c.fallbackApiKeyConfigured?'••••••••':'');
+  }
+
+  private scraperPrepped(value:string):string { return value.includes('•') ? '' : value.trim(); }
+
+  protected scraperModelOptions(provider:string):string[] { return this.scraperAiModels[provider] ?? []; }
+  protected selectPrimaryAiProvider(provider:string):void {
+    this.scraperIntentProvider.set(provider);
+    const models=this.scraperModelOptions(provider);
+    if (!models.includes(this.scraperPrimaryModel())) this.scraperPrimaryModel.set(models[0]??'');
+    this.scraperPrimaryUrl.set(this.scraperDefaultAiUrl(provider));
+  }
+  protected selectFallbackAiProvider(provider:string):void {
+    this.scraperFallbackProvider.set(provider);
+    const models=this.scraperModelOptions(provider);
+    if (!models.includes(this.scraperFallbackModel())) this.scraperFallbackModel.set(models[0]??'');
+    this.scraperFallbackUrl.set(this.scraperDefaultAiUrl(provider));
+  }
+  private scraperDefaultAiUrl(provider:string):string {
+    if(provider==='groq') return 'https://api.groq.com/openai/v1';
+    if(provider==='gemini') return 'https://generativelanguage.googleapis.com/v1beta';
+    if(provider==='ollama') return 'https://ollama.com';
+    return '';
   }
 
   private isValidWebhookUrl(value: string): boolean {

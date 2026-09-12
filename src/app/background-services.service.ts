@@ -14,11 +14,14 @@ export interface BackgroundServiceConfiguration {
 export interface BackgroundServicesConfiguration {
   scraper: BackgroundServiceConfiguration;
   sendEmail: BackgroundServiceConfiguration;
+  scraperConfiguration?: ScraperConfiguration;
 }
+export interface ScraperConfiguration { discoveryProvider:string; googlePlacesBaseUrl:string|null; googlePlacesApiKeyConfigured:boolean; serperBaseUrl:string|null; serperApiKeyConfigured:boolean; intentProvider:string; primaryBaseUrl:string|null; primaryModel:string|null; primaryApiKeyConfigured:boolean; fallbackProvider:string|null; fallbackBaseUrl:string|null; fallbackModel:string|null; fallbackApiKeyConfigured:boolean; updatedAt:string; }
 
 export interface UpdateBackgroundServicesRequest {
   scraperWebhookUrl: string;
   sendEmailWebhookUrl: string;
+  discoveryProvider:string; googlePlacesBaseUrl:string; googlePlacesApiKey:string; serperBaseUrl:string; serperApiKey:string; intentProvider:string; primaryBaseUrl:string; primaryModel:string; primaryApiKey:string; fallbackProvider:string; fallbackBaseUrl:string; fallbackModel:string; fallbackApiKey:string;
 }
 
 @Injectable({ providedIn: 'root' })

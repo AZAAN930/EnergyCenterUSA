@@ -232,6 +232,8 @@ def test_exact_additive_weights_depth_and_blocked_paths() -> None:
     assert link_priority("https://business.com/one/two") == 18
     assert link_priority("https://business.com/a/b/c/d") == 0
     assert link_priority("https://business.com/privacy-policy") == -1
+    assert link_priority("https://business.com/knowledge-center/how-to-save") == -1
+    assert link_priority("https://business.com/blog/latest-news") == -1
 
 
 def test_homepage_bonus_duplicate_winner_stable_sort_and_max_25() -> None:

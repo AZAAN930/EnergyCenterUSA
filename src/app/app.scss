@@ -415,6 +415,13 @@ nav {
   font-weight: 700;
 }
 
+.prospect-nav-count {
+  min-width: 20px;
+  color: #062e1c;
+  background: #9dd33f;
+  text-align: center;
+}
+
 .live-badge {
   color: #d9ffc5;
   background: rgba(157, 211, 63, 0.17);
@@ -1977,6 +1984,19 @@ main.sidebar-is-collapsed {
 .prospects-table tbody tr {
   height: max(30px, calc((100vh - 222px) / 21));
 }
+.prospects-table tbody tr.new-prospect-row {
+  background: rgba(157, 211, 63, 0.2);
+  box-shadow: inset 4px 0 #78b91f;
+  animation: new-prospect-arrival 0.45s ease-out;
+}
+.dark .prospects-table tbody tr.new-prospect-row {
+  background: rgba(157, 211, 63, 0.14);
+}
+@keyframes new-prospect-arrival {
+  from {
+    background: rgba(157, 211, 63, 0.5);
+  }
+}
 .prospects-table tbody td {
   height: auto;
 }
@@ -3037,3 +3057,7 @@ main.sidebar-is-collapsed {
   .approval-card header > div { align-items: flex-start; flex-direction: column; }
   .approval-card dl { grid-template-columns: 1fr; }
 }
+.scraper-settings-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.scraper-settings-grid label { display:grid; gap:7px; }
+.scraper-settings-grid select,.scraper-settings-grid input { width:100%; min-height:42px; padding:0 12px; border:1px solid var(--line-strong); border-radius:9px; color:var(--text); background:var(--surface); }
+@media (max-width:900px){.scraper-settings-grid{grid-template-columns:1fr;}}

@@ -513,10 +513,11 @@ def _validate_cloud_patch_content(content: object, provider: str) -> IntentPatch
 class GroqIntentParser:
     """Groq chat-completions adapter with structured JSON output."""
 
-    def __init__(self, model: str, timeout_seconds: float, api_key: SecretStr) -> None:
+    def __init__(self, model: str, timeout_seconds: float, api_key: SecretStr, base_url: str = "https://api.groq.com/openai/v1") -> None:
         self._model = model
         self._timeout = timeout_seconds
         self._api_key = api_key
+        self._base_url = base_url.rstrip("/")
 
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
@@ -532,7 +533,7 @@ class GroqIntentParser:
         try:
             async with self._client() as client:
                 response = await client.post(
-                    "https://api.groq.com/openai/v1/chat/completions",
+                    f"{self._base_url}/chat/completions",
                     json={
                         "model": self._model,
                         "messages": messages,
@@ -613,10 +614,11 @@ class GroqIntentParser:
 class GeminiIntentParser:
     """Gemini GenerateContent adapter using native JSON-schema output."""
 
-    def __init__(self, model: str, timeout_seconds: float, api_key: SecretStr) -> None:
+    def __init__(self, model: str, timeout_seconds: float, api_key: SecretStr, base_url: str = "https://generativelanguage.googleapis.com/v1beta") -> None:
         self._model = model
         self._timeout = timeout_seconds
         self._api_key = api_key
+        self._base_url = base_url.rstrip("/")
 
     async def _generate(
         self,
@@ -631,7 +633,7 @@ class GeminiIntentParser:
             ) as client:
                 response = await client.post(
                     (
-                        "https://generativelanguage.googleapis.com/v1beta/models/"
+                        f"{self._base_url}/models/"
                         f"{self._model}:generateContent"
                     ),
                     json={
@@ -689,9 +691,9 @@ class GeminiIntentParser:
 
 
 class FallbackIntentParser:
-    """Use Gemini once when Groq cannot produce a trustworthy structured intent."""
+    """Use a configured fallback when the primary parser fails."""
 
-    def __init__(self, primary: GroqIntentParser, fallback: GeminiIntentParser) -> None:
+    def __init__(self, primary: IntentParser, fallback: IntentParser) -> None:
         self._primary = primary
         self._fallback = fallback
 
@@ -699,7 +701,7 @@ class FallbackIntentParser:
         try:
             return await self._primary.parse(text)
         except IntentParserError:
-            logger.warning("cloud_intent_fallback_used", primary="groq", fallback="gemini")
+            logger.warning("cloud_intent_fallback_used")
             return await self._fallback.parse(text)
 
     async def parse_patch(
@@ -710,5 +712,5 @@ class FallbackIntentParser:
         try:
             return await self._primary.parse_patch(message, history)
         except IntentParserError:
-            logger.warning("cloud_intent_fallback_used", primary="groq", fallback="gemini")
+            logger.warning("cloud_intent_fallback_used")
             return await self._fallback.parse_patch(message, history)

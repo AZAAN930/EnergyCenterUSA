@@ -122,6 +122,11 @@
           <path d="M19 8v6m3-3h-6" />
         </svg>
         <span class="nav-text">Prospects</span>
+        @if (unreadProspectCount()) {
+          <span class="nav-count prospect-nav-count" [attr.aria-label]="unreadProspectCount() + ' new prospects'">
+            {{ unreadProspectCount() > 99 ? '99+' : unreadProspectCount() }}
+          </span>
+        }
       </button>
       }
       @if (hasModule('Prospects')) {
@@ -358,6 +363,7 @@
                         <label><span>FROM</span><input type="date" aria-label="Open date from" [ngModel]="liveOpenedFrom()" (ngModelChange)="liveOpenedFrom.set($event)" /></label>
                         <label><span>TO</span><input type="date" aria-label="Open date to" [ngModel]="liveOpenedTo()" (ngModelChange)="liveOpenedTo.set($event)" /></label>
                       </div>
+
                     </section>
                     <section class="date-filter-section">
                       <h3>CREATED DATE</h3>
@@ -806,7 +812,7 @@
                     </tr>
                   } @else {
                   @for (prospect of paginatedProspectRows(); track prospect.id) {
-                    <tr>
+                    <tr [class.new-prospect-row]="isNewProspect(prospect.id)">
                       <td [attr.data-tooltip]="prospect.displayId">
                         <strong class="lead-id">{{ prospect.displayId }}</strong>
                       </td>
@@ -997,8 +1003,11 @@
                     @if (leadChatRecoveryError()) {
                       <div class="m-auto flex max-w-[520px] flex-col items-center rounded-[14px] border border-[#e8b7b7] bg-[#fff2f2] px-[22px] py-[20px] text-center text-[#8e2929] [.dark_&]:border-[#633838] [.dark_&]:bg-[#2b1818] [.dark_&]:text-[#f1a6a6]" role="alert">
                         <strong class="text-[12px]">{{ leadChatRecoveryError() }}</strong>
-                        <p class="mt-[6px] mb-[14px] text-[10px] opacity-80">Your saved search is still available. Try restoring it again.</p>
-                        <button class="min-h-[38px] rounded-[9px] border border-current bg-transparent px-[15px] text-[10px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]" type="button" (click)="restoreLeadChatSession()" [disabled]="leadChatRecoveryLoading()">Retry</button>
+                        <p class="mt-[6px] mb-[14px] text-[10px] opacity-80">Retry the saved search, or clear the stale browser session and begin a new search.</p>
+                        <div class="flex gap-[9px]">
+                          <button class="min-h-[38px] rounded-[9px] border border-current bg-transparent px-[15px] text-[10px] font-extrabold" type="button" (click)="restoreLeadChatSession()" [disabled]="leadChatRecoveryLoading()">Retry</button>
+                          <button class="min-h-[38px] rounded-[9px] border border-[#168b46] bg-[#168b46] px-[15px] text-[10px] font-extrabold text-white" type="button" (click)="newLeadSearch()">Start new search</button>
+                        </div>
                       </div>
                     } @else if (leadChatRecoveryLoading()) {
                       <div class="lead-recovery-loader" role="status" aria-live="polite">
@@ -1689,6 +1698,25 @@
                         </article>
                       </div>
 
+                        <article class="background-service-item scraper-provider-settings">
+                          <div class="service-identity"><span class="service-icon">AI</span><div><h3>Scraper Providers</h3><p>Keys are never returned by the API. Leave a masked field unchanged to keep its saved value.</p></div></div>
+                          <div class="scraper-settings-grid">
+                            <label><span>Discovery provider</span><select [value]="scraperDiscoveryProvider()" (change)="scraperDiscoveryProvider.set($any($event.target).value)"><option value="google_only">Google Places</option><option value="serper_only">Serper</option><option value="serper_google">Serper + Google</option></select></label>
+                            <label><span>Google Places API key</span><input type="password" autocomplete="new-password" [value]="scraperGoogleKey()" (input)="scraperGoogleKey.set($any($event.target).value)" /></label>
+                            <label><span>Google Places base URL</span><input type="url" [value]="scraperGoogleUrl()" (input)="scraperGoogleUrl.set($any($event.target).value)" /></label>
+                            <label><span>Serper API key</span><input type="password" autocomplete="new-password" [value]="scraperSerperKey()" (input)="scraperSerperKey.set($any($event.target).value)" /></label>
+                            <label><span>Serper base URL</span><input type="url" [value]="scraperSerperUrl()" (input)="scraperSerperUrl.set($any($event.target).value)" /></label>
+                            <label><span>Primary AI provider</span><select [value]="scraperIntentProvider()" (change)="selectPrimaryAiProvider($any($event.target).value)"><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Ollama</option><option value="auto">Auto</option></select></label>
+                            <label><span>Primary model</span><select [value]="scraperPrimaryModel()" (change)="scraperPrimaryModel.set($any($event.target).value)">@for(model of scraperModelOptions(scraperIntentProvider());track model){<option [value]="model">{{ model }}</option>}</select></label>
+                            <label><span>Primary AI base URL</span><input type="url" [value]="scraperPrimaryUrl()" (input)="scraperPrimaryUrl.set($any($event.target).value)" /></label>
+                            <label><span>Primary API key</span><input type="password" autocomplete="new-password" [value]="scraperPrimaryKey()" (input)="scraperPrimaryKey.set($any($event.target).value)" /></label>
+                            <label><span>Fallback provider</span><select [value]="scraperFallbackProvider()" (change)="selectFallbackAiProvider($any($event.target).value)"><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="ollama">Ollama</option><option value="">None</option></select></label>
+                            <label><span>Fallback model</span><select [value]="scraperFallbackModel()" (change)="scraperFallbackModel.set($any($event.target).value)" [disabled]="!scraperFallbackProvider()">@for(model of scraperModelOptions(scraperFallbackProvider());track model){<option [value]="model">{{ model }}</option>}</select></label>
+                            <label><span>Fallback AI base URL</span><input type="url" [value]="scraperFallbackUrl()" (input)="scraperFallbackUrl.set($any($event.target).value)" /></label>
+                            <label><span>Fallback API key</span><input type="password" autocomplete="new-password" [value]="scraperFallbackKey()" (input)="scraperFallbackKey.set($any($event.target).value)" /></label>
+                          </div>
+                        </article>
+
                       @if (backgroundServicesError()) {
                         <p class="user-form-error background-services-error" role="alert">
                           {{ backgroundServicesError() }}
@@ -1702,7 +1730,7 @@
                           (click)="saveBackgroundServices()"
                           [disabled]="backgroundServicesSaving()"
                         >
-                          {{ backgroundServicesSaving() ? 'Saving...' : 'Save webhooks' }}
+                          {{ backgroundServicesSaving() ? 'Saving...' : 'Save configuration' }}
                         </button>
                       </div>
                     }
