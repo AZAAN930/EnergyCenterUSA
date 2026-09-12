@@ -1,6 +1,8 @@
 """Bounded Google Places Text Search fallback provider."""
 
 import asyncio
+import math
+import re
 import time
 from collections.abc import Awaitable, Callable
 
@@ -32,6 +34,7 @@ class GoogleDisplayName(BaseModel):
 class GoogleAddressComponent(BaseModel):
     model_config = ConfigDict(extra="ignore")
     long_text: str | None = Field(default=None, alias="longText")
+    short_text: str | None = Field(default=None, alias="shortText")
     types: list[str] = Field(default_factory=list)
 
 
@@ -118,7 +121,15 @@ class GooglePlacesProvider:
         address_validation_recorder: ProviderRequestRecorder | None = None,
     ) -> DiscoveryPage:
         del address_validation_recorder
-        payload: dict[str, object] = {"textQuery": request.query, "pageSize": 20}
+        payload: dict[str, object] = {
+            "textQuery": request.query,
+            "pageSize": 20,
+            "languageCode": "en",
+            "regionCode": "US",
+        }
+        restriction = _location_restriction(request.location_bias)
+        if restriction is not None:
+            payload["locationRestriction"] = restriction
         if request.page_token:
             payload["pageToken"] = request.page_token
         headers = {
@@ -231,6 +242,9 @@ class GooglePlacesProvider:
             if not identity or not name or not address:
                 _increment(reasons, "missing_required_identity")
                 continue
+            if not _is_us_place(place):
+                _increment(reasons, "outside_us_or_missing_postal_code")
+                continue
             category = _clean(place.primary_type) or next(
                 (_clean(value) for value in place.types if _clean(value)), None
             )
@@ -256,6 +270,60 @@ def _increment(values: dict[str, int], key: str) -> None:
 def _clean(value: str | None) -> str | None:
     cleaned = value.strip() if value else ""
     return cleaned or None
+
+
+LOCATION_BIAS_PATTERN = re.compile(
+    r"^@(?P<latitude>-?\d+(?:\.\d+)?),(?P<longitude>-?\d+(?:\.\d+)?),\d+z$"
+)
+
+
+def _location_restriction(value: str | None) -> dict[str, object] | None:
+    """Convert the shared map bias into a roughly 40 km Google restriction box."""
+    match = LOCATION_BIAS_PATTERN.fullmatch(value or "")
+    if match is None:
+        return None
+    latitude = float(match.group("latitude"))
+    longitude = float(match.group("longitude"))
+    latitude_delta = 0.36
+    longitude_delta = min(1.0, latitude_delta / max(0.2, math.cos(math.radians(latitude))))
+    return {
+        "rectangle": {
+            "low": {
+                "latitude": max(-90.0, latitude - latitude_delta),
+                "longitude": max(-180.0, longitude - longitude_delta),
+            },
+            "high": {
+                "latitude": min(90.0, latitude + latitude_delta),
+                "longitude": min(180.0, longitude + longitude_delta),
+            },
+        }
+    }
+
+
+def _is_us_place(place: GooglePlace) -> bool:
+    country = next(
+        (component for component in place.address_components if "country" in component.types),
+        None,
+    )
+    postal = next(
+        (component for component in place.address_components if "postal_code" in component.types),
+        None,
+    )
+    country_value = _clean(country.short_text if country else None) or _clean(
+        country.long_text if country else None
+    )
+    postal_value = _clean(postal.long_text if postal else None)
+    if country_value and country_value.casefold() not in {"us", "usa", "united states"}:
+        return False
+    if postal_value and re.fullmatch(r"\d{5}(?:-\d{4})?", postal_value):
+        return country_value is not None
+    return bool(
+        re.search(
+            r"\b\d{5}(?:-\d{4})?\s*,?\s*(?:USA|US|United States)\s*$",
+            place.formatted_address or "",
+            re.IGNORECASE,
+        )
+    )
 
 
 def _safe_log(level: str, event: str, **values: object) -> None:

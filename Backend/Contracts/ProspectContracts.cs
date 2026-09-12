@@ -10,6 +10,7 @@ public sealed record ProspectResponse(
     string? Phone,
     string? Email,
     string? Address,
+    string? Website,
     string? Zipcode,
     string Status,
     DateTimeOffset CreatedAt,
@@ -43,5 +44,6 @@ public sealed record CreateProspectRequest(
     string? Phone = null,
     string? Email = null,
     string? Address = null,
+    string? Website = null,
     string? Zipcode = null,
     string? Status = null);

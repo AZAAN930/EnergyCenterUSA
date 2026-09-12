@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, NgZone, signal } from '@angular/core';
 import {
   HubConnection,
   HubConnectionBuilder,
@@ -64,7 +64,10 @@ export class LeadPulseService {
   readonly connected$ = this.connectedSubject.asObservable();
   readonly jobProgress$ = this.jobProgressSubject.asObservable();
 
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly ngZone?: NgZone,
+  ) {}
 
   async start(): Promise<void> {
     this.shouldRun = true;
@@ -96,22 +99,22 @@ export class LeadPulseService {
 
     connection.on('ProspectCreated', (message: LeadPulseEvent<ApiProspect>) => {
       if (!this.acceptProspectEvent(message)) return;
-      this.prospectCreatedSubject.next(message);
+      this.runInAngular(() => this.prospectCreatedSubject.next(message));
     });
     connection.on('LiveFeedRecordCreated', (message: LeadPulseEvent<ApiLiveFeedRecord>) => {
       if (!this.acceptEvent(message.eventId)) return;
-      this.liveFeedChangedSubject.next(message);
+      this.runInAngular(() => this.liveFeedChangedSubject.next(message));
     });
     connection.on('LiveFeedRecordUpdated', (message: LeadPulseEvent<ApiLiveFeedRecord>) => {
       if (!this.acceptEvent(message.eventId)) return;
-      this.liveFeedChangedSubject.next(message);
+      this.runInAngular(() => this.liveFeedChangedSubject.next(message));
     });
     connection.on('LeadSearchJobProgress', (message: LeadSearchJobProgressEvent) =>
-      this.handleJobProgress(message));
+      this.runInAngular(() => this.handleJobProgress(message)));
     connection.onreconnecting(() => this.connectionState.set('reconnecting'));
     connection.onreconnected(() => {
       this.connectionState.set('connected');
-      this.connectedSubject.next();
+      this.runInAngular(() => this.connectedSubject.next());
     });
     connection.onclose(() => {
       this.connectionState.set('disconnected');
@@ -130,7 +133,7 @@ export class LeadPulseService {
       .start()
       .then(() => {
         this.connectionState.set('connected');
-        this.connectedSubject.next();
+        this.runInAngular(() => this.connectedSubject.next());
       })
       .catch(() => {
         this.connectionState.set('disconnected');
@@ -148,6 +151,11 @@ export class LeadPulseService {
       this.retryTimer = null;
       void this.connect();
     }, 5000);
+  }
+
+  private runInAngular(action: () => void): void {
+    if (this.ngZone) this.ngZone.run(action);
+    else action();
   }
 
   private acceptProspectEvent(message: LeadPulseEvent<ApiProspect>): boolean {

@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from ecusa_lead_engine.db.models import Candidate
+from ecusa_lead_engine.services.business_normalization import extract_us_zip
 
 type JsonScalar = str | int | float | bool | None
 type JsonValue = JsonScalar | list[JsonValue] | dict[str, JsonValue]
@@ -24,10 +25,11 @@ class ProspectPayload(BaseModel):
     phone: str | None = Field(default=None, max_length=30)
     email: str | None = Field(default=None, max_length=320)
     address: str | None = None
+    website: str | None = Field(default=None, max_length=2048)
     zipcode: str | None = Field(default=None, max_length=10)
     status: str = "Queued"
 
-    @field_validator("phone", "email", "address", "zipcode", mode="before")
+    @field_validator("phone", "email", "address", "website", "zipcode", mode="before")
     @classmethod
     def empty_optional_value_is_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
@@ -48,7 +50,8 @@ class ProspectPayloadMapper:
                 phone=candidate.phone or candidate.normalized_phone,
                 email=candidate.final_verified_email,
                 address=candidate.address or candidate.normalized_address,
-                zipcode=candidate.zip_code,
+                website=getattr(candidate, "website", None),
+                zipcode=extract_us_zip(candidate.address or "") or candidate.zip_code,
             )
         except ValidationError as exc:
             field = str(exc.errors()[0]["loc"][0])

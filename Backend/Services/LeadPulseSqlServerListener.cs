@@ -1,3 +1,4 @@
+using System.Data;
 using Backend.Contracts;
 using Backend.Data;
 using Backend.Hubs;
@@ -6,21 +7,126 @@ using Microsoft.Data.SqlClient;
 
 namespace Backend.Services;
 
-public sealed class LeadPulseSqlServerListener(SqlConnectionFactory factory,IServiceScopeFactory scopeFactory,IHubContext<LeadPulseHub,ILeadPulseClient> hub,ILogger<LeadPulseSqlServerListener> logger):BackgroundService
+public sealed class LeadPulseSqlServerListener(
+    SqlConnectionFactory factory,
+    IServiceScopeFactory scopeFactory,
+    IHubContext<LeadPulseHub, ILeadPulseClient> hub,
+    ILogger<LeadPulseSqlServerListener> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken token)
     {
-        while(!token.IsCancellationRequested){try{await PollAsync(token);}catch(OperationCanceledException) when(token.IsCancellationRequested){break;}catch(Exception ex){logger.LogWarning(ex,"LeadPulse SQL Server event poll failed; retrying.");}await Task.Delay(TimeSpan.FromSeconds(1),token);}
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                await PollAsync(token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(
+                    exception,
+                    "LeadPulse SQL Server event poll failed; the event remains retryable.");
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1), token);
+        }
     }
+
     private async Task PollAsync(CancellationToken token)
     {
-        const string sql="""
-        UPDATE TOP (50) lead_management.realtime_events WITH (READPAST,UPDLOCK,ROWLOCK)
-        SET processed_at=SYSUTCDATETIME()
-        OUTPUT inserted.id,inserted.event_type,inserted.record_id
-        WHERE processed_at IS NULL;
-        """;
-        await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand(sql,c);await using var r=await cmd.ExecuteReaderAsync(token);var events=new List<(long Id,string Type,long RecordId)>();while(await r.ReadAsync(token))events.Add((r.GetInt64(0),r.GetString(1),r.GetInt64(2)));await r.CloseAsync();
-        foreach(var e in events){await using var scope=scopeFactory.CreateAsyncScope();if(e.Type=="ProspectCreated"){var repo=scope.ServiceProvider.GetRequiredService<ProspectsRepository>();var record=await repo.GetByIdAsync(e.RecordId,token);if(record is not null)await hub.Clients.Group(LeadPulseHub.ProspectsGroup).ProspectCreated(new($"sql:{e.Id}",e.Type,DateTimeOffset.UtcNow,e.RecordId,record));}else{var repo=scope.ServiceProvider.GetRequiredService<LiveFeedRepository>();var record=await repo.GetByIdAsync(e.RecordId,token);if(record is null)continue;var msg=new LeadPulseEvent<LiveFeedResponse>($"sql:{e.Id}",e.Type,DateTimeOffset.UtcNow,e.RecordId,record);if(e.Type=="LiveFeedRecordCreated")await hub.Clients.Group(LeadPulseHub.LiveFeedGroup).LiveFeedRecordCreated(msg);else await hub.Clients.Group(LeadPulseHub.LiveFeedGroup).LiveFeedRecordUpdated(msg);}}
+        for (var index = 0; index < 50; index++)
+        {
+            if (!await PublishNextAsync(token)) break;
+        }
+    }
+
+    private async Task<bool> PublishNextAsync(CancellationToken token)
+    {
+        const string selectSql = """
+            SELECT TOP (1) id,event_type,record_id
+            FROM lead_management.realtime_events WITH (READPAST,UPDLOCK,ROWLOCK)
+            WHERE processed_at IS NULL
+            ORDER BY id;
+            """;
+        const string completeSql = """
+            UPDATE lead_management.realtime_events
+            SET processed_at=SYSUTCDATETIME()
+            WHERE id=@id AND processed_at IS NULL;
+            """;
+
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(token);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted,
+            token);
+        try
+        {
+            await using var select = new SqlCommand(selectSql, connection, transaction);
+            await using var reader = await select.ExecuteReaderAsync(token);
+            if (!await reader.ReadAsync(token))
+            {
+                await reader.CloseAsync();
+                await transaction.CommitAsync(token);
+                return false;
+            }
+
+            var eventId = reader.GetInt64(0);
+            var eventType = reader.GetString(1);
+            var recordId = reader.GetInt64(2);
+            await reader.CloseAsync();
+
+            await PublishAsync(eventId, eventType, recordId, token);
+
+            await using var complete = new SqlCommand(completeSql, connection, transaction);
+            complete.Parameters.AddWithValue("@id", eventId);
+            await complete.ExecuteNonQueryAsync(token);
+            await transaction.CommitAsync(token);
+            return true;
+        }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    private async Task PublishAsync(
+        long eventId,
+        string eventType,
+        long recordId,
+        CancellationToken token)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        if (eventType == "ProspectCreated")
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<ProspectsRepository>();
+            var record = await repository.GetByIdAsync(recordId, token)
+                ?? throw new InvalidOperationException(
+                    $"Prospect {recordId} for real-time event {eventId} was not found.");
+            await hub.Clients
+                .Group(LeadPulseHub.ProspectsGroup)
+                .ProspectCreated(
+                    new($"sql:{eventId}", eventType, DateTimeOffset.UtcNow, recordId, record));
+            return;
+        }
+
+        var liveFeedRepository = scope.ServiceProvider.GetRequiredService<LiveFeedRepository>();
+        var liveFeedRecord = await liveFeedRepository.GetByIdAsync(recordId, token)
+            ?? throw new InvalidOperationException(
+                $"Live Feed record {recordId} for real-time event {eventId} was not found.");
+        var message = new LeadPulseEvent<LiveFeedResponse>(
+            $"sql:{eventId}",
+            eventType,
+            DateTimeOffset.UtcNow,
+            recordId,
+            liveFeedRecord);
+        if (eventType == "LiveFeedRecordCreated")
+            await hub.Clients.Group(LeadPulseHub.LiveFeedGroup).LiveFeedRecordCreated(message);
+        else
+            await hub.Clients.Group(LeadPulseHub.LiveFeedGroup).LiveFeedRecordUpdated(message);
     }
 }

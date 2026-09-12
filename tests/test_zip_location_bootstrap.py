@@ -134,6 +134,29 @@ async def test_smarty_failure_uses_local_census_zcta(tmp_path: Path) -> None:
     assert result.location_bias == "@40.1,-82.6,14z"
 
 
+async def test_geonames_postal_file_is_an_offline_coordinate_fallback(
+    tmp_path: Path,
+) -> None:
+    postal_file = tmp_path / "US.txt"
+    postal_file.write_text(
+        "US\t15001\tAliquippa\tPennsylvania\tPA\tBeaver\t007\t\t\t40.5921\t-80.3192\t4\n"
+    )
+    bootstrap = ZipLocationBootstrap(
+        LocalZipLocationCache(tmp_path / "cache.json"),
+        CensusZctaCentroids(postal_file),
+        None,
+        smarty_enabled=False,
+        smarty_auth_id=None,
+        smarty_auth_token=None,
+    )
+
+    result = await bootstrap.resolve("15001")
+
+    assert result is not None
+    assert result.source == "census_zcta"
+    assert result.location_bias == "@40.5921,-80.3192,14z"
+
+
 async def test_missing_smarty_coordinates_and_census_returns_no_bias(tmp_path: Path) -> None:
     async def no_coordinates(_: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=[{"zipcodes": [{"zipcode": "43001"}]}])

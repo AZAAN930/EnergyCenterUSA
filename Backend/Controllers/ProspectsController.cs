@@ -44,6 +44,12 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
             return BadRequest(new { message = "Phone cannot exceed 30 characters." });
         if (request.Email?.Trim().Length > 320)
             return BadRequest(new { message = "Email cannot exceed 320 characters." });
+        if (request.Website?.Trim().Length > 2048)
+            return BadRequest(new { message = "Website cannot exceed 2048 characters." });
+        if (!string.IsNullOrWhiteSpace(request.Website)
+            && (!Uri.TryCreate(request.Website.Trim(), UriKind.Absolute, out var website)
+                || website.Scheme is not ("http" or "https")))
+            return BadRequest(new { message = "Website must be a valid HTTP or HTTPS URL." });
         if (request.Zipcode?.Trim().Length > 10)
             return BadRequest(new { message = "Zipcode cannot exceed 10 characters." });
         if (request.Status is not null && string.IsNullOrWhiteSpace(request.Status))
@@ -64,6 +70,7 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
             Name = request.Name.Trim(),
             Type = request.Type.Trim(),
             Email = normalizedEmail,
+            Website = request.Website?.Trim(),
             Status = request.Status?.Trim()
         };
         try

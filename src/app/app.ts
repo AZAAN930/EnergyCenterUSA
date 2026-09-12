@@ -64,6 +64,7 @@ interface EmailDraft {
 interface ProspectRow extends Omit<LeadFeedRow, 'status' | 'type'> {
   type: string;
   status: ProspectStatus;
+  website: string;
   updatedAt: string;
 }
 
@@ -674,7 +675,9 @@ export class App {
     this.activePage.set(page);
     this.mobileMenuOpen.set(false);
     this.notificationPanelOpen.set(false);
-    if (page === 'prospects') this.acknowledgeNewProspects();
+    if (page === 'prospects') {
+      this.acknowledgeNewProspects();
+    }
     if (page === 'activity-logs') void this.loadActivityLogs();
     if (page === 'offers') void this.loadOffers();
     if (page === 'dnd-emails') void this.loadDndEmails();
@@ -1347,8 +1350,20 @@ export class App {
       updated.add(event.record.id);
       return updated;
     });
+    const canInsertDirectly = this.prospectCurrentPage() === 1
+      && !this.prospectSearchTerm().trim()
+      && !Object.values(this.appliedProspectDateFilters()).some(Boolean);
+    const alreadyVisible = this.prospectRows().some(
+      (prospect) => prospect.id === event.record.id,
+    );
+    if (canInsertDirectly && !alreadyVisible) {
+      this.prospectRows.update((prospects) =>
+        [this.mapProspect(event.record), ...prospects].slice(0, this.pageSize));
+      this.prospectTotalCount.update((count) => count + 1);
+    } else if (this.hasModule('Prospects')) {
+      void this.loadProspects();
+    }
     if (this.activePage() === 'prospects') this.acknowledgeNewProspects();
-    if (this.hasModule('Prospects')) void this.loadProspects();
     const job = this.leadChatJob();
     const jobStartedAt = job?.startedAt || job?.createdAt;
     const requestZips = new Set(this.leadChatStructuredRequest()?.zipCodes ?? []);
@@ -2084,6 +2099,7 @@ export class App {
       phone: prospect.phone ?? '',
       email: prospect.email ?? '',
       address: prospect.address ?? '',
+      website: prospect.website ?? '',
       zipcode: prospect.zipcode ?? '',
       status: prospect.status,
       openedAt: '',
@@ -2228,6 +2244,7 @@ export class App {
         phone: prospect.phone,
         email: prospect.email,
         address: prospect.address,
+        website: prospect.website,
         zipcode: prospect.zipcode,
         status: prospect.status,
         createdAt: prospect.createdAt,

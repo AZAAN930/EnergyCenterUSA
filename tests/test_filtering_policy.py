@@ -175,13 +175,14 @@ def test_user_exclusion_matches_name_or_category_on_token_boundaries() -> None:
     assert not contains_phrase("lawn service", "law")
 
 
-def test_category_mismatch_is_observed_but_not_rejected() -> None:
+def test_category_mismatch_is_rejected_when_conflict_is_deterministic() -> None:
     decision = BusinessEligibilityPolicy().evaluate(
         candidate(category="Italian restaurant"),
         [],
         ["plumbers"],
     )
-    assert decision.eligible
+    assert not decision.eligible
+    assert decision.rejection_reason is RejectionReason.BUSINESS_TYPE_MISMATCH
     assert decision.relevance_result is not None
 
 
@@ -242,22 +243,24 @@ def test_plumber_request_accepts_supporting_name_with_ambiguous_category() -> No
     assert decision.eligible
 
 
-def test_plumber_request_does_not_reject_radon_category_mismatch() -> None:
+def test_plumber_request_rejects_radon_category_mismatch() -> None:
     decision = BusinessEligibilityPolicy().evaluate(
         candidate(name="Ohio Radon Mitigation", category="Radon mitigation service"),
         [],
         ["plumbers"],
     )
-    assert decision.eligible
+    assert not decision.eligible
+    assert decision.rejection_reason is RejectionReason.BUSINESS_TYPE_MISMATCH
 
 
-def test_plumber_request_does_not_reject_roofing_category_mismatch() -> None:
+def test_plumber_request_rejects_roofing_category_mismatch() -> None:
     decision = BusinessEligibilityPolicy().evaluate(
         candidate(name="ABC Roofing", category="Roofing contractor"),
         [],
         ["plumbers"],
     )
-    assert decision.eligible
+    assert not decision.eligible
+    assert decision.rejection_reason is RejectionReason.BUSINESS_TYPE_MISMATCH
 
 
 def test_plumber_request_does_not_reject_ambiguous_category() -> None:
@@ -384,7 +387,7 @@ def test_obvious_plumber_match_does_not_invoke_semantic_model() -> None:
     assert classifier.call_count == call_before
 
 
-def test_obvious_radon_mismatch_is_observed_without_rejection() -> None:
+def test_obvious_radon_mismatch_is_rejected() -> None:
     classifier = SemanticRelevanceClassifier.get_instance()
     call_before = classifier.call_count
     policy = BusinessEligibilityPolicy()
@@ -394,14 +397,15 @@ def test_obvious_radon_mismatch_is_observed_without_rejection() -> None:
         ["plumbers"],
     )
 
-    assert decision.eligible
+    assert not decision.eligible
+    assert decision.rejection_reason is RejectionReason.BUSINESS_TYPE_MISMATCH
     assert decision.relevance_result is not None
     assert decision.relevance_result.decision is RelevanceDecision.REJECT_FAST
     assert decision.relevance_result.method == "deterministic"
     assert classifier.call_count == call_before
 
 
-def test_obvious_roofing_mismatch_is_observed_without_rejection() -> None:
+def test_obvious_roofing_mismatch_is_rejected() -> None:
     classifier = SemanticRelevanceClassifier.get_instance()
     call_before = classifier.call_count
     policy = BusinessEligibilityPolicy()
@@ -411,7 +415,8 @@ def test_obvious_roofing_mismatch_is_observed_without_rejection() -> None:
         ["plumbers"],
     )
 
-    assert decision.eligible
+    assert not decision.eligible
+    assert decision.rejection_reason is RejectionReason.BUSINESS_TYPE_MISMATCH
     assert decision.relevance_result is not None
     assert decision.relevance_result.decision is RelevanceDecision.REJECT_FAST
     assert decision.relevance_result.method == "deterministic"

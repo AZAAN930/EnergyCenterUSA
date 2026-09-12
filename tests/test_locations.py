@@ -31,6 +31,20 @@ async def test_state_abbreviation_is_normalized() -> None:
     assert result.zip_codes == ["31901"]
 
 
+async def test_state_only_abbreviation_expands_to_bounded_zips() -> None:
+    result = await resolver().resolve("OH", limit=3)
+    assert result.status is LocationResolutionStatus.RESOLVED
+    assert result.display_name == "Ohio"
+    assert result.zip_codes == ["43001", "43085", "43215"]
+
+
+async def test_full_state_name_expands_to_bounded_zips() -> None:
+    result = await resolver().resolve("Ohio", limit=2)
+    assert result.status is LocationResolutionStatus.RESOLVED
+    assert result.display_name == "Ohio"
+    assert result.zip_codes == ["43001", "43215"]
+
+
 async def test_ambiguous_city_requires_clarification() -> None:
     result = await resolver().resolve("Columbus", limit=25)
     assert result.status is LocationResolutionStatus.AMBIGUOUS

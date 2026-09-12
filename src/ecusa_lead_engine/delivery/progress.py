@@ -12,8 +12,10 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 import httpx
 import structlog
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ecusa_lead_engine.db.models import SYSTEM_USER_ID, Job
 from ecusa_lead_engine.delivery.auth import AuthenticationError, TokenProvider
 from ecusa_lead_engine.models.jobs import JobRecoveryResponse
 from ecusa_lead_engine.models.progress import JobProgressEvent
@@ -133,6 +135,8 @@ class JobProgressEmitter:
         lock = self._locks[job_id.int % len(self._locks)]
         async with lock:
             try:
+                if not await self._has_notification_owner(job_id):
+                    return False
                 snapshot = await self._snapshot(job_id)
                 signature = self._signature(snapshot)
                 if self._last_signatures.get(job_id) == signature:
@@ -156,6 +160,14 @@ class JobProgressEmitter:
                     error_type=type(exc).__name__,
                 )
             return False
+
+    async def _has_notification_owner(self, job_id: UUID) -> bool:
+        """Only UI-owned jobs have a matching .NET SignalR notification owner."""
+        async with self._session_factory() as session:
+            owner_user_id = await session.scalar(
+                select(Job.owner_user_id).where(Job.id == job_id)
+            )
+        return owner_user_id is not None and owner_user_id != SYSTEM_USER_ID
 
     async def _snapshot(self, job_id: UUID) -> JobRecoveryResponse:
         async with self._session_factory() as session:

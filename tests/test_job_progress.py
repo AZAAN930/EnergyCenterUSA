@@ -74,10 +74,45 @@ class FixedSnapshotEmitter(JobProgressEmitter):
         self.current = current
         self.snapshot_reads = 0
 
+    async def _has_notification_owner(self, job_id: UUID) -> bool:
+        assert job_id == JOB_ID
+        return True
+
     async def _snapshot(self, job_id: UUID) -> JobRecoveryResponse:
         assert job_id == JOB_ID
         self.snapshot_reads += 1
         return self.current
+
+
+class OwnerSession:
+    def __init__(self, owner_user_id: UUID | None) -> None:
+        self.owner_user_id = owner_user_id
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return None
+
+    async def scalar(self, _):
+        return self.owner_user_id
+
+
+class OwnerSessionFactory:
+    def __init__(self, owner_user_id: UUID | None) -> None:
+        self.owner_user_id = owner_user_id
+
+    def __call__(self):
+        return OwnerSession(self.owner_user_id)
+
+
+async def test_system_or_missing_owner_suppresses_user_progress_callback() -> None:
+    for owner_user_id in (UUID(int=0), None):
+        client = RecordingClient()
+        emitter = JobProgressEmitter(OwnerSessionFactory(owner_user_id), client)
+
+        assert await emitter.emit(JOB_ID) is False
+        assert client.events == []
 
 
 async def test_payload_matches_exact_dotnet_contract() -> None:

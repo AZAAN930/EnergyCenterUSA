@@ -2072,19 +2072,25 @@ main.sidebar-is-collapsed {
   width: 184px;
 }
 .prospects-table th:nth-child(6) {
-  width: 205px;
+  width: 112px;
 }
 .prospects-table th:nth-child(7) {
-  width: 72px;
+  width: 205px;
 }
 .prospects-table th:nth-child(8) {
-  width: 96px;
+  width: 72px;
 }
 .prospects-table th:nth-child(9) {
-  width: 146px;
+  width: 96px;
 }
 .prospects-table th:nth-child(10) {
+  width: 146px;
+}
+.prospects-table th:nth-child(11) {
   width: 72px;
+}
+.website-link {
+  white-space: nowrap;
 }
 .address-cell {
   overflow: hidden;

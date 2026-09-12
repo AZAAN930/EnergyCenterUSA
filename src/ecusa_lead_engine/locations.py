@@ -137,6 +137,10 @@ class GeoNamesPostalResolver(LocationResolver):
                 city_text = " ".join(tokens[:-1])
             else:
                 for name, code in sorted(STATE_NAMES.items(), key=lambda item: -len(item[0])):
+                    if normalized == name:
+                        state_code = code
+                        city_text = ""
+                        break
                     if normalized.endswith(f" {name}"):
                         state_code = code
                         city_text = normalized[: -len(name)].strip()
@@ -144,9 +148,12 @@ class GeoNamesPostalResolver(LocationResolver):
         async with self._load_lock:
             if self._places is None:
                 await asyncio.to_thread(self._load)
-        matches = [p for p in self._places or [] if p.city.casefold() == city_text]
-        if state_code is not None:
-            matches = [place for place in matches if place.state_code == state_code]
+        if state_code is not None and not city_text:
+            matches = [place for place in self._places or [] if place.state_code == state_code]
+        else:
+            matches = [p for p in self._places or [] if p.city.casefold() == city_text]
+            if state_code is not None:
+                matches = [place for place in matches if place.state_code == state_code]
         states = sorted({place.state_code for place in matches})
         if state_code is None and len(states) > 1:
             return LocationResolution(
@@ -161,8 +168,24 @@ class GeoNamesPostalResolver(LocationResolver):
             )
         )
         place = matches[0]
+        if state_code is not None and not city_text and len(ordered) > limit:
+            # Cover the state's numeric ZIP range instead of concentrating all
+            # statewide work in its first postal region.
+            ordered = (
+                [
+                    ordered[round(index * (len(ordered) - 1) / (limit - 1))]
+                    for index in range(limit)
+                ]
+                if limit > 1
+                else [ordered[0]]
+            )
+        display_name = (
+            place.state_name
+            if state_code is not None and not city_text
+            else f"{place.city}, {place.state_code}"
+        )
         return LocationResolution(
             status=LocationResolutionStatus.RESOLVED,
             zip_codes=ordered[:limit],
-            display_name=f"{place.city}, {place.state_code}",
+            display_name=display_name,
         )

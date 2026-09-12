@@ -315,7 +315,10 @@ def create_app(
             application.state.smarty_http_client = httpx.AsyncClient()
         zip_locations = ZipLocationBootstrap(
             LocalZipLocationCache(resolved_settings.zip_location_cache_file),
-            CensusZctaCentroids(resolved_settings.census_zcta_data_file),
+            CensusZctaCentroids(
+                resolved_settings.census_zcta_data_file
+                or resolved_settings.conversation_postal_data_file
+            ),
             application.state.smarty_http_client,
             smarty_enabled=resolved_settings.smarty_zip_lookup_enabled,
             smarty_auth_id=(

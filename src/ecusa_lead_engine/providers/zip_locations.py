@@ -113,6 +113,24 @@ class CensusZctaCentroids:
             with self._path.open(encoding="utf-8-sig", newline="") as source:
                 first_line = source.readline()
                 source.seek(0)
+                # GeoNames' US.txt is headerless and already ships with this
+                # project for conversation ZIP resolution. Reuse its ZIP,
+                # latitude, and longitude columns as an offline centroid source.
+                first_columns = first_line.rstrip("\r\n").split("\t")
+                if len(first_columns) >= 11 and first_columns[0].upper() == "US":
+                    values: dict[str, tuple[float, float]] = {}
+                    for row in csv.reader(source, delimiter="\t"):
+                        if len(row) < 11:
+                            continue
+                        zip_code = row[1].strip()
+                        try:
+                            latitude = float(row[9].strip())
+                            longitude = float(row[10].strip())
+                        except ValueError:
+                            continue
+                        if len(zip_code) == 5 and zip_code.isdigit():
+                            values[zip_code] = (latitude, longitude)
+                    return values
                 delimiter = "|" if "|" in first_line else "\t"
                 rows = csv.DictReader(source, delimiter=delimiter)
                 values: dict[str, tuple[float, float]] = {}

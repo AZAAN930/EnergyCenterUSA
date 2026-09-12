@@ -43,6 +43,7 @@ const prospectsMock = {
         phone: '+923034561440',
         email: 'ajbhatti331@gmail.com',
         address: 'H#978/2L khyaban e Amin Lahore',
+        website: 'https://scalecarepros.com',
         zipcode: '440120',
         status: 'Queued' as const,
         createdAt: '2026-08-13T19:52:26.505843+00:00',
@@ -882,6 +883,7 @@ describe('App', () => {
       'Type',
       'Phone #',
       'Email',
+      'Website',
       'Address',
       'ZipCode',
       'Status',
@@ -894,6 +896,10 @@ describe('App', () => {
     expect(row?.textContent).toContain('Agency Founder');
     expect(row?.textContent).toContain('+923034561440');
     expect(row?.textContent).toContain('ajbhatti331@gmail.com');
+    expect(row?.textContent).toContain('Visit website');
+    expect(
+      compiled.querySelector<HTMLAnchorElement>('.prospects-table .website-link')?.href,
+    ).toBe('https://scalecarepros.com/');
     expect(row?.textContent).toContain('H#978/2L khyaban e Amin Lahore');
     expect(row?.textContent).toContain('440120');
     expect(row?.textContent).toContain('Queued');

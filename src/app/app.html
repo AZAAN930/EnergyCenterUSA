@@ -788,6 +788,7 @@
                     <th>Type</th>
                     <th>Phone #</th>
                     <th>Email</th>
+                    <th>Website</th>
                     <th>Address</th>
                     <th>ZipCode</th>
                     <th>Status</th>
@@ -798,7 +799,7 @@
                 <tbody>
                   @if (prospectsLoading()) {
                     <tr>
-                      <td colspan="10" class="empty-table">
+                      <td colspan="11" class="empty-table">
                         <div role="status" aria-live="polite">
                           <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
                             <circle cx="12" cy="12" r="9" fill="none" stroke="#c5e5d1" stroke-width="2.5" />
@@ -839,6 +840,18 @@
                         <a class="contact-link email-link" [href]="'mailto:' + prospect.email">{{
                           prospect.email
                         }}</a>
+                      </td>
+                      <td [attr.data-tooltip]="prospect.website">
+                        @if (prospect.website) {
+                          <a
+                            class="contact-link website-link"
+                            [href]="prospect.website"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >Visit website</a>
+                        } @else {
+                          <span>—</span>
+                        }
                       </td>
                       <td class="address-cell" [attr.data-tooltip]="prospect.address">
                         {{ prospect.address }}
@@ -887,7 +900,7 @@
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="10" class="empty-table">
+                      <td colspan="11" class="empty-table">
                         @if (prospectsError()) {
                           {{ prospectsError() }}
                         } @else {

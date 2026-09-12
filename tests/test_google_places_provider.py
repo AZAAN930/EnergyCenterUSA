@@ -34,14 +34,20 @@ async def test_google_places_accepts_different_zip_and_preserves_page_token() ->
                         "id": "shared-google-place-id",
                         "displayName": {"text": "Exact Plumber"},
                         "formattedAddress": "1 Main St, Columbus, OH 43085",
-                        "addressComponents": [{"longText": "43085", "types": ["postal_code"]}],
+                        "addressComponents": [
+                            {"longText": "43085", "types": ["postal_code"]},
+                            {"longText": "United States", "shortText": "US", "types": ["country"]},
+                        ],
                         "websiteUri": "https://example.com",
                     },
                     {
                         "id": "wrong-zip",
                         "displayName": {"text": "Other Plumber"},
                         "formattedAddress": "2 Main St, Columbus, OH 43215",
-                        "addressComponents": [{"longText": "43215", "types": ["postal_code"]}],
+                        "addressComponents": [
+                            {"longText": "43215", "types": ["postal_code"]},
+                            {"longText": "United States", "shortText": "US", "types": ["country"]},
+                        ],
                     },
                 ],
                 "nextPageToken": "opaque-next-token",
@@ -56,6 +62,7 @@ async def test_google_places_accepts_different_zip_and_preserves_page_token() ->
                 zip_code="43085",
                 page=2,
                 page_token="opaque-current-token",
+                location_bias="@39.9657,-83.0047,14z",
             ),
             recorder,
         )
@@ -67,11 +74,13 @@ async def test_google_places_accepts_different_zip_and_preserves_page_token() ->
     assert page.skip_reasons == {}
     assert page.next_page_token == "opaque-next-token"
     assert '"pageToken":"opaque-current-token"' in str(captured["body"])
+    assert '"locationRestriction"' in str(captured["body"])
+    assert '"regionCode":"US"' in str(captured["body"])
     assert "places.websiteUri" in str(captured["field_mask"])
 
 
 @pytest.mark.asyncio
-async def test_google_places_accepts_result_without_postal_component() -> None:
+async def test_google_places_rejects_result_without_us_postal_component() -> None:
     validation_calls = 0
 
     async def handler(_: httpx.Request) -> httpx.Response:
@@ -108,10 +117,38 @@ async def test_google_places_accepts_result_without_postal_component() -> None:
             validation_recorder,
         )
 
-    assert [item.provider_place_id for item in page.businesses] == ["no-postal"]
-    assert page.skip_reasons == {}
+    assert page.businesses == []
+    assert page.skip_reasons == {"outside_us_or_missing_postal_code": 1}
     assert validation_calls == 0
     assert validation_recorder.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_google_places_rejects_foreign_result_even_with_numeric_postal_code() -> None:
+    async def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "places": [{
+                    "id": "foreign-place",
+                    "displayName": {"text": "Foreign HVAC"},
+                    "formattedAddress": "Lahore 54000, Pakistan",
+                    "addressComponents": [
+                        {"longText": "54000", "types": ["postal_code"]},
+                        {"longText": "Pakistan", "shortText": "PK", "types": ["country"]},
+                    ],
+                }]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        page = await GooglePlacesProvider(client, api_key="test-key").search(
+            DiscoveryRequest(query="HVAC in 15003", zip_code="15003", page=1),
+            Recorder(),
+        )
+
+    assert page.businesses == []
+    assert page.skip_reasons == {"outside_us_or_missing_postal_code": 1}
 
 
 @pytest.mark.asyncio

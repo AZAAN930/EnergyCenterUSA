@@ -7,6 +7,7 @@ from ecusa_lead_engine.db.models import Candidate
 from ecusa_lead_engine.models.filtering import RejectionReason
 from ecusa_lead_engine.services.business_normalization import normalize_text
 from ecusa_lead_engine.services.business_relevance import (
+    RelevanceDecision,
     RelevanceResult,
     evaluate_candidate_relevance,
 )
@@ -244,9 +245,17 @@ class BusinessEligibilityPolicy:
             requested_types=business_types,
         )
         business_relevance_ms = (time.perf_counter() - relevance_started) * 1_000
-        # The requested type is already present in the Serper Places query. Keep the
-        # relevance result for observability, but do not reject provider results from
-        # category/name wording. Hard and user exclusions above remain authoritative.
+        if (
+            rel_result.decision is RelevanceDecision.REJECT_FAST
+            and rel_result.detail.startswith("fast_conflict:")
+        ):
+            return PolicyDecision(
+                RejectionReason.BUSINESS_TYPE_MISMATCH,
+                f"relevance:{rel_result.method}:{rel_result.detail}",
+                relevance_result=rel_result,
+                cheap_policy_ms=cheap_policy_ms,
+                business_relevance_ms=business_relevance_ms,
+            )
         return PolicyDecision(
             relevance_result=rel_result,
             cheap_policy_ms=cheap_policy_ms,

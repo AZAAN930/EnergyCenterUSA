@@ -396,7 +396,7 @@ def test_filtering_service_has_no_network_dependency() -> None:
 
 
 @pytest.mark.asyncio
-async def test_business_type_mismatch_remains_eligible(
+async def test_obvious_business_type_mismatch_is_rejected(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     FakeJobRepository.business_types = ["plumbers"]
@@ -413,13 +413,13 @@ async def test_business_type_mismatch_remains_eligible(
     factory = SessionFactory()
     result = await service(factory).filter_candidate(CANDIDATE_ID)
 
-    assert result.decision is FilterDecision.ELIGIBLE
-    assert FakeCandidateRepository.candidate.processing_state == CandidateStatus.FILTERED.value
-    assert not [event for event, _ in logged_events if event == "BUSINESS_REJECTED"]
+    assert result.decision is FilterDecision.REJECTED
+    assert FakeCandidateRepository.candidate.processing_state == CandidateStatus.REJECTED.value
+    assert [event for event, _ in logged_events if event == "BUSINESS_REJECTED"]
 
 
 @pytest.mark.asyncio
-async def test_batch_filtering_accepts_business_type_mismatch() -> None:
+async def test_batch_filtering_rejects_obvious_business_type_mismatch() -> None:
     FakeJobRepository.business_types = ["plumbers"]
     FakeCandidateRepository.candidate.business_name = "Ohio Radon Mitigation"
     FakeCandidateRepository.candidate.category = "Radon mitigation service"
@@ -429,10 +429,10 @@ async def test_batch_filtering_accepts_business_type_mismatch() -> None:
 
     assert summary == FilteringSummary(
         evaluated_count=1,
-        eligible_count=1,
-        rejected_count=0,
+        eligible_count=0,
+        rejected_count=1,
         duplicate_count=0,
         unchanged_count=0,
-        rejection_counts={},
+        rejection_counts={RejectionReason.BUSINESS_TYPE_MISMATCH: 1},
     )
-    assert FakeCandidateRepository.candidate.processing_state == CandidateStatus.FILTERED.value
+    assert FakeCandidateRepository.candidate.processing_state == CandidateStatus.REJECTED.value

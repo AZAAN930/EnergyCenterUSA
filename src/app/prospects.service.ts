@@ -12,6 +12,7 @@ export interface ApiProspect {
   phone: string | null;
   email: string | null;
   address: string | null;
+  website?: string | null;
   zipcode: string | null;
   status: string;
   createdAt: string;

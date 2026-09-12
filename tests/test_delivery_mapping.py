@@ -34,10 +34,27 @@ def test_candidate_maps_to_exact_backend_dto() -> None:
         "phone": "(614) 555-0100",
         "email": "Sales@example.com",
         "address": "1 Main St, Columbus, OH 43001",
+        "website": "https://example.com",
         "zipcode": "43001",
         "status": "Queued",
     }
-    assert not {"website", "domain", "provider_place_id", "id"} & payload.keys()
+    assert not {"domain", "provider_place_id", "id"} & payload.keys()
+
+
+def test_delivery_uses_actual_address_zip_instead_of_requested_zip_provenance() -> None:
+    payload = ProspectPayloadMapper().build(
+        candidate(address="1 Main St, Columbus, OH 43215, United States", zip_code="43001")
+    )
+
+    assert payload["zipcode"] == "43215"
+
+
+def test_delivery_includes_candidate_website() -> None:
+    payload = ProspectPayloadMapper().build(
+        candidate(website="https://example.com/contact")
+    )
+
+    assert payload["website"] == "https://example.com/contact"
 
 
 @pytest.mark.parametrize("category", [None, "", "   "])
@@ -53,12 +70,16 @@ def test_missing_type_blocks_mapping(category: str | None) -> None:
         ("category", "t" * 101, "field_too_long:type"),
         ("phone", "1" * 31, "field_too_long:phone"),
         ("final_verified_email", f"x@{'e' * 319}", "field_too_long:email"),
+        ("website", f"https://example.com/{'x' * 2030}", "field_too_long:website"),
         ("zip_code", "1" * 11, "field_too_long:zipcode"),
     ],
 )
 def test_backend_length_violation_blocks_mapping(field: str, value: str, expected: str) -> None:
+    overrides = {field: value}
+    if field == "zip_code":
+        overrides["address"] = "address without a postal code"
     with pytest.raises(ProspectMappingError, match=expected):
-        ProspectPayloadMapper().build(candidate(**{field: value}))
+        ProspectPayloadMapper().build(candidate(**overrides))
 
 
 def test_mapper_uses_only_persisted_candidate_data() -> None:

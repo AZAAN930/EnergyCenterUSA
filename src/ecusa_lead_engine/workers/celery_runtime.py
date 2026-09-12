@@ -209,7 +209,10 @@ class AsyncCeleryWorkerRuntime:
             stale_page_threshold=settings.serper_stale_page_threshold,
             zip_locations=ZipLocationBootstrap(
                 LocalZipLocationCache(settings.zip_location_cache_file),
-                CensusZctaCentroids(settings.census_zcta_data_file),
+                CensusZctaCentroids(
+                    settings.census_zcta_data_file
+                    or settings.conversation_postal_data_file
+                ),
                 smarty_http,
                 smarty_enabled=settings.smarty_zip_lookup_enabled,
                 smarty_auth_id=(
