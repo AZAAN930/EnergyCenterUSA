@@ -245,10 +245,16 @@ class Settings(BaseSettings):
             raise ValueError("ECUSA_GROQ_API_KEY is required when Groq is selected")
         if (
             not self.provider_validation_deferred
-            and self.conversation_intent_provider == "groq"
+            and self.conversation_fallback_provider == "groq"
+            and self.groq_api_key is None
+        ):
+            raise ValueError("ECUSA_GROQ_API_KEY is required when Groq is selected as fallback")
+        if (
+            not self.provider_validation_deferred
+            and self.conversation_fallback_provider == "gemini"
             and self.gemini_api_key is None
         ):
-            raise ValueError("ECUSA_GEMINI_API_KEY is required for the Groq fallback")
+            raise ValueError("ECUSA_GEMINI_API_KEY is required when Gemini is selected as fallback")
         if (
             not self.provider_validation_deferred
             and self.conversation_intent_provider == "gemini"
@@ -261,6 +267,12 @@ class Settings(BaseSettings):
             and self.ollama_model is None
         ):
             raise ValueError("ECUSA_OLLAMA_MODEL is required when Ollama is selected")
+        if (
+            not self.provider_validation_deferred
+            and self.conversation_fallback_provider == "ollama"
+            and self.ollama_model is None
+        ):
+            raise ValueError("ECUSA_OLLAMA_MODEL is required when Ollama is selected as fallback")
         dotnet_enabled = (
             self.delivery_enabled
             or self.job_progress_enabled

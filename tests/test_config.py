@@ -371,13 +371,26 @@ def test_selected_cloud_intent_provider_requires_its_api_key(
         Settings(conversation_intent_provider=provider, _env_file=None)
 
 
-def test_selected_groq_provider_requires_gemini_fallback_key() -> None:
+def test_selected_gemini_fallback_requires_gemini_key() -> None:
     with pytest.raises(ValidationError, match="ECUSA_GEMINI_API_KEY"):
         Settings(
             conversation_intent_provider="groq",
+            conversation_fallback_provider="gemini",
             groq_api_key="groq-key",
             _env_file=None,
         )
+
+
+def test_selected_groq_provider_allows_ollama_fallback() -> None:
+    settings = Settings(
+        conversation_intent_provider="groq",
+        conversation_fallback_provider="ollama",
+        groq_api_key="groq-key",
+        ollama_model="qwen3",
+        _env_file=None,
+    )
+
+    assert settings.conversation_fallback_provider == "ollama"
 
 
 def test_adaptive_crawl_limits_must_be_ordered() -> None:
