@@ -15,6 +15,7 @@ yarn-error.log
 # .NET backend build output and local configuration
 /Backend/bin/
 /Backend/obj/
+/Backend/.build-check/
 /Backend.Tests/bin/
 /Backend.Tests/obj/
 /Backend/appsettings.Local.json
@@ -58,6 +59,8 @@ Thumbs.db
 # Keep repository-local Markdown out of new commits.
 # Markdown already tracked on the remote branch remains unchanged.
 *.md
+!docs/
+!docs/dotnet_duplicate_contract.md
 
 # Python caches, environments, and build output
 __pycache__/
