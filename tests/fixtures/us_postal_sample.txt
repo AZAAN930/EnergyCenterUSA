@@ -4,3 +4,4 @@ US	43085	Columbus	Ohio	OH	Franklin	049			40.0992	-83.0166	4
 US	43201	Columbus	Ohio	OH	Franklin	049			39.9908	-83.0007	4
 US	43215	Columbus	Ohio	OH	Franklin	049			39.9657	-83.0047	4
 US	31901	Columbus	Georgia	GA	Muscogee	215			32.4649	-84.9802	4
+US	15001	Aliquippa	Pennsylvania	PA	Beaver	007			40.5921	-80.3192	4

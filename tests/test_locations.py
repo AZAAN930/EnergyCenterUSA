@@ -45,6 +45,31 @@ async def test_full_state_name_expands_to_bounded_zips() -> None:
     assert result.zip_codes == ["43001", "43215"]
 
 
+async def test_natural_state_wording_is_normalized() -> None:
+    for value in ("OHIO state", "state of Ohio", "in Ohio, USA"):
+        result = await resolver().resolve(value, limit=2)
+        assert result.status is LocationResolutionStatus.RESOLVED
+        assert result.display_name == "Ohio"
+        assert result.zip_codes == ["43001", "43215"]
+
+
+async def test_obvious_state_misspelling_is_corrected() -> None:
+    for value in ("Ohoi", "Penssalyvnia"):
+        result = await resolver().resolve(value, limit=2)
+        assert result.status is LocationResolutionStatus.RESOLVED
+    ohio = await resolver().resolve("Ohoi", limit=2)
+    assert ohio.display_name == "Ohio"
+
+
+async def test_city_spacing_and_city_typo_with_state_are_normalized() -> None:
+    spaced = await resolver().resolve("Colum bus, Ohio", limit=2)
+    typo = await resolver().resolve("Colmbus OH", limit=2)
+    assert spaced.status is LocationResolutionStatus.RESOLVED
+    assert typo.status is LocationResolutionStatus.RESOLVED
+    assert spaced.display_name == typo.display_name == "Columbus, OH"
+    assert spaced.zip_codes == typo.zip_codes == ["43085", "43201"]
+
+
 async def test_ambiguous_city_requires_clarification() -> None:
     result = await resolver().resolve("Columbus", limit=25)
     assert result.status is LocationResolutionStatus.AMBIGUOUS

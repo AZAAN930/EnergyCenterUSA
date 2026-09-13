@@ -2,6 +2,7 @@
 
 # Compiled output
 /dist
+/.build-check/
 /tmp
 /out-tsc
 /bazel-out
