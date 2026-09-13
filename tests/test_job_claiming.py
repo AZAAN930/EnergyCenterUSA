@@ -33,7 +33,8 @@ def test_stale_running_job_is_recoverable() -> None:
     sql = normalized(JOB_CLAIM_SQL)
 
     assert "status = 'running'" in sql
-    assert "updated_at <= :stale_before" in sql
+    assert "lease_expires_at is null or lease_expires_at <= :now" in sql
+    assert "lease_owner = :lease_owner" in sql
     assert "coalesce(started_at" in sql
 
 

@@ -8,6 +8,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from uuid import uuid4
 
 import structlog
 from sqlalchemy.exc import (
@@ -89,6 +90,7 @@ class JobWorker:
         self._job_repository_factory = job_repository_factory
         self._retry_attempts: OrderedDict[object, int] = OrderedDict()
         self._startup_recovery_complete = False
+        self._owner = uuid4()
 
     async def run_once(self) -> int:
         if not self._startup_recovery_complete:
@@ -108,7 +110,9 @@ class JobWorker:
         for _ in range(self._concurrency):
             async with self._session_factory.begin() as session:
                 job = await self._job_repository_factory(session).claim_next(
-                    stale_before=now - timedelta(seconds=self._stale_after)
+                    lease_owner=self._owner,
+                    now=now,
+                    lease_expires_at=now + timedelta(seconds=self._stale_after),
                 )
             if job is None:
                 break
@@ -186,12 +190,10 @@ class JobWorker:
             JOB_PASS_DURATION.observe(time.perf_counter() - started)
         if terminal or release_at is None:
             return
-        available_before = release_at - timedelta(seconds=self._stale_after)
         try:
             async with self._session_factory.begin() as session:
                 await self._job_repository_factory(session).release_claim(
-                    job.id,
-                    available_before=available_before,
+                    job.id, lease_owner=self._owner, available_at=release_at
                 )
         except Exception as exc:
             logger.warning(
@@ -246,7 +248,11 @@ class JobWorker:
                 pass
             try:
                 async with self._session_factory.begin() as session:
-                    active = await self._job_repository_factory(session).touch_claim(job.id)
+                    active = await self._job_repository_factory(session).touch_claim(
+                        job.id,
+                        lease_owner=self._owner,
+                        lease_expires_at=self._now() + timedelta(seconds=self._stale_after),
+                    )
                 if not active:
                     return
             except Exception as exc:

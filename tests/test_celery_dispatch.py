@@ -100,15 +100,15 @@ async def test_task_claims_exact_id_and_nonterminal_pass_requeues(monkeypatch) -
         def __init__(self, session):
             del session
 
-        async def claim_by_id(self, job_id, *, stale_before):
-            calls.append((job_id, stale_before))
+        async def claim_by_id(self, job_id, **kwargs):
+            calls.append((job_id, kwargs["lease_expires_at"]))
             return job
 
-        async def release_claim(self, job_id, *, available_before):
-            calls.append(("release", job_id, available_before))
+        async def release_claim(self, job_id, **kwargs):
+            calls.append(("release", job_id, kwargs["available_at"]))
             return True
 
-        async def touch_claim(self, job_id):
+        async def touch_claim(self, job_id, **kwargs):
             return True
 
     class Coordinator:
@@ -137,11 +137,11 @@ async def test_terminal_pass_does_not_requeue(monkeypatch) -> None:
         def __init__(self, session):
             del session
 
-        async def claim_by_id(self, job_id, *, stale_before):
-            del job_id, stale_before
+        async def claim_by_id(self, job_id, **kwargs):
+            del job_id, kwargs
             return job
 
-        async def touch_claim(self, job_id):
+        async def touch_claim(self, job_id, **kwargs):
             return True
 
     class Coordinator:
@@ -163,15 +163,15 @@ async def test_waiting_pass_uses_delayed_guaranteed_recheck(monkeypatch) -> None
         def __init__(self, session):
             del session
 
-        async def claim_by_id(self, job_id, *, stale_before):
-            del job_id, stale_before
+        async def claim_by_id(self, job_id, **kwargs):
+            del job_id, kwargs
             return job
 
-        async def release_claim(self, job_id, *, available_before):
-            del job_id, available_before
+        async def release_claim(self, job_id, **kwargs):
+            del job_id, kwargs
             return True
 
-        async def touch_claim(self, job_id):
+        async def touch_claim(self, job_id, **kwargs):
             return True
 
     class Coordinator:
@@ -198,8 +198,8 @@ async def test_duplicate_or_cancelled_message_that_cannot_claim_is_noop(monkeypa
         def __init__(self, session):
             del session
 
-        async def claim_by_id(self, job_id, *, stale_before):
-            del job_id, stale_before
+        async def claim_by_id(self, job_id, **kwargs):
+            del job_id, kwargs
             return None
 
     class Coordinator:
@@ -226,20 +226,20 @@ async def test_duplicate_messages_cannot_run_coordinator_concurrently(monkeypatc
         def __init__(self, session):
             del session
 
-        async def claim_by_id(self, job_id, *, stale_before):
+        async def claim_by_id(self, job_id, **kwargs):
             nonlocal claimed
-            del job_id, stale_before
+            del job_id, kwargs
             async with claim_lock:
                 if claimed:
                     return None
                 claimed = True
                 return job
 
-        async def release_claim(self, job_id, *, available_before):
-            del job_id, available_before
+        async def release_claim(self, job_id, **kwargs):
+            del job_id, kwargs
             return True
 
-        async def touch_claim(self, job_id):
+        async def touch_claim(self, job_id, **kwargs):
             return True
 
     class Coordinator:

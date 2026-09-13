@@ -179,6 +179,14 @@ DELIVERY_SUCCESS_SQL = text(
             THEN SYSUTCDATETIME()
             ELSE job.completed_at
         END,
+        lease_owner = CASE
+            WHEN job.status = 'running'
+             AND job.delivered_count + 1 >= job.requested_total
+            THEN NULL ELSE job.lease_owner END,
+        lease_expires_at = CASE
+            WHEN job.status = 'running'
+             AND job.delivered_count + 1 >= job.requested_total
+            THEN NULL ELSE job.lease_expires_at END,
         updated_at = SYSUTCDATETIME()
     OUTPUT inserted.delivered_count
     FROM lead_scraper.jobs AS job WITH (ROWLOCK)

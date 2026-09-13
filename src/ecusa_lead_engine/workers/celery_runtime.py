@@ -5,7 +5,7 @@ import threading
 from concurrent.futures import Future
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import structlog
@@ -60,6 +60,7 @@ class AsyncCeleryWorkerRuntime:
         self._session_factory = None
         self._engine = None
         self._clients: list[object] = []
+        self._owner = uuid4()
 
     def start(self) -> None:
         self._thread.start()
@@ -268,11 +269,16 @@ class AsyncCeleryWorkerRuntime:
         assert self._coordinator is not None
         started = asyncio.get_running_loop().time()
         logger.info("CELERY_JOB_CLAIM_STARTED", job_id=str(job_id))
+        owner = getattr(self, "_owner", None)
+        if owner is None:
+            owner = self._owner = uuid4()
         async with self._session_factory.begin() as session:
             job = await JobRepository(session).claim_by_id(
                 job_id,
-                stale_before=datetime.now(UTC)
-                - timedelta(seconds=self._settings.job_worker_stale_after_seconds),
+                lease_owner=owner,
+                now=datetime.now(UTC),
+                lease_expires_at=datetime.now(UTC)
+                + timedelta(seconds=self._settings.job_worker_stale_after_seconds),
             )
         if job is None:
             return "not_claimed"
@@ -344,13 +350,11 @@ class AsyncCeleryWorkerRuntime:
         return "publish_failed"
 
     async def _release(self, job_id: UUID, *, delay_seconds: float = 0) -> None:
-        available_before = (
-            datetime.now(UTC)
-            + timedelta(seconds=delay_seconds)
-            - timedelta(seconds=self._settings.job_worker_stale_after_seconds)
-        )
+        available_at = datetime.now(UTC) + timedelta(seconds=delay_seconds)
         async with self._session_factory.begin() as session:
-            await JobRepository(session).release_claim(job_id, available_before=available_before)
+            await JobRepository(session).release_claim(
+                job_id, lease_owner=self._owner, available_at=available_at
+            )
 
     async def _fail_job(self, job_id: UUID) -> None:
         assert self._session_factory is not None
@@ -374,7 +378,12 @@ class AsyncCeleryWorkerRuntime:
                 pass
             try:
                 async with self._session_factory.begin() as session:
-                    if not await JobRepository(session).touch_claim(job_id):
+                    if not await JobRepository(session).touch_claim(
+                        job_id,
+                        lease_owner=self._owner,
+                        lease_expires_at=datetime.now(UTC)
+                        + timedelta(seconds=self._settings.job_worker_stale_after_seconds),
+                    ):
                         return
             except Exception as exc:
                 logger.warning(

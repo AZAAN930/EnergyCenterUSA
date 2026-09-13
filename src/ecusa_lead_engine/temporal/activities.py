@@ -3,7 +3,7 @@
 import asyncio
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import structlog
 from temporalio import activity
@@ -58,20 +58,23 @@ class LeadJobActivities:
             name=f"temporal-heartbeat:{job_id}",
         )
         lease_refresh: asyncio.Task[None] | None = None
+        lease_owner = uuid4()
         try:
             async with self._session_factory.begin() as session:
                 repository = JobRepository(session)
                 job = await repository.require(parsed)
                 status = JobStatus(job.status)
-                if status is JobStatus.PENDING:
+                if status in {JobStatus.PENDING, JobStatus.RUNNING}:
                     job = await repository.claim_by_id(
                         parsed,
-                        stale_before=datetime.now(UTC)
-                        - timedelta(seconds=self._stale_after_seconds),
+                        lease_owner=lease_owner,
+                        now=datetime.now(UTC),
+                        lease_expires_at=datetime.now(UTC)
+                        + timedelta(seconds=self._stale_after_seconds),
                     )
                     if job is None:
-                        raise RuntimeError("Temporal could not claim pending SQL job")
-                elif status not in {JobStatus.RUNNING}:
+                        raise RuntimeError("Temporal could not acquire the SQL job lease")
+                else:
                     return {
                         "terminal": True,
                         "disposition": status.value,
@@ -80,7 +83,7 @@ class LeadJobActivities:
                     }
 
             lease_refresh = asyncio.create_task(
-                self._refresh_sql_lease(parsed, stop),
+                self._refresh_sql_lease(parsed, lease_owner, stop),
                 name=f"sql-lease-refresh:{job_id}",
             )
             try:
@@ -162,7 +165,9 @@ class LeadJobActivities:
                     timeout=TEMPORAL_HEARTBEAT_INTERVAL_SECONDS,
                 )
 
-    async def _refresh_sql_lease(self, job_id: UUID, stop: asyncio.Event) -> None:
+    async def _refresh_sql_lease(
+        self, job_id: UUID, lease_owner: UUID, stop: asyncio.Event
+    ) -> None:
         """Refresh the durable SQL claim without delaying Temporal heartbeats."""
         interval = min(self._stale_after_seconds / 3, 20.0)
         while not stop.is_set():
@@ -172,5 +177,10 @@ class LeadJobActivities:
             except TimeoutError:
                 pass
             async with self._session_factory.begin() as session:
-                if not await JobRepository(session).touch_claim(job_id):
+                if not await JobRepository(session).touch_claim(
+                    job_id,
+                    lease_owner=lease_owner,
+                    lease_expires_at=datetime.now(UTC)
+                    + timedelta(seconds=self._stale_after_seconds),
+                ):
                     return

@@ -169,7 +169,7 @@ def test_candidate_scheduling_adds_no_orchestration_table() -> None:
     migration_files = list(Path("alembic/versions").glob("*.py"))
 
     assert "class Orchestration" not in models
-    assert len(migration_files) == 6
+    assert len(migration_files) == 7
 
 
 def test_no_direct_dotnet_owned_schema_writes_in_phase11b_files() -> None:

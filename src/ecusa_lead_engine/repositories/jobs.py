@@ -25,12 +25,15 @@ JOB_CLAIM_SQL = text(
         SELECT TOP (1) id
         FROM lead_scraper.jobs WITH (UPDLOCK, READPAST, ROWLOCK)
         WHERE status = 'pending'
-           OR (status = 'running' AND updated_at <= :stale_before)
-        ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, updated_at, created_at, id
+           OR (status = 'running' AND (lease_expires_at IS NULL OR lease_expires_at <= :now))
+        ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END,
+                 COALESCE(lease_expires_at, created_at), created_at, id
     )
     UPDATE job WITH (ROWLOCK)
     SET status = 'running',
         started_at = COALESCE(started_at, SYSUTCDATETIME()),
+        lease_owner = :lease_owner,
+        lease_expires_at = :lease_expires_at,
         updated_at = SYSUTCDATETIME()
     OUTPUT inserted.id
     FROM lead_scraper.jobs AS job
@@ -43,10 +46,13 @@ JOB_CLAIM_BY_ID_SQL = text(
     UPDATE lead_scraper.jobs WITH (UPDLOCK, ROWLOCK)
     SET status = 'running',
         started_at = COALESCE(started_at, SYSUTCDATETIME()),
+        lease_owner = :lease_owner,
+        lease_expires_at = :lease_expires_at,
         updated_at = SYSUTCDATETIME()
     OUTPUT inserted.id
     WHERE id = :job_id
-      AND (status = 'pending' OR (status = 'running' AND updated_at <= :stale_before));
+      AND (status = 'pending'
+           OR (status = 'running' AND (lease_expires_at IS NULL OR lease_expires_at <= :now)));
     """
 )
 
@@ -58,6 +64,8 @@ JOB_CANCEL_SQL = text(
             ELSE 'cancelled'
         END,
         completed_at = SYSUTCDATETIME(),
+        lease_owner = NULL,
+        lease_expires_at = NULL,
         updated_at = SYSUTCDATETIME()
     OUTPUT deleted.status
     WHERE id = :job_id
@@ -251,6 +259,8 @@ class JobRepository:
             JobStatus.CANCELLED,
         }:
             timestamps["completed_at"] = text("SYSUTCDATETIME()")
+            timestamps["lease_owner"] = None
+            timestamps["lease_expires_at"] = None
 
         statement = (
             update(Job)
@@ -342,26 +352,33 @@ class JobRepository:
         )
         return list((await self._session.scalars(statement)).all())
 
-    async def claim_next(self, *, stale_before: datetime) -> Job | None:
+    async def claim_next(
+        self, *, lease_owner: UUID, now: datetime, lease_expires_at: datetime
+    ) -> Job | None:
         """Atomically claim one pending or stale running job across processes."""
         job_id = (
             await self._session.execute(
                 JOB_CLAIM_SQL,
-                {"stale_before": database_datetime(stale_before)},
+                {"lease_owner": lease_owner, "now": database_datetime(now),
+                 "lease_expires_at": database_datetime(lease_expires_at)},
             )
         ).scalar()
         if job_id is None:
             return None
         return await self.require(job_id)
 
-    async def claim_by_id(self, job_id: UUID, *, stale_before: datetime) -> Job | None:
+    async def claim_by_id(
+        self, job_id: UUID, *, lease_owner: UUID, now: datetime, lease_expires_at: datetime
+    ) -> Job | None:
         """Atomically claim only one explicitly requested pending or stale job."""
         claimed_id = (
             await self._session.execute(
                 JOB_CLAIM_BY_ID_SQL,
                 {
                     "job_id": job_id,
-                    "stale_before": database_datetime(stale_before),
+                    "lease_owner": lease_owner,
+                    "now": database_datetime(now),
+                    "lease_expires_at": database_datetime(lease_expires_at),
                 },
             )
         ).scalar()
@@ -369,21 +386,27 @@ class JobRepository:
             return None
         return await self.require(claimed_id)
 
-    async def touch_claim(self, job_id: UUID) -> bool:
-        """Refresh the existing updated_at-based job lease in a short transaction."""
+    async def touch_claim(
+        self, job_id: UUID, *, lease_owner: UUID, lease_expires_at: datetime
+    ) -> bool:
+        """Refresh a lease only when it is still owned by this worker."""
         result = await self._session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status == JobStatus.RUNNING.value)
-            .values(updated_at=text("SYSUTCDATETIME()"))
+            .where(Job.id == job_id, Job.status == JobStatus.RUNNING.value,
+                   Job.lease_owner == lease_owner)
+            .values(lease_expires_at=database_datetime(lease_expires_at))
         )
         return result.rowcount == 1
 
-    async def release_claim(self, job_id: UUID, *, available_before: datetime) -> bool:
+    async def release_claim(
+        self, job_id: UUID, *, lease_owner: UUID, available_at: datetime
+    ) -> bool:
         """Make a nonterminal running job eligible for a later bounded worker pass."""
         result = await self._session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status == JobStatus.RUNNING.value)
-            .values(updated_at=database_datetime(available_before))
+            .where(Job.id == job_id, Job.status == JobStatus.RUNNING.value,
+                   Job.lease_owner == lease_owner)
+            .values(lease_owner=None, lease_expires_at=database_datetime(available_at))
         )
         return result.rowcount == 1
 

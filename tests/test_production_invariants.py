@@ -83,6 +83,7 @@ def test_expected_forward_migrations_are_present() -> None:
         "20260908_0004_add_candidate_work_leases.py",
         "20260909_0005_add_google_places_usage.py",
         "20260909_0006_add_address_validation_usage.py",
+        "20260914_0007_add_job_leases.py",
     ]
 
 

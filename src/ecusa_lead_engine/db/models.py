@@ -126,6 +126,10 @@ class Job(Base):
         DATETIME2, nullable=False, server_default=UTC_NOW, server_onupdate=UTC_NOW
     )
     completed_at: Mapped[datetime | None] = mapped_column(DATETIME2)
+    lease_owner: Mapped[UUID | None] = mapped_column(UNIQUEIDENTIFIER)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DATETIME2)
+    lease_owner: Mapped[UUID | None] = mapped_column(UNIQUEIDENTIFIER)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DATETIME2)
 
 
 class Conversation(Base):

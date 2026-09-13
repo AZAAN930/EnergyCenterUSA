@@ -39,8 +39,8 @@ async def test_startup_reopens_stranded_verified_job_before_claiming_work() -> N
             events.append("recover")
             return [recovered_job_id]
 
-        async def claim_next(self, *, stale_before):
-            del stale_before
+        async def claim_next(self, **kwargs):
+            del kwargs
             events.append("claim")
             return None
 
@@ -78,12 +78,13 @@ class FakeJobRepository:
         self.claim_calls = 0
         self.released = []
 
-    async def claim_next(self, *, stale_before):
+    async def claim_next(self, **kwargs):
+        del kwargs
         self.claim_calls += 1
         return self.jobs.pop(0) if self.jobs else None
 
-    async def release_claim(self, job_id, *, available_before):
-        self.released.append((job_id, available_before))
+    async def release_claim(self, job_id, **kwargs):
+        self.released.append((job_id, kwargs["available_at"]))
         return True
 
     async def require(self, job_id):
@@ -330,7 +331,7 @@ async def test_generic_dbapi_failure_is_retried_and_exposes_only_safe_driver_cod
     await worker.run_once()
 
     assert pending.status == JobStatus.RUNNING.value
-    assert repository.released == [(pending.id, current + timedelta(seconds=10 - 60))]
+    assert repository.released == [(pending.id, current + timedelta(seconds=10))]
     assert _database_error_details(error) == ("HYT00", 1222)
 
 
@@ -361,8 +362,8 @@ async def test_transient_failures_use_bounded_backoff_then_fail_durably() -> Non
 
     assert len(repository.released) == 2
     assert [available for _, available in repository.released] == [
-        current + timedelta(seconds=10 - 60),
-        current + timedelta(seconds=20 - 60),
+        current + timedelta(seconds=10),
+        current + timedelta(seconds=20),
     ]
     assert pending.status == JobStatus.FAILED.value
     assert pending.failure_summary == "Internal processing error"
