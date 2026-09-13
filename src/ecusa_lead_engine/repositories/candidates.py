@@ -167,6 +167,18 @@ DELIVERY_SUCCESS_SQL = text(
 
     UPDATE job
     SET delivered_count = job.delivered_count + 1,
+        status = CASE
+            WHEN job.status = 'running'
+             AND job.delivered_count + 1 >= job.requested_total
+            THEN 'completed'
+            ELSE job.status
+        END,
+        completed_at = CASE
+            WHEN job.status = 'running'
+             AND job.delivered_count + 1 >= job.requested_total
+            THEN SYSUTCDATETIME()
+            ELSE job.completed_at
+        END,
         updated_at = SYSUTCDATETIME()
     OUTPUT inserted.delivered_count
     FROM lead_scraper.jobs AS job WITH (ROWLOCK)

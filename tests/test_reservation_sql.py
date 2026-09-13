@@ -88,6 +88,9 @@ def test_delivery_success_is_one_atomic_server_batch() -> None:
     assert "output inserted.job_id into @completed" in sql
     assert "update job" in sql
     assert "delivered_count = job.delivered_count + 1" in sql
+    assert "job.delivered_count + 1 >= job.requested_total" in sql
+    assert "then 'completed'" in sql
+    assert "completed_at = case" in sql
     assert "output inserted.delivered_count" in sql
     assert "inner join @completed" in sql
 

@@ -53,7 +53,10 @@ JOB_CLAIM_BY_ID_SQL = text(
 JOB_CANCEL_SQL = text(
     """
     UPDATE lead_scraper.jobs WITH (UPDLOCK, ROWLOCK)
-    SET status = 'cancelled',
+    SET status = CASE
+            WHEN delivered_count >= requested_total THEN 'completed'
+            ELSE 'cancelled'
+        END,
         completed_at = SYSUTCDATETIME(),
         updated_at = SYSUTCDATETIME()
     OUTPUT deleted.status

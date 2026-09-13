@@ -49,7 +49,8 @@ def test_cancellation_is_one_guarded_atomic_update() -> None:
     sql = normalized(JOB_CANCEL_SQL)
     assert "with (updlock, rowlock)" in sql
     assert "status in ('pending', 'running')" in sql
-    assert "status = 'cancelled'" in sql
+    assert "delivered_count >= requested_total then 'completed'" in sql
+    assert "else 'cancelled'" in sql
     assert "completed_at = sysutcdatetime()" in sql
     assert "output deleted.status" in sql
     assert sql.count("update ") == 1
