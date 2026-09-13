@@ -450,10 +450,15 @@ def get_settings() -> Settings:
                 )
                 .fetchone()
             )
-    except pyodbc.Error:
-        return Settings(**base.model_dump())
+    except pyodbc.Error as exc:
+        raise RuntimeError(
+            "Unable to load scraper provider configuration from SQL Server. "
+            "Verify ECUSA_SQL_SERVER_HOST, port, database, credentials, and Coolify network access."
+        ) from exc
     if row is None:
-        return Settings(**base.model_dump())
+        raise RuntimeError(
+            "Missing app_config.scraper_configuration row with id = 1 in SQL Server."
+        )
     updates: dict[str, object] = {
         "discovery_provider_mode": row[0],
         "google_places_enabled": row[0] != "serper_only",
