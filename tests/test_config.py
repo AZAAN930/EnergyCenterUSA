@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 from pytest import MonkeyPatch
 
-from ecusa_lead_engine.core.config import Settings
+from ecusa_lead_engine.core.config import Settings, _BootstrapSettings
 
 
 def test_settings_read_dotenv_from_working_directory(
@@ -408,6 +408,25 @@ def test_job_worker_requires_database_and_serper_configuration() -> None:
             sql_server_password="test-password",
             _env_file=None,
         )
+
+
+def test_bootstrap_defers_provider_keys_until_database_configuration_is_loaded() -> None:
+    settings = _BootstrapSettings(
+        environment="production",
+        job_worker_enabled=True,
+        candidate_worker_enabled=True,
+        sql_server_host="sql.example.invalid",
+        sql_server_database="ECUSA",
+        sql_server_username="restricted",
+        sql_server_password="test-password",
+        dotnet_duplicate_lookup_enabled=True,
+        dotnet_base_url="https://backend.example",
+        dotnet_auth_identifier="service-user",
+        dotnet_auth_password="service-password",
+        _env_file=None,
+    )
+
+    assert settings.serper_api_key is None
 
 
 def test_google_only_worker_requires_google_but_not_serper_key() -> None:

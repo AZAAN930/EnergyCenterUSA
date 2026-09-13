@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import ClassVar, Literal
 
+import pyodbc
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-import pyodbc
 
 
 class Settings(BaseSettings):
     """Validated settings loaded from environment variables or a local .env file."""
+
+    provider_validation_deferred: ClassVar[bool] = False
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -235,13 +237,29 @@ class Settings(BaseSettings):
         if configured and missing:
             missing_names = ", ".join(f"ECUSA_SQL_SERVER_{name.upper()}" for name in missing)
             raise ValueError(f"incomplete SQL Server configuration; missing {missing_names}")
-        if self.conversation_intent_provider == "groq" and self.groq_api_key is None:
+        if (
+            not self.provider_validation_deferred
+            and self.conversation_intent_provider == "groq"
+            and self.groq_api_key is None
+        ):
             raise ValueError("ECUSA_GROQ_API_KEY is required when Groq is selected")
-        if self.conversation_intent_provider == "groq" and self.gemini_api_key is None:
+        if (
+            not self.provider_validation_deferred
+            and self.conversation_intent_provider == "groq"
+            and self.gemini_api_key is None
+        ):
             raise ValueError("ECUSA_GEMINI_API_KEY is required for the Groq fallback")
-        if self.conversation_intent_provider == "gemini" and self.gemini_api_key is None:
+        if (
+            not self.provider_validation_deferred
+            and self.conversation_intent_provider == "gemini"
+            and self.gemini_api_key is None
+        ):
             raise ValueError("ECUSA_GEMINI_API_KEY is required when Gemini is selected")
-        if self.conversation_intent_provider == "ollama" and self.ollama_model is None:
+        if (
+            not self.provider_validation_deferred
+            and self.conversation_intent_provider == "ollama"
+            and self.ollama_model is None
+        ):
             raise ValueError("ECUSA_OLLAMA_MODEL is required when Ollama is selected")
         dotnet_enabled = (
             self.delivery_enabled
@@ -261,7 +279,8 @@ class Settings(BaseSettings):
                 "complete ECUSA_SQL_SERVER_* settings are required when job worker is enabled"
             )
         if (
-            self.job_worker_enabled
+            not self.provider_validation_deferred
+            and self.job_worker_enabled
             and self.discovery_provider_mode != "google_only"
             and self.serper_api_key is None
         ):
@@ -278,7 +297,8 @@ class Settings(BaseSettings):
         if self.celery_dispatch_enabled and not self.sql_server_configured:
             raise ValueError("complete SQL Server settings are required for Celery dispatch")
         if (
-            self.celery_dispatch_enabled
+            not self.provider_validation_deferred
+            and self.celery_dispatch_enabled
             and self.discovery_provider_mode != "google_only"
             and self.serper_api_key is None
         ):
@@ -293,7 +313,8 @@ class Settings(BaseSettings):
         if self.temporal_dispatch_enabled and not self.sql_server_configured:
             raise ValueError("complete SQL Server settings are required for Temporal dispatch")
         if (
-            self.temporal_dispatch_enabled
+            not self.provider_validation_deferred
+            and self.temporal_dispatch_enabled
             and self.discovery_provider_mode != "google_only"
             and self.serper_api_key is None
         ):
@@ -301,12 +322,17 @@ class Settings(BaseSettings):
         google_discovery_enabled = self.discovery_provider_mode == "google_only" or (
             self.discovery_provider_mode == "serper_google" and self.google_places_enabled
         )
-        if google_discovery_enabled and self.google_places_api_key is None:
+        if (
+            not self.provider_validation_deferred
+            and google_discovery_enabled
+            and self.google_places_api_key is None
+        ):
             raise ValueError(
                 "ECUSA_GOOGLE_PLACES_API_KEY is required when Google Places is enabled"
             )
         if (
-            self.google_address_validation_enabled
+            not self.provider_validation_deferred
+            and self.google_address_validation_enabled
             and self.google_address_validation_api_key is None
             and self.google_places_api_key is None
         ):
@@ -383,25 +409,76 @@ class Settings(BaseSettings):
         return self.sql_server_host is not None
 
 
+class _BootstrapSettings(Settings):
+    """Load infrastructure settings before provider secrets are read from SQL Server."""
+
+    provider_validation_deferred: ClassVar[bool] = True
+
+
 @lru_cache
 def get_settings() -> Settings:
     """Return one settings instance per process."""
-    base = Settings()
+    base = _BootstrapSettings()
     if not base.sql_server_configured:
-        return base
+        return Settings(**base.model_dump())
     password = base.sql_server_password.get_secret_value()
-    connection_string = f"DRIVER={{{base.sql_server_driver}}};SERVER={base.sql_server_host},{base.sql_server_port};DATABASE={base.sql_server_database};UID={base.sql_server_username};PWD={password};Encrypt={'yes' if base.sql_server_encrypt else 'no'};TrustServerCertificate={'yes' if base.sql_server_trust_server_certificate else 'no'}"
+    connection_string = ";".join(
+        (
+            f"DRIVER={{{base.sql_server_driver}}}",
+            f"SERVER={base.sql_server_host},{base.sql_server_port}",
+            f"DATABASE={base.sql_server_database}",
+            f"UID={base.sql_server_username}",
+            f"PWD={password}",
+            f"Encrypt={'yes' if base.sql_server_encrypt else 'no'}",
+            f"TrustServerCertificate={'yes' if base.sql_server_trust_server_certificate else 'no'}",
+        )
+    )
     try:
         with pyodbc.connect(connection_string, timeout=5) as connection:
-            row = connection.cursor().execute("SELECT discovery_provider,google_places_api_key,serper_api_key,intent_provider,primary_model,primary_api_key,fallback_provider,fallback_model,fallback_api_key,google_places_base_url,serper_base_url,ollama_base_url,groq_base_url,gemini_base_url FROM app_config.scraper_configuration WHERE id=1").fetchone()
+            row = (
+                connection.cursor()
+                .execute(
+                    """
+                    SELECT discovery_provider, google_places_api_key, serper_api_key,
+                           intent_provider, primary_model, primary_api_key,
+                           fallback_provider, fallback_model, fallback_api_key,
+                           google_places_base_url, serper_base_url, ollama_base_url,
+                           groq_base_url, gemini_base_url
+                    FROM app_config.scraper_configuration
+                    WHERE id = 1
+                    """
+                )
+                .fetchone()
+            )
     except pyodbc.Error:
-        return base
+        return Settings(**base.model_dump())
     if row is None:
-        return base
-    updates: dict[str, object] = {"discovery_provider_mode": row[0], "google_places_enabled": row[0] != "serper_only", "google_places_api_key": row[1] or base.google_places_api_key, "serper_api_key": row[2] or base.serper_api_key, "conversation_intent_provider": row[3], "conversation_fallback_provider":row[6], "google_places_base_url":row[9] or base.google_places_base_url,"serper_base_url":row[10] or base.serper_base_url,"ollama_base_url":row[11] or base.ollama_base_url,"groq_base_url":row[12] or base.groq_base_url,"gemini_base_url":row[13] or base.gemini_base_url}
+        return Settings(**base.model_dump())
+    updates: dict[str, object] = {
+        "discovery_provider_mode": row[0],
+        "google_places_enabled": row[0] != "serper_only",
+        "google_places_api_key": row[1] or base.google_places_api_key,
+        "serper_api_key": row[2] or base.serper_api_key,
+        "conversation_intent_provider": row[3],
+        "conversation_fallback_provider": row[6],
+        "google_places_base_url": row[9] or base.google_places_base_url,
+        "serper_base_url": row[10] or base.serper_base_url,
+        "ollama_base_url": row[11] or base.ollama_base_url,
+        "groq_base_url": row[12] or base.groq_base_url,
+        "gemini_base_url": row[13] or base.gemini_base_url,
+    }
     providers = [(row[3], row[4], row[5]), (row[6], row[7], row[8])]
     for provider, model, key in providers:
-        if provider == "groq": updates.update(groq_model=model or base.groq_model, groq_api_key=key or base.groq_api_key)
-        elif provider == "gemini": updates.update(gemini_model=model or base.gemini_model, gemini_api_key=key or base.gemini_api_key)
-        elif provider == "ollama": updates.update(ollama_model=model or base.ollama_model, ollama_api_key=key or base.ollama_api_key)
+        if provider == "groq":
+            updates.update(
+                groq_model=model or base.groq_model, groq_api_key=key or base.groq_api_key
+            )
+        elif provider == "gemini":
+            updates.update(
+                gemini_model=model or base.gemini_model, gemini_api_key=key or base.gemini_api_key
+            )
+        elif provider == "ollama":
+            updates.update(
+                ollama_model=model or base.ollama_model, ollama_api_key=key or base.ollama_api_key
+            )
     return Settings(**{**base.model_dump(), **updates})
