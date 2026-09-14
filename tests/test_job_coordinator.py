@@ -118,6 +118,47 @@ class FakeVerification:
     pass
 
 
+@pytest.mark.asyncio
+async def test_loading_job_does_not_refresh_worker_owned_lease(monkeypatch) -> None:
+    job = make_job()
+
+    class Context:
+        async def __aenter__(self):
+            return object()
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return None
+
+    class Sessions:
+        def begin(self):
+            return Context()
+
+    class Repository:
+        def __init__(self, session):
+            del session
+
+        async def require(self, job_id):
+            assert job_id == job.id
+            return job
+
+        async def touch_claim(self, *args, **kwargs):
+            raise AssertionError("the coordinator must not modify a worker-owned lease")
+
+    coordinator = JobCoordinator(
+        Sessions(),  # type: ignore[arg-type]
+        lambda job_id, zips: None,  # type: ignore[arg-type]
+        FakeFiltering(),
+        FakeCrawling(),
+        FakeVerification(),
+        delivery_enabled=False,
+        candidate_batch_size=1,
+        candidate_backlog=1,
+    )
+    monkeypatch.setattr("ecusa_lead_engine.services.coordinator.JobRepository", Repository)
+
+    assert await coordinator._load_job(job.id) is job
+
+
 def make_job(
     *,
     status: JobStatus = JobStatus.RUNNING,
@@ -210,7 +251,7 @@ class HarnessCoordinator(JobCoordinator):
         )
         self.filtering = filtering
 
-    async def _load_and_touch(self, job_id):
+    async def _load_job(self, job_id):
         return self.job
 
     async def _snapshot(self, job_id):

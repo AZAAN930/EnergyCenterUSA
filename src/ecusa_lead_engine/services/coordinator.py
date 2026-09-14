@@ -221,7 +221,7 @@ class JobCoordinator:
 
     async def _run_pass(self, job_id: UUID, trace: _JobPassTrace) -> JobPassResult:
         """Execute one pass and immediately consume newly discovered candidates."""
-        job = await self._load_and_touch(job_id)
+        job = await self._load_job(job_id)
         job_started_at = job.started_at or job.created_at or datetime.now(UTC)
         trace.first_verified_observed = job.verified_count > 0
         status = JobStatus(job.status)
@@ -394,13 +394,11 @@ class JobCoordinator:
             )
         return None
 
-    async def _load_and_touch(self, job_id: UUID) -> Job:
+    async def _load_job(self, job_id: UUID) -> Job:
+        """Load job state; lease ownership is maintained by the invoking worker."""
         async with self._session_factory.begin() as session:
             repository = JobRepository(session)
-            job = await repository.require(job_id)
-            if JobStatus(job.status) is JobStatus.RUNNING:
-                await repository.touch_claim(job_id)
-            return job
+            return await repository.require(job_id)
 
     async def _ids(self, job_id: UUID, states: set[CandidateStatus]) -> list[UUID]:
         async with self._session_factory() as session:
