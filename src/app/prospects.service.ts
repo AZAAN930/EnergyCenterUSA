@@ -33,7 +33,7 @@ export interface ProspectDateFilters {
   createdTo?: string;
   updatedFrom?: string;
   updatedTo?: string;
-  searchField?: 'id' | 'name' | 'zipcode';
+  searchField?: 'id' | 'name' | 'type' | 'zipcode' | 'status' | 'email';
   search?: string;
 }
 
@@ -60,9 +60,10 @@ export class ProspectsService {
     if (filters.updatedFrom) params = params.set('updatedFrom', filters.updatedFrom);
     if (filters.updatedTo) params = params.set('updatedTo', filters.updatedTo);
     if (filters.search) {
-      params = params
-        .set('searchField', filters.searchField ?? 'name')
-        .set('search', filters.search);
+      const field = filters.searchField ?? 'name';
+      params = field === 'type' || field === 'status'
+        ? params.set(field, filters.search)
+        : params.set('searchField', field).set('search', filters.search);
     }
 
     return firstValueFrom(

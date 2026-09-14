@@ -33,7 +33,7 @@ export interface LiveFeedDateFilters {
   openedTo?: string;
   createdFrom?: string;
   createdTo?: string;
-  searchField?: 'id' | 'name' | 'zipcode';
+  searchField?: 'id' | 'name' | 'type' | 'zipcode' | 'status';
   search?: string;
 }
 
@@ -60,9 +60,10 @@ export class LiveFeedService {
     if (filters.createdFrom) params = params.set('createdFrom', filters.createdFrom);
     if (filters.createdTo) params = params.set('createdTo', filters.createdTo);
     if (filters.search) {
-      params = params
-        .set('searchField', filters.searchField ?? 'name')
-        .set('search', filters.search);
+      const field = filters.searchField ?? 'name';
+      params = field === 'type' || field === 'status'
+        ? params.set(field, filters.search)
+        : params.set('searchField', field).set('search', filters.search);
     }
 
     return firstValueFrom(

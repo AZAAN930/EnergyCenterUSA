@@ -58,7 +58,7 @@ button {
 
 .scraper-workspace-header h2 {
   margin: 0 0 5px;
-  font-size: 15px;
+  font-size: 18px;
 }
 
 .scraper-workspace-header p,
@@ -67,26 +67,7 @@ button {
 .scraper-empty-state p {
   margin: 0;
   color: var(--text-soft);
-  font-size: 10px;
-}
-
-.scraper-connection {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  color: var(--green);
-  background: var(--green-soft);
-  font-size: 9px;
-  font-weight: 700;
-}
-
-.scraper-connection i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #21b878;
+  font-size: 12px;
 }
 
 .scraper-tabs {

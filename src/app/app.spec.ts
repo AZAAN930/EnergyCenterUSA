@@ -306,7 +306,7 @@ describe('App', () => {
       .toBe(failedRequest.clientMessageId);
   });
 
-  it('should show AI confirmation actions without a separate search-plan card', async () => {
+  it('should show a scannable search brief with the existing confirmation actions', async () => {
     leadChatMock.sendMessage.and.resolveTo({
       conversationId: 'conversation-1',
       state: 'awaiting_confirmation',
@@ -325,7 +325,9 @@ describe('App', () => {
     fixture.detectChanges();
     const confirmation = fixture.nativeElement as HTMLElement;
     expect(confirmation.textContent).toContain('Ready to search.');
-    expect(confirmation.textContent).not.toContain('Search Plan');
+    expect(confirmation.querySelector('.lead-search-brief')?.textContent).toContain('20 prospects');
+    expect(confirmation.querySelector('.lead-search-brief')?.textContent).toContain('Columbus, OH');
+    expect(confirmation.querySelector('.lead-search-brief')?.textContent).toContain('HVAC');
     expect(confirmation.querySelector('.lead-confirmation-actions')?.textContent)
       .toContain('Adjust request');
     expect(confirmation.querySelector('.lead-confirmation-actions')?.textContent)
@@ -602,7 +604,7 @@ describe('App', () => {
     expect(app.leadChatState()).toBe('cancelled');
   });
 
-  it('should restore cancelled UI after refresh and clear IDs only for New Lead Search', async () => {
+  it('should confirm before New Lead Search clears restored IDs', async () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance as unknown as {
       restoreLeadChatSession(): Promise<void>; newLeadSearch(): void; leadChatState(): string;
@@ -622,6 +624,13 @@ describe('App', () => {
     ).find((button) => button.textContent?.includes('New Lead Search'));
     expect(headerAction).toBeTruthy();
     headerAction?.click();
+    fixture.detectChanges();
+    expect(sessionStorage.getItem('ecusa-lead-chat-conversation-id')).toBe('conversation-recovered');
+    const confirmAction = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+    ).find((button) => button.textContent?.includes('Start new search'));
+    expect(confirmAction).toBeTruthy();
+    confirmAction?.click();
     expect(sessionStorage.getItem('ecusa-lead-chat-conversation-id')).toBeNull();
     expect(sessionStorage.getItem('ecusa-lead-chat-job-id')).toBeNull();
   });
@@ -885,10 +894,10 @@ describe('App', () => {
       'Email',
       'Website',
       'Address',
-      'ZipCode',
+      'ZIP code',
       'Status',
       'Created Date',
-      'View',
+      'Action',
     ]);
     const row = compiled.querySelector('.prospects-table tbody tr');
     expect(row?.textContent).toContain('EC-123');

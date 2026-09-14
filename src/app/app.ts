@@ -2,6 +2,8 @@ import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, NgZone, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { DatePickerModule } from 'primeng/datepicker';
+import { SelectModule } from 'primeng/select';
 import {
   ActivityLogRecord,
   ActivityLogsService,
@@ -32,7 +34,8 @@ type ScraperTab = 'single' | 'bulk' | 'scheduled';
 type LeadChatRole = 'user' | 'assistant';
 type LeadChatState = 'fresh' | 'collecting' | 'awaiting_confirmation' | 'job_created' | 'completed' | 'partially_completed' | 'failed' | 'cancelled' | 'expired';
 type ProspectStatus = string;
-type LeadSearchField = 'id' | 'name' | 'zipcode';
+type LeadSearchField = 'id' | 'name' | 'type' | 'zipcode' | 'status' | 'email';
+type LiveFeedSearchField = Exclude<LeadSearchField, 'email'>;
 type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
 type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
 type UserModule = 'Live Feed' | 'Prospects' | 'Offers' | 'Offer Approvals' | 'Scraper' | 'Activity Logs' | 'Settings';
@@ -139,7 +142,7 @@ interface LeadChatProgressSnapshot {
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -178,7 +181,14 @@ export class App {
   private readonly appliedLiveDateFilters = signal<LiveFeedDateFilters>({
     openedFrom: '', openedTo: '', createdFrom: '', createdTo: '',
   });
-  protected readonly liveSearchField = signal<LeadSearchField>('name');
+  protected readonly liveSearchField = signal<LiveFeedSearchField>('name');
+  protected readonly liveSearchFields = [
+    { label: 'ID', value: 'id' },
+    { label: 'Name', value: 'name' },
+    { label: 'Type', value: 'type' },
+    { label: 'Zipcode', value: 'zipcode' },
+    { label: 'Status', value: 'status' },
+  ] satisfies ReadonlyArray<{ label: string; value: LiveFeedSearchField }>;
   protected readonly liveSearchTerm = signal('');
   private liveSearchTimer: ReturnType<typeof setTimeout> | undefined;
   protected readonly prospectFilterOpen = signal(false);
@@ -190,6 +200,14 @@ export class App {
     createdFrom: '', createdTo: '', updatedFrom: '', updatedTo: '',
   });
   protected readonly prospectSearchField = signal<LeadSearchField>('name');
+  protected readonly prospectSearchFields = [
+    { label: 'ID', value: 'id' },
+    { label: 'Name', value: 'name' },
+    { label: 'Type', value: 'type' },
+    { label: 'Zipcode', value: 'zipcode' },
+    { label: 'Status', value: 'status' },
+    { label: 'Email', value: 'email' },
+  ] satisfies ReadonlyArray<{ label: string; value: LeadSearchField }>;
   protected readonly prospectSearchTerm = signal('');
   private prospectSearchTimer: ReturnType<typeof setTimeout> | undefined;
   protected readonly currentPage = signal(1);
@@ -231,6 +249,7 @@ export class App {
   protected readonly leadChatRecoveryLoading = signal(false);
   protected readonly leadChatRecoveryError = signal('');
   protected readonly leadChatCancelConfirmationOpen = signal(false);
+  protected readonly leadChatNewSearchConfirmationOpen = signal(false);
   protected readonly leadChatCancelling = signal(false);
   protected readonly leadChatCancelError = signal('');
   protected readonly leadSearchProspects = signal<ApiProspect[]>([]);
@@ -265,6 +284,23 @@ export class App {
   protected readonly scraperPrimaryUrl = signal('https://api.groq.com/openai/v1');
   protected readonly scraperPrimaryKey = signal('');
   protected readonly scraperFallbackProvider = signal('gemini');
+  protected readonly scraperDiscoveryProviders = [
+    { label: 'Google Places', value: 'google_only' },
+    { label: 'Serper', value: 'serper_only' },
+    { label: 'Serper + Google', value: 'serper_google' },
+  ];
+  protected readonly scraperAiProviders = [
+    { label: 'Groq', value: 'groq' },
+    { label: 'Gemini', value: 'gemini' },
+    { label: 'Ollama', value: 'ollama' },
+    { label: 'Auto', value: 'auto' },
+  ];
+  protected readonly scraperFallbackProviders = [
+    { label: 'Gemini', value: 'gemini' },
+    { label: 'Groq', value: 'groq' },
+    { label: 'Ollama', value: 'ollama' },
+    { label: 'None', value: '' },
+  ];
   protected readonly scraperFallbackModel = signal('gemini-2.5-flash-lite');
   protected readonly scraperFallbackUrl = signal('https://generativelanguage.googleapis.com/v1beta');
   protected readonly scraperFallbackKey = signal('');
@@ -291,9 +327,11 @@ export class App {
   protected readonly offers = signal<Offer[]>([]);
   protected readonly dndEmails = signal<DndEmail[]>([]);
   protected readonly dndEmailsLoading = signal(false);
+  protected readonly dndEmailsError = signal('');
   protected readonly offersTab = signal<OffersTab>('library');
   protected readonly pendingOffers = signal<Offer[]>([]);
   protected readonly pendingOffersLoading = signal(false);
+  protected readonly pendingOffersError = signal('');
   protected readonly reviewOffer = signal<Offer | null>(null);
   protected readonly reviewDecision = signal<'approve' | 'reject'>('approve');
   protected readonly reviewReason = signal('');
@@ -309,6 +347,7 @@ export class App {
   protected readonly offerSaving = signal(false);
   protected readonly togglingOfferId = signal<number | null>(null);
   protected readonly deletingOfferId = signal<number | null>(null);
+  protected readonly deleteOfferCandidate = signal<Offer | null>(null);
   protected readonly addUserSaving = signal(false);
   protected readonly addUserError = signal('');
   protected readonly userEditorSaving = signal(false);
@@ -357,7 +396,7 @@ export class App {
     const job = this.leadChatJob();
     if (!job) return 'Preparing your search';
     if (job.status === 'completed') return 'All requested prospects were delivered';
-    if (job.status === 'partially_completed') return 'Available qualifying businesses were exhausted';
+    if (job.status === 'partially_completed') return `${job.deliveredLeads} prospects delivered; no more qualifying matches were found`;
     if (job.status === 'cancelled') return 'Search stopped — delivered prospects were preserved';
     if (job.status === 'failed') return job.failureSummary || 'The search encountered a system error';
     if (job.reservedLeads > job.deliveredLeads) return 'Adding a qualified prospect';
@@ -380,6 +419,22 @@ export class App {
   protected readonly activityLogCurrentPage = signal(1);
   protected readonly activityLogSource = signal('All');
   protected readonly activityLogEventType = signal('All');
+  protected readonly activityLogSources = [
+    { label: 'All sources', value: 'All' },
+    { label: 'Prospects', value: 'Prospects' },
+    { label: 'Live Feed', value: 'Live Feed' },
+    { label: 'Scraper', value: 'Scraper' },
+  ];
+  protected readonly activityLogEventTypes = [
+    { label: 'All events', value: 'All' },
+    { label: 'Prospect created', value: 'prospect_created' },
+    { label: 'Status changed', value: 'prospect_status_changed' },
+    { label: 'Live Feed created', value: 'live_feed_created' },
+    { label: 'Live Feed updated', value: 'live_feed_updated' },
+    { label: 'Scraper started', value: 'scraper_run_started' },
+    { label: 'Scraper completed', value: 'scraper_run_completed' },
+    { label: 'Scraper failed', value: 'scraper_run_failed' },
+  ];
   protected readonly activityLogSearch = signal('');
   protected readonly activityLogsLoading = signal(false);
   protected readonly activityLogsError = signal('');
@@ -572,6 +627,10 @@ export class App {
     return name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
   }
 
+  protected userDisplayName(): string {
+    return this.auth.user()?.fullName || this.auth.user()?.username || 'User';
+  }
+
   protected async changeRequiredPassword(): Promise<void> {
     if (this.passwordChangeLoading()) return;
     if (!this.currentPassword() || !this.newPassword() || !this.confirmNewPassword()) {
@@ -694,6 +753,24 @@ export class App {
     if (tab === 'background-services') void this.loadBackgroundServices();
   }
 
+  protected moveSettingsTab(event: KeyboardEvent, currentTab: SettingsTab): void {
+    const tabs: SettingsTab[] = ['general', 'notifications', 'account'];
+    if (this.currentUserRole() === 'Super Admin') tabs.push('users', 'background-services');
+
+    const currentIndex = tabs.indexOf(currentTab);
+    let nextIndex = currentIndex;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = tabs.length - 1;
+    else return;
+
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    this.setSettingsTab(nextTab);
+    queueMicrotask(() => document.getElementById(`settings-${nextTab}-tab`)?.focus());
+  }
+
   protected toggleSidebar(): void {
     if (window.innerWidth <= 820) {
       this.mobileMenuOpen.update((value) => !value);
@@ -743,6 +820,27 @@ export class App {
     setTimeout(() => document.querySelector<HTMLTextAreaElement>('#lead-chat-composer')?.focus());
   }
 
+  protected requestNewLeadSearch(): void {
+    if (!this.leadChatHasConversation()) {
+      this.newLeadSearch();
+      return;
+    }
+    this.leadChatNewSearchConfirmationOpen.set(true);
+  }
+
+  protected keepCurrentLeadSearch(): void {
+    this.leadChatNewSearchConfirmationOpen.set(false);
+  }
+
+  protected confirmNewLeadSearch(): void {
+    this.leadChatNewSearchConfirmationOpen.set(false);
+    this.newLeadSearch();
+  }
+
+  protected leadChatMissingFieldLabel(field: string): string {
+    return field.replaceAll('_', ' ').replace(/^./, (character) => character.toUpperCase());
+  }
+
   protected handleLeadChatKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Enter' || event.shiftKey) return;
     event.preventDefault();
@@ -767,6 +865,7 @@ export class App {
     this.leadChatRecoveryLoading.set(false);
     this.leadChatRecoveryError.set('');
     this.leadChatCancelConfirmationOpen.set(false);
+    this.leadChatNewSearchConfirmationOpen.set(false);
     this.leadChatCancelling.set(false);
     this.leadChatCancelError.set('');
     this.leadSearchProspects.set([]);
@@ -1249,7 +1348,7 @@ export class App {
     this.prospectFilterOpen.update((value) => !value);
   }
 
-  protected selectLiveSearchField(field: LeadSearchField): void {
+  protected selectLiveSearchField(field: LiveFeedSearchField): void {
     this.liveSearchField.set(field);
     if (this.liveSearchTerm().trim()) this.applyLiveSearch();
   }
@@ -1286,7 +1385,7 @@ export class App {
   }
 
   protected searchPlaceholder(field: LeadSearchField): string {
-    const label = field === 'id' ? 'ID' : field === 'zipcode' ? 'zipcode' : 'name';
+    const label = field === 'id' ? 'ID' : field;
     return `Search by ${label}...`;
   }
 
@@ -1833,11 +1932,7 @@ export class App {
       this.activityLogRows.set(result.items);
       this.activityLogTotalCount.set(result.totalCount);
     } catch {
-      this.activityLogRows.set([]);
-      this.activityLogTotalCount.set(0);
-      this.activityLogsError.set(
-        'Activity logs could not be loaded. Check that the updated backend is running.',
-      );
+      this.activityLogsError.set('Activity logs could not be loaded.');
     } finally {
       this.activityLogsLoading.set(false);
     }
@@ -1864,12 +1959,21 @@ export class App {
     if (tab === 'pending-approvals') void this.loadPendingOffers();
   }
 
+  protected moveOffersTab(event: Event, tab: OffersTab): void {
+    event.preventDefault();
+    this.setOffersTab(tab);
+    queueMicrotask(() => document.getElementById(tab === 'library' ? 'offers-library-tab' : 'offers-approvals-tab')?.focus());
+  }
+
   protected async loadPendingOffers(): Promise<void> {
     if (!this.auth.user() || !this.hasModule('Offer Approvals')) return;
     this.pendingOffersLoading.set(true);
+    this.pendingOffersError.set('');
     try {
       this.pendingOffers.set(await this.offersApi.getPendingApprovals());
     } catch {
+      this.pendingOffers.set([]);
+      this.pendingOffersError.set('Pending approvals could not be loaded.');
       this.showToast('Pending approvals could not be loaded');
     } finally {
       this.pendingOffersLoading.set(false);
@@ -1986,14 +2090,24 @@ export class App {
     }
   }
 
-  protected async deleteOffer(offer: Offer): Promise<void> {
+  protected requestDeleteOffer(offer: Offer): void {
     this.offerMenuId.set(null);
-    if (!window.confirm(`Delete “${offer.name}”? This action cannot be undone.`)) return;
+    this.deleteOfferCandidate.set(offer);
+  }
+
+  protected closeDeleteOfferDialog(): void {
+    if (this.deletingOfferId() === null) this.deleteOfferCandidate.set(null);
+  }
+
+  protected async deleteOffer(): Promise<void> {
+    const offer = this.deleteOfferCandidate();
+    if (!offer || this.deletingOfferId() !== null) return;
     this.deletingOfferId.set(offer.id);
     try {
       await this.offersApi.delete(offer.id);
       this.offers.update((items) => items.filter((item) => item.id !== offer.id));
       if (this.editingOfferId() === offer.id) this.closeOfferComposer();
+      this.deleteOfferCandidate.set(null);
       this.showToast(`Offer “${offer.name}” deleted`);
     } catch {
       this.showToast('Offer could not be deleted');
@@ -2005,8 +2119,13 @@ export class App {
   protected async loadDndEmails(): Promise<void> {
     if (!this.auth.user()) return;
     this.dndEmailsLoading.set(true);
+    this.dndEmailsError.set('');
     try { this.dndEmails.set(await this.dndEmailsApi.getAll()); }
-    catch { this.dndEmails.set([]); this.showToast('DND emails could not be loaded'); }
+    catch {
+      this.dndEmails.set([]);
+      this.dndEmailsError.set('DND emails could not be loaded.');
+      this.showToast('DND emails could not be loaded');
+    }
     finally { this.dndEmailsLoading.set(false); }
   }
 
