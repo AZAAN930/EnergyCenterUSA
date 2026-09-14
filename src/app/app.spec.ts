@@ -602,6 +602,12 @@ describe('App', () => {
       eventType: 'LeadSearchJobProgress', occurredAt: '2026-09-07T08:05:00Z',
     } as LeadSearchJobProgressEvent);
     expect(app.leadChatState()).toBe('cancelled');
+
+    leadSearchJobProgressSubject.next({
+      ...recoveredJob({ status: 'running' }), eventId: 'stale-progress-running',
+      eventType: 'LeadSearchJobProgress', occurredAt: '2026-09-07T08:04:00Z',
+    } as LeadSearchJobProgressEvent);
+    expect(app.leadChatState()).toBe('cancelled');
   });
 
   it('should confirm before New Lead Search clears restored IDs', async () => {

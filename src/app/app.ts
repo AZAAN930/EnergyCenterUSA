@@ -892,6 +892,7 @@ export class App {
     if (!jobId) return;
     this.leadChatCancelling.set(true);
     this.leadChatCancelError.set('');
+    this.stopLeadChatJobPolling();
     void this.cancelLeadSearch(jobId);
   }
 
@@ -935,6 +936,7 @@ export class App {
           : 'Could not cancel the search.',
       );
       this.leadChatCancelConfirmationOpen.set(false);
+      if (this.leadChatState() === 'job_created') this.startLeadChatJobPolling();
     } finally {
       this.leadChatCancelling.set(false);
     }
@@ -1069,8 +1071,16 @@ export class App {
   }
 
   private applyLeadChatJobSnapshot(job: LeadChatProgressSnapshot): void {
-    this.leadChatJob.set(job);
     const terminalStates: LeadChatState[] = ['completed', 'partially_completed', 'failed', 'cancelled'];
+    const currentJob = this.leadChatJob();
+    if (
+      currentJob?.jobId === job.jobId
+      && terminalStates.includes(this.leadChatState())
+      && !terminalStates.includes(job.status as LeadChatState)
+    ) {
+      return;
+    }
+    this.leadChatJob.set(job);
     this.leadChatState.set(terminalStates.includes(job.status as LeadChatState)
       ? job.status as LeadChatState
       : 'job_created');
