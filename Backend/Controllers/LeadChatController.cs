@@ -284,7 +284,7 @@ public sealed class LeadChatController(
             new
             {
                 message = isMessageRequest
-                    ? "The lead service could not interpret the request."
+                    ? "The AI service is temporarily unavailable. Please try again in a moment."
                     : "The lead service is temporarily unavailable."
             }),
         _ => StatusCode(

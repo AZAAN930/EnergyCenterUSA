@@ -60,6 +60,34 @@ public sealed class LeadChatAuthenticationIntegrationTests
         Assert.Equal(user.Id, forwarded.RootElement.GetProperty("user_id").GetGuid());
     }
 
+    [Fact]
+    public async Task Ai_provider_outage_returns_a_clear_user_facing_message()
+    {
+        await using var application = new LeadChatApplication();
+        application.LeadEngine.ResponseStatus = HttpStatusCode.ServiceUnavailable;
+        var client = application.CreateClient();
+        var user = new AuthUser(
+            Guid.NewGuid(),
+            "integration@example.test",
+            "integration-user",
+            "Integration User",
+            ["user"],
+            ["scraper"],
+            false);
+        var token = new JwtTokenService(application.JwtConfiguration).Create(user);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/lead-chat/messages",
+            new { clientMessageId = "ai-outage", message = "Find toy shops" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(
+            "The AI service is temporarily unavailable. Please try again in a moment.",
+            payload.RootElement.GetProperty("message").GetString());
+    }
+
     private sealed class LeadChatApplication : WebApplicationFactory<LeadChatController>
     {
         internal RejectingLeadEngineHandler LeadEngine { get; } = new();
@@ -92,13 +120,14 @@ public sealed class LeadChatAuthenticationIntegrationTests
     internal sealed class RejectingLeadEngineHandler : HttpMessageHandler
     {
         public string? RequestBody { get; private set; }
+        public HttpStatusCode ResponseStatus { get; set; } = HttpStatusCode.UnprocessableEntity;
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             RequestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
-            return new HttpResponseMessage(HttpStatusCode.UnprocessableEntity);
+            return new HttpResponseMessage(ResponseStatus);
         }
     }
 }

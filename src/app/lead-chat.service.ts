@@ -157,7 +157,7 @@ export class LeadChatService {
       409: 'This conversation changed. Review it and try again.',
       422: 'The lead service could not understand that request.',
       502: 'The lead service could not be reached.',
-      503: 'The lead service is temporarily unavailable.',
+      503: 'The AI service is temporarily unavailable. Please try again in a moment.',
       504: 'The lead service took too long to respond.',
     };
     return messages[status] ?? 'Your message could not be sent.';
