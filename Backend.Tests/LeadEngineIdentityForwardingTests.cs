@@ -37,6 +37,20 @@ public sealed class LeadEngineIdentityForwardingTests
     }
 
     [Fact]
+    public async Task Conversation_history_forwards_authenticated_user_as_owner_filter()
+    {
+        var authenticatedUserId = Guid.NewGuid();
+        var handler = new CapturingHandler("[]");
+        var client = CreateLeadChatClient(handler);
+
+        var result = await client.GetConversationsAsync(authenticatedUserId, 10, CancellationToken.None);
+
+        Assert.Empty(result);
+        Assert.Contains($"owner_user_id={authenticatedUserId:D}", handler.RequestUri?.Query);
+        Assert.Contains("limit=10", handler.RequestUri?.Query);
+    }
+
+    [Fact]
     public void Client_user_id_cannot_override_authenticated_scraper_owner()
     {
         var authenticatedUserId = Guid.NewGuid();
@@ -130,19 +144,23 @@ public sealed class LeadEngineIdentityForwardingTests
         public HttpClient CreateClient(string name) => client;
     }
 
-    private sealed class CapturingHandler : HttpMessageHandler
+    private sealed class CapturingHandler(string? responseContent = null) : HttpMessageHandler
     {
         public string? RequestBody { get; private set; }
+        public Uri? RequestUri { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
-            RequestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            RequestUri = request.RequestUri;
+            RequestBody = request.Content is null
+                ? null
+                : await request.Content.ReadAsStringAsync(cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
-                    """{"conversation_id":"11111111-1111-1111-1111-111111111111","state":"collecting","assistant_message":"Okay","missing_fields":[],"structured_request":null,"job_id":null}""",
+                    responseContent ?? """{"conversation_id":"11111111-1111-1111-1111-111111111111","state":"collecting","assistant_message":"Okay","missing_fields":[],"structured_request":null,"job_id":null}""",
                     Encoding.UTF8,
                     "application/json")
             };

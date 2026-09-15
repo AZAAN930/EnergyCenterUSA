@@ -16,6 +16,7 @@ from pydantic import (
     model_validator,
 )
 
+from ecusa_lead_engine.models.persistence import JobStatus
 from ecusa_lead_engine.models.requests import (
     RequestListItem,
     SearchQueryTerm,
@@ -223,6 +224,10 @@ class ConversationMessage(BaseModel):
 
     role: Literal["user", "assistant"]
     content: NonEmptyMessage
+    job_id: UUID | None = None
+    job_status: JobStatus | None = None
+    target_leads: int | None = Field(default=None, ge=0)
+    delivered_leads: int | None = Field(default=None, ge=0)
 
 
 class RequestSummary(BaseModel):
@@ -261,6 +266,16 @@ class ConversationRecoveryResponse(BaseModel):
     updated_at: datetime
     expires_at: datetime
     is_expired: bool
+
+
+class ConversationSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: UUID
+    title: str = Field(min_length=1, max_length=100)
+    state: ConversationStatus
+    job_id: UUID | None = None
+    updated_at: datetime
 
 
 class ProcessedConversationMessage(BaseModel):

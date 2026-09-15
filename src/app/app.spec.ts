@@ -238,12 +238,30 @@ describe('App', () => {
     compiled.querySelector<HTMLButtonElement>('button[title="Scraper"]')?.click();
     fixture.detectChanges();
 
+    expect(document.documentElement.classList.contains('scraper-viewport-locked')).toBeTrue();
+    expect(document.body.classList.contains('scraper-viewport-locked')).toBeTrue();
+
     expect(compiled.querySelector('.scraper-workspace-card h2')?.textContent).toContain(
       'Scraper Workspace',
     );
     expect(compiled.querySelector('.scraper-workspace-card')).toBeTruthy();
     expect(compiled.querySelector('.scraper-tabs')?.textContent).toContain('AI Lead Search');
     expect(compiled.querySelector('.scraper-tabs')?.textContent).not.toContain('Single ZIP');
+  });
+
+  it('should reconcile prospects from the backend when opening the Prospects page', async () => {
+    const getPage = spyOn(prospectsMock, 'getPage').and.callThrough();
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    getPage.calls.reset();
+
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('button[title="Prospects"]')
+      ?.click();
+    await fixture.whenStable();
+
+    expect(getPage).toHaveBeenCalled();
   });
 
   it('should prevent concurrent lead-chat submissions and reuse the conversation ID', async () => {
@@ -435,9 +453,11 @@ describe('App', () => {
       leadChatMock.getJob.and.resolveTo(recoveredJob({ status }));
       const app = fixture.componentInstance as unknown as {
         restoreLeadChatSession(): Promise<void>; leadChatState(): string;
+        leadChatComposerLocked(): boolean;
       };
       await app.restoreLeadChatSession();
       expect(app.leadChatState()).toBe(status);
+      expect(app.leadChatComposerLocked()).toBe(!['completed', 'partially_completed'].includes(status));
     });
   }
 

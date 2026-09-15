@@ -25,6 +25,14 @@ html.dark-theme body {
   color: #ecf5ef;
 }
 
+html.scraper-viewport-locked,
+body.scraper-viewport-locked {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 button,
 input,
 select {

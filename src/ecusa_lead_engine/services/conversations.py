@@ -34,6 +34,7 @@ from ecusa_lead_engine.models.conversations import (
     ConversationRecoveryResponse,
     ConversationResponse,
     ConversationStatus,
+    ConversationSummary,
     IntentAction,
     IntentField,
     IntentPatch,
@@ -42,6 +43,7 @@ from ecusa_lead_engine.models.conversations import (
     RequestSummary,
     validate_conversation_transition,
 )
+from ecusa_lead_engine.models.persistence import JobStatus
 from ecusa_lead_engine.models.requests import RequestSource, ScrapeRequest
 from ecusa_lead_engine.repositories.conversations import ConversationRepository
 from ecusa_lead_engine.repositories.jobs import JobRepository
@@ -49,7 +51,6 @@ from ecusa_lead_engine.services.jobs import JobCreationService, dispatch_committ
 
 ZIP_PATTERN = re.compile(r"(?<!\d)\d{5}(?!\d)")
 TERMINAL_STATES = {
-    ConversationStatus.JOB_CREATED,
     ConversationStatus.CANCELLED,
     ConversationStatus.EXPIRED,
     ConversationStatus.FAILED,
@@ -69,6 +70,8 @@ def request_summary(pending: PendingConversationRequest) -> RequestSummary:
 
 class ConversationReader(Protocol):
     async def require(self, conversation_id: UUID) -> Conversation: ...
+
+    async def list_recent(self, owner_user_id: UUID, limit: int) -> list[Conversation]: ...
 
 
 class ConversationReadService:
@@ -99,6 +102,26 @@ class ConversationReadService:
             expires_at=conversation.expires_at,
             is_expired=conversation.expires_at <= self._now().replace(tzinfo=None),
         )
+
+    async def list_recent(self, owner_user_id: UUID, limit: int) -> list[ConversationSummary]:
+        conversations = await self._repository.list_recent(owner_user_id, limit)
+        return [
+            ConversationSummary(
+                conversation_id=conversation.id,
+                title=next(
+                    (
+                        message.content
+                        for message in conversation.messages
+                        if message.role == "user" and message.content.strip().lower() != "start"
+                    ),
+                    "New lead search",
+                )[:100],
+                state=ConversationStatus(conversation.status),
+                job_id=conversation.job_id,
+                updated_at=conversation.updated_at,
+            )
+            for conversation in conversations
+        ]
 
 
 class ConversationConflictError(RuntimeError):
@@ -153,6 +176,24 @@ class ConversationService:
             return repository_replay
         CONVERSATION_MESSAGES.inc()
         current_status = ConversationStatus(conversation.status)
+        if current_status is ConversationStatus.JOB_CREATED:
+            finished_job = await self._finished_job(conversation.job_id)
+            if finished_job is None:
+                return self._terminal_response(conversation, current_status)
+            conversation.messages = self._bounded_history(
+                [
+                    *conversation.messages,
+                    ConversationMessage(
+                        role="assistant",
+                        content=self._finished_job_message(finished_job),
+                        job_id=finished_job.id,
+                        job_status=JobStatus(finished_job.status),
+                        target_leads=finished_job.requested_total,
+                        delivered_leads=finished_job.delivered_count,
+                    ),
+                ]
+            )
+            current_status = ConversationStatus.COLLECTING
         if current_status in TERMINAL_STATES:
             return self._terminal_response(conversation, current_status)
         now = self._now()
@@ -344,7 +385,10 @@ class ConversationService:
             job = await JobCreationService(JobRepository(session)).create(
                 scrape_request,
                 RequestSource.NATURAL_LANGUAGE,
-                correlation_id=f"conversation:{conversation.id}",
+                correlation_id=(
+                    f"conversation:{conversation.id}:"
+                    f"{uuid5(conversation.id, request.client_message_id)}"
+                ),
             )
             assistant = f"Request confirmed. Job {job.job_id} was created."
             response = self._response(
@@ -546,12 +590,34 @@ class ConversationService:
             ProcessedConversationMessage(client_message_id=client_message_id, response=response),
         ][-self._replay_limit :]
 
+    async def _finished_job(self, job_id: UUID | None):
+        if job_id is None:
+            return None
+        async with self._session_factory.begin() as session:
+            job = await JobRepository(session).require(job_id)
+        return job if JobStatus(job.status) in {
+            JobStatus.COMPLETED,
+            JobStatus.PARTIALLY_COMPLETED,
+            JobStatus.FAILED,
+            JobStatus.CANCELLED,
+        } else None
+
+    @staticmethod
+    def _finished_job_message(job) -> str:
+        if JobStatus(job.status) is JobStatus.COMPLETED:
+            return "All requested prospects were delivered"
+        if JobStatus(job.status) is JobStatus.PARTIALLY_COMPLETED:
+            return f"{job.delivered_count} prospects were delivered"
+        if JobStatus(job.status) is JobStatus.CANCELLED:
+            return "Search stopped; delivered prospects were preserved"
+        return job.failure_summary or "The search encountered a system error"
+
     @staticmethod
     def _terminal_response(conversation, status: ConversationStatus) -> ConversationResponse:
         message = {
             ConversationStatus.JOB_CREATED: (
-                "This conversation has already created a job. Start a new conversation for a "
-                "new request."
+                "This search is still running. Wait for it to finish before sending another "
+                "request."
             ),
             ConversationStatus.CANCELLED: "This conversation was cancelled.",
             ConversationStatus.EXPIRED: "This conversation has expired.",

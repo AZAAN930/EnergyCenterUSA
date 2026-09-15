@@ -56,12 +56,17 @@ class Repository:
     def __init__(self, record: Conversation | None) -> None:
         self.record = record
         self.require_calls: list[UUID] = []
+        self.list_calls: list[tuple[UUID, int]] = []
 
     async def require(self, conversation_id: UUID) -> Conversation:
         self.require_calls.append(conversation_id)
         if self.record is None:
             raise RecordNotFoundError("conversation was not found")
         return self.record
+
+    async def list_recent(self, owner_user_id: UUID, limit: int) -> list[Conversation]:
+        self.list_calls.append((owner_user_id, limit))
+        return [self.record][:limit] if self.record is not None else []
 
 
 async def test_recovery_returns_bounded_persisted_state_without_mutation() -> None:
@@ -98,6 +103,22 @@ async def test_recovery_returns_bounded_persisted_state_without_mutation() -> No
     assert response.is_expired is False
     assert record.version == original_version
     assert record.updated_at == original_updated_at
+
+
+async def test_recent_conversations_return_persisted_title_and_state() -> None:
+    owner_user_id = UUID("00000000-0000-0000-0000-000000000713")
+    record = conversation(status=ConversationStatus.JOB_CREATED, job_id=JOB_ID)
+    repository = Repository(record)
+    response = await ConversationReadService(
+        repository, history_limit=12, now=lambda: NOW.replace(tzinfo=UTC)
+    ).list_recent(owner_user_id, 10)
+
+    assert repository.list_calls == [(owner_user_id, 10)]
+    assert len(response) == 1
+    assert response[0].conversation_id == CONVERSATION_ID
+    assert response[0].title == "message 0"
+    assert response[0].state is ConversationStatus.JOB_CREATED
+    assert response[0].job_id == JOB_ID
 
 
 async def test_expired_recovery_reports_expiration_without_transition() -> None:

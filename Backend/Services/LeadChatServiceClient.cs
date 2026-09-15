@@ -52,6 +52,25 @@ public sealed class LeadChatServiceClient(
         return result.ToContract();
     }
 
+    public async Task<IReadOnlyList<LeadChatConversationSummaryResponse>> GetConversationsAsync(
+        Guid userId,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        var client = httpClientFactory.CreateClient("lead-engine");
+        var endpoint = new Uri(
+            GetBaseUri(),
+            $"/api/v1/conversations?owner_user_id={userId:D}&limit={limit}");
+        using var response = await client.GetAsync(endpoint, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new LeadEngineResponseException(response.StatusCode);
+
+        var result = await ReadResponseAsync<LeadEngineConversationSummaryResponse[]>(
+            response,
+            cancellationToken);
+        return result.Select(item => item.ToContract()).ToArray();
+    }
+
     public async Task<LeadChatJobProgressResponse> GetJobAsync(
         Guid jobId,
         CancellationToken cancellationToken)

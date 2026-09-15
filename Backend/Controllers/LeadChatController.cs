@@ -17,6 +17,42 @@ public sealed class LeadChatController(
     LeadChatOwnershipRepository ownershipRepository,
     ILogger<LeadChatController> logger) : ControllerBase
 {
+    [HttpGet("conversations")]
+    [ProducesResponseType<IReadOnlyList<LeadChatConversationSummaryResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    [ProducesResponseType(StatusCodes.Status504GatewayTimeout)]
+    public async Task<ActionResult<IReadOnlyList<LeadChatConversationSummaryResponse>>> GetConversations(
+        CancellationToken cancellationToken)
+    {
+        if (!TryCurrentUserId(out var userId)) return Unauthorized();
+        try
+        {
+            return Ok(await serviceClient.GetConversationsAsync(userId, 10, cancellationToken));
+        }
+        catch (LeadEngineResponseException exception)
+        {
+            logger.LogWarning(exception, "Lead service returned HTTP {StatusCode} for conversation history.", (int)exception.StatusCode);
+            return MapDownstreamError(exception.StatusCode, false);
+        }
+        catch (InvalidOperationException exception)
+        {
+            logger.LogWarning(exception, "Lead service is not configured.");
+            return LeadServiceNotConfigured();
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "Lead conversation history timed out.");
+            return LeadServiceTimedOut();
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogWarning(exception, "Lead conversation history failed downstream.");
+            return LeadServiceUnavailable();
+        }
+    }
+
     [HttpPost("messages")]
     [ProducesResponseType<LeadChatMessageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

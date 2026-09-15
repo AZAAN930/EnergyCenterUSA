@@ -26,7 +26,11 @@ public sealed record LeadChatStructuredRequest(
 
 public sealed record LeadChatConversationMessageResponse(
     string Role,
-    string Content);
+    string Content,
+    Guid? JobId,
+    string? JobStatus,
+    int? TargetLeads,
+    int? DeliveredLeads);
 
 public sealed record LeadChatConversationRecoveryResponse(
     Guid ConversationId,
@@ -39,6 +43,13 @@ public sealed record LeadChatConversationRecoveryResponse(
     DateTimeOffset UpdatedAt,
     DateTimeOffset ExpiresAt,
     bool IsExpired);
+
+public sealed record LeadChatConversationSummaryResponse(
+    Guid ConversationId,
+    string Title,
+    string State,
+    Guid? JobId,
+    DateTimeOffset UpdatedAt);
 
 public sealed record LeadChatJobProgressResponse(
     Guid JobId,
@@ -118,9 +129,18 @@ internal sealed record LeadEngineConversationMessageResponse(
     [property: JsonPropertyName("role")]
     string Role,
     [property: JsonPropertyName("content")]
-    string Content)
+    string Content,
+    [property: JsonPropertyName("job_id")]
+    Guid? JobId,
+    [property: JsonPropertyName("job_status")]
+    string? JobStatus,
+    [property: JsonPropertyName("target_leads")]
+    int? TargetLeads,
+    [property: JsonPropertyName("delivered_leads")]
+    int? DeliveredLeads)
 {
-    public LeadChatConversationMessageResponse ToContract() => new(Role, Content);
+    public LeadChatConversationMessageResponse ToContract() =>
+        new(Role, Content, JobId, JobStatus, TargetLeads, DeliveredLeads);
 }
 
 internal sealed record LeadEngineConversationRecoveryResponse(
@@ -156,6 +176,22 @@ internal sealed record LeadEngineConversationRecoveryResponse(
         UpdatedAt,
         ExpiresAt,
         IsExpired);
+}
+
+internal sealed record LeadEngineConversationSummaryResponse(
+    [property: JsonPropertyName("conversation_id")]
+    Guid ConversationId,
+    [property: JsonPropertyName("title")]
+    string Title,
+    [property: JsonPropertyName("state")]
+    string State,
+    [property: JsonPropertyName("job_id")]
+    Guid? JobId,
+    [property: JsonPropertyName("updated_at")]
+    DateTimeOffset UpdatedAt)
+{
+    public LeadChatConversationSummaryResponse ToContract() => new(
+        ConversationId, Title, State, JobId, UpdatedAt);
 }
 
 internal sealed record LeadEngineJobProgressResponse(

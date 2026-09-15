@@ -15,6 +15,10 @@ export interface StructuredLeadRequest {
 export interface LeadChatConversationMessage {
   role: 'user' | 'assistant';
   content: string;
+  jobId?: string | null;
+  jobStatus?: string | null;
+  targetLeads?: number | null;
+  deliveredLeads?: number | null;
 }
 
 export interface LeadChatConversationResponse {
@@ -28,6 +32,14 @@ export interface LeadChatConversationResponse {
   updatedAt: string;
   expiresAt: string;
   isExpired: boolean;
+}
+
+export interface LeadChatConversationSummaryResponse {
+  conversationId: string;
+  title: string;
+  state: string;
+  jobId: string | null;
+  updatedAt: string;
 }
 
 export interface LeadChatJobResponse {
@@ -98,6 +110,14 @@ export class LeadChatService {
         `${this.apiUrl}/conversations/${encodeURIComponent(conversationId)}`,
         { headers: this.authorizationHeaders() },
       ),
+    );
+  }
+
+  async getConversations(): Promise<LeadChatConversationSummaryResponse[]> {
+    return this.request(
+      this.http.get<LeadChatConversationSummaryResponse[]>(`${this.apiUrl}/conversations`, {
+        headers: this.authorizationHeaders(),
+      }),
     );
   }
 

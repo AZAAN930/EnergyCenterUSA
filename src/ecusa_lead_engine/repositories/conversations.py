@@ -60,6 +60,15 @@ class ConversationRepository:
             raise RecordNotFoundError(f"conversation {conversation_id} was not found")
         return conversation
 
+    async def list_recent(self, owner_user_id: UUID, limit: int) -> list[Conversation]:
+        statement = (
+            select(Conversation)
+            .where(Conversation.owner_user_id == owner_user_id)
+            .order_by(Conversation.updated_at.desc())
+            .limit(limit)
+        )
+        return list((await self._session.scalars(statement)).all())
+
     @staticmethod
     def replay(conversation: Conversation, client_message_id: str) -> ConversationResponse | None:
         for item in reversed(conversation.processed_messages):
@@ -92,6 +101,7 @@ class ConversationRepository:
                 messages=messages,
                 processed_messages=processed_messages,
                 last_client_message_id=last_client_message_id,
+                job_id=None,
                 version=Conversation.version + 1,
                 updated_at=text("SYSUTCDATETIME()"),
             )

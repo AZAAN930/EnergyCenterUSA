@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ecusa_lead_engine.api.dependencies import (
     get_conversation_read_service,
@@ -13,6 +13,7 @@ from ecusa_lead_engine.models.conversations import (
     ConversationMessageRequest,
     ConversationRecoveryResponse,
     ConversationResponse,
+    ConversationSummary,
 )
 from ecusa_lead_engine.repositories.errors import RecordNotFoundError
 from ecusa_lead_engine.services.conversations import (
@@ -23,6 +24,15 @@ from ecusa_lead_engine.services.conversations import (
 )
 
 router = APIRouter(prefix="/api/v1/conversations", tags=["conversations"])
+
+
+@router.get("", response_model=list[ConversationSummary])
+async def list_conversations(
+    owner_user_id: UUID,
+    service: Annotated[ConversationReadService, Depends(get_conversation_read_service)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> list[ConversationSummary]:
+    return await service.list_recent(owner_user_id, limit)
 
 
 @router.get("/{conversation_id}", response_model=ConversationRecoveryResponse)

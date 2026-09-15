@@ -40,6 +40,7 @@ SYSTEM_USER_ID = UUID(int=0)
 class Store:
     conversations: dict[UUID, SimpleNamespace] = field(default_factory=dict)
     jobs: list[JobCreate] = field(default_factory=list)
+    job_statuses: dict[UUID, JobStatus] = field(default_factory=dict)
 
 
 class Transaction:
@@ -133,6 +134,7 @@ class ConversationRepository:
         conversation.messages = messages
         conversation.processed_messages = processed_messages
         conversation.last_client_message_id = last_client_message_id
+        conversation.job_id = None
         conversation.version += 1
         return True
 
@@ -157,6 +159,7 @@ class JobRepository:
 
     async def create(self, values: JobCreate) -> SimpleNamespace:
         self.store.jobs.append(values)
+        self.store.job_statuses[JOB_ID] = JobStatus.PENDING
         return SimpleNamespace(
             id=JOB_ID,
             correlation_id=values.correlation_id,
@@ -165,6 +168,18 @@ class JobRepository:
             requested_zip_codes=values.requested_zip_codes,
             business_types=values.business_types,
             exclusions=values.exclusions,
+        )
+
+    async def require(self, job_id: UUID) -> SimpleNamespace:
+        status = self.store.job_statuses.get(job_id)
+        if status is None:
+            raise RecordNotFoundError("job was not found")
+        return SimpleNamespace(
+            id=job_id,
+            status=status.value,
+            requested_total=50,
+            delivered_count=50,
+            failure_summary=None,
         )
 
 
@@ -238,6 +253,12 @@ async def test_multiturn_confirmation_creates_one_natural_language_job(
             target_leads=50,
         ),
         IntentPatch(action=IntentAction.CONFIRM),
+        IntentPatch(
+            action=IntentAction.UPDATE_REQUEST,
+            provided_fields=[IntentField.BUSINESS_TYPES],
+            business_types=["electricians"],
+        ),
+        IntentPatch(action=IntentAction.CONFIRM),
     )
     store = Store()
     service = make_service(monkeypatch, store, parser)
@@ -298,7 +319,7 @@ async def test_multiturn_confirmation_creates_one_natural_language_job(
     assert created.job_id == JOB_ID
     assert len(store.jobs) == 1
     assert store.jobs[0].request_source is RequestSource.NATURAL_LANGUAGE
-    assert store.jobs[0].correlation_id == f"conversation:{first.conversation_id}"
+    assert store.jobs[0].correlation_id.startswith(f"conversation:{first.conversation_id}:")
 
     repeated_confirmation = await service.handle(
         ConversationMessageRequest(
@@ -309,6 +330,45 @@ async def test_multiturn_confirmation_creates_one_natural_language_job(
     )
     assert repeated_confirmation == created
     assert len(store.jobs) == 1
+
+    still_running = await service.handle(
+        ConversationMessageRequest(
+            conversation_id=first.conversation_id,
+            client_message_id="five",
+            message="Now find electricians",
+        )
+    )
+    assert still_running.state is ConversationStatus.JOB_CREATED
+    assert parser.calls == 4
+
+    store.job_statuses[JOB_ID] = JobStatus.COMPLETED
+    continued = await service.handle(
+        ConversationMessageRequest(
+            conversation_id=first.conversation_id,
+            client_message_id="five",
+            message="Now find electricians",
+        )
+    )
+    assert continued.conversation_id == first.conversation_id
+    assert continued.state is ConversationStatus.AWAITING_CONFIRMATION
+    assert continued.structured_request.business_types == ["electricians"]
+    archived_job = store.conversations[first.conversation_id].messages[-3]
+    assert archived_job.job_id == JOB_ID
+    assert archived_job.job_status is JobStatus.COMPLETED
+    assert store.conversations[first.conversation_id].job_id is None
+    assert len(store.jobs) == 1
+
+    second_created = await service.handle(
+        ConversationMessageRequest(
+            conversation_id=first.conversation_id,
+            client_message_id="six",
+            message="Start",
+        )
+    )
+    assert second_created.state is ConversationStatus.JOB_CREATED
+    assert len(store.jobs) == 2
+    assert store.jobs[1].correlation_id.startswith(f"conversation:{first.conversation_id}:")
+    assert store.jobs[1].correlation_id != store.jobs[0].correlation_id
 
 
 async def test_complete_request_waits_for_confirmation_and_business_type_is_optional(

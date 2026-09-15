@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, NgZone, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, NgZone, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { DatePickerModule } from 'primeng/datepicker';
@@ -20,6 +20,7 @@ import { LeadPulseEvent, LeadPulseService, LeadSearchJobProgressEvent } from './
 import {
   LeadChatMessageRequest,
   LeadChatConversationResponse,
+  LeadChatConversationSummaryResponse,
   LeadChatJobResponse,
   LeadChatRequestError,
   LeadChatService,
@@ -120,6 +121,8 @@ interface LeadChatUiMessage {
   role: LeadChatRole;
   text: string;
   clientMessageId?: string;
+  job?: LeadChatProgressSnapshot;
+  prospectNames?: string[];
 }
 
 interface LeadChatProgressSnapshot {
@@ -252,6 +255,10 @@ export class App {
   protected readonly leadChatNewSearchConfirmationOpen = signal(false);
   protected readonly leadChatCancelling = signal(false);
   protected readonly leadChatCancelError = signal('');
+  protected readonly leadChatRecentConversations = signal<LeadChatConversationSummaryResponse[]>([]);
+  protected readonly leadChatRecentsLoading = signal(false);
+  protected readonly leadChatRecentsError = signal('');
+  protected readonly leadChatRecentsCollapsed = signal(false);
   protected readonly leadSearchProspects = signal<ApiProspect[]>([]);
   private readonly leadChatConversationStorageKey = 'ecusa-lead-chat-conversation-id';
   private readonly leadChatJobStorageKey = 'ecusa-lead-chat-job-id';
@@ -379,7 +386,7 @@ export class App {
   protected readonly leadChatHasConversation = computed(() => this.leadChatMessages().length > 0);
   protected readonly leadChatComposerLocked = computed(() =>
     this.leadChatLoading() || this.leadChatRecoveryLoading()
-      || ['job_created', 'completed', 'partially_completed', 'failed', 'cancelled', 'expired'].includes(this.leadChatState()),
+      || ['job_created', 'failed', 'cancelled', 'expired'].includes(this.leadChatState()),
   );
   protected readonly leadChatJobCancellable = computed(() => {
     const status = this.leadChatJob()?.status;
@@ -525,9 +532,16 @@ export class App {
   );
 
   constructor() {
+    effect(() => {
+      const locked = this.activePage() === 'scraper';
+      document.documentElement.classList.toggle('scraper-viewport-locked', locked);
+      document.body.classList.toggle('scraper-viewport-locked', locked);
+    });
     this.destroyRef.onDestroy(() => {
       this.stopLeadChatJobPolling();
       if (this.prospectHighlightTimer) clearTimeout(this.prospectHighlightTimer);
+      document.documentElement.classList.remove('scraper-viewport-locked');
+      document.body.classList.remove('scraper-viewport-locked');
     });
     this.leadPulse.prospectCreated$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -564,6 +578,7 @@ export class App {
       if (this.auth.user() && !this.auth.user()?.mustChangePassword) {
         await this.loadAuthorizedWorkspaceData();
         await this.leadPulse.start();
+        await this.loadRecentLeadChats();
         await this.restoreLeadChatSession();
       }
     });
@@ -620,6 +635,7 @@ export class App {
     this.notifications.set([]);
     this.notificationPanelOpen.set(false);
     this.newLeadSearch();
+    this.leadChatRecentConversations.set([]);
   }
 
   protected userInitials(): string {
@@ -736,6 +752,7 @@ export class App {
     this.notificationPanelOpen.set(false);
     if (page === 'prospects') {
       this.acknowledgeNewProspects();
+      void this.loadProspects();
     }
     if (page === 'activity-logs') void this.loadActivityLogs();
     if (page === 'offers') void this.loadOffers();
@@ -792,6 +809,24 @@ export class App {
   protected sendLeadChatMessage(message = this.leadChatInput()): void {
     const normalizedMessage = message.trim();
     if (!normalizedMessage || this.leadChatComposerLocked()) return;
+    const completedJob = this.leadChatJob();
+    const completedState = this.leadChatState();
+    if (completedJob && ['completed', 'partially_completed'].includes(completedState)) {
+      this.leadChatMessages.update((messages) => [
+        ...messages,
+        {
+          role: 'assistant',
+          text: this.leadSearchCurrentActivity(),
+          job: completedJob,
+          prospectNames: this.leadSearchProspects().map((prospect) => prospect.name),
+        },
+      ]);
+      this.leadChatState.set('collecting');
+      this.leadChatJob.set(null);
+      this.leadChatJobId.set(null);
+      this.leadSearchProspects.set([]);
+      window.sessionStorage.removeItem(this.leadChatJobStorageKey);
+    }
     const request: LeadChatMessageRequest = {
       conversationId: this.leadChatConversationId(),
       clientMessageId: crypto.randomUUID(),
@@ -976,6 +1011,7 @@ export class App {
           { role: 'assistant', text: response.assistantMessage },
         ]);
       }
+      await this.loadRecentLeadChats();
     } catch (error) {
       if (error instanceof LeadChatRequestError && error.status === 401) {
         this.logout();
@@ -1047,6 +1083,19 @@ export class App {
       .map((message) => ({
         role: message.role,
         text: message.content,
+        job: message.jobId && message.jobStatus ? {
+          jobId: message.jobId,
+          status: message.jobStatus,
+          targetLeads: message.targetLeads ?? 0,
+          verifiedLeads: message.deliveredLeads ?? 0,
+          reservedLeads: message.deliveredLeads ?? 0,
+          deliveredLeads: message.deliveredLeads ?? 0,
+          serperRequests: 0,
+          currentZip: null,
+          totalZips: 0,
+          exhaustedZips: 0,
+          failureSummary: null,
+        } : undefined,
       })));
     this.leadChatStructuredRequest.set(conversation.structuredRequest);
     this.leadChatMissingFields.set(conversation.missingFields);
@@ -1057,6 +1106,34 @@ export class App {
     window.sessionStorage.setItem(this.leadChatConversationStorageKey, conversation.conversationId);
     if (conversation.jobId) {
       window.sessionStorage.setItem(this.leadChatJobStorageKey, conversation.jobId);
+    }
+  }
+
+  protected async openRecentLeadChat(conversationId: string): Promise<void> {
+    if (conversationId === this.leadChatConversationId() || this.leadChatRecoveryLoading()) return;
+    if (this.leadChatJobCancellable()) {
+      this.showToast('Finish or cancel the active search before switching chats');
+      return;
+    }
+    this.newLeadSearch();
+    window.sessionStorage.setItem(this.leadChatConversationStorageKey, conversationId);
+    await this.restoreLeadChatSession();
+  }
+
+  protected async loadRecentLeadChats(): Promise<void> {
+    if (!this.auth.user() || !this.hasModule('Scraper') || this.leadChatRecentsLoading()) return;
+    this.leadChatRecentsLoading.set(true);
+    this.leadChatRecentsError.set('');
+    try {
+      this.leadChatRecentConversations.set(await this.leadChatApi.getConversations());
+    } catch (error) {
+      if (error instanceof LeadChatRequestError && error.status === 401) {
+        this.logout();
+        return;
+      }
+      this.leadChatRecentsError.set('Recent chats could not be loaded.');
+    } finally {
+      this.leadChatRecentsLoading.set(false);
     }
   }
 
