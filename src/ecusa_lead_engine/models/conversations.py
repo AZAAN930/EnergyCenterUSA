@@ -293,6 +293,7 @@ class ConversationMessageRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20_000)
     trusted_location_hint: str | None = Field(default=None, min_length=1, max_length=200)
     user_id: UUID | None = None
+    daily_prospect_limit: int | None = Field(default=None, ge=1, le=100_000)
 
 
 class ConversationCreate(BaseModel):

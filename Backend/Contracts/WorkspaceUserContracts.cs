@@ -10,6 +10,7 @@ public sealed record WorkspaceUserResponse(
     bool IsActive,
     bool IsLocked,
     bool MustChangePassword,
+    int? DailyProspectLimit,
     DateTimeOffset CreatedAt,
     DateTimeOffset? LastLoginAt);
 
@@ -19,11 +20,13 @@ public sealed record CreateWorkspaceUserRequest(
     string FullName,
     string Role,
     bool IsActive,
+    int? DailyProspectLimit,
     string[] Modules);
 
 public sealed record UpdateWorkspaceUserRequest(
     string Role,
     bool IsActive,
+    int? DailyProspectLimit,
     string[] Modules);
 
 public sealed record CreatedWorkspaceUserResponse(

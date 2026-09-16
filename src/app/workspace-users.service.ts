@@ -14,6 +14,7 @@ export interface ApiWorkspaceUser {
   isActive: boolean;
   isLocked: boolean;
   mustChangePassword: boolean;
+  dailyProspectLimit: number | null;
   createdAt: string;
   lastLoginAt: string | null;
 }
@@ -24,12 +25,14 @@ export interface CreateWorkspaceUserRequest {
   fullName: string;
   role: string;
   isActive: boolean;
+  dailyProspectLimit: number | null;
   modules: string[];
 }
 
 export interface UpdateWorkspaceUserRequest {
   role: string;
   isActive: boolean;
+  dailyProspectLimit: number | null;
   modules: string[];
 }
 

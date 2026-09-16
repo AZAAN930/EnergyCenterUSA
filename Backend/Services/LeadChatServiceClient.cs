@@ -12,7 +12,8 @@ public sealed class LeadChatServiceClient(
     public async Task<LeadChatMessageResponse> SendMessageAsync(
         LeadChatMessageRequest request,
         Guid? userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? dailyProspectLimit = null)
     {
         var client = httpClientFactory.CreateClient("lead-engine");
         var endpoint = new Uri(GetBaseUri(), "/api/v1/conversations/messages");
@@ -21,11 +22,12 @@ public sealed class LeadChatServiceClient(
             request.ClientMessageId,
             request.Message,
             request.TrustedLocationHint,
-            userId);
+            userId,
+            dailyProspectLimit);
 
         using var response = await client.PostAsJsonAsync(endpoint, payload, cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new LeadEngineResponseException(response.StatusCode);
+            throw await LeadEngineResponseException.FromResponseAsync(response, cancellationToken);
 
         var result = await ReadResponseAsync<LeadEngineMessageResponse>(response, cancellationToken);
         if (request.ConversationId is Guid conversationId
@@ -42,7 +44,7 @@ public sealed class LeadChatServiceClient(
         var endpoint = new Uri(GetBaseUri(), $"/api/v1/conversations/{conversationId:D}");
         using var response = await client.GetAsync(endpoint, cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new LeadEngineResponseException(response.StatusCode);
+            throw await LeadEngineResponseException.FromResponseAsync(response, cancellationToken);
 
         var result = await ReadResponseAsync<LeadEngineConversationRecoveryResponse>(
             response,
@@ -63,12 +65,28 @@ public sealed class LeadChatServiceClient(
             $"/api/v1/conversations?owner_user_id={userId:D}&limit={limit}");
         using var response = await client.GetAsync(endpoint, cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new LeadEngineResponseException(response.StatusCode);
+            throw await LeadEngineResponseException.FromResponseAsync(response, cancellationToken);
 
         var result = await ReadResponseAsync<LeadEngineConversationSummaryResponse[]>(
             response,
             cancellationToken);
         return result.Select(item => item.ToContract()).ToArray();
+    }
+
+    public async Task<LeadChatQuotaResponse> GetDailyQuotaAsync(
+        Guid userId,
+        int? dailyProspectLimit,
+        CancellationToken cancellationToken)
+    {
+        var client = httpClientFactory.CreateClient("lead-engine");
+        var query = $"owner_user_id={userId:D}"
+            + (dailyProspectLimit is int limit ? $"&daily_prospect_limit={limit}" : string.Empty);
+        var endpoint = new Uri(GetBaseUri(), $"/api/v1/jobs/quota/daily?{query}");
+        using var response = await client.GetAsync(endpoint, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw await LeadEngineResponseException.FromResponseAsync(response, cancellationToken);
+        return (await ReadResponseAsync<LeadEngineQuotaResponse>(response, cancellationToken))
+            .ToContract();
     }
 
     public async Task<LeadChatJobProgressResponse> GetJobAsync(
@@ -79,7 +97,7 @@ public sealed class LeadChatServiceClient(
         var endpoint = new Uri(GetBaseUri(), $"/api/v1/jobs/{jobId:D}");
         using var response = await client.GetAsync(endpoint, cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new LeadEngineResponseException(response.StatusCode);
+            throw await LeadEngineResponseException.FromResponseAsync(response, cancellationToken);
 
         var result = await ReadResponseAsync<LeadEngineJobProgressResponse>(
             response,
@@ -97,7 +115,7 @@ public sealed class LeadChatServiceClient(
         var endpoint = new Uri(GetBaseUri(), $"/api/v1/jobs/{jobId:D}/cancel");
         using var response = await client.PostAsync(endpoint, content: null, cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new LeadEngineResponseException(response.StatusCode);
+            throw await LeadEngineResponseException.FromResponseAsync(response, cancellationToken);
 
         var result = await ReadResponseAsync<LeadEngineJobProgressResponse>(
             response,
@@ -140,8 +158,30 @@ public sealed class LeadChatServiceClient(
             HttpStatusCode.BadGateway);
 }
 
-public sealed class LeadEngineResponseException(HttpStatusCode statusCode)
+public sealed class LeadEngineResponseException(HttpStatusCode statusCode, string? detail = null)
     : Exception($"The lead service returned HTTP {(int)statusCode}.")
 {
     public HttpStatusCode StatusCode { get; } = statusCode;
+    public string? Detail { get; } = detail;
+
+    public static async Task<LeadEngineResponseException> FromResponseAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var payload = await JsonDocument.ParseAsync(
+                await response.Content.ReadAsStreamAsync(cancellationToken),
+                cancellationToken: cancellationToken);
+            var detail = payload.RootElement.TryGetProperty("detail", out var value)
+                && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+            return new(response.StatusCode, detail);
+        }
+        catch (JsonException)
+        {
+            return new(response.StatusCode);
+        }
+    }
 }

@@ -16,7 +16,72 @@ from ecusa_lead_engine.models.persistence import (
 )
 from ecusa_lead_engine.repositories.errors import (
     ConcurrentStateChangeError,
+    DailyProspectLimitExceededError,
     RecordNotFoundError,
+)
+
+DAILY_PROSPECT_CAPACITY_SQL = text(
+    """
+    SET NOCOUNT ON;
+    DECLARE @lock_result int;
+    DECLARE @lock_resource nvarchar(255) = CONCAT(
+        'lead_scraper:daily-quota:',
+        CONVERT(varchar(36), :owner_user_id),
+        ':',
+        CONVERT(char(8), SYSUTCDATETIME(), 112)
+    );
+    EXEC @lock_result = sys.sp_getapplock
+        @Resource = @lock_resource,
+        @LockMode = 'Exclusive',
+        @LockOwner = 'Transaction',
+        @LockTimeout = 5000;
+    IF @lock_result < 0 THROW 51020, 'Could not lock daily prospect quota.', 1;
+
+    SELECT
+        CAST(:daily_prospect_limit AS int) AS daily_prospect_limit,
+        COALESCE((
+            SELECT COUNT_BIG(*)
+            FROM lead_scraper.candidates AS candidate
+            INNER JOIN lead_scraper.jobs AS delivered_job ON delivered_job.id = candidate.job_id
+            WHERE delivered_job.owner_user_id = :owner_user_id
+              AND candidate.processing_state = 'delivered'
+              AND candidate.updated_at >= CONVERT(date, SYSUTCDATETIME())
+              AND candidate.updated_at < DATEADD(day, 1, CONVERT(date, SYSUTCDATETIME()))
+        ), 0) AS used_today,
+        COALESCE((
+            SELECT SUM(CASE
+                WHEN active_job.requested_total > active_job.delivered_count
+                THEN active_job.requested_total - active_job.delivered_count
+                ELSE 0 END)
+            FROM lead_scraper.jobs AS active_job
+            WHERE active_job.owner_user_id = :owner_user_id
+              AND active_job.status IN ('pending', 'running')
+        ), 0) AS reserved;
+    """
+)
+
+DAILY_PROSPECT_USAGE_SQL = text(
+    """
+    SELECT
+        COALESCE((
+            SELECT COUNT_BIG(*)
+            FROM lead_scraper.candidates AS candidate
+            INNER JOIN lead_scraper.jobs AS delivered_job ON delivered_job.id = candidate.job_id
+            WHERE delivered_job.owner_user_id = :owner_user_id
+              AND candidate.processing_state = 'delivered'
+              AND candidate.updated_at >= CONVERT(date, SYSUTCDATETIME())
+              AND candidate.updated_at < DATEADD(day, 1, CONVERT(date, SYSUTCDATETIME()))
+        ), 0) AS used_today,
+        COALESCE((
+            SELECT SUM(CASE
+                WHEN active_job.requested_total > active_job.delivered_count
+                THEN active_job.requested_total - active_job.delivered_count
+                ELSE 0 END)
+            FROM lead_scraper.jobs AS active_job
+            WHERE active_job.owner_user_id = :owner_user_id
+              AND active_job.status IN ('pending', 'running')
+        ), 0) AS reserved;
+    """
 )
 
 JOB_CLAIM_SQL = text(
@@ -194,6 +259,43 @@ class JobRepository:
         self._session.add(job)
         await self._session.flush()
         return job
+
+    async def ensure_daily_prospect_capacity(
+        self,
+        owner_user_id: UUID,
+        requested: int,
+        daily_prospect_limit: int | None,
+    ) -> None:
+        if daily_prospect_limit is None:
+            return
+        row = (
+            await self._session.execute(
+                DAILY_PROSPECT_CAPACITY_SQL,
+                {
+                    "owner_user_id": owner_user_id,
+                    "daily_prospect_limit": daily_prospect_limit,
+                },
+            )
+        ).one_or_none()
+        if row is None:
+            raise RuntimeError("Daily prospect capacity could not be read.")
+        limit, used, reserved = map(int, row)
+        if requested > max(0, limit - used - reserved):
+            raise DailyProspectLimitExceededError(
+                limit=limit,
+                used=used,
+                reserved=reserved,
+                requested=requested,
+            )
+
+    async def get_daily_prospect_usage(self, owner_user_id: UUID) -> tuple[int, int]:
+        row = (
+            await self._session.execute(
+                DAILY_PROSPECT_USAGE_SQL,
+                {"owner_user_id": owner_user_id},
+            )
+        ).one()
+        return int(row[0]), int(row[1])
 
     async def get(self, job_id: UUID) -> Job | None:
         return await self._session.get(Job, job_id)

@@ -19,6 +19,7 @@ export interface ApiProspect {
   updatedAt: string;
   emailSubject: string | null;
   emailBody: string | null;
+  sourceJobId?: string | null;
 }
 
 export interface ProspectsPage {
@@ -65,7 +66,6 @@ export class ProspectsService {
         ? params.set(field, filters.search)
         : params.set('searchField', field).set('search', filters.search);
     }
-
     return firstValueFrom(
       this.http.get<ProspectsPage>(this.apiUrl, {
         params,

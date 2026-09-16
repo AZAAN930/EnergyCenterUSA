@@ -49,6 +49,7 @@ public sealed partial class WorkspaceUsersController(WorkspaceUsersRepository re
             request.Username,
             request.FullName,
             request.Role,
+            request.DailyProspectLimit,
             request.Modules);
         if (validationError is not null) return BadRequest(new { message = validationError });
 
@@ -94,7 +95,10 @@ public sealed partial class WorkspaceUsersController(WorkspaceUsersRepository re
         CancellationToken cancellationToken)
     {
         if (!TryCurrentUserId(out var actorId)) return Unauthorized();
-        var validationError = ValidateRoleAndModules(request.Role, request.Modules);
+        var validationError = ValidateRoleAndModules(
+            request.Role,
+            request.DailyProspectLimit,
+            request.Modules);
         if (validationError is not null) return BadRequest(new { message = validationError });
 
         var normalizedRole = request.Role.Trim().ToLowerInvariant();
@@ -145,6 +149,7 @@ public sealed partial class WorkspaceUsersController(WorkspaceUsersRepository re
         string username,
         string fullName,
         string role,
+        int? dailyProspectLimit,
         string[]? modules)
     {
         if (string.IsNullOrWhiteSpace(email) || email.Trim().Length > 320
@@ -154,10 +159,13 @@ public sealed partial class WorkspaceUsersController(WorkspaceUsersRepository re
             return "Username must be 3-100 characters and use letters, numbers, dots, hyphens, or underscores.";
         if (string.IsNullOrWhiteSpace(fullName) || fullName.Trim().Length > 200)
             return "Full name is required and cannot exceed 200 characters.";
-        return ValidateRoleAndModules(role, modules);
+        return ValidateRoleAndModules(role, dailyProspectLimit, modules);
     }
 
-    private static string? ValidateRoleAndModules(string role, string[]? modules)
+    private static string? ValidateRoleAndModules(
+        string role,
+        int? dailyProspectLimit,
+        string[]? modules)
     {
         var normalizedRole = role?.Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(normalizedRole) || !AllowedRoles.Contains(normalizedRole))
@@ -166,6 +174,8 @@ public sealed partial class WorkspaceUsersController(WorkspaceUsersRepository re
             return "One or more module permissions are invalid.";
         if (normalizedRole != "super_admin" && modules.Length == 0)
             return "Select at least one module permission.";
+        if (dailyProspectLimit is <= 0 or > 100000)
+            return "Daily prospect limit must be between 1 and 100,000, or blank for unlimited.";
         return null;
     }
 

@@ -16,7 +16,8 @@ public sealed record ProspectResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     string? EmailSubject,
-    string? EmailBody);
+    string? EmailBody,
+    Guid? SourceJobId);
 
 public sealed record ProspectsPageResponse(
     IReadOnlyList<ProspectResponse> Items,
@@ -46,4 +47,5 @@ public sealed record CreateProspectRequest(
     string? Address = null,
     string? Website = null,
     string? Zipcode = null,
-    string? Status = null);
+    string? Status = null,
+    Guid? SourceJobId = null);

@@ -509,7 +509,11 @@ nav {
   flex: none;
 }
 .usage-panel {
-  margin: 0 6px 18px;
+  margin: 0 4px 18px;
+  padding: 12px;
+  border: 1px solid rgba(119, 214, 147, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
 }
 .usage-panel div {
   display: flex;
@@ -519,6 +523,20 @@ nav {
 }
 .usage-panel strong {
   color: #e9f3ec;
+  font-variant-numeric: tabular-nums;
+}
+.usage-panel button {
+  border: 0;
+  padding: 0;
+  color: #9dd33f;
+  background: transparent;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.usage-panel button:focus-visible {
+  outline: 2px solid #77d693;
+  outline-offset: 3px;
 }
 .usage-panel > i {
   display: block;
@@ -530,14 +548,27 @@ nav {
 }
 .usage-panel > i span {
   display: block;
-  width: 72%;
+  width: 100%;
   height: 100%;
+  transform-origin: left center;
   border-radius: inherit;
   background: linear-gradient(90deg, #35a85a, #a4cc3a);
+  transition: transform 300ms cubic-bezier(.16, 1, .3, 1);
+}
+.usage-panel.is-exhausted {
+  border-color: rgba(241, 166, 166, 0.24);
+}
+.usage-panel.is-exhausted strong {
+  color: #f1a6a6;
+}
+.usage-panel.is-exhausted > i span {
+  background: #d46767;
 }
 .usage-panel small {
+  display: block;
   color: #6f8f7d;
   font-size: 9px;
+  line-height: 1.45;
 }
 
 .profile-button {
@@ -1883,7 +1914,7 @@ main.scraper-main {
 }
 .user-management-table {
   width: 100%;
-  min-width: 990px;
+  min-width: 1080px;
   border-collapse: collapse;
   text-align: left;
 }
@@ -2037,7 +2068,8 @@ main.scraper-main {
   font-size: 10px;
   font-weight: 700;
 }
-.user-editor-fields select {
+.user-editor-fields select,
+.user-editor-fields input {
   width: 100%;
   height: 40px;
   border: 1px solid var(--line-strong);
@@ -2048,8 +2080,19 @@ main.scraper-main {
   outline: none;
   font-size: 10px;
 }
-.user-editor-fields select:focus {
+.user-editor-fields select:focus,
+.user-editor-fields input:focus {
   border-color: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 12%, transparent);
+}
+.user-editor-fields input::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+.user-editor-fields label > small {
+  color: var(--text-soft);
+  font-size: 9px;
+  line-height: 1.4;
 }
 .module-permissions {
   display: grid;
@@ -3396,6 +3439,9 @@ main.scraper-main {
   .sidebar.collapsed .sidebar-profile-copy,
   .sidebar.collapsed .profile-button > svg {
     display: initial;
+  }
+  .sidebar.collapsed .usage-panel {
+    display: block;
   }
   .sidebar.collapsed .nav-item {
     justify-content: flex-start;

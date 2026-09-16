@@ -33,7 +33,7 @@ const authMock = {
 };
 
 const prospectsMock = {
-  getPage: async () => ({
+  getPage: async (_page?: number, _pageSize?: number, _filters?: unknown) => ({
     items: [
       {
         id: 123,
@@ -96,6 +96,7 @@ const workspaceUsersMock = {
       isActive: true,
       isLocked: false,
       mustChangePassword: false,
+      dailyProspectLimit: null,
       createdAt: '2026-08-01T00:00:00Z',
       lastLoginAt: '2026-08-15T00:00:00Z',
     },
@@ -147,6 +148,7 @@ const leadChatMock = {
   getConversation: jasmine.createSpy('getConversation'),
   getJob: jasmine.createSpy('getJob'),
   cancelJob: jasmine.createSpy('cancelJob'),
+  getQuota: jasmine.createSpy('getQuota'),
 };
 
 const recoveredConversation = (overrides: Record<string, unknown> = {}) => ({
@@ -183,6 +185,13 @@ describe('App', () => {
     leadChatMock.getConversation.calls.reset();
     leadChatMock.getJob.calls.reset();
     leadChatMock.cancelJob.calls.reset();
+    leadChatMock.getQuota.calls.reset();
+    leadChatMock.getQuota.and.resolveTo({
+      dailyLimit: 100,
+      usedToday: 28,
+      reserved: 12,
+      remaining: 60,
+    });
     leadChatMock.sendMessage.and.resolveTo({
       conversationId: 'conversation-1',
       state: 'collecting',
@@ -235,19 +244,36 @@ describe('App', () => {
 
     expect(compiled.querySelector('h2')?.textContent).toContain('All Prospects');
 
-    compiled.querySelector<HTMLButtonElement>('button[title="Scraper"]')?.click();
+    compiled.querySelector<HTMLButtonElement>('button[title="Prospect Finder"]')?.click();
     fixture.detectChanges();
 
     expect(document.documentElement.classList.contains('scraper-viewport-locked')).toBeTrue();
     expect(document.body.classList.contains('scraper-viewport-locked')).toBeTrue();
 
-    expect(compiled.querySelector('.scraper-workspace-card h2')?.textContent).toContain(
-      'Scraper Workspace',
-    );
+    expect(compiled.querySelector('section[aria-label="Prospect Finder"]')).toBeTruthy();
     expect(compiled.querySelector('.scraper-workspace-card')).toBeTruthy();
     expect(compiled.querySelector('.scraper-tabs')?.textContent).toContain('AI Lead Search');
     expect(compiled.querySelector('.scraper-tabs')?.textContent).not.toContain('Single ZIP');
   });
+
+  it('should show the current daily prospect capacity', fakeAsync(() => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    flushMicrotasks();
+
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('button[title="Prospect Finder"]')
+      ?.click();
+    fixture.detectChanges();
+    flushMicrotasks();
+    fixture.detectChanges();
+
+    const quota = (fixture.nativeElement as HTMLElement).querySelector('.usage-panel');
+    expect(quota?.textContent).toContain('60 left');
+    expect(quota?.textContent).toContain('28 delivered');
+    expect(quota?.textContent).toContain('12 reserved');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.lead-quota')).toBeNull();
+  }));
 
   it('should reconcile prospects from the backend when opening the Prospects page', async () => {
     const getPage = spyOn(prospectsMock, 'getPage').and.callThrough();
@@ -398,17 +424,78 @@ describe('App', () => {
     expect(leadChatMock.sendMessage).not.toHaveBeenCalled();
   });
 
-  it('should select AI Lead Search before asynchronous session recovery begins', () => {
+  it('should show conversation recovery immediately without flashing the fresh view', fakeAsync(() => {
+    let resolveConversation!: (conversation: ReturnType<typeof recoveredConversation>) => void;
+    const pendingConversation = new Promise<ReturnType<typeof recoveredConversation>>((resolve) => {
+      resolveConversation = resolve;
+    });
     sessionStorage.setItem('ecusa-lead-chat-conversation-id', 'conversation-recovered');
+    sessionStorage.setItem('ecusa-active-page', 'scraper');
+    leadChatMock.getConversation.and.returnValue(pendingConversation);
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance as unknown as {
       activePage(): string;
       scraperTab(): string;
     };
+    fixture.detectChanges();
+    flushMicrotasks();
+    fixture.detectChanges();
 
     expect(app.activePage()).toBe('scraper');
     expect(app.scraperTab()).toBe('single');
-  });
+    expect(fixture.nativeElement.textContent).toContain('Loading conversation…');
+    expect(fixture.nativeElement.textContent).not.toContain(
+      'Include a location, business category, target count, or exclusions to begin.',
+    );
+
+    resolveConversation(recoveredConversation());
+    flushMicrotasks();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Find plumbers in Columbus');
+  }));
+
+  it('should restore a conversation without leaving the tab that was refreshed', fakeAsync(() => {
+    sessionStorage.setItem('ecusa-active-page', 'prospects');
+    sessionStorage.setItem('ecusa-lead-chat-conversation-id', 'conversation-recovered');
+    leadChatMock.getConversation.and.resolveTo(recoveredConversation());
+
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance as unknown as { activePage(): string };
+    fixture.detectChanges();
+    flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(app.activePage()).toBe('prospects');
+    expect(fixture.nativeElement.querySelector('.prospects-table')).toBeTruthy();
+    expect(leadChatMock.getConversation).toHaveBeenCalledWith('conversation-recovered');
+  }));
+
+  it('should clear saved conversation recovery after an invalid login session', fakeAsync(() => {
+    authMock.user.set(null);
+    sessionStorage.setItem('ecusa-lead-chat-conversation-id', 'previous-user');
+
+    TestBed.createComponent(App);
+    flushMicrotasks();
+
+    expect(sessionStorage.getItem('ecusa-lead-chat-conversation-id')).toBeNull();
+    expect(leadChatMock.getConversation).not.toHaveBeenCalled();
+  }));
+
+  it('should clear saved conversation recovery when Prospect Finder access was removed', fakeAsync(() => {
+    authMock.user.set({
+      ...authenticatedUser,
+      modules: ['live_feed', 'prospects'],
+    });
+    sessionStorage.setItem('ecusa-lead-chat-conversation-id', 'conversation-recovered');
+
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance as unknown as { activePage(): string };
+    flushMicrotasks();
+
+    expect(sessionStorage.getItem('ecusa-lead-chat-conversation-id')).toBeNull();
+    expect(leadChatMock.getConversation).not.toHaveBeenCalled();
+    expect(app.activePage()).toBe('live-feed');
+  }));
 
   it('should restore awaiting confirmation with the authoritative search plan', async () => {
     const fixture = TestBed.createComponent(App);
@@ -1099,6 +1186,83 @@ describe('App', () => {
     );
   });
 
+  it('should release a search prospect, notification, activity, and progress together', async () => {
+    const fixture = TestBed.createComponent(App);
+    sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
+    leadChatMock.getJob.and.resolveTo(recoveredJob({
+      deliveredLeads: 0,
+      reservedLeads: 1,
+      verifiedLeads: 1,
+    }));
+    const app = fixture.componentInstance as unknown as {
+      restoreLeadChatSession(): Promise<void>;
+    };
+    await app.restoreLeadChatSession();
+    fixture.detectChanges();
+
+    prospectCreatedSubject.next({
+      eventId: 'prospect-created:456',
+      eventType: 'ProspectCreated',
+      occurredAt: '2026-09-07T08:03:00Z',
+      recordId: 456,
+      jobId: 'job-recovered',
+      record: {
+        id: 456,
+        displayId: 'EC-456',
+        name: 'Synchronized Prospect',
+        type: 'HVAC',
+        phone: null,
+        email: null,
+        address: null,
+        zipcode: '43215',
+        status: 'Queued',
+        createdAt: '2026-09-07T08:03:00Z',
+        updatedAt: '2026-09-07T08:03:00Z',
+        emailSubject: null,
+        emailBody: null,
+        sourceJobId: 'job-recovered',
+      },
+    });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).not.toContain('Synchronized Prospect');
+    expect(fixture.nativeElement.querySelector('.lead-task__progress')?.textContent).toContain('0 of 20');
+
+    leadSearchJobProgressSubject.next({
+      ...recoveredJob({ deliveredLeads: 1, reservedLeads: 1, verifiedLeads: 1 }),
+      eventId: 'progress-synchronized-1',
+      eventType: 'LeadSearchJobProgress',
+      occurredAt: '2026-09-07T08:03:01Z',
+    } as LeadSearchJobProgressEvent);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Added Synchronized Prospect');
+    expect(fixture.nativeElement.querySelector('.lead-task__progress')?.textContent).toContain('1 of 20');
+    expect(fixture.nativeElement.querySelector('.notification-count')?.textContent).toContain('1');
+  });
+
+  it('should keep progress authoritative when prospect correlation is unavailable', async () => {
+    const fixture = TestBed.createComponent(App);
+    sessionStorage.setItem('ecusa-lead-chat-job-id', 'legacy-job');
+    leadChatMock.getJob.and.resolveTo(recoveredJob({
+      jobId: 'legacy-job',
+      targetLeads: 15,
+      deliveredLeads: 3,
+      reservedLeads: 3,
+      verifiedLeads: 3,
+    }));
+    const app = fixture.componentInstance as unknown as {
+      restoreLeadChatSession(): Promise<void>;
+    };
+
+    await app.restoreLeadChatSession();
+    fixture.detectChanges();
+
+    const progress = fixture.nativeElement.querySelector('.lead-task__progress');
+    expect(progress?.textContent).toContain('3 of 15 prospects');
+    expect(progress?.getAttribute('aria-valuenow')).toBe('3');
+  });
+
   it('counts new prospects in the sidebar and highlights them for two seconds after opening', fakeAsync(() => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -1182,7 +1346,7 @@ describe('App', () => {
 
     expect(compiled.querySelector('button[title="Prospects"]')).toBeTruthy();
     expect(compiled.querySelector('button[title="Live Feed"]')).toBeFalsy();
-    expect(compiled.querySelector('button[title="Scraper"]')).toBeFalsy();
+    expect(compiled.querySelector('button[title="Prospect Finder"]')).toBeFalsy();
     expect(compiled.querySelector('button[title="Activity Logs"]')).toBeFalsy();
     expect(compiled.querySelector('button[title="Settings"]')).toBeFalsy();
   });

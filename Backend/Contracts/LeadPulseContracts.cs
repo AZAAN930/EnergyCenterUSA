@@ -5,7 +5,8 @@ public sealed record LeadPulseEvent<TRecord>(
     string EventType,
     DateTimeOffset OccurredAt,
     long RecordId,
-    TRecord Record);
+    TRecord Record,
+    Guid? JobId = null);
 
 public sealed record LeadSearchJobProgressRequest(
     string EventId,

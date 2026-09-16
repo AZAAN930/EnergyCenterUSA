@@ -9,7 +9,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
 {
     private const string IdempotencyIndexName = "UX_prospects_idempotency_key";
     private const string NormalizedEmailIndexName = "UX_prospects_normalized_email";
-    private const string Columns = "id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body";
+    private const string Columns = "id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id";
 
     public async Task<(ProspectResponse Prospect, bool Created)> CreateAsync(
         CreateProspectRequest request,
@@ -33,9 +33,9 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 WHERE email=@normalizedEmail AND resubscribed_at IS NULL
             )
                 THROW 51009, 'EMAIL_SUPPRESSED', 1;
-            INSERT INTO lead_management.prospects(name,type,phone,email,normalized_email,address,website,zipcode,status,idempotency_key)
-            VALUES(@name,@type,NULLIF(LTRIM(RTRIM(@phone)),''),@email,@normalizedEmail,NULLIF(LTRIM(RTRIM(@address)),''),NULLIF(LTRIM(RTRIM(@website)),''),NULLIF(LTRIM(RTRIM(@zipcode)),''),@status,@idempotencyKey);
-            SELECT id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body FROM lead_management.prospects WHERE id=CONVERT(bigint,SCOPE_IDENTITY());
+            INSERT INTO lead_management.prospects(name,type,phone,email,normalized_email,address,website,zipcode,status,idempotency_key,source_job_id)
+            VALUES(@name,@type,NULLIF(LTRIM(RTRIM(@phone)),''),@email,@normalizedEmail,NULLIF(LTRIM(RTRIM(@address)),''),NULLIF(LTRIM(RTRIM(@website)),''),NULLIF(LTRIM(RTRIM(@zipcode)),''),@status,@idempotencyKey,@sourceJobId);
+            SELECT id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id FROM lead_management.prospects WHERE id=CONVERT(bigint,SCOPE_IDENTITY());
             """;
         try
         {
@@ -45,6 +45,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             Add(cmd,"@actor",actor); Add(cmd,"@name",request.Name.Trim()); Add(cmd,"@type",request.Type.Trim()); Add(cmd,"@phone",request.Phone); Add(cmd,"@email",normalizedEmail); Add(cmd,"@address",request.Address); Add(cmd,"@website",request.Website); Add(cmd,"@zipcode",request.Zipcode); Add(cmd,"@status",request.Status?.Trim() ?? "Queued");
             cmd.Parameters.Add("@normalizedEmail", SqlDbType.VarChar, 320).Value = (object?)normalizedEmail ?? DBNull.Value;
             cmd.Parameters.Add("@idempotencyKey", SqlDbType.VarChar, 128).Value = (object?)idempotencyKey ?? DBNull.Value;
+            cmd.Parameters.Add("@sourceJobId", SqlDbType.UniqueIdentifier).Value = (object?)request.SourceJobId ?? DBNull.Value;
             await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException("SQL Server did not return the created prospect.");
             var prospect = Read(r);
             await r.DisposeAsync();
@@ -151,7 +152,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
     public async Task<(IReadOnlyList<ProspectResponse> Items,long TotalCount)> GetPageAsync(int page,int pageSize,string? status,string? type,string searchField,string? search,DateOnly? createdFrom,DateOnly? createdTo,DateOnly? updatedFrom,DateOnly? updatedTo,CancellationToken token)
     {
         const string sql="""
-            SELECT id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,COUNT_BIG(*) OVER()
+            SELECT id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id,COUNT_BIG(*) OVER()
             FROM lead_management.prospects
             WHERE email_opted_out=0 AND (@status IS NULL OR status=@status) AND (@type IS NULL OR type=@type)
               AND (@search IS NULL OR (@field='id' AND (display_id LIKE @search OR CONVERT(varchar(30),id) LIKE @search)) OR (@field='name' AND name LIKE @search) OR (@field='zipcode' AND zipcode LIKE @search) OR (@field='email' AND normalized_email=@search))
@@ -159,7 +160,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             ORDER BY created_at DESC,id DESC OFFSET ((@page-1)*@size) ROWS FETCH NEXT @size ROWS ONLY;
             """;
         try { return await Page(sql); } catch(SqlException ex) when(ex.IsTransient && !token.IsCancellationRequested) { logger.LogWarning(ex,"SQL Server connection interrupted; retrying once."); await Task.Delay(150,token); return await Page(sql); }
-        async Task<(IReadOnlyList<ProspectResponse>,long)> Page(string query){ await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(query,c); Add(cmd,"@page",page);Add(cmd,"@size",pageSize);Add(cmd,"@status",status);Add(cmd,"@type",type);Add(cmd,"@field",searchField);Add(cmd,"@search",string.IsNullOrWhiteSpace(search)?null:searchField=="email"?search:$"%{search}%");Add(cmd,"@cf",createdFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ct",createdTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@uf",updatedFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ut",updatedTo?.ToDateTime(TimeOnly.MinValue)); var items=new List<ProspectResponse>();long total=0;await using var r=await cmd.ExecuteReaderAsync(token);while(await r.ReadAsync(token)){total=r.GetInt64(14);items.Add(Read(r));}return(items,total);}
+        async Task<(IReadOnlyList<ProspectResponse>,long)> Page(string query){ await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(query,c); Add(cmd,"@page",page);Add(cmd,"@size",pageSize);Add(cmd,"@status",status);Add(cmd,"@type",type);Add(cmd,"@field",searchField);Add(cmd,"@search",string.IsNullOrWhiteSpace(search)?null:searchField=="email"?search:$"%{search}%");Add(cmd,"@cf",createdFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ct",createdTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@uf",updatedFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ut",updatedTo?.ToDateTime(TimeOnly.MinValue)); var items=new List<ProspectResponse>();long total=0;await using var r=await cmd.ExecuteReaderAsync(token);while(await r.ReadAsync(token)){total=r.GetInt64(15);items.Add(Read(r));}return(items,total);}
     }
 
     private static void Add(SqlCommand c,string n,object? v)=>c.Parameters.AddWithValue(n,v??DBNull.Value);
@@ -172,7 +173,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
     private static bool IsIndexConflict(int errorNumber, string message, string indexName) =>
         errorNumber is 2601 or 2627
         && message.Contains(indexName, StringComparison.OrdinalIgnoreCase);
-    private static ProspectResponse Read(SqlDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),r.IsDBNull(4)?null:r.GetString(4),r.IsDBNull(5)?null:r.GetString(5),r.IsDBNull(6)?null:r.GetString(6),r.IsDBNull(7)?null:r.GetString(7),r.IsDBNull(8)?null:r.GetString(8),r.GetString(9),r.GetFieldValue<DateTimeOffset>(10),r.GetFieldValue<DateTimeOffset>(11),r.IsDBNull(12)?null:r.GetString(12),r.IsDBNull(13)?null:r.GetString(13));
+    private static ProspectResponse Read(SqlDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),r.IsDBNull(4)?null:r.GetString(4),r.IsDBNull(5)?null:r.GetString(5),r.IsDBNull(6)?null:r.GetString(6),r.IsDBNull(7)?null:r.GetString(7),r.IsDBNull(8)?null:r.GetString(8),r.GetString(9),r.GetFieldValue<DateTimeOffset>(10),r.GetFieldValue<DateTimeOffset>(11),r.IsDBNull(12)?null:r.GetString(12),r.IsDBNull(13)?null:r.GetString(13),r.IsDBNull(14)?null:r.GetGuid(14));
 }
 
 public sealed class ProspectEmailAlreadyExistsException(string normalizedEmail, Exception innerException)

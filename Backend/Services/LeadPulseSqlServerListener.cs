@@ -110,7 +110,7 @@ public sealed class LeadPulseSqlServerListener(
             await hub.Clients
                 .Group(LeadPulseHub.ProspectsGroup)
                 .ProspectCreated(
-                    new($"sql:{eventId}", eventType, DateTimeOffset.UtcNow, recordId, record));
+                    new($"sql:{eventId}", eventType, DateTimeOffset.UtcNow, recordId, record, record.SourceJobId));
             return;
         }
 

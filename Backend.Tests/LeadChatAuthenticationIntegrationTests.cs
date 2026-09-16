@@ -111,9 +111,19 @@ public sealed class LeadChatAuthenticationIntegrationTests
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IHostedService>();
+                services.RemoveAll<IUserDailyProspectLimitReader>();
+                services.AddSingleton<IUserDailyProspectLimitReader>(new UnlimitedProspectLimitReader());
                 services.AddHttpClient("lead-engine")
                     .ConfigurePrimaryHttpMessageHandler(() => LeadEngine);
             });
+        }
+    }
+
+    private sealed class UnlimitedProspectLimitReader : IUserDailyProspectLimitReader
+    {
+        public Task<int?> GetDailyProspectLimitAsync(Guid id, CancellationToken token)
+        {
+            return Task.FromResult<int?>(null);
         }
     }
 

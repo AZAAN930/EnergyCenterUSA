@@ -27,6 +27,8 @@ builder.Services.AddScoped<DndEmailsRepository>();
 builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddScoped<ActivityLogsRepository>();
 builder.Services.AddScoped<WorkspaceUsersRepository>();
+builder.Services.AddScoped<IUserDailyProspectLimitReader>(services =>
+    services.GetRequiredService<WorkspaceUsersRepository>());
 builder.Services.AddScoped<BackgroundServicesRepository>();
 builder.Services.AddScoped<LeadChatOwnershipRepository>();
 builder.Services.AddScoped<BackgroundWebhookDispatcher>();

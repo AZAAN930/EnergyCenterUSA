@@ -15,8 +15,58 @@ namespace Backend.Controllers;
 public sealed class LeadChatController(
     LeadChatServiceClient serviceClient,
     LeadChatOwnershipRepository ownershipRepository,
+    IUserDailyProspectLimitReader userLimitReader,
     ILogger<LeadChatController> logger) : ControllerBase
 {
+    [HttpGet("quota")]
+    [ProducesResponseType<LeadChatQuotaResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    [ProducesResponseType(StatusCodes.Status504GatewayTimeout)]
+    public async Task<ActionResult<LeadChatQuotaResponse>> GetQuota(
+        CancellationToken cancellationToken)
+    {
+        if (!TryCurrentUserId(out var userId)) return Unauthorized();
+        try
+        {
+            var dailyLimit = await userLimitReader.GetDailyProspectLimitAsync(
+                userId,
+                cancellationToken);
+            return Ok(await serviceClient.GetDailyQuotaAsync(
+                userId,
+                dailyLimit,
+                cancellationToken));
+        }
+        catch (LeadEngineResponseException exception)
+        {
+            logger.LogWarning(
+                "Lead service returned HTTP {StatusCode} for daily quota.",
+                (int)exception.StatusCode);
+            return MapDownstreamError(exception.StatusCode, false);
+        }
+        catch (SqlException exception)
+        {
+            logger.LogError(exception, "Daily prospect limit could not be read.");
+            return OwnershipUnavailable();
+        }
+        catch (InvalidOperationException exception)
+        {
+            logger.LogWarning(exception, "Lead service is not configured.");
+            return LeadServiceNotConfigured();
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "Daily prospect quota timed out.");
+            return LeadServiceTimedOut();
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogWarning(exception, "Daily prospect quota failed downstream.");
+            return LeadServiceUnavailable();
+        }
+    }
+
     [HttpGet("conversations")]
     [ProducesResponseType<IReadOnlyList<LeadChatConversationSummaryResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -83,7 +133,14 @@ public sealed class LeadChatController(
                     cancellationToken))
                 return ConversationNotFound();
 
-            var response = await serviceClient.SendMessageAsync(request, userId, cancellationToken);
+            var dailyProspectLimit = await userLimitReader.GetDailyProspectLimitAsync(
+                userId,
+                cancellationToken);
+            var response = await serviceClient.SendMessageAsync(
+                request,
+                userId,
+                cancellationToken,
+                dailyProspectLimit);
             if (!await ownershipRepository.RecordConversationOwnerAsync(
                     response.ConversationId,
                     userId,
@@ -112,7 +169,7 @@ public sealed class LeadChatController(
             logger.LogWarning(
                 "Lead service returned HTTP {StatusCode}.",
                 (int)exception.StatusCode);
-            return MapDownstreamError(exception.StatusCode);
+            return MapDownstreamError(exception.StatusCode, detail: exception.Detail);
         }
         catch (SqlException exception)
         {
@@ -301,7 +358,8 @@ public sealed class LeadChatController(
     private ObjectResult MapDownstreamError(
         HttpStatusCode statusCode,
         bool isMessageRequest = true,
-        string notFoundMessage = "The requested lead conversation was not found.") => statusCode switch
+        string notFoundMessage = "The requested lead conversation was not found.",
+        string? detail = null) => statusCode switch
     {
         HttpStatusCode.BadRequest => StatusCode(
             StatusCodes.Status400BadRequest,
@@ -314,7 +372,12 @@ public sealed class LeadChatController(
             new { message = notFoundMessage }),
         HttpStatusCode.Conflict => StatusCode(
             StatusCodes.Status409Conflict,
-            new { message = "The lead request conflicts with the current conversation state." }),
+            new
+            {
+                message = string.IsNullOrWhiteSpace(detail)
+                    ? "The lead request conflicts with the current conversation state."
+                    : detail
+            }),
         HttpStatusCode.ServiceUnavailable => StatusCode(
             StatusCodes.Status503ServiceUnavailable,
             new

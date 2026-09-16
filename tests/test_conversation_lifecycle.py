@@ -157,6 +157,14 @@ class JobRepository:
     def __init__(self, store: Store) -> None:
         self.store = store
 
+    async def ensure_daily_prospect_capacity(
+        self,
+        owner_user_id: UUID,
+        requested: int,
+        daily_prospect_limit: int | None,
+    ) -> None:
+        del owner_user_id, requested, daily_prospect_limit
+
     async def create(self, values: JobCreate) -> SimpleNamespace:
         self.store.jobs.append(values)
         self.store.job_statuses[JOB_ID] = JobStatus.PENDING

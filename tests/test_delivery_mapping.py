@@ -1,6 +1,7 @@
 """Exact ECUSA prospect DTO mapping tests."""
 
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 
@@ -21,6 +22,7 @@ def candidate(**overrides: object) -> SimpleNamespace:
         "domain": "example.com",
         "provider_place_id": "provider-secret",
         "id": "internal-id",
+        "job_id": UUID("00000000-0000-0000-0000-000000000789"),
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -37,6 +39,7 @@ def test_candidate_maps_to_exact_backend_dto() -> None:
         "website": "https://example.com",
         "zipcode": "43001",
         "status": "Queued",
+        "sourceJobId": "00000000-0000-0000-0000-000000000789",
     }
     assert not {"domain", "provider_place_id", "id"} & payload.keys()
 

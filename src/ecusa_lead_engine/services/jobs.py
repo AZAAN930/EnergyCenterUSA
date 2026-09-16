@@ -9,7 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ecusa_lead_engine.db.models import SYSTEM_USER_ID, Job
 from ecusa_lead_engine.dispatch.publisher import JobPublisher
-from ecusa_lead_engine.models.jobs import JobRecoveryResponse, JobResponse
+from ecusa_lead_engine.models.jobs import (
+    DailyProspectQuotaResponse,
+    JobRecoveryResponse,
+    JobResponse,
+)
 from ecusa_lead_engine.models.persistence import (
     JobCreate,
     JobStatus,
@@ -33,6 +37,8 @@ class JobWriter(Protocol):
 
 class JobReader(Protocol):
     async def require(self, job_id: UUID) -> Job: ...
+
+    async def get_daily_prospect_usage(self, owner_user_id: UUID) -> tuple[int, int]: ...
 
 
 class JobReadService:
@@ -68,6 +74,19 @@ class JobReadService:
             started_at=job.started_at,
             updated_at=job.updated_at,
             completed_at=job.completed_at,
+        )
+
+    async def get_daily_quota(
+        self,
+        owner_user_id: UUID,
+        daily_limit: int | None,
+    ) -> DailyProspectQuotaResponse:
+        used, reserved = await self._repository.get_daily_prospect_usage(owner_user_id)
+        return DailyProspectQuotaResponse(
+            daily_limit=daily_limit,
+            used_today=used,
+            reserved=reserved,
+            remaining=(None if daily_limit is None else max(0, daily_limit - used - reserved)),
         )
 
 

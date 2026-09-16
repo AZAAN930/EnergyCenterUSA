@@ -17,6 +17,7 @@ export interface LeadPulseEvent<TRecord> {
   occurredAt: string;
   recordId: number;
   record: TRecord;
+  jobId?: string | null;
 }
 
 export interface LeadSearchJobProgressEvent {

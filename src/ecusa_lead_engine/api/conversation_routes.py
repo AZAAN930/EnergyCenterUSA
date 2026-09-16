@@ -15,7 +15,10 @@ from ecusa_lead_engine.models.conversations import (
     ConversationResponse,
     ConversationSummary,
 )
-from ecusa_lead_engine.repositories.errors import RecordNotFoundError
+from ecusa_lead_engine.repositories.errors import (
+    DailyProspectLimitExceededError,
+    RecordNotFoundError,
+)
 from ecusa_lead_engine.services.conversations import (
     ConversationConflictError,
     ConversationProcessingError,
@@ -59,6 +62,8 @@ async def post_conversation_message(
     except RecordNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ConversationConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except DailyProspectLimitExceededError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ConversationProcessingError as exc:
         raise HTTPException(

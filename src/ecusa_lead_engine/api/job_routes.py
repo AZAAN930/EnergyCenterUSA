@@ -10,6 +10,7 @@ from fastapi import (
     File,
     Form,
     HTTPException,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -26,6 +27,7 @@ from ecusa_lead_engine.api.dependencies import (
     get_job_read_service,
 )
 from ecusa_lead_engine.models.jobs import (
+    DailyProspectQuotaResponse,
     JobRecoveryResponse,
     JobResponse,
     MissingFieldsResponse,
@@ -43,6 +45,15 @@ from ecusa_lead_engine.services.jobs import (
 )
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
+
+
+@router.get("/quota/daily", response_model=DailyProspectQuotaResponse)
+async def get_daily_prospect_quota(
+    owner_user_id: UUID,
+    service: Annotated[JobReadService, Depends(get_job_read_service)],
+    daily_prospect_limit: Annotated[int | None, Query(ge=1, le=100_000)] = None,
+) -> DailyProspectQuotaResponse:
+    return await service.get_daily_quota(owner_user_id, daily_prospect_limit)
 
 
 @router.post("/{job_id}/cancel", response_model=JobRecoveryResponse)

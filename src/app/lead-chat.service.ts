@@ -60,6 +60,13 @@ export interface LeadChatJobResponse {
   completedAt: string | null;
 }
 
+export interface LeadChatQuotaResponse {
+  dailyLimit: number | null;
+  usedToday: number;
+  reserved: number;
+  remaining: number | null;
+}
+
 export interface LeadChatMessageRequest {
   conversationId: string | null;
   clientMessageId: string;
@@ -116,6 +123,14 @@ export class LeadChatService {
   async getConversations(): Promise<LeadChatConversationSummaryResponse[]> {
     return this.request(
       this.http.get<LeadChatConversationSummaryResponse[]>(`${this.apiUrl}/conversations`, {
+        headers: this.authorizationHeaders(),
+      }),
+    );
+  }
+
+  async getQuota(): Promise<LeadChatQuotaResponse> {
+    return this.request(
+      this.http.get<LeadChatQuotaResponse>(`${this.apiUrl}/quota`, {
         headers: this.authorizationHeaders(),
       }),
     );

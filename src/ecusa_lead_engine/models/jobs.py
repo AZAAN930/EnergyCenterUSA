@@ -46,6 +46,17 @@ class JobRecoveryResponse(BaseModel):
     completed_at: datetime | None
 
 
+class DailyProspectQuotaResponse(BaseModel):
+    """Current UTC-day usage for one authenticated Prospect Finder owner."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    daily_limit: int | None
+    used_today: int = Field(ge=0)
+    reserved: int = Field(ge=0)
+    remaining: int | None = Field(default=None, ge=0)
+
+
 NaturalLanguageText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 

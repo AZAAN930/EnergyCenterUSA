@@ -382,7 +382,13 @@ class ConversationService:
                 if replay is not None:
                     return replay
                 raise ConversationConflictError("conversation changed concurrently")
-            job = await JobCreationService(JobRepository(session)).create(
+            jobs = JobRepository(session)
+            await jobs.ensure_daily_prospect_capacity(
+                conversation.owner_user_id,
+                scrape_request.target_leads,
+                request.daily_prospect_limit,
+            )
+            job = await JobCreationService(jobs).create(
                 scrape_request,
                 RequestSource.NATURAL_LANGUAGE,
                 correlation_id=(

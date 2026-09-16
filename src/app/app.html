@@ -150,18 +150,18 @@
         <span class="nav-text">Offers</span>
       </button>
       }
-      @if (hasModule('Scraper')) {
+      @if (hasModule('Prospect Finder')) {
       <button
         class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
         [class.active]="activePage() === 'scraper'"
         (click)="navigateTo('scraper')"
-        title="Scraper"
+        title="Prospect Finder"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <path d="m16 16 5 5M8 8h6M8 11h4M8 14h2" />
         </svg>
-        <span class="nav-text">Scraper</span>
+        <span class="nav-text">Prospect Finder</span>
       </button>
       }
       @if (hasModule('Activity Logs')) {
@@ -197,11 +197,29 @@
     </nav>
 
     <div class="sidebar-footer">
-      <div class="usage-panel">
-        <div><span>Monthly activity</span><strong>72%</strong></div>
-        <i><span></span></i>
-        <small>7,248 of 10,000 used</small>
-      </div>
+      @if (hasModule('Prospect Finder')) {
+        <div class="usage-panel" [class.is-exhausted]="leadChatQuotaExhausted()" aria-live="polite">
+          @if (leadChatQuotaLoading() && !leadChatQuota()) {
+            <div><span>Daily prospects</span><strong>Loading…</strong></div>
+          } @else if (leadChatQuotaError() && !leadChatQuota()) {
+            <div><span>Daily prospects</span><button type="button" (click)="loadLeadChatQuota()">Retry</button></div>
+            <small>Capacity unavailable</small>
+          } @else if (leadChatQuota(); as quota) {
+            <div>
+              <span>Daily prospects</span>
+              <strong>{{ quota.dailyLimit === null ? 'Unlimited' : quota.remaining + ' left' }}</strong>
+            </div>
+            @if (quota.dailyLimit !== null) {
+              <i role="progressbar" aria-label="Daily prospect capacity used" aria-valuemin="0" [attr.aria-valuemax]="quota.dailyLimit" [attr.aria-valuenow]="quota.usedToday + quota.reserved">
+                <span [style.transform]="'scaleX(' + leadChatQuotaProgress() / 100 + ')' "></span>
+              </i>
+              <small>{{ quota.usedToday }} delivered@if (quota.reserved > 0) { · {{ quota.reserved }} reserved} · Resets UTC</small>
+            } @else {
+              <small>{{ quota.usedToday }} delivered today · No daily limit</small>
+            }
+          }
+        </div>
+      }
       <div class="sidebar-logout-row">
         <button
           class="sidebar-profile"
@@ -1120,18 +1138,11 @@
 
         @case ('scraper') {
           <section class="data-card scraper-workspace-card flex h-[calc(100dvh-82px)] min-h-[560px] flex-col max-[820px]:h-[calc(100dvh-94px)] max-[820px]:min-h-[500px] max-[560px]:h-[calc(100dvh-102px)]">
-            <div class="scraper-workspace-header">
-              <div>
-                <h2>AI Lead Search</h2>
-                <p>Describe the businesses you need and follow the search as it runs.</p>
-              </div>
-            </div>
-
             <div class="scraper-panel flex min-h-0 flex-1 flex-col">
               @switch (scraperTab()) {
                 @case ('single') {
                   <div class="lead-chat-layout" [class.recents-collapsed]="leadChatRecentsCollapsed()">
-                  <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" aria-label="AI Lead Search">
+                  <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" aria-label="Prospect Finder">
                     @if (leadChatRecoveryError()) {
                       <div class="m-auto flex max-w-[520px] flex-col items-center rounded-[14px] border border-[#e8b7b7] bg-[#fff2f2] px-[22px] py-[20px] text-center text-[#8e2929] [.dark_&]:border-[#633838] [.dark_&]:bg-[#2b1818] [.dark_&]:text-[#f1a6a6]" role="alert">
                         <strong class="text-[14px]">{{ leadChatRecoveryError() }}</strong>
@@ -1144,7 +1155,7 @@
                     } @else if (leadChatRecoveryLoading()) {
                       <div class="m-auto flex items-center gap-2 text-[13px] text-[var(--text-soft)]" role="status" aria-live="polite">
                         <span class="table-loader" aria-hidden="true"></span>
-                        <span>Restoring lead search...</span>
+                        <span>Loading conversation…</span>
                       </div>
                     } @else {
                       @if (!leadChatHasConversation()) {
@@ -1210,7 +1221,7 @@
                                   <svg class="h-[15px] w-[15px] flex-none" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.2-1 10.5-10.5a2.1 2.1 0 0 0-3-3L5.2 16 4 20Z" /><path d="m13.8 7.2 3 3" /></svg>
                                   Adjust request
                                 </button>
-                                <button type="button" class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[9px] border border-[var(--green)] bg-[var(--green)] px-3.5 text-[12px] font-bold text-white transition-colors hover:border-[var(--green-dark)] hover:bg-[var(--green-dark)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]" (click)="startLeadSearch()">
+                                <button type="button" class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[9px] border border-[var(--green)] bg-[var(--green)] px-3.5 text-[12px] font-bold text-white transition-colors hover:border-[var(--green-dark)] hover:bg-[var(--green-dark)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)] disabled:cursor-not-allowed disabled:opacity-55" (click)="startLeadSearch()" [disabled]="leadChatQuotaExhausted()" [title]="leadChatQuotaExhausted() ? 'Daily prospect limit reached. Capacity resets at midnight UTC.' : 'Start search'">
                                   Start search
                                   <svg class="h-[15px] w-[15px] flex-none" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5" /></svg>
                                 </button>
@@ -1229,9 +1240,9 @@
                                     @if (leadChatState() === 'job_created') { <span class="lead-task__spinner" aria-hidden="true"></span> }
                                     <strong>{{ leadSearchCurrentActivity() }}</strong>
                                   </div>
-                                  <div class="lead-task__progress" role="progressbar" aria-label="Prospects found" aria-valuemin="0" [attr.aria-valuemax]="job.targetLeads" [attr.aria-valuenow]="job.deliveredLeads">
+                                  <div class="lead-task__progress" role="progressbar" aria-label="Prospects found" aria-valuemin="0" [attr.aria-valuemax]="job.targetLeads" [attr.aria-valuenow]="leadSearchDisplayedCount()">
                                     <span><i [style.transform]="'scaleX(' + leadSearchProgress() / 100 + ')' "></i></span>
-                                    <small>{{ job.deliveredLeads }} of {{ job.targetLeads }} prospects</small>
+                                    <small>{{ leadSearchDisplayedCount() }} of {{ job.targetLeads }} prospects</small>
                                   </div>
 
                                   @if (leadSearchProspects().length) {
@@ -1682,12 +1693,6 @@
         }
 
         @case ('settings') {
-          <section class="page-heading settings-heading">
-            <div>
-              <h1>Settings</h1>
-              <p>Manage personal preferences, account access, and workspace services.</p>
-            </div>
-          </section>
           <div class="settings-workspace">
           <nav class="settings-tabs" role="tablist" aria-label="Settings sections" aria-orientation="vertical">
             <button
@@ -1848,13 +1853,14 @@
                         <th>Email</th>
                         <th>Role</th>
                         <th>Status</th>
+                        <th>Daily prospect limit</th>
                         <th>Module permissions</th>
                         <th>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       @if (workspaceUsersLoading()) {
-                        <tr><td colspan="7" class="empty-table">Loading workspace users...</td></tr>
+                        <tr><td colspan="8" class="empty-table">Loading workspace users...</td></tr>
                       } @else {
                         @for (user of workspaceUsers(); track user.id) {
                           <tr>
@@ -1873,6 +1879,7 @@
                             <td>{{ user.email }}</td>
                             <td><span class="role-badge">{{ user.role }}</span></td>
                             <td><span class="user-status"><i></i>{{ user.status }}</span></td>
+                            <td>{{ user.dailyProspectLimit === null ? 'Unlimited' : (user.dailyProspectLimit + ' / day') }}</td>
                             <td>
                               <div class="permission-list">
                                 @for (module of user.modules; track module) {
@@ -1894,7 +1901,7 @@
                           </tr>
                         } @empty {
                           <tr>
-                            <td colspan="7" class="empty-table">
+                            <td colspan="8" class="empty-table">
                               {{ workspaceUsersError() || 'No workspace users found.' }}
                             </td>
                           </tr>
@@ -2126,6 +2133,11 @@
               <span>Status</span>
               <p-select class="settings-select" panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]" ariaLabel="User status" [appendTo]="'body'" [options]="availableUserStatuses" [ngModel]="addUserStatus()" (ngModelChange)="addUserStatus.set($event)" />
             </label>
+            <label>
+              <span>Daily prospect limit</span>
+              <input type="number" min="1" max="100000" inputmode="numeric" placeholder="Unlimited" [ngModel]="addUserDailyProspectLimit()" (ngModelChange)="addUserDailyProspectLimit.set($event)" />
+              <small>Leave blank for unlimited access.</small>
+            </label>
           </div>
           <fieldset class="module-permissions">
             <legend>Visible modules</legend>
@@ -2210,6 +2222,7 @@
           <div class="user-editor-fields">
             <label><span>Role</span><p-select class="settings-select" panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]" ariaLabel="User role" [appendTo]="'body'" [options]="availableUserRoles" [ngModel]="userEditorRole()" (ngModelChange)="changeUserEditorRole($event)" /></label>
             <label><span>Status</span><p-select class="settings-select" panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]" ariaLabel="User status" [appendTo]="'body'" [options]="availableUserStatuses" [ngModel]="userEditorStatus()" (ngModelChange)="userEditorStatus.set($event)" /></label>
+            <label><span>Daily prospect limit</span><input type="number" min="1" max="100000" inputmode="numeric" placeholder="Unlimited" [ngModel]="userEditorDailyProspectLimit()" (ngModelChange)="userEditorDailyProspectLimit.set($event)" /><small>Leave blank for unlimited access.</small></label>
           </div>
           <fieldset class="module-permissions">
             <legend>Visible modules</legend>

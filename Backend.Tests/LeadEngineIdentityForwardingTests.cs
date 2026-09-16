@@ -28,12 +28,13 @@ public sealed class LeadEngineIdentityForwardingTests
         var request = new LeadChatMessageRequest(null, "message-1", "Find leads");
 
         Assert.True(AuthenticatedUserIdentity.TryGetUserId(principal, out var forwardedUserId));
-        await client.SendMessageAsync(request, forwardedUserId, CancellationToken.None);
+        await client.SendMessageAsync(request, forwardedUserId, CancellationToken.None, 100);
 
         using var forwarded = JsonDocument.Parse(handler.RequestBody!);
         Assert.Equal(
             authenticatedUserId,
             forwarded.RootElement.GetProperty("user_id").GetGuid());
+        Assert.Equal(100, forwarded.RootElement.GetProperty("daily_prospect_limit").GetInt32());
     }
 
     [Fact]
@@ -48,6 +49,24 @@ public sealed class LeadEngineIdentityForwardingTests
         Assert.Empty(result);
         Assert.Contains($"owner_user_id={authenticatedUserId:D}", handler.RequestUri?.Query);
         Assert.Contains("limit=10", handler.RequestUri?.Query);
+    }
+
+    [Fact]
+    public async Task Daily_quota_forwards_authenticated_user_and_configured_limit()
+    {
+        var authenticatedUserId = Guid.NewGuid();
+        var handler = new CapturingHandler(
+            """{"daily_limit":100,"used_today":28,"reserved":12,"remaining":60}""");
+        var client = CreateLeadChatClient(handler);
+
+        var result = await client.GetDailyQuotaAsync(
+            authenticatedUserId,
+            100,
+            CancellationToken.None);
+
+        Assert.Contains($"owner_user_id={authenticatedUserId:D}", handler.RequestUri?.Query);
+        Assert.Contains("daily_prospect_limit=100", handler.RequestUri?.Query);
+        Assert.Equal(60, result.Remaining);
     }
 
     [Fact]

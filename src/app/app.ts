@@ -22,6 +22,7 @@ import {
   LeadChatConversationResponse,
   LeadChatConversationSummaryResponse,
   LeadChatJobResponse,
+  LeadChatQuotaResponse,
   LeadChatRequestError,
   LeadChatService,
   StructuredLeadRequest,
@@ -39,7 +40,7 @@ type LeadSearchField = 'id' | 'name' | 'type' | 'zipcode' | 'status' | 'email';
 type LiveFeedSearchField = Exclude<LeadSearchField, 'email'>;
 type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
 type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
-type UserModule = 'Live Feed' | 'Prospects' | 'Offers' | 'Offer Approvals' | 'Scraper' | 'Activity Logs' | 'Settings';
+type UserModule = 'Live Feed' | 'Prospects' | 'Offers' | 'Offer Approvals' | 'Prospect Finder' | 'Activity Logs' | 'Settings';
 type OffersTab = 'library' | 'pending-approvals';
 type SettingsTab = 'general' | 'notifications' | 'account' | 'users' | 'background-services';
 
@@ -85,6 +86,7 @@ interface WorkspaceUser {
   email: string;
   role: UserRole;
   status: UserAccountStatus;
+  dailyProspectLimit: number | null;
   modules: UserModule[];
 }
 
@@ -249,6 +251,9 @@ export class App {
   protected readonly leadChatFailedMessage = signal<LeadChatMessageRequest | null>(null);
   protected readonly leadChatCanRetry = signal(false);
   protected readonly leadChatJob = signal<LeadChatProgressSnapshot | null>(null);
+  protected readonly leadChatQuota = signal<LeadChatQuotaResponse | null>(null);
+  protected readonly leadChatQuotaLoading = signal(false);
+  protected readonly leadChatQuotaError = signal(false);
   protected readonly leadChatRecoveryLoading = signal(false);
   protected readonly leadChatRecoveryError = signal('');
   protected readonly leadChatCancelConfirmationOpen = signal(false);
@@ -260,11 +265,16 @@ export class App {
   protected readonly leadChatRecentsError = signal('');
   protected readonly leadChatRecentsCollapsed = signal(false);
   protected readonly leadSearchProspects = signal<ApiProspect[]>([]);
+  protected readonly leadSearchActivityOverride = signal('');
   private readonly leadChatConversationStorageKey = 'ecusa-lead-chat-conversation-id';
   private readonly leadChatJobStorageKey = 'ecusa-lead-chat-job-id';
+  private readonly activePageStorageKey = 'ecusa-active-page';
   private readonly leadChatJobPollIntervalMs = 2500;
   private leadChatJobPollTimer: ReturnType<typeof setTimeout> | null = null;
   private leadChatJobPollInFlight = false;
+  private leadChatRecoveryQueued = false;
+  private readonly pendingLeadSearchProspects = new Map<number, LeadPulseEvent<ApiProspect>>();
+  private leadSearchActivityTimer: ReturnType<typeof setTimeout> | null = null;
   protected readonly leadChatExamples = [
     'Find 20 plumbers in Columbus, Ohio',
     'Find 15 restaurants in 43215',
@@ -320,6 +330,7 @@ export class App {
   protected readonly selectedManagedUser = signal<WorkspaceUser | null>(null);
   protected readonly userEditorRole = signal<UserRole>('Viewer');
   protected readonly userEditorStatus = signal<UserAccountStatus>('Active');
+  protected readonly userEditorDailyProspectLimit = signal<number | null>(null);
   protected readonly userEditorModules = signal<UserModule[]>([]);
   protected readonly workspaceUsers = signal<WorkspaceUser[]>([]);
   protected readonly workspaceUsersLoading = signal(false);
@@ -330,6 +341,7 @@ export class App {
   protected readonly addUserEmail = signal('');
   protected readonly addUserRole = signal<UserRole>('Agent');
   protected readonly addUserStatus = signal<UserAccountStatus>('Active');
+  protected readonly addUserDailyProspectLimit = signal<number | null>(null);
   protected readonly addUserModules = signal<UserModule[]>(['Live Feed', 'Prospects']);
   protected readonly offers = signal<Offer[]>([]);
   protected readonly dndEmails = signal<DndEmail[]>([]);
@@ -377,7 +389,7 @@ export class App {
     'Prospects',
     'Offers',
     'Offer Approvals',
-    'Scraper',
+    'Prospect Finder',
     'Activity Logs',
     'Settings',
   ];
@@ -396,12 +408,25 @@ export class App {
   protected readonly leadSearchProgress = computed(() => {
     const job = this.leadChatJob();
     if (!job?.targetLeads) return 0;
-    return Math.min(100, Math.round((job.deliveredLeads / job.targetLeads) * 100));
+    return Math.min(100, Math.round((this.leadSearchDisplayedCount() / job.targetLeads) * 100));
   });
+  protected readonly leadSearchDisplayedCount = computed(() => {
+    const job = this.leadChatJob();
+    return job?.deliveredLeads ?? 0;
+  });
+  protected readonly leadChatQuotaProgress = computed(() => {
+    const quota = this.leadChatQuota();
+    if (!quota?.dailyLimit) return 0;
+    return Math.min(100, Math.round(((quota.usedToday + quota.reserved) / quota.dailyLimit) * 100));
+  });
+  protected readonly leadChatQuotaExhausted = computed(() =>
+    this.leadChatQuota()?.remaining === 0,
+  );
   protected readonly leadSearchCurrentActivity = computed(() => {
     if (this.leadChatCancelling()) return 'Stopping the search safely';
     const job = this.leadChatJob();
     if (!job) return 'Preparing your search';
+    if (this.leadSearchActivityOverride()) return this.leadSearchActivityOverride();
     if (job.status === 'completed') return 'All requested prospects were delivered';
     if (job.status === 'partially_completed') return `${job.deliveredLeads} prospects delivered; no more qualifying matches were found`;
     if (job.status === 'cancelled') return 'Search stopped — delivered prospects were preserved';
@@ -539,6 +564,7 @@ export class App {
     });
     this.destroyRef.onDestroy(() => {
       this.stopLeadChatJobPolling();
+      if (this.leadSearchActivityTimer) clearTimeout(this.leadSearchActivityTimer);
       if (this.prospectHighlightTimer) clearTimeout(this.prospectHighlightTimer);
       document.documentElement.classList.remove('scraper-viewport-locked');
       document.body.classList.remove('scraper-viewport-locked');
@@ -566,20 +592,37 @@ export class App {
     this.darkMode.set(savedTheme ? savedTheme === 'dark' : prefersDark);
     document.documentElement.classList.toggle('dark-theme', this.darkMode());
 
+    const savedActivePage = window.sessionStorage.getItem(this.activePageStorageKey) as Page | null;
+    if (savedActivePage && ['live-feed', 'prospects', 'dnd-emails', 'offers', 'scraper', 'activity-logs', 'settings'].includes(savedActivePage)) {
+      this.activePage.set(savedActivePage);
+    }
     const hasSavedLeadSearch = window.sessionStorage.getItem(this.leadChatConversationStorageKey)
       || window.sessionStorage.getItem(this.leadChatJobStorageKey);
     if (hasSavedLeadSearch) {
-      this.activePage.set('scraper');
-      this.scraperTab.set('single');
+      this.leadChatRecoveryQueued = true;
+      this.leadChatRecoveryLoading.set(true);
     }
 
     void this.auth.restoreSession().then(async () => {
       this.applyAuthenticatedRole(this.auth.user());
-      if (this.auth.user() && !this.auth.user()?.mustChangePassword) {
-        await this.loadAuthorizedWorkspaceData();
-        await this.leadPulse.start();
-        await this.loadRecentLeadChats();
-        await this.restoreLeadChatSession();
+      const user = this.auth.user();
+      if (!user) {
+        if (this.leadChatRecoveryQueued) this.newLeadSearch();
+        return;
+      }
+      if (!user.mustChangePassword) {
+        if (this.leadChatRecoveryQueued && !this.hasModule('Prospect Finder')) {
+          this.newLeadSearch();
+        }
+        const recovery = this.leadChatRecoveryQueued
+          ? this.restoreLeadChatSession()
+          : Promise.resolve();
+        await Promise.all([
+          this.loadAuthorizedWorkspaceData(),
+          this.leadPulse.start(),
+          this.loadRecentLeadChats(),
+          recovery,
+        ]);
       }
     });
   }
@@ -596,8 +639,11 @@ export class App {
       const user = await this.auth.login(this.loginIdentifier().trim(), this.loginPassword());
       this.applyAuthenticatedRole(user);
       if (!user.mustChangePassword) {
-        await this.loadAuthorizedWorkspaceData();
-        await this.leadPulse.start();
+        await Promise.all([
+          this.loadAuthorizedWorkspaceData(),
+          this.leadPulse.start(),
+          this.loadRecentLeadChats(),
+        ]);
       }
       this.loginPassword.set('');
       this.loginPasswordVisible.set(false);
@@ -619,6 +665,7 @@ export class App {
     this.confirmNewPassword.set('');
     this.passwordChangeError.set('');
     this.activePage.set('live-feed');
+    window.sessionStorage.removeItem(this.activePageStorageKey);
     this.liveFeedRows.set([]);
     this.liveFeedTotalCount.set(0);
     this.prospectRows.set([]);
@@ -666,9 +713,20 @@ export class App {
       this.currentPassword.set('');
       this.newPassword.set('');
       this.confirmNewPassword.set('');
-      await this.loadAuthorizedWorkspaceData();
-      await this.leadPulse.start();
-      this.navigateTo(this.firstAccessiblePage());
+      if (this.leadChatRecoveryQueued && !this.hasModule('Prospect Finder')) {
+        this.newLeadSearch();
+      }
+      const restoreSavedLeadChat = this.leadChatRecoveryQueued;
+      const recovery = restoreSavedLeadChat
+        ? this.restoreLeadChatSession()
+        : Promise.resolve();
+      await Promise.all([
+        this.loadAuthorizedWorkspaceData(),
+        this.leadPulse.start(),
+        this.loadRecentLeadChats(),
+        recovery,
+      ]);
+      if (!restoreSavedLeadChat) this.navigateTo(this.firstAccessiblePage());
       this.showToast('Password changed successfully');
     } catch (error) {
       this.passwordChangeError.set(
@@ -704,7 +762,7 @@ export class App {
       Prospects: 'prospects',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',
-      Scraper: 'scraper',
+      'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
     };
@@ -717,7 +775,7 @@ export class App {
       prospects: 'Prospects',
       'dnd-emails': 'Prospects',
       offers: 'Offers',
-      scraper: 'Scraper',
+      scraper: 'Prospect Finder',
       'activity-logs': 'Activity Logs',
       settings: 'Settings',
     };
@@ -735,7 +793,12 @@ export class App {
     if (this.hasModule('Live Feed')) requests.push(this.loadLiveFeed());
     if (this.hasModule('Offers')) requests.push(this.loadOffers());
     if (this.hasModule('Offer Approvals')) requests.push(this.loadPendingOffers());
-    if (!this.canAccessPage(this.activePage())) this.activePage.set(this.firstAccessiblePage());
+    if (this.hasModule('Prospect Finder')) requests.push(this.loadLeadChatQuota());
+    if (!this.canAccessPage(this.activePage())) {
+      const page = this.firstAccessiblePage();
+      this.activePage.set(page);
+      window.sessionStorage.setItem(this.activePageStorageKey, page);
+    }
     await Promise.all(requests);
   }
 
@@ -748,14 +811,15 @@ export class App {
   protected navigateTo(page: Page): void {
     if (!this.canAccessPage(page)) return;
     this.activePage.set(page);
+    window.sessionStorage.setItem(this.activePageStorageKey, page);
     this.mobileMenuOpen.set(false);
     this.notificationPanelOpen.set(false);
     if (page === 'prospects') {
-      this.acknowledgeNewProspects();
-      void this.loadProspects();
+      void this.loadProspects().then(() => this.acknowledgeNewProspects());
     }
     if (page === 'activity-logs') void this.loadActivityLogs();
     if (page === 'offers') void this.loadOffers();
+    if (page === 'scraper') void this.loadLeadChatQuota();
     if (page === 'dnd-emails') void this.loadDndEmails();
     if (page === 'settings') this.settingsTab.set('general');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -825,6 +889,7 @@ export class App {
       this.leadChatJob.set(null);
       this.leadChatJobId.set(null);
       this.leadSearchProspects.set([]);
+      this.pendingLeadSearchProspects.clear();
       window.sessionStorage.removeItem(this.leadChatJobStorageKey);
     }
     const request: LeadChatMessageRequest = {
@@ -884,6 +949,7 @@ export class App {
 
   protected newLeadSearch(): void {
     this.stopLeadChatJobPolling();
+    this.leadChatRecoveryQueued = false;
     this.clearLeadChatRecoveryIds();
     this.leadChatMessages.set([]);
     this.leadChatInput.set('');
@@ -904,6 +970,10 @@ export class App {
     this.leadChatCancelling.set(false);
     this.leadChatCancelError.set('');
     this.leadSearchProspects.set([]);
+    this.pendingLeadSearchProspects.clear();
+    this.leadSearchActivityOverride.set('');
+    if (this.leadSearchActivityTimer) clearTimeout(this.leadSearchActivityTimer);
+    this.leadSearchActivityTimer = null;
   }
 
   protected viewLeadSearchResults(): void {
@@ -1001,6 +1071,7 @@ export class App {
         window.sessionStorage.setItem(this.leadChatJobStorageKey, response.jobId);
         this.startLeadChatJobPolling();
         void this.resyncCurrentLeadChatJob();
+        void this.loadLeadChatQuota();
       } else if (response.state !== 'job_created') {
         window.sessionStorage.removeItem(this.leadChatJobStorageKey);
       }
@@ -1035,15 +1106,18 @@ export class App {
   }
 
   protected async restoreLeadChatSession(): Promise<void> {
-    if (this.leadChatRecoveryLoading()) return;
+    if (this.leadChatRecoveryLoading() && !this.leadChatRecoveryQueued) return;
     const storedConversationId = window.sessionStorage.getItem(this.leadChatConversationStorageKey);
     const storedJobId = window.sessionStorage.getItem(this.leadChatJobStorageKey);
-    if (!storedConversationId && !storedJobId) return;
+    if (!storedConversationId && !storedJobId) {
+      this.leadChatRecoveryQueued = false;
+      this.leadChatRecoveryLoading.set(false);
+      return;
+    }
 
+    this.leadChatRecoveryQueued = false;
     this.leadChatRecoveryLoading.set(true);
     this.leadChatRecoveryError.set('');
-    this.activePage.set('scraper');
-    this.scraperTab.set('single');
     try {
       let recoveredJobId = storedJobId;
       let expired = false;
@@ -1121,7 +1195,7 @@ export class App {
   }
 
   protected async loadRecentLeadChats(): Promise<void> {
-    if (!this.auth.user() || !this.hasModule('Scraper') || this.leadChatRecentsLoading()) return;
+    if (!this.auth.user() || !this.hasModule('Prospect Finder') || this.leadChatRecentsLoading()) return;
     this.leadChatRecentsLoading.set(true);
     this.leadChatRecentsError.set('');
     try {
@@ -1166,11 +1240,16 @@ export class App {
     } else {
       this.startLeadChatJobPolling();
     }
+    this.flushPendingLeadSearchProspects();
   }
 
   private handleLeadSearchJobProgress(event: LeadSearchJobProgressEvent): void {
     if (event.jobId !== this.leadChatJobId()) return;
     this.applyLeadChatJobSnapshot({ ...event, updatedAt: event.occurredAt });
+    if (event.deliveredLeads > this.leadSearchDisplayedCount()) {
+      void this.resyncLeadSearchProspects({ ...event, updatedAt: event.occurredAt }, true);
+    }
+    void this.loadLeadChatQuota();
   }
 
   private startLeadChatJobPolling(): void {
@@ -1202,7 +1281,8 @@ export class App {
       const job = await this.leadChatApi.getJob(jobId);
       if (jobId !== this.leadChatJobId()) return;
       this.applyRecoveredJob(job);
-      await this.resyncLeadSearchProspects(job);
+      await this.resyncLeadSearchProspects(job, true);
+      await this.loadLeadChatQuota();
       this.leadChatRecoveryError.set('');
     } catch (error) {
       if (error instanceof LeadChatRequestError && error.status === 401) {
@@ -1225,7 +1305,7 @@ export class App {
     try {
       const job = await this.leadChatApi.getJob(jobId);
       this.applyRecoveredJob(job);
-      await this.resyncLeadSearchProspects(job);
+      await this.resyncLeadSearchProspects(job, true);
       this.leadChatRecoveryError.set('');
     } catch (error) {
       if (error instanceof LeadChatRequestError && error.status === 401) {
@@ -1240,19 +1320,50 @@ export class App {
     }
   }
 
-  private async resyncLeadSearchProspects(job: LeadChatProgressSnapshot): Promise<void> {
+  protected async loadLeadChatQuota(): Promise<void> {
+    if (!this.auth.user() || !this.hasModule('Prospect Finder') || this.leadChatQuotaLoading()) return;
+    this.leadChatQuotaLoading.set(true);
+    this.leadChatQuotaError.set(false);
+    try {
+      this.leadChatQuota.set(await this.leadChatApi.getQuota());
+    } catch (error) {
+      if (error instanceof LeadChatRequestError && error.status === 401) {
+        this.logout();
+        return;
+      }
+      this.leadChatQuotaError.set(true);
+    } finally {
+      this.leadChatQuotaLoading.set(false);
+    }
+  }
+
+  private async resyncLeadSearchProspects(
+    job: LeadChatProgressSnapshot,
+    announceNew = false,
+  ): Promise<void> {
     const since = job.startedAt || job.createdAt;
     if (!since || job.deliveredLeads < 1) return;
     try {
       const page = await this.prospectsApi.getPage(1, 100, {
         createdFrom: since.slice(0, 10),
       });
+      const exactMatches = page.items.filter((prospect) => prospect.sourceJobId === job.jobId);
       const requestZips = new Set(this.leadChatStructuredRequest()?.zipCodes ?? []);
       const sinceTime = Date.parse(since);
-      const matches = page.items.filter((prospect) =>
-        Date.parse(prospect.createdAt) >= sinceTime
+      const fallbackMatches = page.items.filter((prospect) =>
+        !prospect.sourceJobId && Date.parse(prospect.createdAt) >= sinceTime
         && (!requestZips.size || (!!prospect.zipcode && requestZips.has(prospect.zipcode))));
-      this.leadSearchProspects.set(matches.slice(0, job.deliveredLeads));
+      const matches = (exactMatches.length ? exactMatches : fallbackMatches)
+        .filter((prospect, index, items) => items.findIndex((item) => item.id === prospect.id) === index)
+        .slice(0, job.deliveredLeads);
+      const previousIds = new Set(this.leadSearchProspects().map((prospect) => prospect.id));
+      this.leadSearchProspects.set(matches);
+      for (const prospect of matches.filter((item) => !previousIds.has(item.id))) {
+        this.pendingLeadSearchProspects.delete(prospect.id);
+        if (announceNew) {
+          this.announceProspect(prospect, `prospect-reconciled:${prospect.id}`, prospect.createdAt, true);
+        }
+      }
     } catch {
       // Job progress remains authoritative if result recovery is temporarily unavailable.
     }
@@ -1550,29 +1661,57 @@ export class App {
       void this.loadProspects();
     }
     if (this.activePage() === 'prospects') this.acknowledgeNewProspects();
-    const job = this.leadChatJob();
-    const jobStartedAt = job?.startedAt || job?.createdAt;
-    const requestZips = new Set(this.leadChatStructuredRequest()?.zipCodes ?? []);
-    const belongsToVisibleSearch = !!job
-      && ['pending', 'running'].includes(job.status)
-      && (!jobStartedAt || Date.parse(event.record.createdAt) >= Date.parse(jobStartedAt))
-      && (!requestZips.size || (!!event.record.zipcode && requestZips.has(event.record.zipcode)));
+    const belongsToVisibleSearch = !!event.jobId && event.jobId === this.leadChatJobId();
     if (belongsToVisibleSearch) {
-      this.leadSearchProspects.update((prospects) =>
-        prospects.some((prospect) => prospect.id === event.record.id)
-          ? prospects
-          : [event.record, ...prospects].slice(0, Math.max(job.targetLeads, 10)));
+      if (this.leadSearchProspects().some((prospect) => prospect.id === event.record.id)) return;
+      this.pendingLeadSearchProspects.set(event.record.id, event);
+      this.flushPendingLeadSearchProspects();
+      return;
     }
-    if (!this.liveNotifications()) return;
+    this.announceProspect(event.record, event.eventId, event.occurredAt);
+  }
 
-    const message = `New prospect created: ${event.record.displayId} — ${event.record.name}`;
+  private flushPendingLeadSearchProspects(): void {
+    const job = this.leadChatJob();
+    if (!job || job.jobId !== this.leadChatJobId()) return;
+    let available = Math.max(0, job.deliveredLeads - this.leadSearchProspects().length);
+    if (!available) return;
+    for (const [prospectId, event] of this.pendingLeadSearchProspects) {
+      if (!available) break;
+      this.pendingLeadSearchProspects.delete(prospectId);
+      if (this.leadSearchProspects().some((prospect) => prospect.id === prospectId)) continue;
+      this.leadSearchProspects.update((prospects) =>
+        [...prospects, event.record].slice(-Math.max(job.targetLeads, 10)));
+      this.announceProspect(event.record, event.eventId, event.occurredAt, true);
+      available -= 1;
+    }
+  }
+
+  private announceProspect(
+    prospect: ApiProspect,
+    eventId: string,
+    occurredAt: string,
+    updateSearchActivity = false,
+  ): void {
+    if (updateSearchActivity) {
+      this.leadSearchActivityOverride.set(`Added ${prospect.name}`);
+      if (this.leadSearchActivityTimer) clearTimeout(this.leadSearchActivityTimer);
+      this.leadSearchActivityTimer = setTimeout(() => {
+        this.leadSearchActivityOverride.set('');
+        this.leadSearchActivityTimer = null;
+      }, 1800);
+    }
+    if (!this.liveNotifications()
+      || this.notifications().some((notification) => notification.recordId === prospect.id)) return;
+
+    const message = `New prospect created: ${prospect.displayId} — ${prospect.name}`;
     this.notifications.update((notifications) => [
       {
-        eventId: event.eventId,
-        recordId: event.recordId,
+        eventId,
+        recordId: prospect.id,
         title: 'New prospect',
         message,
-        createdAt: event.occurredAt,
+        createdAt: occurredAt,
         read: false,
       },
       ...notifications,
@@ -1694,6 +1833,7 @@ export class App {
     this.selectedManagedUser.set(user);
     this.userEditorRole.set(user.role);
     this.userEditorStatus.set(user.status === 'Suspended' ? 'Suspended' : 'Active');
+    this.userEditorDailyProspectLimit.set(user.dailyProspectLimit);
     this.userEditorModules.set([...user.modules]);
     this.userEditorError.set('');
   }
@@ -1727,6 +1867,10 @@ export class App {
       this.userEditorError.set('Select at least one visible module.');
       return;
     }
+    if (!this.validDailyProspectLimit(this.userEditorDailyProspectLimit())) {
+      this.userEditorError.set('Daily prospect limit must be between 1 and 100,000, or blank for unlimited.');
+      return;
+    }
 
     this.userEditorSaving.set(true);
     this.userEditorError.set('');
@@ -1734,6 +1878,7 @@ export class App {
       const updated = await this.workspaceUsersApi.update(selected.id, {
         role: this.roleCode(this.userEditorRole()),
         isActive: this.userEditorStatus() === 'Active',
+        dailyProspectLimit: this.userEditorDailyProspectLimit(),
         modules: this.userEditorModules().map((module) => this.moduleCode(module)),
       });
       const mapped = this.mapWorkspaceUser(updated);
@@ -1772,6 +1917,7 @@ export class App {
     this.addUserEmail.set('');
     this.addUserRole.set('Agent');
     this.addUserStatus.set('Active');
+    this.addUserDailyProspectLimit.set(null);
     this.addUserModules.set(['Live Feed', 'Prospects']);
     this.addUserError.set('');
     this.addUserOpen.set(true);
@@ -1805,6 +1951,10 @@ export class App {
       this.addUserError.set('Select at least one visible module.');
       return;
     }
+    if (!this.validDailyProspectLimit(this.addUserDailyProspectLimit())) {
+      this.addUserError.set('Daily prospect limit must be between 1 and 100,000, or blank for unlimited.');
+      return;
+    }
 
     this.addUserSaving.set(true);
     this.addUserError.set('');
@@ -1815,6 +1965,7 @@ export class App {
         email: this.addUserEmail().trim(),
         role: this.roleCode(this.addUserRole()),
         isActive: this.addUserStatus() === 'Active',
+        dailyProspectLimit: this.addUserDailyProspectLimit(),
         modules: this.addUserModules().map((module) => this.moduleCode(module)),
       });
       const created = this.mapWorkspaceUser(result.user);
@@ -1866,7 +2017,7 @@ export class App {
       Prospects: 'prospects',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',
-      Scraper: 'scraper',
+      'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
     };
@@ -1877,8 +2028,12 @@ export class App {
     if (role === 'Super Admin' || role === 'Administrator') {
       return [...this.availableUserModules];
     }
-    if (role === 'Manager') return ['Live Feed', 'Prospects', 'Offers', 'Scraper', 'Activity Logs'];
+    if (role === 'Manager') return ['Live Feed', 'Prospects', 'Offers', 'Prospect Finder', 'Activity Logs'];
     return ['Live Feed', 'Prospects'];
+  }
+
+  private validDailyProspectLimit(value: number | null): boolean {
+    return value === null || (Number.isInteger(value) && value >= 1 && value <= 100000);
   }
 
   protected resetFilters(): void {
@@ -1986,7 +2141,7 @@ export class App {
       prospects: 'Prospects',
       offers: 'Offers',
       offer_approvals: 'Offer Approvals',
-      scraper: 'Scraper',
+      scraper: 'Prospect Finder',
       activity_logs: 'Activity Logs',
       settings: 'Settings',
     };
@@ -1997,6 +2152,7 @@ export class App {
       email: user.email,
       role,
       status: user.isLocked ? 'Locked' : user.isActive ? 'Active' : 'Suspended',
+      dailyProspectLimit: user.dailyProspectLimit,
       modules: user.modules
         .map((module) => moduleLabels[module])
         .filter((module): module is UserModule => Boolean(module)),

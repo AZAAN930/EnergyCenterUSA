@@ -68,6 +68,12 @@ public sealed record LeadChatJobProgressResponse(
     DateTimeOffset UpdatedAt,
     DateTimeOffset? CompletedAt);
 
+public sealed record LeadChatQuotaResponse(
+    int? DailyLimit,
+    int UsedToday,
+    int Reserved,
+    int? Remaining);
+
 internal sealed record LeadEngineMessageRequest(
     [property: JsonPropertyName("conversation_id")]
     Guid? ConversationId,
@@ -80,7 +86,10 @@ internal sealed record LeadEngineMessageRequest(
     JsonElement? TrustedLocationHint,
     [property: JsonPropertyName("user_id")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    Guid? UserId);
+    Guid? UserId,
+    [property: JsonPropertyName("daily_prospect_limit")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    int? DailyProspectLimit);
 
 internal sealed record LeadEngineMessageResponse(
     [property: JsonPropertyName("conversation_id")]
@@ -103,6 +112,23 @@ internal sealed record LeadEngineMessageResponse(
         MissingFields,
         StructuredRequest?.ToContract(),
         JobId);
+}
+
+internal sealed record LeadEngineQuotaResponse(
+    [property: JsonPropertyName("daily_limit")]
+    int? DailyLimit,
+    [property: JsonPropertyName("used_today")]
+    int UsedToday,
+    [property: JsonPropertyName("reserved")]
+    int Reserved,
+    [property: JsonPropertyName("remaining")]
+    int? Remaining)
+{
+    public LeadChatQuotaResponse ToContract() => new(
+        DailyLimit,
+        UsedToday,
+        Reserved,
+        Remaining);
 }
 
 internal sealed record LeadEngineStructuredRequest(

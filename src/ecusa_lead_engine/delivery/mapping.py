@@ -28,6 +28,7 @@ class ProspectPayload(BaseModel):
     website: str | None = Field(default=None, max_length=2048)
     zipcode: str | None = Field(default=None, max_length=10)
     status: str = "Queued"
+    source_job_id: str = Field(serialization_alias="sourceJobId")
 
     @field_validator("phone", "email", "address", "website", "zipcode", mode="before")
     @classmethod
@@ -52,10 +53,11 @@ class ProspectPayloadMapper:
                 address=candidate.address or candidate.normalized_address,
                 website=getattr(candidate, "website", None),
                 zipcode=extract_us_zip(candidate.address or "") or candidate.zip_code,
+                source_job_id=str(candidate.job_id),
             )
         except ValidationError as exc:
             field = str(exc.errors()[0]["loc"][0])
             error_type = str(exc.errors()[0]["type"])
             reason = "field_too_long" if error_type == "string_too_long" else "invalid_field"
             raise ProspectMappingError(f"{reason}:{field}") from exc
-        return payload.model_dump()
+        return payload.model_dump(by_alias=True)
