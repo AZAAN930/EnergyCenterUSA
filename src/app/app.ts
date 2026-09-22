@@ -2539,6 +2539,7 @@ export class App {
       prospect.type,
       prospect.phone,
       prospect.email,
+      prospect.website,
       prospect.address,
       prospect.zipcode,
       prospect.status,
@@ -2547,7 +2548,18 @@ export class App {
 
     this.downloadExcel(
       'energy-center-prospects.xls',
-      ['ID', 'Name', 'Type', 'Phone #', 'Email', 'Address', 'ZipCode', 'Status', 'Created Date'],
+      [
+        'ID',
+        'Name',
+        'Type',
+        'Phone #',
+        'Email',
+        'Website',
+        'Address',
+        'ZipCode',
+        'Status',
+        'Created Date',
+      ],
       rows,
       'All Prospects',
     );
