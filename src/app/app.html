@@ -1,12 +1,12 @@
 @if (auth.checkingSession()) {
   <div class="auth-loading" aria-label="Loading your session">
-    <img src="pulse-logo.png" alt="Pulse" />
+    <img src="energy-center-logo.webp" alt="Energy Center USA" />
     <span class="auth-spinner"></span>
   </div>
 } @else if (!auth.user()) {
   <main class="login-page">
     <section class="login-brand-panel">
-      <img src="pulse-logo.png" alt="Pulse" />
+      <img src="energy-center-logo.webp" alt="Energy Center USA" />
       <div>
         <p>The lead engine for energy growth.</p>
         <h1>Turn every lead into measurable growth.</h1>
@@ -15,7 +15,7 @@
     </section>
     <section class="login-form-panel">
       <form class="login-card" (ngSubmit)="login()">
-        <div class="login-mobile-logo"><img src="pulse-logo.png" alt="Pulse" /></div>
+        <div class="login-mobile-logo"><img src="energy-center-logo.webp" alt="Energy Center USA" /></div>
         <p class="login-eyebrow">Welcome back</p>
         <h2>Sign in to your workspace</h2>
         <p class="login-subtitle">Use your assigned username or email address.</p>
@@ -87,8 +87,8 @@
   >
     <div class="brand-row">
       <button class="brand-button rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#77d693]" (click)="navigateTo('live-feed')" aria-label="Go to Live Feed">
-        <img class="brand-logo" src="pulse-logo.png" alt="Pulse" />
-        <img class="compact-logo" src="pulse-logo.png" alt="" aria-hidden="true" />
+        <img class="brand-logo" src="energy-center-logo.webp" alt="Energy Center" />
+        <img class="compact-logo" src="energy-center-logo.webp" alt="" aria-hidden="true" />
       </button>
       <button
         class="sidebar-collapse min-h-11 min-w-11 rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
@@ -2326,7 +2326,7 @@
 
         <div class="email-message" [class.editing]="emailEditMode()">
           <div class="message-heading">
-            <img src="pulse-logo.png" alt="Pulse" />
+            <img src="energy-center-logo.webp" alt="Energy Center USA" />
             <span>{{ emailEditMode() ? 'Edit email' : 'Email preview' }}</span>
           </div>
 
