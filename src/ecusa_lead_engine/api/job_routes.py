@@ -49,20 +49,22 @@ router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 
 @router.get("/quota/daily", response_model=DailyProspectQuotaResponse)
 async def get_daily_prospect_quota(
+    company_id: UUID,
     owner_user_id: UUID,
     service: Annotated[JobReadService, Depends(get_job_read_service)],
     daily_prospect_limit: Annotated[int | None, Query(ge=1, le=100_000)] = None,
 ) -> DailyProspectQuotaResponse:
-    return await service.get_daily_quota(owner_user_id, daily_prospect_limit)
+    return await service.get_daily_quota(owner_user_id, daily_prospect_limit, company_id)
 
 
 @router.post("/{job_id}/cancel", response_model=JobRecoveryResponse)
 async def cancel_job(
     job_id: UUID,
+    company_id: UUID,
     service: Annotated[JobCancellationService, Depends(get_job_cancellation_service)],
 ) -> JobRecoveryResponse:
     try:
-        return await service.cancel(job_id)
+        return await service.cancel(job_id, company_id)
     except RecordNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -78,10 +80,11 @@ async def cancel_job(
 @router.get("/{job_id}", response_model=JobRecoveryResponse)
 async def get_job(
     job_id: UUID,
+    company_id: UUID,
     service: Annotated[JobReadService, Depends(get_job_read_service)],
 ) -> JobRecoveryResponse:
     try:
-        return await service.get_job(job_id)
+        return await service.get_job(job_id, company_id)
     except RecordNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -95,6 +98,8 @@ async def create_structured_job(
     service: Annotated[JobCreationService, Depends(get_job_creation_service)],
 ) -> JobResponse:
     """Persist one validated structured request without starting scraper work."""
+    if request.company_id is None or request.user_id is None:
+        raise HTTPException(status_code=422, detail="company_id and user_id are required")
     return await service.create(request, RequestSource.STRUCTURED_API)
 
 
@@ -102,6 +107,8 @@ async def create_structured_job(
 async def create_bulk_job(
     file: Annotated[UploadFile, File()],
     target_leads: Annotated[int, Form(gt=0)],
+    company_id: Annotated[UUID, Form()],
+    user_id: Annotated[UUID, Form()],
     http_request: Request,
     service: Annotated[JobCreationService, Depends(get_job_creation_service)],
     business_types: Annotated[list[str] | None, Form()] = None,
@@ -120,6 +127,8 @@ async def create_bulk_job(
             extract_zip_codes, data, file.filename, file.content_type
         )
         request = ScrapeRequest(
+            company_id=company_id,
+            user_id=user_id,
             target_leads=target_leads,
             zip_codes=zip_codes,
             business_types=business_types or [],
@@ -145,6 +154,8 @@ async def create_natural_language_job(
     parser: Annotated[IntentParser, Depends(get_intent_parser)],
 ) -> JobResponse | MissingFieldsResponse:
     """Parse intent, require canonical validation, and persist only complete requests."""
+    if request.company_id is None or request.user_id is None:
+        raise HTTPException(status_code=422, detail="company_id and user_id are required")
     try:
         parsed = await parser.parse(request.text)
     except IntentParserError as exc:
@@ -156,7 +167,9 @@ async def create_natural_language_job(
         response.status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
         return MissingFieldsResponse(missing_fields=parsed.missing_fields)
     try:
-        normalized = parsed.to_scrape_request()
+        normalized = parsed.to_scrape_request().model_copy(
+            update={"company_id": request.company_id, "user_id": request.user_id}
+        )
     except (IntentParserError, ValidationError) as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

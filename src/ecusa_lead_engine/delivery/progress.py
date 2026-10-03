@@ -54,7 +54,7 @@ class DotNetJobProgressClient:
         payload = event.model_dump(mode="json", by_alias=True)
         result = ProgressPostResult(False, failure_category="not_attempted")
         for request_attempt in range(2):
-            result = await self._post_authenticated(event.job_id, payload)
+            result = await self._post_authenticated(event.job_id,event.company_id, payload)
             retryable = result.failure_category in {
                 "authentication_unavailable",
                 "transport_error",
@@ -67,6 +67,7 @@ class DotNetJobProgressClient:
     async def _post_authenticated(
         self,
         job_id: UUID,
+        company_id: UUID,
         payload: dict[str, object],
     ) -> ProgressPostResult:
         for auth_attempt in range(2):
@@ -83,7 +84,7 @@ class DotNetJobProgressClient:
                 response = await self._client.post(
                     PROGRESS_ENDPOINT.format(job_id=job_id),
                     json=payload,
-                    headers={"Authorization": f"Bearer {token}"},
+                    headers={"Authorization": f"Bearer {token}","X-Company-Id":str(company_id)},
                 )
             except httpx.TransportError:
                 return ProgressPostResult(False, failure_category="transport_error")
@@ -196,6 +197,7 @@ class JobProgressEmitter:
 
     def _event(self, snapshot: JobRecoveryResponse, signature: str) -> JobProgressEvent:
         return JobProgressEvent(
+            company_id=snapshot.company_id,
             event_id=uuid5(
                 NAMESPACE_URL,
                 f"ecusa-lead-engine:job-progress:{snapshot.job_id}:{signature}",

@@ -14,6 +14,7 @@ from temporalio.exceptions import WorkflowAlreadyStartedError
 logger = structlog.get_logger(__name__)
 PROCESS_JOB_TASK = "ecusa_lead_engine.process_job"
 LEAD_JOB_WORKFLOW = "LeadJobWorkflow"
+ZERO_UUID = UUID(int=0)
 
 
 class JobPublisher(Protocol):
@@ -21,6 +22,8 @@ class JobPublisher(Protocol):
         self,
         job_id: UUID,
         *,
+        company_id: UUID = ZERO_UUID,
+        owner_user_id: UUID = ZERO_UUID,
         correlation_id: str | None = None,
         countdown: float | None = None,
     ) -> bool: ...
@@ -37,6 +40,8 @@ class CeleryJobPublisher:
         self,
         job_id: UUID,
         *,
+        company_id: UUID = ZERO_UUID,
+        owner_user_id: UUID = ZERO_UUID,
         correlation_id: str | None = None,
         countdown: float | None = None,
     ) -> bool:
@@ -47,7 +52,7 @@ class CeleryJobPublisher:
             await asyncio.to_thread(
                 self._app.send_task,
                 PROCESS_JOB_TASK,
-                args=[str(job_id)],
+                args=[str(job_id), str(company_id), str(owner_user_id)],
                 queue=self._queue,
                 countdown=countdown,
                 serializer="json",
@@ -93,6 +98,8 @@ class TemporalJobPublisher:
         self,
         job_id: UUID,
         *,
+        company_id: UUID = ZERO_UUID,
+        owner_user_id: UUID = ZERO_UUID,
         correlation_id: str | None = None,
         countdown: float | None = None,
     ) -> bool:
@@ -107,7 +114,11 @@ class TemporalJobPublisher:
             client = await self._get_client()
             await client.start_workflow(
                 LEAD_JOB_WORKFLOW,
-                str(job_id),
+                {
+                    "job_id": str(job_id),
+                    "company_id": str(company_id),
+                    "owner_user_id": str(owner_user_id),
+                },
                 id=context["workflow_id"],
                 task_queue=self._task_queue,
                 start_delay=(timedelta(seconds=countdown) if countdown is not None else None),

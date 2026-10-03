@@ -29,6 +29,7 @@ export interface LiveFeedPage {
 }
 
 export interface LiveFeedDateFilters {
+  ownerUserId?: string;
   openedFrom?: string;
   openedTo?: string;
   createdFrom?: string;
@@ -55,6 +56,7 @@ export class LiveFeedService {
     if (!token) return Promise.reject(new Error('Your session has expired. Please sign in again.'));
 
     let params = new HttpParams().set('page', page).set('pageSize', pageSize);
+    if (filters.ownerUserId) params = params.set('ownerUserId', filters.ownerUserId);
     if (filters.openedFrom) params = params.set('openedFrom', filters.openedFrom);
     if (filters.openedTo) params = params.set('openedTo', filters.openedTo);
     if (filters.createdFrom) params = params.set('createdFrom', filters.createdFrom);

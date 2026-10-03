@@ -48,11 +48,15 @@ def close_worker_runtime(**_: object) -> None:
     acks_late=True,
     reject_on_worker_lost=False,
 )
-def process_job(task: Task, job_id: str) -> None:
+def process_job(
+    task: Task, job_id: str, company_id: str | None = None, owner_user_id: str | None = None
+) -> None:
     """Run exactly one bounded pass for an exact durable job identifier."""
     logger.info("CELERY_JOB_RECEIVED", job_id=job_id, worker_pid=os.getpid())
     try:
         parsed = UUID(job_id)
+        parsed_company = UUID(company_id) if company_id else None
+        parsed_owner = UUID(owner_user_id) if owner_user_id else None
     except ValueError:
         logger.error("CELERY_JOB_CLAIM_FAILED", job_id=job_id, reason="invalid_job_id")
         return
@@ -60,7 +64,7 @@ def process_job(task: Task, job_id: str) -> None:
         logger.error("CELERY_JOB_CLAIM_FAILED", job_id=job_id, reason="runtime_unavailable")
         return
     try:
-        outcome = _runtime.execute(parsed)
+        outcome = _runtime.execute(parsed, parsed_company, parsed_owner)
     except Exception as exc:
         settings = get_settings()
         failure = _failure_context(exc)

@@ -288,6 +288,7 @@ class ProcessedConversationMessage(BaseModel):
 class ConversationMessageRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    company_id: UUID | None = None
     conversation_id: UUID | None = None
     client_message_id: str = Field(min_length=1, max_length=100)
     message: str = Field(min_length=1, max_length=20_000)
@@ -300,3 +301,4 @@ class ConversationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expires_at: datetime
+    company_id: UUID = UUID(int=0)

@@ -2,12 +2,14 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Backend.Contracts;
+using Backend.Security;
 
 namespace Backend.Services;
 
 public sealed class LeadChatServiceClient(
     IHttpClientFactory httpClientFactory,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    ITenantContextAccessor tenantAccessor)
 {
     public async Task<LeadChatMessageResponse> SendMessageAsync(
         LeadChatMessageRequest request,
@@ -18,6 +20,7 @@ public sealed class LeadChatServiceClient(
         var client = httpClientFactory.CreateClient("lead-engine");
         var endpoint = new Uri(GetBaseUri(), "/api/v1/conversations/messages");
         var payload = new LeadEngineMessageRequest(
+            tenantAccessor.RequireCurrent().CompanyId,
             request.ConversationId,
             request.ClientMessageId,
             request.Message,
@@ -41,7 +44,7 @@ public sealed class LeadChatServiceClient(
         CancellationToken cancellationToken)
     {
         var client = httpClientFactory.CreateClient("lead-engine");
-        var endpoint = new Uri(GetBaseUri(), $"/api/v1/conversations/{conversationId:D}");
+        var endpoint = TenantUri($"/api/v1/conversations/{conversationId:D}");
         using var response = await client.GetAsync(endpoint, cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw await LeadEngineResponseException.FromResponseAsync(response, cancellationToken);
@@ -62,7 +65,7 @@ public sealed class LeadChatServiceClient(
         var client = httpClientFactory.CreateClient("lead-engine");
         var endpoint = new Uri(
             GetBaseUri(),
-            $"/api/v1/conversations?owner_user_id={userId:D}&limit={limit}");
+            $"/api/v1/conversations?company_id={tenantAccessor.RequireCurrent().CompanyId:D}&owner_user_id={userId:D}&limit={limit}");
         using var response = await client.GetAsync(endpoint, cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw await LeadEngineResponseException.FromResponseAsync(response, cancellationToken);
@@ -79,7 +82,7 @@ public sealed class LeadChatServiceClient(
         CancellationToken cancellationToken)
     {
         var client = httpClientFactory.CreateClient("lead-engine");
-        var query = $"owner_user_id={userId:D}"
+        var query = $"company_id={tenantAccessor.RequireCurrent().CompanyId:D}&owner_user_id={userId:D}"
             + (dailyProspectLimit is int limit ? $"&daily_prospect_limit={limit}" : string.Empty);
         var endpoint = new Uri(GetBaseUri(), $"/api/v1/jobs/quota/daily?{query}");
         using var response = await client.GetAsync(endpoint, cancellationToken);
@@ -94,7 +97,7 @@ public sealed class LeadChatServiceClient(
         CancellationToken cancellationToken)
     {
         var client = httpClientFactory.CreateClient("lead-engine");
-        var endpoint = new Uri(GetBaseUri(), $"/api/v1/jobs/{jobId:D}");
+        var endpoint = TenantUri($"/api/v1/jobs/{jobId:D}");
         using var response = await client.GetAsync(endpoint, cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw await LeadEngineResponseException.FromResponseAsync(response, cancellationToken);
@@ -112,7 +115,7 @@ public sealed class LeadChatServiceClient(
         CancellationToken cancellationToken)
     {
         var client = httpClientFactory.CreateClient("lead-engine");
-        var endpoint = new Uri(GetBaseUri(), $"/api/v1/jobs/{jobId:D}/cancel");
+        var endpoint = TenantUri($"/api/v1/jobs/{jobId:D}/cancel");
         using var response = await client.PostAsync(endpoint, content: null, cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw await LeadEngineResponseException.FromResponseAsync(response, cancellationToken);
@@ -133,6 +136,12 @@ public sealed class LeadChatServiceClient(
             throw new InvalidOperationException(
                 "LeadEngine:BaseUrl is not configured with a valid HTTP or HTTPS URL.");
         return baseUri;
+    }
+
+    private Uri TenantUri(string path)
+    {
+        var separator=path.Contains('?')?'&':'?';
+        return new Uri(GetBaseUri(),$"{path}{separator}company_id={tenantAccessor.RequireCurrent().CompanyId:D}");
     }
 
     private static async Task<T> ReadResponseAsync<T>(

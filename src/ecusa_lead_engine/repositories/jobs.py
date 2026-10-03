@@ -26,6 +26,7 @@ DAILY_PROSPECT_CAPACITY_SQL = text(
     DECLARE @lock_result int;
     DECLARE @lock_resource nvarchar(255) = CONCAT(
         'lead_scraper:daily-quota:',
+        COALESCE(CONVERT(varchar(36), :company_id), 'legacy'), ':',
         CONVERT(varchar(36), :owner_user_id),
         ':',
         CONVERT(char(8), SYSUTCDATETIME(), 112)
@@ -43,7 +44,8 @@ DAILY_PROSPECT_CAPACITY_SQL = text(
             SELECT COUNT_BIG(*)
             FROM lead_scraper.candidates AS candidate
             INNER JOIN lead_scraper.jobs AS delivered_job ON delivered_job.id = candidate.job_id
-            WHERE delivered_job.owner_user_id = :owner_user_id
+            WHERE (:company_id IS NULL OR delivered_job.company_id = :company_id)
+              AND delivered_job.owner_user_id = :owner_user_id
               AND candidate.processing_state = 'delivered'
               AND candidate.updated_at >= CONVERT(date, SYSUTCDATETIME())
               AND candidate.updated_at < DATEADD(day, 1, CONVERT(date, SYSUTCDATETIME()))
@@ -54,7 +56,8 @@ DAILY_PROSPECT_CAPACITY_SQL = text(
                 THEN active_job.requested_total - active_job.delivered_count
                 ELSE 0 END)
             FROM lead_scraper.jobs AS active_job
-            WHERE active_job.owner_user_id = :owner_user_id
+            WHERE (:company_id IS NULL OR active_job.company_id = :company_id)
+              AND active_job.owner_user_id = :owner_user_id
               AND active_job.status IN ('pending', 'running')
         ), 0) AS reserved;
     """
@@ -67,7 +70,8 @@ DAILY_PROSPECT_USAGE_SQL = text(
             SELECT COUNT_BIG(*)
             FROM lead_scraper.candidates AS candidate
             INNER JOIN lead_scraper.jobs AS delivered_job ON delivered_job.id = candidate.job_id
-            WHERE delivered_job.owner_user_id = :owner_user_id
+            WHERE (:company_id IS NULL OR delivered_job.company_id = :company_id)
+              AND delivered_job.owner_user_id = :owner_user_id
               AND candidate.processing_state = 'delivered'
               AND candidate.updated_at >= CONVERT(date, SYSUTCDATETIME())
               AND candidate.updated_at < DATEADD(day, 1, CONVERT(date, SYSUTCDATETIME()))
@@ -78,7 +82,8 @@ DAILY_PROSPECT_USAGE_SQL = text(
                 THEN active_job.requested_total - active_job.delivered_count
                 ELSE 0 END)
             FROM lead_scraper.jobs AS active_job
-            WHERE active_job.owner_user_id = :owner_user_id
+            WHERE (:company_id IS NULL OR active_job.company_id = :company_id)
+              AND active_job.owner_user_id = :owner_user_id
               AND active_job.status IN ('pending', 'running')
         ), 0) AS reserved;
     """
@@ -116,6 +121,8 @@ JOB_CLAIM_BY_ID_SQL = text(
         updated_at = SYSUTCDATETIME()
     OUTPUT inserted.id
     WHERE id = :job_id
+      AND (:company_id IS NULL OR company_id = :company_id)
+      AND (:owner_user_id IS NULL OR owner_user_id = :owner_user_id)
       AND (status = 'pending'
            OR (status = 'running' AND (lease_expires_at IS NULL OR lease_expires_at <= :now)));
     """
@@ -134,6 +141,7 @@ JOB_CANCEL_SQL = text(
         updated_at = SYSUTCDATETIME()
     OUTPUT deleted.status
     WHERE id = :job_id
+      AND (:company_id IS NULL OR company_id = :company_id)
       AND status IN ('pending', 'running');
     """
 )
@@ -247,6 +255,7 @@ class JobRepository:
 
     async def create(self, values: JobCreate) -> Job:
         job = Job(
+            company_id=values.company_id,
             correlation_id=values.correlation_id,
             owner_user_id=values.owner_user_id,
             request_source=values.request_source.value,
@@ -265,6 +274,7 @@ class JobRepository:
         owner_user_id: UUID,
         requested: int,
         daily_prospect_limit: int | None,
+        company_id: UUID | None = None,
     ) -> None:
         if daily_prospect_limit is None:
             return
@@ -273,6 +283,7 @@ class JobRepository:
                 DAILY_PROSPECT_CAPACITY_SQL,
                 {
                     "owner_user_id": owner_user_id,
+                    "company_id": company_id,
                     "daily_prospect_limit": daily_prospect_limit,
                 },
             )
@@ -288,33 +299,42 @@ class JobRepository:
                 requested=requested,
             )
 
-    async def get_daily_prospect_usage(self, owner_user_id: UUID) -> tuple[int, int]:
+    async def get_daily_prospect_usage(
+        self, owner_user_id: UUID, company_id: UUID | None = None
+    ) -> tuple[int, int]:
         row = (
             await self._session.execute(
                 DAILY_PROSPECT_USAGE_SQL,
-                {"owner_user_id": owner_user_id},
+                {"owner_user_id": owner_user_id, "company_id": company_id},
             )
         ).one()
         return int(row[0]), int(row[1])
 
-    async def get(self, job_id: UUID) -> Job | None:
-        return await self._session.get(Job, job_id)
+    async def get(self, job_id: UUID, company_id: UUID | None = None) -> Job | None:
+        statement = select(Job).where(Job.id == job_id)
+        if company_id is not None:
+            statement = statement.where(Job.company_id == company_id)
+        return (await self._session.scalars(statement)).one_or_none()
 
-    async def require(self, job_id: UUID) -> Job:
-        job = await self.get(job_id)
+    async def require(self, job_id: UUID, company_id: UUID | None = None) -> Job:
+        job = await self.get(job_id, company_id)
         if job is None:
             raise RecordNotFoundError(f"job {job_id} was not found")
         return job
 
-    async def cancel(self, job_id: UUID) -> JobCancellationResult:
+    async def cancel(self, job_id: UUID, company_id: UUID | None = None) -> JobCancellationResult:
         """Atomically cancel active work, then classify idempotent/terminal outcomes."""
         previous = (
-            await self._session.execute(JOB_CANCEL_SQL, {"job_id": job_id})
+            await self._session.execute(
+                JOB_CANCEL_SQL, {"job_id": job_id, "company_id": company_id}
+            )
         ).scalar_one_or_none()
         if previous is not None:
-            job = await self.require(job_id)
+            job = await self.require(job_id, company_id)
+            if company_id is not None and job.company_id != company_id:
+                raise RecordNotFoundError(f"job {job_id} was not found")
             return JobCancellationResult(job, JobStatus(previous), True)
-        job = await self.require(job_id)
+        job = await self.require(job_id, company_id)
         current = JobStatus(job.status)
         return JobCancellationResult(job, current, False)
 
@@ -461,8 +481,11 @@ class JobRepository:
         job_id = (
             await self._session.execute(
                 JOB_CLAIM_SQL,
-                {"lease_owner": lease_owner, "now": database_datetime(now),
-                 "lease_expires_at": database_datetime(lease_expires_at)},
+                {
+                    "lease_owner": lease_owner,
+                    "now": database_datetime(now),
+                    "lease_expires_at": database_datetime(lease_expires_at),
+                },
             )
         ).scalar()
         if job_id is None:
@@ -470,7 +493,14 @@ class JobRepository:
         return await self.require(job_id)
 
     async def claim_by_id(
-        self, job_id: UUID, *, lease_owner: UUID, now: datetime, lease_expires_at: datetime
+        self,
+        job_id: UUID,
+        *,
+        lease_owner: UUID,
+        now: datetime,
+        lease_expires_at: datetime,
+        company_id: UUID | None = None,
+        owner_user_id: UUID | None = None,
     ) -> Job | None:
         """Atomically claim only one explicitly requested pending or stale job."""
         claimed_id = (
@@ -478,6 +508,8 @@ class JobRepository:
                 JOB_CLAIM_BY_ID_SQL,
                 {
                     "job_id": job_id,
+                    "company_id": company_id,
+                    "owner_user_id": owner_user_id,
                     "lease_owner": lease_owner,
                     "now": database_datetime(now),
                     "lease_expires_at": database_datetime(lease_expires_at),
@@ -494,8 +526,11 @@ class JobRepository:
         """Refresh a lease only when it is still owned by this worker."""
         result = await self._session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status == JobStatus.RUNNING.value,
-                   Job.lease_owner == lease_owner)
+            .where(
+                Job.id == job_id,
+                Job.status == JobStatus.RUNNING.value,
+                Job.lease_owner == lease_owner,
+            )
             .values(lease_expires_at=database_datetime(lease_expires_at))
         )
         return result.rowcount == 1
@@ -506,8 +541,11 @@ class JobRepository:
         """Make a nonterminal running job eligible for a later bounded worker pass."""
         result = await self._session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status == JobStatus.RUNNING.value,
-                   Job.lease_owner == lease_owner)
+            .where(
+                Job.id == job_id,
+                Job.status == JobStatus.RUNNING.value,
+                Job.lease_owner == lease_owner,
+            )
             .values(lease_owner=None, lease_expires_at=database_datetime(available_at))
         )
         return result.rowcount == 1

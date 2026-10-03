@@ -112,7 +112,10 @@ class ApiService:
     def __init__(self, result: JobRecoveryResponse | None) -> None:
         self.result = result
 
-    async def get_job(self, job_id: UUID) -> JobRecoveryResponse:
+    async def get_job(
+        self, job_id: UUID, company_id: UUID | None = None
+    ) -> JobRecoveryResponse:
+        del company_id
         if self.result is None:
             raise RecordNotFoundError(f"job {job_id} was not found")
         return self.result
@@ -125,13 +128,15 @@ async def test_job_recovery_route_and_safe_not_found(
     result = await JobReadService(Repository(job())).get_job(JOB_ID)
     app.dependency_overrides[get_job_read_service] = lambda: ApiService(result)
 
-    response = await client.get(f"/api/v1/jobs/{JOB_ID}")
+    response = await client.get(f"/api/v1/jobs/{JOB_ID}?company_id={UUID(int=0)}")
 
     assert response.status_code == 200
     assert response.json()["job_id"] == str(JOB_ID)
     assert response.json()["current_zip"] == "43002"
 
     app.dependency_overrides[get_job_read_service] = lambda: ApiService(None)
-    missing = await client.get("/api/v1/jobs/00000000-0000-0000-0000-000000000799")
+    missing = await client.get(
+        f"/api/v1/jobs/00000000-0000-0000-0000-000000000799?company_id={UUID(int=0)}"
+    )
     assert missing.status_code == 404
     assert missing.json() == {"detail": "job was not found"}

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text.Json;
 using Backend.Controllers;
 using Backend.Data;
@@ -112,7 +113,9 @@ public sealed class LeadChatAuthenticationIntegrationTests
             {
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<IUserDailyProspectLimitReader>();
+                services.RemoveAll<ITenantContextResolver>();
                 services.AddSingleton<IUserDailyProspectLimitReader>(new UnlimitedProspectLimitReader());
+                services.AddSingleton<ITenantContextResolver>(new TestTenantContextResolver());
                 services.AddHttpClient("lead-engine")
                     .ConfigurePrimaryHttpMessageHandler(() => LeadEngine);
             });
@@ -124,6 +127,26 @@ public sealed class LeadChatAuthenticationIntegrationTests
         public Task<int?> GetDailyProspectLimitAsync(Guid id, CancellationToken token)
         {
             return Task.FromResult<int?>(null);
+        }
+    }
+
+    private sealed class TestTenantContextResolver : ITenantContextResolver
+    {
+        public Task<TenantResolution> ResolveAsync(
+            ClaimsPrincipal principal,
+            Guid? selectedCompanyId,
+            CancellationToken cancellationToken)
+        {
+            var userId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var context = new TenantContext(
+                selectedCompanyId ?? Guid.NewGuid(),
+                "Test Company",
+                "test-company",
+                userId,
+                false,
+                "agent",
+                new HashSet<string>(["lead_search.jobs.read","lead_search.jobs.create"],StringComparer.Ordinal));
+            return Task.FromResult(TenantResolution.Success(context));
         }
     }
 

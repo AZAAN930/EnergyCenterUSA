@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace Backend.Tests;
 
@@ -122,12 +123,15 @@ public sealed class LeadEngineIdentityForwardingTests
     public async Task Scraper_dispatch_rejects_authenticated_principal_with_invalid_sub()
     {
         var factory = new SqlConnectionFactory("Server=unused");
-        var repository = new BackgroundServicesRepository(factory);
+        var tenant = new TestTenantContext(Guid.NewGuid());
+        var repository = new BackgroundServicesRepository(factory,tenant);
         var controller = new BackgroundServicesController(
             repository,
-            new DndEmailsRepository(factory),
+            new DndEmailsRepository(factory,tenant),
             new BackgroundWebhookDispatcher(repository, new TestHttpClientFactory(new HttpClient())),
             new ConfigurationBuilder().Build(),
+            tenant,
+            new EphemeralDataProtectionProvider(),
             NullLogger<BackgroundServicesController>.Instance)
         {
             ControllerContext = new ControllerContext
@@ -156,7 +160,8 @@ public sealed class LeadEngineIdentityForwardingTests
                 {
                     ["LeadEngine:BaseUrl"] = "https://lead-engine.test"
                 })
-                .Build());
+                .Build(),
+            new TestTenantContext(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")));
 
     private sealed class TestHttpClientFactory(HttpClient client) : IHttpClientFactory
     {

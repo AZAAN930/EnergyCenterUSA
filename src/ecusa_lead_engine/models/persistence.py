@@ -177,6 +177,7 @@ class JobCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    company_id: UUID = UUID(int=0)
     correlation_id: NonEmptyText = Field(max_length=100)
     owner_user_id: UUID = UUID(int=0)
     request_source: RequestSource
@@ -200,6 +201,8 @@ class CandidateCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    company_id: UUID = UUID(int=0)
+    owner_user_id: UUID = UUID(int=0)
     job_id: UUID
     discovery_provider: NonEmptyText = Field(max_length=50)
     provider_place_id: str | None = Field(default=None, min_length=1, max_length=255)

@@ -1,10 +1,11 @@
 using System.Text.Json;
 using Backend.Contracts;
 using Microsoft.Data.SqlClient;
+using Backend.Security;
 
 namespace Backend.Data;
 
-public sealed class ActivityLogsRepository(SqlConnectionFactory factory)
+public sealed class ActivityLogsRepository(SqlConnectionFactory factory, ITenantContextAccessor tenantAccessor)
 {
     public async Task<(IReadOnlyList<ActivityLogResponse> Items, long TotalCount)> GetPageAsync(
         int page,
@@ -12,6 +13,7 @@ public sealed class ActivityLogsRepository(SqlConnectionFactory factory)
         string? source,
         string? eventType,
         string? search,
+        Guid? ownerUserId,
         CancellationToken cancellationToken)
     {
         const string sql = """
@@ -19,7 +21,8 @@ public sealed class ActivityLogsRepository(SqlConnectionFactory factory)
                    prospect_name, old_status, new_status, message, actor, created_at,
                    COUNT_BIG(*) OVER () AS total_count
             FROM lead_management.activity_logs
-            WHERE (@source IS NULL OR source = @source)
+            WHERE company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
+              AND (@source IS NULL OR source = @source)
               AND (@event_type IS NULL OR event_type = @event_type)
               AND (
                   @search IS NULL
@@ -35,6 +38,7 @@ public sealed class ActivityLogsRepository(SqlConnectionFactory factory)
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand(sql, connection);
+        AddTenant(command, ownerUserId);
         command.Parameters.AddWithValue("@page", page);
         command.Parameters.AddWithValue("@page_size", pageSize);
         command.Parameters.AddWithValue("@source", (object?)source ?? DBNull.Value);
@@ -92,16 +96,17 @@ public sealed class ActivityLogsRepository(SqlConnectionFactory factory)
 
         const string sql = """
             INSERT INTO lead_management.activity_logs (
-                event_type, source, new_status, message, actor, metadata)
+                company_id, owner_user_id, event_type, source, new_status, message, actor, metadata)
             OUTPUT inserted.id, inserted.event_type, inserted.source, inserted.prospect_id,
                    inserted.prospect_display_id, inserted.prospect_name, inserted.old_status,
                    inserted.new_status, inserted.message, inserted.actor, inserted.created_at
-            VALUES (@event_type, 'Scraper', @state, @message, @actor, @metadata);
+            VALUES (@companyId, @actorUserId, @event_type, 'Scraper', @state, @message, @actor, @metadata);
             """;
 
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand(sql, connection);
+        AddTenant(command);
         command.Parameters.AddWithValue("@event_type", eventType);
         command.Parameters.AddWithValue("@state", state);
         command.Parameters.AddWithValue("@message", message);
@@ -112,6 +117,14 @@ public sealed class ActivityLogsRepository(SqlConnectionFactory factory)
         if (!await reader.ReadAsync(cancellationToken))
             throw new InvalidOperationException("SQL Server did not return the created activity log.");
         return ReadActivityLog(reader);
+    }
+
+    private void AddTenant(SqlCommand command, Guid? requestedOwnerUserId = null)
+    {
+        var tenant=tenantAccessor.RequireCurrent();
+        command.Parameters.AddWithValue("@companyId",tenant.CompanyId);
+        command.Parameters.AddWithValue("@ownerUserId",(object?)tenant.ResolveOwnerUserId(requestedOwnerUserId)??DBNull.Value);
+        command.Parameters.AddWithValue("@actorUserId",tenant.UserId);
     }
 
     private static string ScraperModeLabel(string mode) => mode switch

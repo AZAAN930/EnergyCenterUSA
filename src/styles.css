@@ -10,7 +10,6 @@ body {
   margin: 0;
   background: #f4f7f5;
   color: #17231d;
-  font-family: Inter, 'Segoe UI', Arial, sans-serif;
 }
 
 html {
@@ -33,11 +32,6 @@ body.scraper-viewport-locked {
   overscroll-behavior: none;
 }
 
-button,
-input,
-select {
-  font: inherit;
-}
 button {
   cursor: pointer;
 }

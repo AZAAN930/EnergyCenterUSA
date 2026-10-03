@@ -15,6 +15,8 @@ class JobResponse(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    company_id: UUID = Field(default=UUID(int=0),exclude=True)
+    owner_user_id: UUID = Field(default=UUID(int=0),exclude=True)
     job_id: UUID
     correlation_id: str
     status: JobStatus
@@ -29,6 +31,7 @@ class JobRecoveryResponse(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    company_id: UUID = Field(default=UUID(int=0),exclude=True)
     job_id: UUID
     status: JobStatus
     target_leads: int
@@ -66,6 +69,8 @@ class NaturalLanguageJobRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: NaturalLanguageText = Field(max_length=4000)
+    company_id: UUID | None = None
+    user_id: UUID | None = None
 
 
 class MissingFieldsResponse(BaseModel):

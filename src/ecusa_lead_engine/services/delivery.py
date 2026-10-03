@@ -117,7 +117,11 @@ class CandidateDeliveryService:
                 )
                 with DELIVERY_LATENCY.time():
                     http_started = time.perf_counter()
-                    result = await self._client.deliver(payload, key)
+                    result = await self._client.deliver(
+                        payload,
+                        key,
+                        getattr(candidate, "company_id", None) or UUID(int=0),
+                    )
                 logger.info(
                     "DELIVERY_HTTP_TIMING",
                     job_id=str(candidate.job_id),

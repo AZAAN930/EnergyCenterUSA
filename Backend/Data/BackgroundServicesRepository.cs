@@ -1,9 +1,10 @@
 using Backend.Contracts;
 using Microsoft.Data.SqlClient;
+using Backend.Security;
 
 namespace Backend.Data;
 
-public sealed class BackgroundServicesRepository(SqlConnectionFactory factory)
+public sealed class BackgroundServicesRepository(SqlConnectionFactory factory, ITenantContextAccessor tenantAccessor)
 {
     public const string ScraperCode = "scraper";
     public const string SendEmailCode = "send_email";
@@ -14,13 +15,14 @@ public sealed class BackgroundServicesRepository(SqlConnectionFactory factory)
         const string sql = """
             SELECT code, name, webhook_url, updated_at
             FROM app_config.background_services
-            WHERE code IN ('scraper', 'send_email')
+            WHERE company_id=@companyId AND code IN ('scraper', 'send_email')
             ORDER BY code;
             """;
 
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand(sql, connection);
+        AddCompany(command);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var services = new Dictionary<string, BackgroundServiceResponse>(StringComparer.Ordinal);
         while (await reader.ReadAsync(cancellationToken))
@@ -56,12 +58,13 @@ public sealed class BackgroundServicesRepository(SqlConnectionFactory factory)
         const string sql = """
             SELECT webhook_url
             FROM app_config.background_services
-            WHERE code = @code;
+            WHERE company_id=@companyId AND code = @code;
             """;
 
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand(sql, connection);
+        AddCompany(command);
         command.Parameters.AddWithValue("@code", code);
         return (string?)await command.ExecuteScalarAsync(cancellationToken);
     }
@@ -72,8 +75,8 @@ public sealed class BackgroundServicesRepository(SqlConnectionFactory factory)
         CancellationToken cancellationToken)
     {
         const string sql = """
-            UPDATE app_config.background_services SET webhook_url=@scraper_url,updated_at=SYSUTCDATETIME(),updated_by=@updated_by WHERE code='scraper';
-            UPDATE app_config.background_services SET webhook_url=@send_email_url,updated_at=SYSUTCDATETIME(),updated_by=@updated_by WHERE code='send_email';
+            UPDATE app_config.background_services SET webhook_url=@scraper_url,updated_at=SYSUTCDATETIME(),updated_by=@updated_by WHERE company_id=@companyId AND code='scraper';
+            UPDATE app_config.background_services SET webhook_url=@send_email_url,updated_at=SYSUTCDATETIME(),updated_by=@updated_by WHERE company_id=@companyId AND code='send_email';
             UPDATE app_config.scraper_configuration SET discovery_provider=@discovery,intent_provider=@intent,primary_model=@primary_model,fallback_provider=@fallback_provider,fallback_model=@fallback_model,
               google_places_base_url=NULLIF(@google_url,''),serper_base_url=NULLIF(@serper_url,''),
               ollama_base_url=CASE WHEN @intent='ollama' THEN NULLIF(@primary_url,'') WHEN @fallback_provider='ollama' THEN NULLIF(@fallback_url,'') ELSE ollama_base_url END,
@@ -85,6 +88,7 @@ public sealed class BackgroundServicesRepository(SqlConnectionFactory factory)
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand(sql, connection);
+        AddCompany(command);
         command.Parameters.AddWithValue("@scraper_url", request.ScraperWebhookUrl);
         command.Parameters.AddWithValue("@send_email_url", request.SendEmailWebhookUrl);
         command.Parameters.AddWithValue("@updated_by", updatedBy);
@@ -104,4 +108,7 @@ public sealed class BackgroundServicesRepository(SqlConnectionFactory factory)
         await command.ExecuteNonQueryAsync(cancellationToken);
         return await GetConfigurationAsync(cancellationToken);
     }
+
+    private void AddCompany(SqlCommand command) =>
+        command.Parameters.AddWithValue("@companyId",tenantAccessor.RequireCurrent().CompanyId);
 }

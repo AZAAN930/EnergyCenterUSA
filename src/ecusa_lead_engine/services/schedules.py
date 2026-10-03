@@ -44,14 +44,29 @@ class ScheduleService:
         schedule = await self._repository.create(values, next_run_at)
         return schedule_response(schedule)
 
-    async def get(self, schedule_id: UUID) -> ScheduleResponse:
-        return schedule_response(await self._repository.require(schedule_id))
+    async def get(self, schedule_id: UUID, company_id: UUID | None = None) -> ScheduleResponse:
+        return schedule_response(
+            await self._repository.require(schedule_id)
+            if company_id is None
+            else await self._repository.require(schedule_id, company_id)
+        )
 
-    async def list(self) -> list[ScheduleResponse]:
-        return [schedule_response(schedule) for schedule in await self._repository.list()]
+    async def list(self, company_id: UUID | None = None) -> list[ScheduleResponse]:
+        schedules = (
+            await self._repository.list()
+            if company_id is None
+            else await self._repository.list(company_id)
+        )
+        return [schedule_response(schedule) for schedule in schedules]
 
-    async def update(self, schedule_id: UUID, patch: ScheduleUpdate) -> ScheduleResponse:
-        schedule = await self._repository.require(schedule_id)
+    async def update(
+        self, schedule_id: UUID, patch: ScheduleUpdate, company_id: UUID | None = None
+    ) -> ScheduleResponse:
+        schedule = (
+            await self._repository.require(schedule_id)
+            if company_id is None
+            else await self._repository.require(schedule_id, company_id)
+        )
         definition = schedule_definition(schedule)
         merged = definition.model_dump()
         merged.update(patch.model_dump(exclude_unset=True))
@@ -66,8 +81,12 @@ class ScheduleService:
         )
         return schedule_response(schedule)
 
-    async def run_now(self, schedule_id: UUID) -> JobResponse:
-        schedule = await self._repository.require(schedule_id)
+    async def run_now(self, schedule_id: UUID, company_id: UUID | None = None) -> JobResponse:
+        schedule = (
+            await self._repository.require(schedule_id)
+            if company_id is None
+            else await self._repository.require(schedule_id, company_id)
+        )
         job = await self._job_creation.create(
             schedule_request(schedule),
             RequestSource.SCHEDULE,
@@ -78,6 +97,7 @@ class ScheduleService:
 
 def schedule_definition(schedule: Schedule) -> ScheduleCreate:
     return ScheduleCreate(
+        company_id=getattr(schedule, "company_id", None),
         name=schedule.name,
         enabled=schedule.enabled,
         recurrence_type=schedule.recurrence_type,
@@ -95,6 +115,7 @@ def schedule_definition(schedule: Schedule) -> ScheduleCreate:
 
 def schedule_request(schedule: Schedule) -> ScrapeRequest:
     return ScrapeRequest(
+        company_id=getattr(schedule, "company_id", None),
         target_leads=schedule.target_leads,
         zip_codes=schedule.zip_codes,
         business_types=schedule.business_types,

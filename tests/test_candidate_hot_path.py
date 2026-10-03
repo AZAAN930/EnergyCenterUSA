@@ -618,7 +618,8 @@ async def test_successful_post_candidate_delivered_immediately(
             return 1
 
     class Client:
-        async def deliver(self, payload, key):
+        async def deliver(self, payload, key, company_id):
+            del company_id
             del payload, key
             return DeliveryAttemptResult(
                 disposition=DeliveryDisposition.DELIVERED,
@@ -678,7 +679,8 @@ async def test_retryable_dotnet_failure_becomes_retry_no_recrawl(
             return True
 
     class Client:
-        async def deliver(self, payload, key):
+        async def deliver(self, payload, key, company_id):
+            del company_id
             del payload, key
             return DeliveryAttemptResult(
                 disposition=DeliveryDisposition.RETRY,
@@ -740,7 +742,8 @@ async def test_409_compensates_reserved_slot_and_records_duplicate(
             return True
 
     class Client:
-        async def deliver(self, payload, key):
+        async def deliver(self, payload, key, company_id):
+            del company_id
             del payload, key
             return DeliveryAttemptResult(
                 disposition=DeliveryDisposition.BUSINESS_DUPLICATE,
@@ -1049,7 +1052,8 @@ async def test_crash_after_dotnet_success_before_local_commit_replay_prevents_du
             return 1
 
     class Client:
-        async def deliver(self, payload, key):
+        async def deliver(self, payload, key, company_id):
+            del company_id
             del payload
             delivered_keys.append(key)
             # .NET idempotency handler recognized key and returned cached 200/201 response
@@ -1112,7 +1116,8 @@ async def test_crash_after_dotnet_success_with_409_duplicate_compensates_slot(
             return ReservationResult.RESERVED
 
     class Client:
-        async def deliver(self, payload, key):
+        async def deliver(self, payload, key, company_id):
+            del company_id
             del payload, key
             # .NET returned 409 duplicate because prospect already exists from previous attempt
             return DeliveryAttemptResult(
@@ -1314,7 +1319,8 @@ async def test_idempotency_key_immutable_across_multiple_delivery_retries(
         def __init__(self, responses):
             self.responses = responses
 
-        async def deliver(self, payload, key):
+        async def deliver(self, payload, key, company_id):
+            del company_id
             del payload
             keys_sent_to_dotnet.append(key)
             return self.responses.pop(0)

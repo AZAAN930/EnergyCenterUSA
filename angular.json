@@ -31,7 +31,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.css"]
+            "styles": ["src/typography.css", "src/styles.css"]
           },
           "configurations": {
             "production": {
@@ -43,8 +43,8 @@
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "90kB",
-                  "maximumError": "100kB"
+                  "maximumWarning": "115kB",
+                  "maximumError": "125kB"
                 }
               ],
               "outputHashing": "all"
@@ -84,7 +84,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.css"]
+            "styles": ["src/typography.css", "src/styles.css"]
           }
         }
       }

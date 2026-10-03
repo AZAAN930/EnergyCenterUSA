@@ -38,7 +38,9 @@ class JobWriter(Protocol):
 class JobReader(Protocol):
     async def require(self, job_id: UUID) -> Job: ...
 
-    async def get_daily_prospect_usage(self, owner_user_id: UUID) -> tuple[int, int]: ...
+    async def get_daily_prospect_usage(
+        self, owner_user_id: UUID, company_id: UUID | None = None
+    ) -> tuple[int, int]: ...
 
 
 class JobReadService:
@@ -47,8 +49,12 @@ class JobReadService:
     def __init__(self, repository: JobReader) -> None:
         self._repository = repository
 
-    async def get_job(self, job_id: UUID) -> JobRecoveryResponse:
-        job = await self._repository.require(job_id)
+    async def get_job(self, job_id: UUID, company_id: UUID | None = None) -> JobRecoveryResponse:
+        job = (
+            await self._repository.require(job_id)
+            if company_id is None
+            else await self._repository.require(job_id, company_id)
+        )
         status = JobStatus(job.status)
         progress = list(job.zip_state.root.values())
         current = [
@@ -57,6 +63,7 @@ class JobReadService:
             if item.status is ZipStatus.RUNNING and not item.discovery_exhausted
         ]
         return JobRecoveryResponse(
+            company_id=getattr(job, "company_id", None) or UUID(int=0),
             job_id=job.id,
             status=status,
             target_leads=job.requested_total,
@@ -80,8 +87,13 @@ class JobReadService:
         self,
         owner_user_id: UUID,
         daily_limit: int | None,
+        company_id: UUID | None = None,
     ) -> DailyProspectQuotaResponse:
-        used, reserved = await self._repository.get_daily_prospect_usage(owner_user_id)
+        used, reserved = (
+            await self._repository.get_daily_prospect_usage(owner_user_id)
+            if company_id is None
+            else await self._repository.get_daily_prospect_usage(owner_user_id, company_id)
+        )
         return DailyProspectQuotaResponse(
             daily_limit=daily_limit,
             used_today=used,
@@ -102,7 +114,7 @@ class JobCancellationService:
         self._session_factory = session_factory
         self._progress_emission = progress_emission
 
-    async def cancel(self, job_id: UUID) -> JobRecoveryResponse:
+    async def cancel(self, job_id: UUID, company_id: UUID | None = None) -> JobRecoveryResponse:
         logger.info(
             "job_cancel_requested",
             job_id=str(job_id),
@@ -110,7 +122,12 @@ class JobCancellationService:
             resulting_status=None,
         )
         async with self._session_factory.begin() as session:
-            result = await JobRepository(session).cancel(job_id)
+            repository = JobRepository(session)
+            result = (
+                await repository.cancel(job_id)
+                if company_id is None
+                else await repository.cancel(job_id, company_id)
+            )
             if not result.changed and result.previous_status is not JobStatus.CANCELLED:
                 logger.info(
                     "job_cancel_already_terminal",
@@ -155,7 +172,7 @@ class JobCancellationService:
             previous_status=result.previous_status,
         )
         async with self._session_factory() as session:
-            return await JobReadService(JobRepository(session)).get_job(job_id)
+            return await JobReadService(JobRepository(session)).get_job(job_id, company_id)
 
     async def list_active(self) -> list[Job]:
         async with self._session_factory() as session:
@@ -214,6 +231,7 @@ class JobCreationService:
         )
         job = await self._repository.create(
             JobCreate(
+                company_id=request.company_id or UUID(int=0),
                 correlation_id=resolved_correlation_id,
                 owner_user_id=request.user_id or SYSTEM_USER_ID,
                 request_source=source,
@@ -231,6 +249,8 @@ class JobCreationService:
             status=job.status,
         )
         return JobResponse(
+            company_id=getattr(job, "company_id", None) or UUID(int=0),
+            owner_user_id=getattr(job, "owner_user_id", None) or SYSTEM_USER_ID,
             job_id=job.id,
             correlation_id=job.correlation_id,
             status=JobStatus(job.status),
@@ -271,4 +291,9 @@ async def dispatch_committed_job(
     )
     if publisher is None:
         return False
-    return await publisher.publish(job.job_id, correlation_id=job.correlation_id)
+    return await publisher.publish(
+        job.job_id,
+        company_id=job.company_id,
+        owner_user_id=job.owner_user_id,
+        correlation_id=job.correlation_id,
+    )

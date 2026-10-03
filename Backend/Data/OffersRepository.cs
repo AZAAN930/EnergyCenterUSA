@@ -1,9 +1,10 @@
 using Backend.Contracts;
 using Microsoft.Data.SqlClient;
+using Backend.Security;
 
 namespace Backend.Data;
 
-public sealed class OffersRepository(SqlConnectionFactory factory)
+public sealed class OffersRepository(SqlConnectionFactory factory, ITenantContextAccessor tenantAccessor)
 {
     private const string Columns = "id,name,email_subject,email_body,is_active,approval_status,created_by,created_at,updated_at,reviewed_by,reviewed_at,review_reason";
 
@@ -11,7 +12,8 @@ public sealed class OffersRepository(SqlConnectionFactory factory)
     {
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
-        await using var command = new SqlCommand($"SELECT {Columns} FROM lead_management.offers ORDER BY created_at DESC,id DESC", connection);
+        await using var command = new SqlCommand($"SELECT {Columns} FROM lead_management.offers WHERE company_id=@companyId ORDER BY created_at DESC,id DESC", connection);
+        AddTenant(command);
         await using var reader = await command.ExecuteReaderAsync(token);
         var offers = new List<OfferResponse>();
         while (await reader.ReadAsync(token)) offers.Add(Read(reader));
@@ -21,13 +23,14 @@ public sealed class OffersRepository(SqlConnectionFactory factory)
     public async Task<OfferResponse> CreateAsync(CreateOfferRequest request, string actor, CancellationToken token)
     {
         const string sql = """
-            INSERT INTO lead_management.offers(name,email_subject,email_body,is_active,approval_status,created_by)
+            INSERT INTO lead_management.offers(company_id,name,email_subject,email_body,is_active,approval_status,created_by)
             OUTPUT inserted.id,inserted.name,inserted.email_subject,inserted.email_body,inserted.is_active,inserted.approval_status,inserted.created_by,inserted.created_at,inserted.updated_at,inserted.reviewed_by,inserted.reviewed_at,inserted.review_reason
-            VALUES(@name,@subject,@body,0,'Pending',@actor);
+            VALUES(@companyId,@name,@subject,@body,1,'Approved',@actor);
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
         await using var command = new SqlCommand(sql, connection);
+        AddTenant(command);
         Add(command, "@name", request.Name.Trim());
         Add(command, "@subject", request.EmailSubject.Trim());
         Add(command, "@body", request.EmailBody.Trim());
@@ -42,11 +45,12 @@ public sealed class OffersRepository(SqlConnectionFactory factory)
         const string sql = """
             UPDATE lead_management.offers SET is_active=@active,updated_at=SYSUTCDATETIME()
             OUTPUT inserted.id,inserted.name,inserted.email_subject,inserted.email_body,inserted.is_active,inserted.approval_status,inserted.created_by,inserted.created_at,inserted.updated_at,inserted.reviewed_by,inserted.reviewed_at,inserted.review_reason
-            WHERE id=@id AND (@active=0 OR approval_status='Approved');
+            WHERE company_id=@companyId AND id=@id AND (@active=0 OR approval_status='Approved');
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
         await using var command = new SqlCommand(sql, connection);
+        AddTenant(command);
         Add(command, "@id", id);
         Add(command, "@active", isActive);
         await using var reader = await command.ExecuteReaderAsync(token);
@@ -57,13 +61,14 @@ public sealed class OffersRepository(SqlConnectionFactory factory)
     {
         const string sql = """
             UPDATE lead_management.offers
-            SET name=@name,email_subject=@subject,email_body=@body,is_active=0,approval_status='Pending',reviewed_by=NULL,reviewed_at=NULL,review_reason=NULL,updated_at=SYSUTCDATETIME()
+            SET name=@name,email_subject=@subject,email_body=@body,is_active=1,approval_status='Approved',reviewed_by=NULL,reviewed_at=NULL,review_reason=NULL,updated_at=SYSUTCDATETIME()
             OUTPUT inserted.id,inserted.name,inserted.email_subject,inserted.email_body,inserted.is_active,inserted.approval_status,inserted.created_by,inserted.created_at,inserted.updated_at,inserted.reviewed_by,inserted.reviewed_at,inserted.review_reason
-            WHERE id=@id;
+            WHERE company_id=@companyId AND id=@id;
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
         await using var command = new SqlCommand(sql, connection);
+        AddTenant(command);
         Add(command, "@id", id);
         Add(command, "@name", request.Name.Trim());
         Add(command, "@subject", request.EmailSubject.Trim());
@@ -76,7 +81,8 @@ public sealed class OffersRepository(SqlConnectionFactory factory)
     {
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
-        await using var command = new SqlCommand("DELETE FROM lead_management.offers WHERE id=@id", connection);
+        await using var command = new SqlCommand("DELETE FROM lead_management.offers WHERE company_id=@companyId AND id=@id", connection);
+        AddTenant(command);
         Add(command, "@id", id);
         return await command.ExecuteNonQueryAsync(token) == 1;
     }
@@ -85,7 +91,8 @@ public sealed class OffersRepository(SqlConnectionFactory factory)
     {
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
-        await using var command = new SqlCommand($"SELECT {Columns} FROM lead_management.offers WHERE approval_status='Pending' ORDER BY created_at,id", connection);
+        await using var command = new SqlCommand($"SELECT {Columns} FROM lead_management.offers WHERE company_id=@companyId AND approval_status='Pending' ORDER BY created_at,id", connection);
+        AddTenant(command);
         await using var reader = await command.ExecuteReaderAsync(token);
         var offers = new List<OfferResponse>();
         while (await reader.ReadAsync(token)) offers.Add(Read(reader));
@@ -98,11 +105,12 @@ public sealed class OffersRepository(SqlConnectionFactory factory)
             UPDATE lead_management.offers
             SET approval_status=@status,is_active=0,reviewed_by=@reviewer,reviewed_at=SYSUTCDATETIME(),review_reason=@reason,updated_at=SYSUTCDATETIME()
             OUTPUT inserted.id,inserted.name,inserted.email_subject,inserted.email_body,inserted.is_active,inserted.approval_status,inserted.created_by,inserted.created_at,inserted.updated_at,inserted.reviewed_by,inserted.reviewed_at,inserted.review_reason
-            WHERE id=@id AND approval_status='Pending';
+            WHERE company_id=@companyId AND id=@id AND approval_status='Pending';
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
         await using var command = new SqlCommand(sql, connection);
+        AddTenant(command);
         Add(command, "@id", id);
         Add(command, "@status", approved ? "Approved" : "Rejected");
         Add(command, "@reviewer", reviewer);
@@ -112,6 +120,7 @@ public sealed class OffersRepository(SqlConnectionFactory factory)
     }
 
     private static void Add(SqlCommand command, string name, object value) => command.Parameters.AddWithValue(name, value);
+    private void AddTenant(SqlCommand command) => Add(command, "@companyId", tenantAccessor.RequireCurrent().CompanyId);
     private static OfferResponse Read(SqlDataReader reader) => new(
         reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
         reader.GetBoolean(4), reader.GetString(5), reader.GetString(6),

@@ -24,23 +24,27 @@ async def create_schedule(
     values: ScheduleCreate,
     service: Annotated[ScheduleService, Depends(get_schedule_service)],
 ) -> ScheduleResponse:
+    if values.company_id is None or values.user_id is None:
+        raise HTTPException(status_code=422,detail="company_id and user_id are required")
     return await service.create(values)
 
 
 @router.get("", response_model=list[ScheduleResponse])
 async def list_schedules(
+    company_id: UUID,
     service: Annotated[ScheduleService, Depends(get_schedule_service)],
 ) -> list[ScheduleResponse]:
-    return await service.list()
+    return await service.list(company_id)
 
 
 @router.get("/{schedule_id}", response_model=ScheduleResponse)
 async def get_schedule(
     schedule_id: UUID,
+    company_id: UUID,
     service: Annotated[ScheduleService, Depends(get_schedule_service)],
 ) -> ScheduleResponse:
     try:
-        return await service.get(schedule_id)
+        return await service.get(schedule_id,company_id)
     except RecordNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -48,11 +52,12 @@ async def get_schedule(
 @router.patch("/{schedule_id}", response_model=ScheduleResponse)
 async def update_schedule(
     schedule_id: UUID,
+    company_id: UUID,
     values: ScheduleUpdate,
     service: Annotated[ScheduleService, Depends(get_schedule_service)],
 ) -> ScheduleResponse:
     try:
-        return await service.update(schedule_id, values)
+        return await service.update(schedule_id, values,company_id)
     except RecordNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValidationError as exc:
@@ -69,9 +74,10 @@ async def update_schedule(
 )
 async def run_schedule_now(
     schedule_id: UUID,
+    company_id: UUID,
     service: Annotated[ScheduleService, Depends(get_schedule_service)],
 ) -> JobResponse:
     try:
-        return await service.run_now(schedule_id)
+        return await service.run_now(schedule_id,company_id)
     except RecordNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

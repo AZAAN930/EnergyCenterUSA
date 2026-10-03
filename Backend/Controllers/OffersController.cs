@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize(Policy = "module:offers")]
+[Authorize(Policy = "module:prospects")]
 [Route("api/offers")]
 public sealed class OffersController(OffersRepository repository) : ControllerBase
 {
@@ -16,6 +16,7 @@ public sealed class OffersController(OffersRepository repository) : ControllerBa
         Ok(await repository.GetAllAsync(token));
 
     [HttpPost]
+    [Authorize(Policy = "prospects.update")]
     public async Task<ActionResult<OfferResponse>> Create(CreateOfferRequest request, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(request.Name)) return BadRequest(new { message = "Offer name is required." });
@@ -28,6 +29,7 @@ public sealed class OffersController(OffersRepository repository) : ControllerBa
     }
 
     [HttpPatch("{id:long}/status")]
+    [Authorize(Policy = "offers.activate")]
     public async Task<ActionResult<OfferResponse>> SetActive(long id, UpdateOfferStatusRequest request, CancellationToken token)
     {
         if (id < 1) return BadRequest(new { message = "A valid offer ID is required." });
@@ -36,6 +38,7 @@ public sealed class OffersController(OffersRepository repository) : ControllerBa
     }
 
     [HttpPut("{id:long}")]
+    [Authorize(Policy = "prospects.update")]
     public async Task<ActionResult<OfferResponse>> Update(long id, UpdateOfferRequest request, CancellationToken token)
     {
         if (id < 1) return BadRequest(new { message = "A valid offer ID is required." });
@@ -46,6 +49,7 @@ public sealed class OffersController(OffersRepository repository) : ControllerBa
     }
 
     [HttpDelete("{id:long}")]
+    [Authorize(Policy = "offers.delete")]
     public async Task<IActionResult> Delete(long id, CancellationToken token)
     {
         if (id < 1) return BadRequest(new { message = "A valid offer ID is required." });

@@ -53,7 +53,12 @@ class JobReconciliationWorker:
             )
         published = 0
         for job in jobs:
-            if await self._publisher.publish(job.id, correlation_id=job.correlation_id):
+            if await self._publisher.publish(
+                job.id,
+                company_id=job.company_id,
+                owner_user_id=job.owner_user_id,
+                correlation_id=job.correlation_id,
+            ):
                 published += 1
         return published
 

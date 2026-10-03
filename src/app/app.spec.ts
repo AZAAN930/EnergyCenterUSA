@@ -12,6 +12,7 @@ import { LeadChatRequestError, LeadChatService } from './lead-chat.service';
 import { ApiProspect, ProspectsService } from './prospects.service';
 import { OffersService } from './offers.service';
 import { WorkspaceUsersService } from './workspace-users.service';
+import { ActiveTenantContext, TenantContextService } from './tenant-context.service';
 
 const authenticatedUser: AuthUser = {
   id: '00000000-0000-0000-0000-000000000001',
@@ -130,6 +131,45 @@ const backgroundServicesMock = {
   dispatchSendEmail: async () => undefined,
 };
 
+const tenantContextMock = {
+  current: signal<ActiveTenantContext>({
+    companyId: '00000000-0000-0000-0000-000000000100',
+    companyName: 'Energy Center USA',
+    companySlug: 'energy-center-usa',
+    userId: authenticatedUser.id,
+    isSuperAdmin: true,
+    role: null,
+    permissions: [],
+    modules: authenticatedUser.modules,
+  }),
+  companies: signal([]),
+  availableCompanies: signal([]),
+  initialize: async () => {
+    const user = authMock.user() ?? authenticatedUser;
+    const isSuperAdmin = user.roles.includes('super_admin');
+    const role = isSuperAdmin
+      ? null
+      : user.roles.includes('admin')
+        ? 'company_admin'
+        : (user.roles[0] ?? 'viewer');
+    const context = {
+      ...tenantContextMock.current(),
+      isSuperAdmin,
+      role,
+      modules: user.modules,
+    };
+    tenantContextMock.current.set(context);
+    return context;
+  },
+  getCompanies: async () => [],
+  enterCompany: async () => tenantContextMock.current(),
+  createCompany: async () => {
+    throw new Error('Not used in this test.');
+  },
+  setCompanyStatus: async () => undefined,
+  clear: () => undefined,
+};
+
 const prospectCreatedSubject = new Subject<LeadPulseEvent<ApiProspect>>();
 const liveFeedChangedSubject = new Subject<LeadPulseEvent<never>>();
 const leadPulseConnectedSubject = new Subject<void>();
@@ -169,12 +209,22 @@ const recoveredConversation = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const recoveredJob = (overrides: Record<string, unknown> = {}) => ({
-  jobId: 'job-recovered', status: 'running', targetLeads: 20,
-  verifiedLeads: 14, reservedLeads: 10, deliveredLeads: 7,
-  serperRequests: 3, currentZip: '43215', totalZips: 3, exhaustedZips: 1,
-  failureSummary: null, createdAt: '2026-09-07T08:00:00Z',
-  startedAt: '2026-09-07T08:01:00Z', updatedAt: '2026-09-07T08:02:00Z',
-  completedAt: null, ...overrides,
+  jobId: 'job-recovered',
+  status: 'running',
+  targetLeads: 20,
+  verifiedLeads: 14,
+  reservedLeads: 10,
+  deliveredLeads: 7,
+  serperRequests: 3,
+  currentZip: '43215',
+  totalZips: 3,
+  exhaustedZips: 1,
+  failureSummary: null,
+  createdAt: '2026-09-07T08:00:00Z',
+  startedAt: '2026-09-07T08:01:00Z',
+  updatedAt: '2026-09-07T08:02:00Z',
+  completedAt: null,
+  ...overrides,
 });
 
 describe('App', () => {
@@ -210,6 +260,7 @@ describe('App', () => {
         { provide: OffersService, useValue: {} },
         { provide: ActivityLogsService, useValue: activityLogsMock },
         { provide: WorkspaceUsersService, useValue: workspaceUsersMock },
+        { provide: TenantContextService, useValue: tenantContextMock },
         { provide: BackgroundServicesService, useValue: backgroundServicesMock },
         { provide: LeadPulseService, useValue: leadPulseMock },
         { provide: LeadChatService, useValue: leadChatMock },
@@ -292,7 +343,11 @@ describe('App', () => {
 
   it('should prevent concurrent lead-chat submissions and reuse the conversation ID', async () => {
     let resolveFirst!: (value: unknown) => void;
-    leadChatMock.sendMessage.and.returnValue(new Promise((resolve) => { resolveFirst = resolve; }));
+    leadChatMock.sendMessage.and.returnValue(
+      new Promise((resolve) => {
+        resolveFirst = resolve;
+      }),
+    );
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance as unknown as {
       sendLeadChatMessage(message: string): void;
@@ -303,20 +358,29 @@ describe('App', () => {
     expect(leadChatMock.sendMessage).toHaveBeenCalledTimes(1);
     fixture.detectChanges();
     const pendingConversation = fixture.nativeElement as HTMLElement;
-    expect(pendingConversation.querySelector('[aria-label="Lead search conversation"]')?.textContent)
-      .toContain('Find plumbers in Columbus');
+    expect(
+      pendingConversation.querySelector('[aria-label="Lead search conversation"]')?.textContent,
+    ).toContain('Find plumbers in Columbus');
     expect(pendingConversation.querySelector('.lead-ai-typing')).toBeTruthy();
     expect(pendingConversation.textContent).not.toContain('Understanding your request');
 
     const firstRequest = leadChatMock.sendMessage.calls.mostRecent().args[0];
     resolveFirst({
-      conversationId: 'conversation-42', state: 'collecting', assistantMessage: 'How many?',
-      missingFields: ['target_leads'], structuredRequest: null, jobId: null,
+      conversationId: 'conversation-42',
+      state: 'collecting',
+      assistantMessage: 'How many?',
+      missingFields: ['target_leads'],
+      structuredRequest: null,
+      jobId: null,
     });
     await fixture.whenStable();
     leadChatMock.sendMessage.and.resolveTo({
-      conversationId: 'conversation-42', state: 'collecting', assistantMessage: 'Anything else?',
-      missingFields: [], structuredRequest: null, jobId: null,
+      conversationId: 'conversation-42',
+      state: 'collecting',
+      assistantMessage: 'Anything else?',
+      missingFields: [],
+      structuredRequest: null,
+      jobId: null,
     });
     app.sendLeadChatMessage('20');
     await fixture.whenStable();
@@ -340,14 +404,19 @@ describe('App', () => {
     await fixture.whenStable();
     const failedRequest = leadChatMock.sendMessage.calls.mostRecent().args[0];
     leadChatMock.sendMessage.and.resolveTo({
-      conversationId: 'conversation-1', state: 'collecting', assistantMessage: 'Got it.',
-      missingFields: [], structuredRequest: null, jobId: null,
+      conversationId: 'conversation-1',
+      state: 'collecting',
+      assistantMessage: 'Got it.',
+      missingFields: [],
+      structuredRequest: null,
+      jobId: null,
     });
     app.retryLeadChatMessage();
     await fixture.whenStable();
 
-    expect(leadChatMock.sendMessage.calls.mostRecent().args[0].clientMessageId)
-      .toBe(failedRequest.clientMessageId);
+    expect(leadChatMock.sendMessage.calls.mostRecent().args[0].clientMessageId).toBe(
+      failedRequest.clientMessageId,
+    );
   });
 
   it('should show a scannable search brief with the existing confirmation actions', async () => {
@@ -357,13 +426,18 @@ describe('App', () => {
       assistantMessage: 'Ready to search.',
       missingFields: [],
       structuredRequest: {
-        targetLeads: 20, zipCodes: ['43215'], location: 'Columbus, OH',
-        businessTypes: ['HVAC'], exclusions: ['large chains'],
+        targetLeads: 20,
+        zipCodes: ['43215'],
+        location: 'Columbus, OH',
+        businessTypes: ['HVAC'],
+        exclusions: ['large chains'],
       },
       jobId: null,
     });
     const fixture = TestBed.createComponent(App);
-    const app = fixture.componentInstance as unknown as { sendLeadChatMessage(message: string): void };
+    const app = fixture.componentInstance as unknown as {
+      sendLeadChatMessage(message: string): void;
+    };
     app.sendLeadChatMessage('Find HVAC leads');
     await fixture.whenStable();
     fixture.detectChanges();
@@ -372,35 +446,50 @@ describe('App', () => {
     expect(confirmation.querySelector('.lead-search-brief')?.textContent).toContain('20 prospects');
     expect(confirmation.querySelector('.lead-search-brief')?.textContent).toContain('Columbus, OH');
     expect(confirmation.querySelector('.lead-search-brief')?.textContent).toContain('HVAC');
-    expect(confirmation.querySelector('.lead-confirmation-actions')?.textContent)
-      .toContain('Adjust request');
-    expect(confirmation.querySelector('.lead-confirmation-actions')?.textContent)
-      .toContain('Start search');
+    expect(confirmation.querySelector('.lead-confirmation-actions')?.textContent).toContain(
+      'Adjust request',
+    );
+    expect(confirmation.querySelector('.lead-confirmation-actions')?.textContent).toContain(
+      'Start search',
+    );
 
     leadChatMock.sendMessage.and.resolveTo({
-      conversationId: 'conversation-1', state: 'job_created',
+      conversationId: 'conversation-1',
+      state: 'job_created',
       assistantMessage: 'Request confirmed. Job 4724a5e7-1065-4d4d-89fc-d6304c639778 was created.',
-      missingFields: [], structuredRequest: null, jobId: 'job-1',
+      missingFields: [],
+      structuredRequest: null,
+      jobId: 'job-1',
     });
     app.sendLeadChatMessage('Start');
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.lead-task')?.textContent)
-      .toContain('Discovering businesses');
-    expect(fixture.nativeElement.querySelector('[aria-label="Lead search conversation"]')?.textContent)
-      .toContain('Start');
+    expect(fixture.nativeElement.querySelector('.lead-task')?.textContent).toContain(
+      'Discovering businesses',
+    );
+    expect(
+      fixture.nativeElement.querySelector('[aria-label="Lead search conversation"]')?.textContent,
+    ).toContain('Start');
     expect(fixture.nativeElement.textContent).not.toContain('Request confirmed. Job');
-    expect(fixture.nativeElement.textContent).toContain('live updates appear in the conversation above');
+    expect(fixture.nativeElement.textContent).toContain(
+      'live updates appear in the conversation above',
+    );
     expect(fixture.nativeElement.querySelector('#lead-chat-composer')).toBeNull();
   });
 
   it('should persist successful conversation and job identifiers only after POST succeeds', async () => {
     leadChatMock.sendMessage.and.resolveTo({
-      conversationId: 'conversation-saved', state: 'job_created', assistantMessage: 'Started.',
-      missingFields: [], structuredRequest: null, jobId: 'job-saved',
+      conversationId: 'conversation-saved',
+      state: 'job_created',
+      assistantMessage: 'Started.',
+      missingFields: [],
+      structuredRequest: null,
+      jobId: 'job-saved',
     });
     const fixture = TestBed.createComponent(App);
-    const app = fixture.componentInstance as unknown as { sendLeadChatMessage(message: string): void };
+    const app = fixture.componentInstance as unknown as {
+      sendLeadChatMessage(message: string): void;
+    };
     app.sendLeadChatMessage('Start');
     await fixture.whenStable();
     expect(sessionStorage.getItem('ecusa-lead-chat-conversation-id')).toBe('conversation-saved');
@@ -413,8 +502,11 @@ describe('App', () => {
     sessionStorage.setItem('ecusa-lead-chat-conversation-id', 'conversation-recovered');
     leadChatMock.getConversation.and.resolveTo(recoveredConversation());
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; leadChatMessages(): unknown[];
-      leadChatState(): string; activePage(): string; scraperTab(): string;
+      restoreLeadChatSession(): Promise<void>;
+      leadChatMessages(): unknown[];
+      leadChatState(): string;
+      activePage(): string;
+      scraperTab(): string;
     };
     await app.restoreLeadChatSession();
     expect(app.leadChatMessages().length).toBe(2);
@@ -501,14 +593,22 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     sessionStorage.setItem('ecusa-lead-chat-conversation-id', 'conversation-recovered');
-    leadChatMock.getConversation.and.resolveTo(recoveredConversation({
-      state: 'awaiting_confirmation', missingFields: [], structuredRequest: {
-        targetLeads: 20, zipCodes: ['43215'], location: 'Columbus, OH',
-        businessTypes: ['HVAC'], exclusions: [],
-      },
-    }));
+    leadChatMock.getConversation.and.resolveTo(
+      recoveredConversation({
+        state: 'awaiting_confirmation',
+        missingFields: [],
+        structuredRequest: {
+          targetLeads: 20,
+          zipCodes: ['43215'],
+          location: 'Columbus, OH',
+          businessTypes: ['HVAC'],
+          exclusions: [],
+        },
+      }),
+    );
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; leadChatState(): string;
+      restoreLeadChatSession(): Promise<void>;
+      leadChatState(): string;
       leadChatStructuredRequest(): { targetLeads: number };
     };
     await app.restoreLeadChatSession();
@@ -520,11 +620,15 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     sessionStorage.setItem('ecusa-lead-chat-conversation-id', 'conversation-recovered');
-    leadChatMock.getConversation.and.resolveTo(recoveredConversation({ state: 'job_created', jobId: 'job-recovered' }));
+    leadChatMock.getConversation.and.resolveTo(
+      recoveredConversation({ state: 'job_created', jobId: 'job-recovered' }),
+    );
     leadChatMock.getJob.and.resolveTo(recoveredJob());
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; leadChatState(): string;
-      leadChatComposerLocked(): boolean; leadChatJob(): { deliveredLeads: number };
+      restoreLeadChatSession(): Promise<void>;
+      leadChatState(): string;
+      leadChatComposerLocked(): boolean;
+      leadChatJob(): { deliveredLeads: number };
     };
     await app.restoreLeadChatSession();
     expect(app.leadChatState()).toBe('job_created');
@@ -539,12 +643,15 @@ describe('App', () => {
       sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
       leadChatMock.getJob.and.resolveTo(recoveredJob({ status }));
       const app = fixture.componentInstance as unknown as {
-        restoreLeadChatSession(): Promise<void>; leadChatState(): string;
+        restoreLeadChatSession(): Promise<void>;
+        leadChatState(): string;
         leadChatComposerLocked(): boolean;
       };
       await app.restoreLeadChatSession();
       expect(app.leadChatState()).toBe(status);
-      expect(app.leadChatComposerLocked()).toBe(!['completed', 'partially_completed'].includes(status));
+      expect(app.leadChatComposerLocked()).toBe(
+        !['completed', 'partially_completed'].includes(status),
+      );
     });
   }
 
@@ -553,7 +660,9 @@ describe('App', () => {
       const fixture = TestBed.createComponent(App);
       sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
       leadChatMock.getJob.and.resolveTo(recoveredJob({ status }));
-      const app = fixture.componentInstance as unknown as { restoreLeadChatSession(): Promise<void> };
+      const app = fixture.componentInstance as unknown as {
+        restoreLeadChatSession(): Promise<void>;
+      };
       await app.restoreLeadChatSession();
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('.lead-task')?.textContent).toContain('Cancel');
@@ -565,12 +674,15 @@ describe('App', () => {
       const fixture = TestBed.createComponent(App);
       sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
       leadChatMock.getJob.and.resolveTo(recoveredJob({ status }));
-      const app = fixture.componentInstance as unknown as { restoreLeadChatSession(): Promise<void> };
+      const app = fixture.componentInstance as unknown as {
+        restoreLeadChatSession(): Promise<void>;
+      };
       await app.restoreLeadChatSession();
       fixture.detectChanges();
       expect(fixture.nativeElement.textContent).not.toContain('Cancel this search?');
-      expect(fixture.nativeElement.querySelector('.lead-task')?.textContent)
-        .not.toContain('Cancel');
+      expect(fixture.nativeElement.querySelector('.lead-task')?.textContent).not.toContain(
+        'Cancel',
+      );
     });
   }
 
@@ -592,10 +704,15 @@ describe('App', () => {
 
   it('should prevent a double cancel submission while cancellation is in progress', async () => {
     let resolveCancel!: (value: unknown) => void;
-    leadChatMock.cancelJob.and.returnValue(new Promise((resolve) => { resolveCancel = resolve; }));
+    leadChatMock.cancelJob.and.returnValue(
+      new Promise((resolve) => {
+        resolveCancel = resolve;
+      }),
+    );
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; requestLeadSearchCancellation(): void;
+      restoreLeadChatSession(): Promise<void>;
+      requestLeadSearchCancellation(): void;
       confirmLeadSearchCancellation(): void;
     };
     sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
@@ -612,13 +729,20 @@ describe('App', () => {
   });
 
   it('should apply the authoritative cancelled snapshot and returned counters', async () => {
-    leadChatMock.cancelJob.and.resolveTo(recoveredJob({
-      status: 'cancelled', verifiedLeads: 16, reservedLeads: 11, deliveredLeads: 9,
-    }));
+    leadChatMock.cancelJob.and.resolveTo(
+      recoveredJob({
+        status: 'cancelled',
+        verifiedLeads: 16,
+        reservedLeads: 11,
+        deliveredLeads: 9,
+      }),
+    );
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; requestLeadSearchCancellation(): void;
-      confirmLeadSearchCancellation(): void; leadChatState(): string;
+      restoreLeadChatSession(): Promise<void>;
+      requestLeadSearchCancellation(): void;
+      confirmLeadSearchCancellation(): void;
+      leadChatState(): string;
     };
     sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
     leadChatMock.getJob.and.resolveTo(recoveredJob());
@@ -640,8 +764,10 @@ describe('App', () => {
     leadChatMock.cancelJob.and.rejectWith(new LeadChatRequestError('Conflict.', 409, false));
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; requestLeadSearchCancellation(): void;
-      confirmLeadSearchCancellation(): void; leadChatState(): string;
+      restoreLeadChatSession(): Promise<void>;
+      requestLeadSearchCancellation(): void;
+      confirmLeadSearchCancellation(): void;
+      leadChatState(): string;
     };
     sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
     leadChatMock.getJob.and.resolveTo(recoveredJob());
@@ -659,9 +785,12 @@ describe('App', () => {
     leadChatMock.cancelJob.and.rejectWith(new LeadChatRequestError('Unavailable.', 503, true));
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; requestLeadSearchCancellation(): void;
-      confirmLeadSearchCancellation(): void; retryLeadSearchCancellation(): void;
-      leadChatState(): string; leadChatCancelError(): string;
+      restoreLeadChatSession(): Promise<void>;
+      requestLeadSearchCancellation(): void;
+      confirmLeadSearchCancellation(): void;
+      retryLeadSearchCancellation(): void;
+      leadChatState(): string;
+      leadChatCancelError(): string;
     };
     sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
     leadChatMock.getJob.and.resolveTo(recoveredJob());
@@ -683,8 +812,10 @@ describe('App', () => {
     leadChatMock.cancelJob.and.rejectWith(new LeadChatRequestError('Not found.', 404, false));
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; requestLeadSearchCancellation(): void;
-      confirmLeadSearchCancellation(): void; leadChatCancelError(): string;
+      restoreLeadChatSession(): Promise<void>;
+      requestLeadSearchCancellation(): void;
+      confirmLeadSearchCancellation(): void;
+      leadChatCancelError(): string;
     };
     sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
     leadChatMock.getJob.and.resolveTo(recoveredJob());
@@ -699,20 +830,25 @@ describe('App', () => {
   it('should keep a SignalR cancelled event compatible with the terminal state', async () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; leadChatState(): string;
+      restoreLeadChatSession(): Promise<void>;
+      leadChatState(): string;
     };
     sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
     leadChatMock.getJob.and.resolveTo(recoveredJob());
     await app.restoreLeadChatSession();
     leadSearchJobProgressSubject.next({
-      ...recoveredJob({ status: 'cancelled' }), eventId: 'progress-cancelled',
-      eventType: 'LeadSearchJobProgress', occurredAt: '2026-09-07T08:05:00Z',
+      ...recoveredJob({ status: 'cancelled' }),
+      eventId: 'progress-cancelled',
+      eventType: 'LeadSearchJobProgress',
+      occurredAt: '2026-09-07T08:05:00Z',
     } as LeadSearchJobProgressEvent);
     expect(app.leadChatState()).toBe('cancelled');
 
     leadSearchJobProgressSubject.next({
-      ...recoveredJob({ status: 'running' }), eventId: 'stale-progress-running',
-      eventType: 'LeadSearchJobProgress', occurredAt: '2026-09-07T08:04:00Z',
+      ...recoveredJob({ status: 'running' }),
+      eventId: 'stale-progress-running',
+      eventType: 'LeadSearchJobProgress',
+      occurredAt: '2026-09-07T08:04:00Z',
     } as LeadSearchJobProgressEvent);
     expect(app.leadChatState()).toBe('cancelled');
   });
@@ -720,11 +856,15 @@ describe('App', () => {
   it('should confirm before New Lead Search clears restored IDs', async () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; newLeadSearch(): void; leadChatState(): string;
+      restoreLeadChatSession(): Promise<void>;
+      newLeadSearch(): void;
+      leadChatState(): string;
     };
     sessionStorage.setItem('ecusa-lead-chat-conversation-id', 'conversation-recovered');
     sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
-    leadChatMock.getConversation.and.resolveTo(recoveredConversation({ state: 'job_created', jobId: 'job-recovered' }));
+    leadChatMock.getConversation.and.resolveTo(
+      recoveredConversation({ state: 'job_created', jobId: 'job-recovered' }),
+    );
     leadChatMock.getJob.and.resolveTo(recoveredJob({ status: 'cancelled' }));
     await app.restoreLeadChatSession();
     fixture.detectChanges();
@@ -738,7 +878,9 @@ describe('App', () => {
     expect(headerAction).toBeTruthy();
     headerAction?.click();
     fixture.detectChanges();
-    expect(sessionStorage.getItem('ecusa-lead-chat-conversation-id')).toBe('conversation-recovered');
+    expect(sessionStorage.getItem('ecusa-lead-chat-conversation-id')).toBe(
+      'conversation-recovered',
+    );
     const confirmAction = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
     ).find((button) => button.textContent?.includes('Start new search'));
@@ -754,8 +896,10 @@ describe('App', () => {
     sessionStorage.setItem('ecusa-lead-chat-conversation-id', 'conversation-recovered');
     leadChatMock.getConversation.and.resolveTo(recoveredConversation({ isExpired: true }));
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; newLeadSearch(): void;
-      leadChatState(): string; leadChatComposerLocked(): boolean;
+      restoreLeadChatSession(): Promise<void>;
+      newLeadSearch(): void;
+      leadChatState(): string;
+      leadChatComposerLocked(): boolean;
     };
     await app.restoreLeadChatSession();
     expect(app.leadChatState()).toBe('expired');
@@ -771,7 +915,8 @@ describe('App', () => {
     sessionStorage.setItem('ecusa-lead-chat-job-id', 'stale-job');
     leadChatMock.getConversation.and.rejectWith(new LeadChatRequestError('Not found.', 404, false));
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; leadChatState(): string;
+      restoreLeadChatSession(): Promise<void>;
+      leadChatState(): string;
     };
     await app.restoreLeadChatSession();
     expect(app.leadChatState()).toBe('fresh');
@@ -783,13 +928,18 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     sessionStorage.setItem('ecusa-lead-chat-conversation-id', 'conversation-recovered');
-    leadChatMock.getConversation.and.rejectWith(new LeadChatRequestError('Unavailable.', 503, true));
+    leadChatMock.getConversation.and.rejectWith(
+      new LeadChatRequestError('Unavailable.', 503, true),
+    );
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; leadChatRecoveryError(): string;
+      restoreLeadChatSession(): Promise<void>;
+      leadChatRecoveryError(): string;
     };
     await app.restoreLeadChatSession();
     expect(app.leadChatRecoveryError()).toBe('Could not restore your lead search.');
-    expect(sessionStorage.getItem('ecusa-lead-chat-conversation-id')).toBe('conversation-recovered');
+    expect(sessionStorage.getItem('ecusa-lead-chat-conversation-id')).toBe(
+      'conversation-recovered',
+    );
     leadChatMock.getConversation.and.resolveTo(recoveredConversation());
     await app.restoreLeadChatSession();
     expect(leadChatMock.getConversation).toHaveBeenCalledTimes(2);
@@ -813,18 +963,23 @@ describe('App', () => {
     sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
     leadChatMock.getJob.and.resolveTo(recoveredJob());
     const app = fixture.componentInstance as unknown as {
-      restoreLeadChatSession(): Promise<void>; leadChatJob(): { deliveredLeads: number };
+      restoreLeadChatSession(): Promise<void>;
+      leadChatJob(): { deliveredLeads: number };
     };
     await app.restoreLeadChatSession();
     leadSearchJobProgressSubject.next({
       ...recoveredJob({ deliveredLeads: 12 }),
-      eventId: 'progress-1', eventType: 'LeadSearchJobProgress', occurredAt: '2026-09-07T08:03:00Z',
+      eventId: 'progress-1',
+      eventType: 'LeadSearchJobProgress',
+      occurredAt: '2026-09-07T08:03:00Z',
     } as LeadSearchJobProgressEvent);
     expect(app.leadChatJob().deliveredLeads).toBe(12);
 
     leadSearchJobProgressSubject.next({
       ...recoveredJob({ jobId: 'another-job', deliveredLeads: 19 }),
-      eventId: 'progress-2', eventType: 'LeadSearchJobProgress', occurredAt: '2026-09-07T08:04:00Z',
+      eventId: 'progress-2',
+      eventType: 'LeadSearchJobProgress',
+      occurredAt: '2026-09-07T08:04:00Z',
     } as LeadSearchJobProgressEvent);
     expect(app.leadChatJob().deliveredLeads).toBe(12);
   });
@@ -836,12 +991,15 @@ describe('App', () => {
       sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
       leadChatMock.getJob.and.resolveTo(recoveredJob());
       const app = fixture.componentInstance as unknown as {
-        restoreLeadChatSession(): Promise<void>; leadChatState(): string;
+        restoreLeadChatSession(): Promise<void>;
+        leadChatState(): string;
       };
       await app.restoreLeadChatSession();
       leadSearchJobProgressSubject.next({
-        ...recoveredJob({ status }), eventId: `progress-${status}`,
-        eventType: 'LeadSearchJobProgress', occurredAt: '2026-09-07T08:05:00Z',
+        ...recoveredJob({ status }),
+        eventId: `progress-${status}`,
+        eventType: 'LeadSearchJobProgress',
+        occurredAt: '2026-09-07T08:05:00Z',
       } as LeadSearchJobProgressEvent);
       expect(app.leadChatState()).toBe(status);
     });
@@ -1019,9 +1177,9 @@ describe('App', () => {
     expect(row?.textContent).toContain('+923034561440');
     expect(row?.textContent).toContain('ajbhatti331@gmail.com');
     expect(row?.textContent).toContain('Visit website');
-    expect(
-      compiled.querySelector<HTMLAnchorElement>('.prospects-table .website-link')?.href,
-    ).toBe('https://scalecarepros.com/');
+    expect(compiled.querySelector<HTMLAnchorElement>('.prospects-table .website-link')?.href).toBe(
+      'https://scalecarepros.com/',
+    );
     expect(row?.textContent).toContain('H#978/2L khyaban e Amin Lahore');
     expect(row?.textContent).toContain('440120');
     expect(row?.textContent).toContain('Queued');
@@ -1141,9 +1299,7 @@ describe('App', () => {
     expect(state.scraperWebhookDraft())
       .withContext(state.backgroundServicesError())
       .toBe('https://automation.example.com/webhook/scraper');
-    expect(state.sendEmailWebhookDraft()).toBe(
-      'https://automation.example.com/webhook/send-email',
-    );
+    expect(state.sendEmailWebhookDraft()).toBe('https://automation.example.com/webhook/send-email');
     expect(inputs[0].value).toBe(state.scraperWebhookDraft());
     expect(inputs[1].value).toBe(state.sendEmailWebhookDraft());
   });
@@ -1189,11 +1345,13 @@ describe('App', () => {
   it('should release a search prospect, notification, activity, and progress together', async () => {
     const fixture = TestBed.createComponent(App);
     sessionStorage.setItem('ecusa-lead-chat-job-id', 'job-recovered');
-    leadChatMock.getJob.and.resolveTo(recoveredJob({
-      deliveredLeads: 0,
-      reservedLeads: 1,
-      verifiedLeads: 1,
-    }));
+    leadChatMock.getJob.and.resolveTo(
+      recoveredJob({
+        deliveredLeads: 0,
+        reservedLeads: 1,
+        verifiedLeads: 1,
+      }),
+    );
     const app = fixture.componentInstance as unknown as {
       restoreLeadChatSession(): Promise<void>;
     };
@@ -1226,7 +1384,9 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).not.toContain('Synchronized Prospect');
-    expect(fixture.nativeElement.querySelector('.lead-task__progress')?.textContent).toContain('0 of 20');
+    expect(fixture.nativeElement.querySelector('.lead-task__progress')?.textContent).toContain(
+      '0 of 20',
+    );
 
     leadSearchJobProgressSubject.next({
       ...recoveredJob({ deliveredLeads: 1, reservedLeads: 1, verifiedLeads: 1 }),
@@ -1237,20 +1397,24 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('Added Synchronized Prospect');
-    expect(fixture.nativeElement.querySelector('.lead-task__progress')?.textContent).toContain('1 of 20');
+    expect(fixture.nativeElement.querySelector('.lead-task__progress')?.textContent).toContain(
+      '1 of 20',
+    );
     expect(fixture.nativeElement.querySelector('.notification-count')?.textContent).toContain('1');
   });
 
   it('should keep progress authoritative when prospect correlation is unavailable', async () => {
     const fixture = TestBed.createComponent(App);
     sessionStorage.setItem('ecusa-lead-chat-job-id', 'legacy-job');
-    leadChatMock.getJob.and.resolveTo(recoveredJob({
-      jobId: 'legacy-job',
-      targetLeads: 15,
-      deliveredLeads: 3,
-      reservedLeads: 3,
-      verifiedLeads: 3,
-    }));
+    leadChatMock.getJob.and.resolveTo(
+      recoveredJob({
+        jobId: 'legacy-job',
+        targetLeads: 15,
+        deliveredLeads: 3,
+        reservedLeads: 3,
+        verifiedLeads: 3,
+      }),
+    );
     const app = fixture.componentInstance as unknown as {
       restoreLeadChatSession(): Promise<void>;
     };
@@ -1362,6 +1526,8 @@ describe('App', () => {
     expect(compiled.querySelector('.password-change-modal')?.textContent).toContain(
       'Change your temporary password',
     );
-    expect(compiled.querySelectorAll('.password-change-modal input[type="password"]').length).toBe(3);
+    expect(compiled.querySelectorAll('.password-change-modal input[type="password"]').length).toBe(
+      3,
+    );
   });
 });

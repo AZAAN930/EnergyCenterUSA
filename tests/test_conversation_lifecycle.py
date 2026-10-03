@@ -63,8 +63,9 @@ class SessionFactory:
 
 
 class ConversationRepository:
-    def __init__(self, store: Store) -> None:
+    def __init__(self, store: Store, company_id: UUID | None = None) -> None:
         self.store = store
+        self.company_id = company_id
 
     async def create(
         self,
@@ -77,6 +78,7 @@ class ConversationRepository:
             return self.store.conversations[conversation_id]
         conversation = SimpleNamespace(
             id=conversation_id,
+            company_id=self.company_id,
             owner_user_id=owner_user_id,
             status=ConversationStatus.COLLECTING.value,
             pending_request=PendingConversationRequest(),
@@ -162,8 +164,9 @@ class JobRepository:
         owner_user_id: UUID,
         requested: int,
         daily_prospect_limit: int | None,
+        company_id: UUID,
     ) -> None:
-        del owner_user_id, requested, daily_prospect_limit
+        del owner_user_id, requested, daily_prospect_limit, company_id
 
     async def create(self, values: JobCreate) -> SimpleNamespace:
         self.store.jobs.append(values)

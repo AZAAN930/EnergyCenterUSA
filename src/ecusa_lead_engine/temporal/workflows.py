@@ -20,7 +20,8 @@ class LeadJobWorkflow:
     """Continue one SQL-authoritative lead job until target or genuine exhaustion."""
 
     @workflow.run
-    async def run(self, job_id: str) -> JobPassOutcome:
+    async def run(self, envelope: str | dict[str,str]) -> JobPassOutcome:
+        job_id=envelope if isinstance(envelope,str) else envelope["job_id"]
         workflow.logger.info(
             "Temporal lead workflow started",
             extra={"job_id": job_id, "workflow_id": workflow.info().workflow_id},
@@ -29,7 +30,7 @@ class LeadJobWorkflow:
             while True:
                 outcome = await workflow.execute_activity(
                     "run_lead_job_pass",
-                    job_id,
+                    envelope,
                     start_to_close_timeout=timedelta(minutes=15),
                     heartbeat_timeout=timedelta(seconds=30),
                     retry_policy=RetryPolicy(
@@ -46,7 +47,7 @@ class LeadJobWorkflow:
         except asyncio.CancelledError:
             cleanup = workflow.execute_activity(
                 "cancel_lead_job",
-                job_id,
+                envelope,
                 start_to_close_timeout=timedelta(seconds=30),
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )

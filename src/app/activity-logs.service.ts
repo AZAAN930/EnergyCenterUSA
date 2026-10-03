@@ -52,12 +52,14 @@ export class ActivityLogsService {
     source?: string,
     eventType?: string,
     search?: string,
+    ownerUserId?: string,
   ): Promise<ActivityLogsPage> {
     const token = this.requireToken();
     let params = new HttpParams().set('page', page).set('pageSize', pageSize);
     if (source) params = params.set('source', source);
     if (eventType) params = params.set('eventType', eventType);
     if (search) params = params.set('search', search);
+    if (ownerUserId) params = params.set('ownerUserId', ownerUserId);
 
     return firstValueFrom(
       this.http.get<ActivityLogsPage>(this.apiUrl, {

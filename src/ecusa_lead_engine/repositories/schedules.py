@@ -36,6 +36,8 @@ class ScheduleRepository:
         self._session = session
 
     async def create(self, values: ScheduleCreate, next_run_at: datetime | None) -> Schedule:
+        if values.company_id is None or values.user_id is None:
+            raise ValueError("trusted company_id and user_id are required")
         payload = values.model_dump()
         owner_user_id = values.user_id or SYSTEM_USER_ID
         payload["one_time_at"] = _database_datetime(values.one_time_at)
@@ -49,17 +51,22 @@ class ScheduleRepository:
         await self._session.refresh(schedule)
         return schedule
 
-    async def get(self, schedule_id: UUID) -> Schedule | None:
-        return await self._session.get(Schedule, schedule_id)
+    async def get(self, schedule_id: UUID,company_id: UUID | None = None) -> Schedule | None:
+        statement=select(Schedule).where(Schedule.id==schedule_id)
+        if company_id is not None:
+            statement=statement.where(Schedule.company_id==company_id)
+        return (await self._session.scalars(statement)).one_or_none()
 
-    async def require(self, schedule_id: UUID) -> Schedule:
-        schedule = await self.get(schedule_id)
+    async def require(self, schedule_id: UUID,company_id: UUID | None = None) -> Schedule:
+        schedule = await self.get(schedule_id,company_id)
         if schedule is None:
             raise RecordNotFoundError(f"schedule {schedule_id} was not found")
         return schedule
 
-    async def list(self) -> list[Schedule]:
+    async def list(self,company_id: UUID | None = None) -> list[Schedule]:
         statement = select(Schedule).order_by(Schedule.created_at, Schedule.id)
+        if company_id is not None:
+            statement=statement.where(Schedule.company_id==company_id)
         return list((await self._session.scalars(statement)).all())
 
     async def update(

@@ -35,8 +35,16 @@ class RecordingPublisher:
         self.calls: list[tuple[object, str | None]] = []
         self.countdowns: list[float | None] = []
 
-    async def publish(self, job_id, *, correlation_id=None, countdown=None):
-        self.calls.append((job_id, correlation_id))
+    async def publish(
+        self,
+        job_id,
+        *,
+        company_id=None,
+        owner_user_id=None,
+        correlation_id=None,
+        countdown=None,
+    ):
+        self.calls.append((job_id, company_id, owner_user_id, correlation_id))
         self.countdowns.append(countdown)
         return True
 
@@ -75,14 +83,24 @@ async def test_exact_job_id_is_published_as_json_string() -> None:
             calls.append((name, kwargs))
 
     job_id = uuid4()
+    company_id = uuid4()
+    owner_user_id = uuid4()
     publisher = CeleryJobPublisher(App(), queue="ecusa.jobs")  # type: ignore[arg-type]
 
-    assert await publisher.publish(job_id, correlation_id="corr") is True
+    assert (
+        await publisher.publish(
+            job_id,
+            company_id=company_id,
+            owner_user_id=owner_user_id,
+            correlation_id="corr",
+        )
+        is True
+    )
     assert calls == [
         (
             "ecusa_lead_engine.process_job",
             {
-                "args": [str(job_id)],
+                "args": [str(job_id), str(company_id), str(owner_user_id)],
                 "queue": "ecusa.jobs",
                 "countdown": None,
                 "serializer": "json",
@@ -93,7 +111,15 @@ async def test_exact_job_id_is_published_as_json_string() -> None:
 
 @pytest.mark.asyncio
 async def test_task_claims_exact_id_and_nonterminal_pass_requeues(monkeypatch) -> None:
-    job = SimpleNamespace(id=uuid4(), correlation_id="corr", status="running")
+    company_id = uuid4()
+    owner_user_id = uuid4()
+    job = SimpleNamespace(
+        id=uuid4(),
+        company_id=company_id,
+        owner_user_id=owner_user_id,
+        correlation_id="corr",
+        status="running",
+    )
     calls = []
 
     class Repository:
@@ -126,7 +152,7 @@ async def test_task_claims_exact_id_and_nonterminal_pass_requeues(monkeypatch) -
 
     assert await worker_runtime._execute(job.id) == "requeued"
     assert calls[0][0] == job.id
-    assert publisher.calls == [(job.id, "corr")]
+    assert publisher.calls == [(job.id, company_id, owner_user_id, "corr")]
 
 
 @pytest.mark.asyncio
@@ -271,7 +297,14 @@ async def test_publish_failure_leaves_committed_job_for_reconciliation() -> None
 
 @pytest.mark.asyncio
 async def test_reconciliation_republishes_stranded_pending_job(monkeypatch) -> None:
-    job = SimpleNamespace(id=uuid4(), correlation_id="stranded")
+    company_id = uuid4()
+    owner_user_id = uuid4()
+    job = SimpleNamespace(
+        id=uuid4(),
+        company_id=company_id,
+        owner_user_id=owner_user_id,
+        correlation_id="stranded",
+    )
 
     class Repository:
         def __init__(self, session):
@@ -294,7 +327,7 @@ async def test_reconciliation_republishes_stranded_pending_job(monkeypatch) -> N
     )
 
     assert await worker.run_once() == 1
-    assert publisher.calls == [(job.id, "stranded")]
+    assert publisher.calls == [(job.id, company_id, owner_user_id, "stranded")]
 
 
 def test_post_commit_dispatch_and_pipeline_boundaries_are_explicit() -> None:

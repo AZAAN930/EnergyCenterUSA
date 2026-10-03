@@ -270,7 +270,17 @@ public sealed class ProspectsSqlServerIntegrationTests
     }
 
     private ProspectsRepository Repository() =>
-        new(new SqlConnectionFactory(_connectionString), NullLogger<ProspectsRepository>.Instance);
+        new(new SqlConnectionFactory(_connectionString), NullLogger<ProspectsRepository>.Instance,Tenant());
+
+    private TestTenantContext Tenant()
+    {
+        using var connection=new SqlConnection(_connectionString);
+        connection.Open();
+        using var command=new SqlCommand("SELECT TOP (1) cm.company_id,cm.user_id FROM auth.company_memberships cm WHERE cm.status='active' ORDER BY cm.created_at",connection);
+        using var reader=command.ExecuteReader();
+        Assert.True(reader.Read());
+        return new TestTenantContext(reader.GetGuid(0),reader.GetGuid(1));
+    }
 
     private static CreateProspectRequest Request(string email) =>
         new("Concurrency test", "Test", Email: email);

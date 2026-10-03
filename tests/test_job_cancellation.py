@@ -188,8 +188,9 @@ class ApiService:
     def __init__(self, outcome):
         self.outcome = outcome
 
-    async def cancel(self, job_id):
+    async def cancel(self, job_id, company_id=None):
         assert job_id == JOB_ID
+        del company_id
         if isinstance(self.outcome, Exception):
             raise self.outcome
         return self.outcome
@@ -218,7 +219,7 @@ def snapshot() -> JobRecoveryResponse:
 @pytest.mark.asyncio
 async def test_cancel_api_returns_typed_snapshot(app: FastAPI, client: AsyncClient) -> None:
     app.dependency_overrides[get_job_cancellation_service] = lambda: ApiService(snapshot())
-    response = await client.post(f"/api/v1/jobs/{JOB_ID}/cancel")
+    response = await client.post(f"/api/v1/jobs/{JOB_ID}/cancel?company_id={UUID(int=0)}")
     assert response.status_code == 200
     assert response.json()["status"] == "cancelled"
 
@@ -230,5 +231,5 @@ async def test_cancel_api_returns_typed_snapshot(app: FastAPI, client: AsyncClie
 @pytest.mark.asyncio
 async def test_cancel_api_maps_safe_errors(app, client, error, expected) -> None:
     app.dependency_overrides[get_job_cancellation_service] = lambda: ApiService(error)
-    response = await client.post(f"/api/v1/jobs/{JOB_ID}/cancel")
+    response = await client.post(f"/api/v1/jobs/{JOB_ID}/cancel?company_id={UUID(int=0)}")
     assert response.status_code == expected

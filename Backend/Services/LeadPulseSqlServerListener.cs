@@ -47,7 +47,7 @@ public sealed class LeadPulseSqlServerListener(
     private async Task<bool> PublishNextAsync(CancellationToken token)
     {
         const string selectSql = """
-            SELECT TOP (1) id,event_type,record_id
+            SELECT TOP (1) id,event_type,record_id,company_id,owner_user_id
             FROM lead_management.realtime_events WITH (READPAST,UPDLOCK,ROWLOCK)
             WHERE processed_at IS NULL
             ORDER BY id;
@@ -55,7 +55,7 @@ public sealed class LeadPulseSqlServerListener(
         const string completeSql = """
             UPDATE lead_management.realtime_events
             SET processed_at=SYSUTCDATETIME()
-            WHERE id=@id AND processed_at IS NULL;
+            WHERE company_id=@companyId AND id=@id AND processed_at IS NULL;
             """;
 
         await using var connection = factory.CreateConnection();
@@ -77,12 +77,15 @@ public sealed class LeadPulseSqlServerListener(
             var eventId = reader.GetInt64(0);
             var eventType = reader.GetString(1);
             var recordId = reader.GetInt64(2);
+            var companyId = reader.GetGuid(3);
+            var ownerUserId = reader.GetGuid(4);
             await reader.CloseAsync();
 
-            await PublishAsync(eventId, eventType, recordId, token);
+            await PublishAsync(eventId, eventType, recordId, companyId, ownerUserId, token);
 
             await using var complete = new SqlCommand(completeSql, connection, transaction);
             complete.Parameters.AddWithValue("@id", eventId);
+            complete.Parameters.AddWithValue("@companyId", companyId);
             await complete.ExecuteNonQueryAsync(token);
             await transaction.CommitAsync(token);
             return true;
@@ -98,24 +101,26 @@ public sealed class LeadPulseSqlServerListener(
         long eventId,
         string eventType,
         long recordId,
+        Guid companyId,
+        Guid ownerUserId,
         CancellationToken token)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         if (eventType == "ProspectCreated")
         {
             var repository = scope.ServiceProvider.GetRequiredService<ProspectsRepository>();
-            var record = await repository.GetByIdAsync(recordId, token)
+            var record = await repository.GetByIdAsync(companyId, null, recordId, token)
                 ?? throw new InvalidOperationException(
                     $"Prospect {recordId} for real-time event {eventId} was not found.");
             await hub.Clients
-                .Group(LeadPulseHub.ProspectsGroup)
+                .Groups(LeadPulseHub.ProspectsGroup(companyId),LeadPulseHub.UserGroup(companyId,ownerUserId))
                 .ProspectCreated(
                     new($"sql:{eventId}", eventType, DateTimeOffset.UtcNow, recordId, record, record.SourceJobId));
             return;
         }
 
         var liveFeedRepository = scope.ServiceProvider.GetRequiredService<LiveFeedRepository>();
-        var liveFeedRecord = await liveFeedRepository.GetByIdAsync(recordId, token)
+        var liveFeedRecord = await liveFeedRepository.GetByIdAsync(companyId, null, recordId, token)
             ?? throw new InvalidOperationException(
                 $"Live Feed record {recordId} for real-time event {eventId} was not found.");
         var message = new LeadPulseEvent<LiveFeedResponse>(
@@ -125,8 +130,8 @@ public sealed class LeadPulseSqlServerListener(
             recordId,
             liveFeedRecord);
         if (eventType == "LiveFeedRecordCreated")
-            await hub.Clients.Group(LeadPulseHub.LiveFeedGroup).LiveFeedRecordCreated(message);
+            await hub.Clients.Groups(LeadPulseHub.LiveFeedGroup(companyId),LeadPulseHub.UserGroup(companyId,ownerUserId)).LiveFeedRecordCreated(message);
         else
-            await hub.Clients.Group(LeadPulseHub.LiveFeedGroup).LiveFeedRecordUpdated(message);
+            await hub.Clients.Groups(LeadPulseHub.LiveFeedGroup(companyId),LeadPulseHub.UserGroup(companyId,ownerUserId)).LiveFeedRecordUpdated(message);
     }
 }

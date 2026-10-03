@@ -56,6 +56,7 @@ class ScheduleCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    company_id: UUID | None = None
     name: ScheduleName | None = None
     enabled: bool = True
     recurrence_type: RecurrenceType

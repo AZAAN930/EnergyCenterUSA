@@ -10,6 +10,7 @@ def test_conversation_metadata_is_bounded_typed_scraper_state() -> None:
     assert Conversation.__table__.schema == "lead_scraper"
     assert set(Conversation.__table__.columns.keys()) == {
         "id",
+        "company_id",
         "owner_user_id",
         "status",
         "pending_request",

@@ -21,19 +21,19 @@ interface LoginResponse {
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
+  static readonly storageKey = 'ecusa-access-token';
   private readonly apiUrl = `${API_BASE_URL}/auth`;
-  private readonly storageKey = 'ecusa-access-token';
   readonly user = signal<AuthUser | null>(null);
   readonly checkingSession = signal(true);
 
   constructor(private readonly http: HttpClient) {}
 
   get accessToken(): string | null {
-    return sessionStorage.getItem(this.storageKey);
+    return sessionStorage.getItem(AuthService.storageKey);
   }
 
   async restoreSession(): Promise<void> {
-    const token = sessionStorage.getItem(this.storageKey);
+    const token = sessionStorage.getItem(AuthService.storageKey);
     if (!token) {
       this.checkingSession.set(false);
       return;
@@ -47,7 +47,7 @@ export class AuthService {
       );
       this.user.set(user);
     } catch {
-      sessionStorage.removeItem(this.storageKey);
+      sessionStorage.removeItem(AuthService.storageKey);
     } finally {
       this.checkingSession.set(false);
     }
@@ -58,7 +58,7 @@ export class AuthService {
       const response = await firstValueFrom(
         this.http.post<LoginResponse>(`${this.apiUrl}/login`, { identifier, password }),
       );
-      sessionStorage.setItem(this.storageKey, response.accessToken);
+      sessionStorage.setItem(AuthService.storageKey, response.accessToken);
       this.user.set(response.user);
       return response.user;
     } catch (error) {
@@ -83,7 +83,7 @@ export class AuthService {
           { headers: { Authorization: `Bearer ${token}` } },
         ),
       );
-      sessionStorage.setItem(this.storageKey, response.accessToken);
+      sessionStorage.setItem(AuthService.storageKey, response.accessToken);
       this.user.set(response.user);
       return response.user;
     } catch (error) {
@@ -95,7 +95,8 @@ export class AuthService {
   }
 
   logout(): void {
-    sessionStorage.removeItem(this.storageKey);
+    sessionStorage.removeItem(AuthService.storageKey);
+    sessionStorage.removeItem('ecusa-company-id');
     this.user.set(null);
   }
 }

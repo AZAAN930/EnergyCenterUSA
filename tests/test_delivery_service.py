@@ -15,6 +15,7 @@ from ecusa_lead_engine.services.delivery import CandidateDeliveryService
 KEY = UUID("00000000-0000-0000-0000-000000000123")
 CANDIDATE_ID = UUID("00000000-0000-0000-0000-000000000456")
 JOB_ID = UUID("00000000-0000-0000-0000-000000000789")
+COMPANY_ID = UUID("00000000-0000-0000-0000-000000000321")
 
 
 class Transaction:
@@ -88,8 +89,11 @@ class Client:
         self.results = results
         self.keys: list[UUID] = []
 
-    async def deliver(self, payload: object, key: UUID) -> DeliveryAttemptResult:
+    async def deliver(
+        self, payload: object, key: UUID, company_id: UUID
+    ) -> DeliveryAttemptResult:
         assert not self.factory.active
+        assert company_id == COMPANY_ID
         self.keys.append(key)
         return self.results.pop(0)
 
@@ -98,6 +102,7 @@ def candidate(attempts: int = 1):
     return SimpleNamespace(
         id=CANDIDATE_ID,
         job_id=JOB_ID,
+        company_id=COMPANY_ID,
         delivery_attempts=attempts,
         delivery_idempotency_key=KEY,
     )

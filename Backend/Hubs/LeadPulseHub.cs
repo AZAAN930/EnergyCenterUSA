@@ -8,9 +8,9 @@ namespace Backend.Hubs;
 [Authorize(Policy = "leadpulse")]
 public sealed class LeadPulseHub : Hub<ILeadPulseClient>
 {
-    public const string ProspectsGroup = "module:prospects";
-    public const string LiveFeedGroup = "module:live_feed";
-    public static string UserGroup(Guid userId) => $"user:{userId:D}";
+    public static string ProspectsGroup(Guid companyId) => $"company:{companyId:D}:module:prospects";
+    public static string LiveFeedGroup(Guid companyId) => $"company:{companyId:D}:module:live_feed";
+    public static string UserGroup(Guid companyId,Guid userId) => $"company:{companyId:D}:user:{userId:D}";
 
     public override async Task OnConnectedAsync()
     {
@@ -28,13 +28,21 @@ public sealed class LeadPulseHub : Hub<ILeadPulseClient>
             Context.Abort();
             return;
         }
+        if (!Guid.TryParse(user.FindFirstValue("tenant_company_id"),out var companyId))
+        {
+            Context.Abort();
+            return;
+        }
 
-        await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(userId));
+        await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(companyId,userId));
 
-        if (user.IsInRole("super_admin") || user.HasClaim("module", "prospects"))
-            await Groups.AddToGroupAsync(Context.ConnectionId, ProspectsGroup);
-        if (user.IsInRole("super_admin") || user.HasClaim("module", "live_feed"))
-            await Groups.AddToGroupAsync(Context.ConnectionId, LiveFeedGroup);
+        var companyWide = user.IsInRole("super_admin")
+            || user.HasClaim("tenant_role", "company_admin")
+            || user.HasClaim("tenant_role", "manager");
+        if (companyWide && user.HasClaim("tenant_permission", "prospects.read"))
+            await Groups.AddToGroupAsync(Context.ConnectionId, ProspectsGroup(companyId));
+        if (companyWide && user.HasClaim("tenant_permission", "live_feed.read"))
+            await Groups.AddToGroupAsync(Context.ConnectionId, LiveFeedGroup(companyId));
 
         await base.OnConnectedAsync();
     }

@@ -68,6 +68,7 @@ public sealed class LeadChatController(
     }
 
     [HttpGet("conversations")]
+    [Authorize(Policy = "lead_search.conversations.read")]
     [ProducesResponseType<IReadOnlyList<LeadChatConversationSummaryResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status502BadGateway)]
@@ -104,6 +105,7 @@ public sealed class LeadChatController(
     }
 
     [HttpPost("messages")]
+    [Authorize(Policy = "lead_search.jobs.create")]
     [ProducesResponseType<LeadChatMessageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -200,6 +202,7 @@ public sealed class LeadChatController(
     }
 
     [HttpGet("conversations/{conversationId:guid}")]
+    [Authorize(Policy = "lead_search.conversations.read")]
     [ProducesResponseType<LeadChatConversationRecoveryResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -306,6 +309,7 @@ public sealed class LeadChatController(
     }
 
     [HttpPost("jobs/{jobId:guid}/cancel")]
+    [Authorize(Policy = "lead_search.jobs.cancel")]
     [ProducesResponseType<LeadChatJobProgressResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

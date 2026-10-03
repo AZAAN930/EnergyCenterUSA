@@ -18,6 +18,8 @@ from ecusa_lead_engine.models.schedules import (
 
 SCHEDULE_ID = UUID("00000000-0000-0000-0000-000000000010")
 JOB_ID = UUID("00000000-0000-0000-0000-000000000020")
+COMPANY_ID = UUID("00000000-0000-0000-0000-000000000030")
+USER_ID = UUID("00000000-0000-0000-0000-000000000040")
 NOW = datetime(2026, 1, 5, 13, 0, tzinfo=UTC)
 
 
@@ -50,20 +52,26 @@ class FakeScheduleService:
         self.created = values
         return response_model()
 
-    async def list(self) -> list[ScheduleResponse]:
+    async def list(self, company_id: UUID) -> list[ScheduleResponse]:
+        assert company_id == COMPANY_ID
         return [response_model()]
 
-    async def get(self, schedule_id: UUID) -> ScheduleResponse:
+    async def get(self, schedule_id: UUID, company_id: UUID) -> ScheduleResponse:
         assert schedule_id == SCHEDULE_ID
+        assert company_id == COMPANY_ID
         return response_model()
 
-    async def update(self, schedule_id: UUID, values: ScheduleUpdate) -> ScheduleResponse:
+    async def update(
+        self, schedule_id: UUID, values: ScheduleUpdate, company_id: UUID
+    ) -> ScheduleResponse:
         assert schedule_id == SCHEDULE_ID
+        assert company_id == COMPANY_ID
         self.updated = values
         return response_model(enabled=False)
 
-    async def run_now(self, schedule_id: UUID) -> JobResponse:
+    async def run_now(self, schedule_id: UUID, company_id: UUID) -> JobResponse:
         assert schedule_id == SCHEDULE_ID
+        assert company_id == COMPANY_ID
         return JobResponse(
             job_id=JOB_ID,
             correlation_id="manual-run-correlation",
@@ -84,6 +92,8 @@ def override_schedule_service(app: FastAPI) -> FakeScheduleService:
 async def test_create_list_and_get_schedule_routes(app: FastAPI, client: AsyncClient) -> None:
     service = override_schedule_service(app)
     payload = {
+        "company_id": str(COMPANY_ID),
+        "user_id": str(USER_ID),
         "name": "Morning leads",
         "recurrence_type": "daily",
         "timezone": "America/New_York",
@@ -93,8 +103,8 @@ async def test_create_list_and_get_schedule_routes(app: FastAPI, client: AsyncCl
     }
 
     created = await client.post("/api/v1/schedules", json=payload)
-    listed = await client.get("/api/v1/schedules")
-    fetched = await client.get(f"/api/v1/schedules/{SCHEDULE_ID}")
+    listed = await client.get(f"/api/v1/schedules?company_id={COMPANY_ID}")
+    fetched = await client.get(f"/api/v1/schedules/{SCHEDULE_ID}?company_id={COMPANY_ID}")
 
     assert created.status_code == 201
     assert listed.status_code == fetched.status_code == 200
@@ -107,7 +117,7 @@ async def test_patch_disables_schedule(app: FastAPI, client: AsyncClient) -> Non
     service = override_schedule_service(app)
 
     response = await client.patch(
-        f"/api/v1/schedules/{SCHEDULE_ID}",
+        f"/api/v1/schedules/{SCHEDULE_ID}?company_id={COMPANY_ID}",
         json={"enabled": False},
     )
 
@@ -120,7 +130,7 @@ async def test_patch_disables_schedule(app: FastAPI, client: AsyncClient) -> Non
 async def test_run_now_returns_normal_job_response(app: FastAPI, client: AsyncClient) -> None:
     override_schedule_service(app)
 
-    response = await client.post(f"/api/v1/schedules/{SCHEDULE_ID}/run-now")
+    response = await client.post(f"/api/v1/schedules/{SCHEDULE_ID}/run-now?company_id={COMPANY_ID}")
 
     assert response.status_code == 201
     assert response.json()["job_id"] == str(JOB_ID)

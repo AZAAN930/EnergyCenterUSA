@@ -14,4 +14,12 @@ internal static class LeadEngineRequestIdentity
         enriched["user_id"] = userId;
         return JsonSerializer.SerializeToElement(enriched);
     }
+
+    public static JsonElement AddTenantIdentity(JsonElement payload,Guid companyId,Guid userId)
+    {
+        var enriched=JsonNode.Parse(payload.GetRawText())!.AsObject();
+        enriched["company_id"]=companyId;
+        enriched["user_id"]=userId;
+        return JsonSerializer.SerializeToElement(enriched);
+    }
 }

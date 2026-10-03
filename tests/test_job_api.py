@@ -12,6 +12,8 @@ from ecusa_lead_engine.models.persistence import JobStatus
 from ecusa_lead_engine.models.requests import RequestSource, ScrapeRequest
 
 JOB_ID = UUID("00000000-0000-0000-0000-000000000001")
+COMPANY_ID = UUID("00000000-0000-0000-0000-000000000002")
+USER_ID = UUID("00000000-0000-0000-0000-000000000003")
 
 
 class RecordingJobCreationService:
@@ -60,6 +62,8 @@ async def test_structured_job_endpoint_normalizes_and_persists(
     response = await client.post(
         "/api/v1/jobs",
         json={
+            "company_id": str(COMPANY_ID),
+            "user_id": str(USER_ID),
             "target_leads": 40,
             "zip_codes": [" 01234 ", "45001", "01234"],
             "business_types": [" restaurant "],
@@ -100,6 +104,8 @@ async def test_csv_bulk_endpoint_uses_shared_service(app: FastAPI, client: Async
     response = await client.post(
         "/api/v1/jobs/from-file",
         data={
+            "company_id": str(COMPANY_ID),
+            "user_id": str(USER_ID),
             "target_leads": "5",
             "business_types": ["restaurant"],
             "exclusions": ["large chains"],
@@ -120,7 +126,7 @@ async def test_bulk_endpoint_rejects_unsupported_upload(app: FastAPI, client: As
 
     response = await client.post(
         "/api/v1/jobs/from-file",
-        data={"target_leads": "5"},
+        data={"target_leads": "5", "company_id": str(COMPANY_ID), "user_id": str(USER_ID)},
         files={"file": ("zips.pdf", b"not a PDF", "application/pdf")},
     )
 
@@ -133,7 +139,7 @@ async def test_bulk_endpoint_rejects_invalid_zip(app: FastAPI, client: AsyncClie
 
     response = await client.post(
         "/api/v1/jobs/from-file",
-        data={"target_leads": "5"},
+        data={"target_leads": "5", "company_id": str(COMPANY_ID), "user_id": str(USER_ID)},
         files={"file": ("zips.csv", b"zip_code\n1234\n", "text/csv")},
     )
 
@@ -147,7 +153,7 @@ async def test_bulk_endpoint_enforces_upload_limit(app: FastAPI, client: AsyncCl
 
     response = await client.post(
         "/api/v1/jobs/from-file",
-        data={"target_leads": "5"},
+        data={"target_leads": "5", "company_id": str(COMPANY_ID), "user_id": str(USER_ID)},
         files={"file": ("zips.csv", b"1" * 1025, "text/csv")},
     )
 
@@ -169,7 +175,11 @@ async def test_natural_language_endpoint_uses_fake_parser(
 
     response = await client.post(
         "/api/v1/jobs/from-text",
-        json={"text": "I want 40 restaurants across 01234 and 45001"},
+        json={
+            "text": "I want 40 restaurants across 01234 and 45001",
+            "company_id": str(COMPANY_ID),
+            "user_id": str(USER_ID),
+        },
     )
 
     assert response.status_code == 201
@@ -185,7 +195,11 @@ async def test_natural_language_missing_fields_does_not_create_job(
 
     response = await client.post(
         "/api/v1/jobs/from-text",
-        json={"text": "Find restaurants in 01234"},
+        json={
+            "text": "Find restaurants in 01234",
+            "company_id": str(COMPANY_ID),
+            "user_id": str(USER_ID),
+        },
     )
 
     assert response.status_code == 422
@@ -201,7 +215,7 @@ async def test_natural_language_malformed_result_does_not_create_job(
 
     response = await client.post(
         "/api/v1/jobs/from-text",
-        json={"text": "Create something"},
+        json={"text": "Create something", "company_id": str(COMPANY_ID), "user_id": str(USER_ID)},
     )
 
     assert response.status_code == 422

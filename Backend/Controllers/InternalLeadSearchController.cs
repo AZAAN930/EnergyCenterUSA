@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.SqlClient;
+using Backend.Security;
 
 namespace Backend.Controllers;
 
@@ -13,6 +14,7 @@ namespace Backend.Controllers;
 [Route("api/internal/lead-search/jobs")]
 public sealed class InternalLeadSearchController(
     LeadChatOwnershipRepository ownershipRepository,
+    ITenantContextAccessor tenantAccessor,
     IHubContext<LeadPulseHub, ILeadPulseClient> hub,
     ILogger<InternalLeadSearchController> logger) : ControllerBase
 {
@@ -77,7 +79,7 @@ public sealed class InternalLeadSearchController(
                 request.ExhaustedZips,
                 request.FailureSummary);
             await hub.Clients
-                .Group(LeadPulseHub.UserGroup(ownerUserId.Value))
+                .Group(LeadPulseHub.UserGroup(tenantAccessor.RequireCurrent().CompanyId,ownerUserId.Value))
                 .LeadSearchJobProgress(progress);
             return Accepted();
         }

@@ -10,6 +10,7 @@ import { API_BASE_URL } from './api.config';
 import { AuthService } from './auth.service';
 import { ApiLiveFeedRecord } from './live-feed.service';
 import { ApiProspect } from './prospects.service';
+import { TenantContextService } from './tenant-context.service';
 
 export interface LeadPulseEvent<TRecord> {
   eventId: string;
@@ -86,12 +87,17 @@ export class LeadPulseService {
     this.seenEventQueue.length = 0;
     this.seenProspectQueue.length = 0;
     if (this.connection) await this.connection.stop();
+    this.connection = null;
     this.connectionState.set('disconnected');
   }
 
   private createConnection(): HubConnection {
+    const companyId = sessionStorage.getItem(TenantContextService.storageKey);
+    const hubUrl = companyId
+      ? `${this.hubUrl}?company_id=${encodeURIComponent(companyId)}`
+      : this.hubUrl;
     const connection = new HubConnectionBuilder()
-      .withUrl(this.hubUrl, {
+      .withUrl(hubUrl, {
         accessTokenFactory: () => this.auth.accessToken ?? '',
       })
       .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])

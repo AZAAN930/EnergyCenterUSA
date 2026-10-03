@@ -66,8 +66,10 @@ class AsyncCeleryWorkerRuntime:
         self._thread.start()
         self._submit(self._initialize()).result()
 
-    def execute(self, job_id: UUID) -> str:
-        return self._submit(self._execute(job_id)).result()
+    def execute(
+        self, job_id: UUID, company_id: UUID | None = None, owner_user_id: UUID | None = None
+    ) -> str:
+        return self._submit(self._execute(job_id, company_id, owner_user_id)).result()
 
     def fail_job(self, job_id: UUID) -> None:
         self._submit(self._fail_job(job_id)).result()
@@ -264,7 +266,9 @@ class AsyncCeleryWorkerRuntime:
             candidate_wake=None,
         )
 
-    async def _execute(self, job_id: UUID) -> str:
+    async def _execute(
+        self, job_id: UUID, company_id: UUID | None = None, owner_user_id: UUID | None = None
+    ) -> str:
         assert self._session_factory is not None
         assert self._coordinator is not None
         started = asyncio.get_running_loop().time()
@@ -279,6 +283,8 @@ class AsyncCeleryWorkerRuntime:
                 now=datetime.now(UTC),
                 lease_expires_at=datetime.now(UTC)
                 + timedelta(seconds=self._settings.job_worker_stale_after_seconds),
+                company_id=company_id,
+                owner_user_id=owner_user_id,
             )
         if job is None:
             return "not_claimed"
@@ -328,6 +334,8 @@ class AsyncCeleryWorkerRuntime:
         await self._release(job_id, delay_seconds=countdown or 0)
         published = await self._publisher.publish(
             job_id,
+            company_id=getattr(job, "company_id", None) or UUID(int=0),
+            owner_user_id=getattr(job, "owner_user_id", None) or UUID(int=0),
             correlation_id=job.correlation_id,
             countdown=countdown,
         )

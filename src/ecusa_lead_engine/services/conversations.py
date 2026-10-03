@@ -159,8 +159,10 @@ class ConversationService:
         self._llm_context_max_chars = llm_context_max_chars
         self._job_publisher = job_publisher
         self._now = now or (lambda: datetime.now(UTC))
+        self._company_id: UUID | None = None
 
     async def handle(self, request: ConversationMessageRequest) -> ConversationResponse:
+        self._company_id = request.company_id or UUID(int=0)
         if len(request.message) > self._message_max_length:
             raise ConversationProcessingError("conversation message exceeds the configured limit")
         conversation = await self._load_or_create(
@@ -283,14 +285,16 @@ class ConversationService:
     ):
         if conversation_id is not None:
             async with self._session_factory.begin() as session:
-                return await ConversationRepository(session).require(conversation_id)
+                return await ConversationRepository(session, self._company_id).require(
+                    conversation_id
+                )
         initial_id = uuid5(
             NAMESPACE_URL,
-            f"ecusa-lead-engine:conversation:{owner_user_id}:{client_message_id}",
+            f"ecusa-lead-engine:conversation:{self._company_id}:{owner_user_id}:{client_message_id}",
         )
         try:
             async with self._session_factory.begin() as session:
-                return await ConversationRepository(session).create(
+                return await ConversationRepository(session, self._company_id).create(
                     conversation_id=initial_id,
                     owner_user_id=owner_user_id,
                     expires_at=self._now().replace(tzinfo=None)
@@ -298,7 +302,7 @@ class ConversationService:
                 )
         except IntegrityError:
             async with self._session_factory.begin() as session:
-                return await ConversationRepository(session).require(initial_id)
+                return await ConversationRepository(session, self._company_id).require(initial_id)
 
     async def _apply_patch(
         self,
@@ -349,6 +353,7 @@ class ConversationService:
         pending: PendingConversationRequest,
     ) -> ConversationResponse:
         scrape_request = ScrapeRequest(
+            company_id=self._company_id,
             target_leads=pending.target_leads,
             zip_codes=pending.usable_zip_codes,
             business_types=pending.business_types,
@@ -360,7 +365,7 @@ class ConversationService:
             [*conversation.messages, ConversationMessage(role="user", content=request.message)]
         )
         async with self._session_factory.begin() as session:
-            repository = ConversationRepository(session)
+            repository = ConversationRepository(session, self._company_id)
             replay = ConversationRepository.replay(
                 await repository.require(conversation.id), request.client_message_id
             )
@@ -387,6 +392,7 @@ class ConversationService:
                 conversation.owner_user_id,
                 scrape_request.target_leads,
                 request.daily_prospect_limit,
+                self._company_id,
             )
             job = await JobCreationService(jobs).create(
                 scrape_request,
@@ -435,7 +441,7 @@ class ConversationService:
         replay: ConversationResponse,
     ) -> ConversationResponse:
         async with self._session_factory.begin() as session:
-            repository = ConversationRepository(session)
+            repository = ConversationRepository(session, self._company_id)
             current = await repository.require(conversation_id)
             existing = ConversationRepository.replay(current, client_message_id)
             if existing is not None:
@@ -601,12 +607,17 @@ class ConversationService:
             return None
         async with self._session_factory.begin() as session:
             job = await JobRepository(session).require(job_id)
-        return job if JobStatus(job.status) in {
-            JobStatus.COMPLETED,
-            JobStatus.PARTIALLY_COMPLETED,
-            JobStatus.FAILED,
-            JobStatus.CANCELLED,
-        } else None
+        return (
+            job
+            if JobStatus(job.status)
+            in {
+                JobStatus.COMPLETED,
+                JobStatus.PARTIALLY_COMPLETED,
+                JobStatus.FAILED,
+                JobStatus.CANCELLED,
+            }
+            else None
+        )
 
     @staticmethod
     def _finished_job_message(job) -> str:

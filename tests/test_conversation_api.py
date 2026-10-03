@@ -13,6 +13,8 @@ from ecusa_lead_engine.models.conversations import (
 )
 
 CONVERSATION_ID = UUID("00000000-0000-0000-0000-000000000111")
+COMPANY_ID = UUID("00000000-0000-0000-0000-000000000112")
+USER_ID = UUID("00000000-0000-0000-0000-000000000113")
 
 
 class Service:
@@ -36,7 +38,12 @@ async def test_message_endpoint_exposes_frontend_contract(
     app.dependency_overrides[get_conversation_service] = Service
     response = await client.post(
         "/api/v1/conversations/messages",
-        json={"client_message_id": "message-1", "message": "Restaurants in 43001"},
+        json={
+            "client_message_id": "message-1",
+            "message": "Restaurants in 43001",
+            "company_id": str(COMPANY_ID),
+            "user_id": str(USER_ID),
+        },
     )
     assert response.status_code == 200
     assert response.json() == {

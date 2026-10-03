@@ -30,6 +30,7 @@ public sealed class AuthController(AuthRepository repository, JwtTokenService to
 
     [HttpGet("me")]
     [Authorize]
+    [TenantNeutral]
     public ActionResult<UserResponse> Me()
     {
         var idValue = User.FindFirstValue(JwtRegisteredClaimNames.Sub)
@@ -53,6 +54,7 @@ public sealed class AuthController(AuthRepository repository, JwtTokenService to
 
     [HttpPost("change-password")]
     [Authorize]
+    [TenantNeutral]
     [ProducesResponseType<LoginResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

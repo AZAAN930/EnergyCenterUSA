@@ -19,8 +19,9 @@ from ecusa_lead_engine.repositories.errors import RecordNotFoundError
 
 
 class ConversationRepository:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, company_id: UUID | None = None) -> None:
         self._session = session
+        self._company_id = company_id
 
     async def create(
         self,
@@ -31,6 +32,7 @@ class ConversationRepository:
     ) -> Conversation:
         conversation = Conversation(
             id=conversation_id,
+            company_id=self._company_id or UUID(int=0),
             owner_user_id=owner_user_id,
             status=ConversationStatus.COLLECTING.value,
             pending_request=PendingConversationRequest(),
@@ -52,6 +54,8 @@ class ConversationRepository:
             .where(Conversation.id == conversation_id)
             .execution_options(populate_existing=True)
         )
+        if self._company_id is not None:
+            statement = statement.where(Conversation.company_id == self._company_id)
         return (await self._session.scalars(statement)).one_or_none()
 
     async def require(self, conversation_id: UUID) -> Conversation:
@@ -67,6 +71,8 @@ class ConversationRepository:
             .order_by(Conversation.updated_at.desc())
             .limit(limit)
         )
+        if self._company_id is not None:
+            statement = statement.where(Conversation.company_id == self._company_id)
         return list((await self._session.scalars(statement)).all())
 
     @staticmethod
@@ -92,6 +98,11 @@ class ConversationRepository:
             update(Conversation)
             .where(
                 Conversation.id == conversation_id,
+                *(
+                    [Conversation.company_id == self._company_id]
+                    if self._company_id is not None
+                    else []
+                ),
                 Conversation.version == expected_version,
             )
             .values(
@@ -118,7 +129,14 @@ class ConversationRepository:
     ) -> None:
         await self._session.execute(
             update(Conversation)
-            .where(Conversation.id == conversation_id)
+            .where(
+                Conversation.id == conversation_id,
+                *(
+                    [Conversation.company_id == self._company_id]
+                    if self._company_id is not None
+                    else []
+                ),
+            )
             .values(
                 status=ConversationStatus.JOB_CREATED.value,
                 job_id=job_id,

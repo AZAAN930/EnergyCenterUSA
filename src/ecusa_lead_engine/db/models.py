@@ -66,7 +66,9 @@ class Job(Base):
         ),
         CheckConstraint(f"status IN ({enum_values(JobStatus)})", name="job_status_values"),
         Index("ix_jobs_status_updated_at", "status", "updated_at"),
-        Index("ix_jobs_owner_status", "owner_user_id", "status", "created_at"),
+        Index(
+            "ix_jobs_company_owner_status", "company_id", "owner_user_id", "status", "created_at"
+        ),
         {"schema": SCRAPER_SCHEMA},
     )
 
@@ -76,6 +78,7 @@ class Job(Base):
         default=uuid4,
         server_default=text("NEWSEQUENTIALID()"),
     )
+    company_id: Mapped[UUID] = mapped_column(UNIQUEIDENTIFIER, nullable=False)
     correlation_id: Mapped[str] = mapped_column(NVARCHAR(100), unique=True, nullable=False)
     owner_user_id: Mapped[UUID] = mapped_column(
         UNIQUEIDENTIFIER,
@@ -157,7 +160,7 @@ class Conversation(Base):
             name="created_requires_job",
         ),
         Index("ix_conversations_status_expires", "status", "expires_at"),
-        Index("ix_conversations_owner", "owner_user_id", "updated_at"),
+        Index("ix_conversations_company_owner", "company_id", "owner_user_id", "updated_at"),
         {"schema": SCRAPER_SCHEMA},
     )
 
@@ -167,6 +170,7 @@ class Conversation(Base):
         default=uuid4,
         server_default=text("NEWSEQUENTIALID()"),
     )
+    company_id: Mapped[UUID] = mapped_column(UNIQUEIDENTIFIER, nullable=False)
     owner_user_id: Mapped[UUID] = mapped_column(
         UNIQUEIDENTIFIER,
         nullable=False,
@@ -266,8 +270,8 @@ class Candidate(Base):
             name="accepted_email_verified",
         ),
         CheckConstraint("zip_code LIKE '[0-9][0-9][0-9][0-9][0-9]'", name="zip_code_five_digits"),
-        Index("ix_candidates_job_id", "job_id"),
-        Index("ix_candidates_job_processing", "job_id", "processing_state"),
+        Index("ix_candidates_company_owner_job", "company_id", "owner_user_id", "job_id"),
+        Index("ix_candidates_company_job_processing", "company_id", "job_id", "processing_state"),
         Index(
             "uq_candidates_job_provider_place",
             "job_id",
@@ -277,26 +281,30 @@ class Candidate(Base):
             mssql_where=text("provider_place_id IS NOT NULL"),
         ),
         Index(
-            "uq_candidates_reserved_email",
+            "uq_candidates_company_reserved_email",
+            "company_id",
             "normalized_email",
             unique=True,
             mssql_where=text("normalized_email IS NOT NULL AND reservation_state = 'reserved'"),
         ),
         Index(
-            "uq_candidates_reserved_phone",
+            "uq_candidates_company_reserved_phone",
+            "company_id",
             "normalized_phone",
             unique=True,
             mssql_where=text("normalized_phone IS NOT NULL AND reservation_state = 'reserved'"),
         ),
         Index(
-            "uq_candidates_reserved_business_identity",
+            "uq_candidates_company_reserved_business_identity",
+            "company_id",
             "normalized_business_name",
             "normalized_address",
             unique=True,
             mssql_where=text("reservation_state = 'reserved'"),
         ),
         Index(
-            "uq_candidates_delivery_idempotency_key",
+            "uq_candidates_company_delivery_idempotency_key",
+            "company_id",
             "delivery_idempotency_key",
             unique=True,
             mssql_where=text("delivery_idempotency_key IS NOT NULL"),
@@ -321,6 +329,8 @@ class Candidate(Base):
         default=uuid4,
         server_default=text("NEWSEQUENTIALID()"),
     )
+    company_id: Mapped[UUID] = mapped_column(UNIQUEIDENTIFIER, nullable=False)
+    owner_user_id: Mapped[UUID] = mapped_column(UNIQUEIDENTIFIER, nullable=False)
     job_id: Mapped[UUID] = mapped_column(UNIQUEIDENTIFIER, nullable=False)
     discovery_provider: Mapped[str] = mapped_column(NVARCHAR(50), nullable=False)
     provider_place_id: Mapped[str | None] = mapped_column(NVARCHAR(255))
@@ -423,7 +433,7 @@ class Schedule(Base):
             ondelete="NO ACTION",
         ),
         Index("ix_schedules_due", "enabled", "next_run_at"),
-        Index("ix_schedules_owner", "owner_user_id", "created_at"),
+        Index("ix_schedules_company_owner", "company_id", "owner_user_id", "created_at"),
         {"schema": SCRAPER_SCHEMA},
     )
 
@@ -433,6 +443,7 @@ class Schedule(Base):
         default=uuid4,
         server_default=text("NEWSEQUENTIALID()"),
     )
+    company_id: Mapped[UUID] = mapped_column(UNIQUEIDENTIFIER, nullable=False)
     owner_user_id: Mapped[UUID] = mapped_column(
         UNIQUEIDENTIFIER,
         nullable=False,

@@ -75,6 +75,8 @@ public sealed record LeadChatQuotaResponse(
     int? Remaining);
 
 internal sealed record LeadEngineMessageRequest(
+    [property: JsonPropertyName("company_id")]
+    Guid CompanyId,
     [property: JsonPropertyName("conversation_id")]
     Guid? ConversationId,
     [property: JsonPropertyName("client_message_id")]

@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 from typing import ClassVar
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -50,6 +50,7 @@ class Lookup:
     async def lookup_email_matches(self, emails, **context):
         self.calls.append(list(emails))
         assert context == {
+            "company_id": UUID(int=0),
             "job_id": Repository.candidate.job_id,
             "candidate_id": Repository.candidate.id,
             "zip_code": "",

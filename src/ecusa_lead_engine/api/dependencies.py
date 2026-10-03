@@ -1,6 +1,7 @@
 """FastAPI dependencies for database-backed Phase 3 services."""
 
 from collections.abc import AsyncIterator
+from uuid import UUID
 
 from fastapi import HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -107,6 +108,7 @@ def get_conversation_service(request: Request) -> ConversationService:
 
 async def get_conversation_read_service(
     request: Request,
+    company_id: UUID,
 ) -> AsyncIterator[ConversationReadService]:
     """Provide recovery reads without requiring parser or postal services."""
     session_factory: async_sessionmaker[AsyncSession] | None = getattr(
@@ -119,7 +121,7 @@ async def get_conversation_read_service(
         )
     async with session_factory() as session:
         yield ConversationReadService(
-            ConversationRepository(session),
+            ConversationRepository(session,company_id),
             history_limit=request.app.state.settings.conversation_history_limit,
         )
 

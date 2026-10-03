@@ -1,9 +1,10 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
+using Backend.Security;
 
 namespace Backend.Data;
 
-public sealed class LeadChatOwnershipRepository(SqlConnectionFactory factory)
+public sealed class LeadChatOwnershipRepository(SqlConnectionFactory factory, ITenantContextAccessor tenantAccessor)
 {
     private const string ConversationResourceType = "conversation";
     private const string JobResourceType = "job";
@@ -39,7 +40,7 @@ public sealed class LeadChatOwnershipRepository(SqlConnectionFactory factory)
         const string sql = """
             SELECT owner_user_id
             FROM app_config.lead_chat_resource_owners
-            WHERE resource_type = @resource_type AND resource_id = @resource_id;
+            WHERE company_id=@company_id AND resource_type = @resource_type AND resource_id = @resource_id;
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -59,11 +60,11 @@ public sealed class LeadChatOwnershipRepository(SqlConnectionFactory factory)
         const string selectSql = """
             SELECT owner_user_id
             FROM app_config.lead_chat_resource_owners WITH (UPDLOCK, HOLDLOCK)
-            WHERE resource_type = @resource_type AND resource_id = @resource_id;
+            WHERE company_id=@company_id AND resource_type = @resource_type AND resource_id = @resource_id;
             """;
         const string insertSql = """
-            INSERT INTO app_config.lead_chat_resource_owners(resource_type, resource_id, owner_user_id)
-            VALUES(@resource_type, @resource_id, @owner_user_id);
+            INSERT INTO app_config.lead_chat_resource_owners(company_id,resource_type, resource_id, owner_user_id)
+            VALUES(@company_id,@resource_type, @resource_id, @owner_user_id);
             """;
 
         await using var connection = factory.CreateConnection();
@@ -98,7 +99,7 @@ public sealed class LeadChatOwnershipRepository(SqlConnectionFactory factory)
             SELECT CASE WHEN EXISTS (
                 SELECT 1
                 FROM app_config.lead_chat_resource_owners
-                WHERE resource_type = @resource_type
+                WHERE company_id=@company_id AND resource_type = @resource_type
                   AND resource_id = @resource_id
                   AND owner_user_id = @owner_user_id
             ) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END;
@@ -112,11 +113,12 @@ public sealed class LeadChatOwnershipRepository(SqlConnectionFactory factory)
         return (bool)(await command.ExecuteScalarAsync(cancellationToken) ?? false);
     }
 
-    private static void AddResourceParameters(
+    private void AddResourceParameters(
         SqlCommand command,
         string resourceType,
         Guid resourceId)
     {
+        command.Parameters.AddWithValue("@company_id",tenantAccessor.RequireCurrent().CompanyId);
         command.Parameters.AddWithValue("@resource_type", resourceType);
         command.Parameters.AddWithValue("@resource_id", resourceId);
     }

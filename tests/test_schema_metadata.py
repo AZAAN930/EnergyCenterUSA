@@ -25,9 +25,9 @@ def test_candidate_duplicate_indexes_match_policy() -> None:
     indexes = {index.name: index for index in Candidate.__table__.indexes}
 
     assert indexes["uq_candidates_job_provider_place"].unique
-    assert indexes["uq_candidates_reserved_email"].unique
-    assert indexes["uq_candidates_reserved_phone"].unique
-    assert indexes["uq_candidates_reserved_business_identity"].unique
+    assert indexes["uq_candidates_company_reserved_email"].unique
+    assert indexes["uq_candidates_company_reserved_phone"].unique
+    assert indexes["uq_candidates_company_reserved_business_identity"].unique
     assert not any(
         index.unique and [column.name for column in index.columns] == ["domain"]
         for index in indexes.values()
@@ -135,6 +135,8 @@ def test_expected_schema_revisions_and_tables_are_present() -> None:
         "20260909_0005_add_google_places_usage.py",
         "20260909_0006_add_address_validation_usage.py",
         "20260914_0007_add_job_leases.py",
+        "20261003_0008_tenant_scope_scraper_data.py",
+        "20261003_0009_enforce_scraper_tenant_identity.py",
     ]
     assert set(Base.metadata.tables) == {
         "lead_scraper.jobs",

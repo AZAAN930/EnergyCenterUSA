@@ -26,7 +26,8 @@ public sealed class InternalProspectDuplicatesControllerTests
     {
         var repository = new ProspectsRepository(
             new SqlConnectionFactory("Server=unused"),
-            NullLogger<ProspectsRepository>.Instance);
+            NullLogger<ProspectsRepository>.Instance,
+            new TestTenantContext(Guid.NewGuid()));
         var controller = new InternalProspectDuplicatesController(repository);
         var request = new ProspectDuplicateLookupRequest(
             Enumerable.Repeat("sales@example.com", InternalProspectDuplicatesController.MaximumBatchSize + 1).ToArray());

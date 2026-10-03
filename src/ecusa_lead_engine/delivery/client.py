@@ -66,6 +66,7 @@ class DotNetProspectClient:
         self,
         payload: Mapping[str, JsonValue],
         idempotency_key: UUID,
+        company_id: UUID | None = None,
     ) -> DeliveryAttemptResult:
         response: httpx.Response | None = None
         for auth_attempt in range(2):
@@ -77,6 +78,7 @@ class DotNetProspectClient:
                     headers={
                         "Authorization": f"Bearer {token}",
                         "Idempotency-Key": str(idempotency_key),
+                        **({"X-Company-Id":str(company_id)} if company_id is not None else {}),
                     },
                 )
             except AuthenticationError as exc:

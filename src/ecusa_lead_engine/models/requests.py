@@ -43,6 +43,7 @@ class ScrapeRequest(BaseModel):
     """Canonical request accepted by the future Job Coordinator."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    company_id: UUID | None = None
     zip_codes: list[ZipCode] = Field(min_length=1)
     target_leads: int = Field(gt=0)
     business_types: list[RequestListItem] = Field(default_factory=list)

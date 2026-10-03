@@ -8,6 +8,7 @@ using Backend.Security;
 using Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace Backend.Controllers;
 
@@ -19,10 +20,12 @@ public sealed class BackgroundServicesController(
     DndEmailsRepository dndEmails,
     BackgroundWebhookDispatcher dispatcher,
     IConfiguration configuration,
+    ITenantContextAccessor tenantAccessor,
+    IDataProtectionProvider dataProtection,
     ILogger<BackgroundServicesController> logger) : ControllerBase
 {
     [HttpGet]
-    [Authorize(Roles = "super_admin")]
+    [Authorize(Policy = "integrations.read")]
     [ProducesResponseType<BackgroundServicesConfigurationResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -31,6 +34,7 @@ public sealed class BackgroundServicesController(
         Ok(await repository.GetConfigurationAsync(cancellationToken));
 
     [HttpPut]
+    [Authorize(Policy = "integrations.manage")]
     [Authorize(Roles = "super_admin")]
     [ProducesResponseType<BackgroundServicesConfigurationResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -58,7 +62,7 @@ public sealed class BackgroundServicesController(
     }
 
     [HttpPost("scraper/dispatch")]
-    [Authorize(Policy = "module:scraper")]
+    [Authorize(Policy = "integrations.dispatch")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status502BadGateway)]
     [ProducesResponseType(StatusCodes.Status504GatewayTimeout)]
@@ -68,7 +72,7 @@ public sealed class BackgroundServicesController(
         CancellationToken cancellationToken)
     {
         if (!TryCurrentUserId(out var userId)) return Unauthorized();
-        var trustedPayload = LeadEngineRequestIdentity.AddAuthenticatedUserId(payload, userId);
+        var trustedPayload = LeadEngineRequestIdentity.AddTenantIdentity(payload,tenantAccessor.RequireCurrent().CompanyId,userId);
         return await Dispatch(
             BackgroundServicesRepository.ScraperCode,
             trustedPayload,
@@ -76,7 +80,7 @@ public sealed class BackgroundServicesController(
     }
 
     [HttpPost("send-email/dispatch")]
-    [Authorize(Policy = "module:prospects")]
+    [Authorize(Policy = "integrations.dispatch")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status502BadGateway)]
     [ProducesResponseType(StatusCodes.Status504GatewayTimeout)]
@@ -88,8 +92,12 @@ public sealed class BackgroundServicesController(
         if(payload.ValueKind!=JsonValueKind.Object||!payload.TryGetProperty("email",out var emailValue)||string.IsNullOrWhiteSpace(emailValue.GetString()))return BadRequest(new{message="A recipient email is required."});
         if(await dndEmails.IsSuppressedAsync(emailValue.GetString()!,cancellationToken))return Conflict(new{message="This recipient has unsubscribed and is blocked from marketing emails."});
         var enriched=JsonNode.Parse(payload.GetRawText())!.AsObject();
+        var tenant=tenantAccessor.RequireCurrent();
+        enriched["company_id"]=tenant.CompanyId;
+        enriched["user_id"]=tenant.UserId;
         var portalBase=(configuration["Unsubscribe:PublicBaseUrl"]??"https://unsubscribe.ecusa.scalecarepros.com").TrimEnd('/');
-        enriched["unsubscribeUrl"]=$"{portalBase}/";
+        var companyToken=dataProtection.CreateProtector("ECUSA.Unsubscribe.Company.v1").Protect(tenant.CompanyId.ToString("D"));
+        enriched["unsubscribeUrl"]=$"{portalBase}/?tenant={Uri.EscapeDataString(companyToken)}";
         using var document=JsonDocument.Parse(enriched.ToJsonString());
         return await Dispatch(BackgroundServicesRepository.SendEmailCode,document.RootElement.Clone(),cancellationToken);
     }

@@ -57,6 +57,8 @@ async def post_conversation_message(
     message: ConversationMessageRequest,
     service: Annotated[ConversationService, Depends(get_conversation_service)],
 ) -> ConversationResponse:
+    if message.company_id is None or message.user_id is None:
+        raise HTTPException(status_code=422,detail="company_id and user_id are required")
     try:
         return await service.handle(message)
     except RecordNotFoundError as exc:

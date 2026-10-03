@@ -33,6 +33,7 @@ class DuplicateLookup(Protocol):
         job_id: UUID | None = None,
         candidate_id: UUID | None = None,
         zip_code: str = "",
+        company_id: UUID | None = None,
     ) -> AuthoritativeEmailLookup: ...
 
 
@@ -253,6 +254,7 @@ class EmailVerificationService:
         async with self._session_factory.begin() as session:
             repository = CandidateRepository(session)
             candidate = await repository.require(candidate_id)
+            company_id = getattr(candidate, "company_id", None) or UUID(int=0)
             if job_id is None:
                 job_id = candidate.job_id
             if not zip_code:
@@ -293,6 +295,7 @@ class EmailVerificationService:
                 job_id=job_id,
                 candidate_id=candidate_id,
                 zip_code=zip_code,
+                company_id=company_id,
             )
             authoritative_duplicate_checked = True
         existing_in_dotnet = verified.normalized_email in authoritative_matches.existing_emails

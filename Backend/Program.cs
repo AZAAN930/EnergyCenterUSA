@@ -27,10 +27,14 @@ builder.Services.AddScoped<DndEmailsRepository>();
 builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddScoped<ActivityLogsRepository>();
 builder.Services.AddScoped<WorkspaceUsersRepository>();
+builder.Services.AddScoped<TenantAdministrationRepository>();
 builder.Services.AddScoped<IUserDailyProspectLimitReader>(services =>
     services.GetRequiredService<WorkspaceUsersRepository>());
 builder.Services.AddScoped<BackgroundServicesRepository>();
 builder.Services.AddScoped<LeadChatOwnershipRepository>();
+builder.Services.AddScoped<ITenantAccessReader, TenantAccessRepository>();
+builder.Services.AddScoped<ITenantContextResolver, TenantContextResolver>();
+builder.Services.AddScoped<ITenantContextAccessor, TenantContextAccessor>();
 builder.Services.AddScoped<BackgroundWebhookDispatcher>();
 builder.Services.AddScoped<LeadChatServiceClient>();
 builder.Services.AddHttpClient("background-webhooks", client =>
@@ -44,9 +48,9 @@ builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
+  options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+  options.KnownIPNetworks.Clear();
+  options.KnownProxies.Clear();
 });
 builder.Services.AddOpenApi(options =>
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>());
@@ -57,85 +61,117 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => poli
     .AllowCredentials()));
 builder.Services.AddRateLimiter(options =>
 {
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 10,
+  options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+  options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+      RateLimitPartition.GetFixedWindowLimiter(
+          context.User.FindFirst("tenant_company_id")?.Value is { } companyId
+              ? $"{companyId}:{context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value}"
+              : context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+          _ => new FixedWindowRateLimiterOptions
+          {
+            PermitLimit = 600,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
-        }));
-    options.AddPolicy("public-unsubscribe", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 5,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0
-        }));
+          }));
+  options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
+      context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+      _ => new FixedWindowRateLimiterOptions
+      {
+        PermitLimit = 10,
+        Window = TimeSpan.FromMinutes(1),
+        QueueLimit = 0
+      }));
+  options.AddPolicy("public-unsubscribe", context => RateLimitPartition.GetFixedWindowLimiter(
+      context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+      _ => new FixedWindowRateLimiterOptions
+      {
+        PermitLimit = 5,
+        Window = TimeSpan.FromMinutes(1),
+        QueueLimit = 0
+      }));
 });
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.TokenValidationParameters = new TokenValidationParameters
+      options.TokenValidationParameters = new TokenValidationParameters
+      {
+        ValidateIssuer = true,
+        ValidIssuer = jwtIssuer,
+        ValidateAudience = true,
+        ValidAudience = jwtAudience,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+        ValidateLifetime = true,
+        RequireExpirationTime = false,
+        ClockSkew = TimeSpan.FromSeconds(30)
+      };
+      options.Events = new JwtBearerEvents
+      {
+        OnMessageReceived = context =>
         {
-            ValidateIssuer = true,
-            ValidIssuer = jwtIssuer,
-            ValidateAudience = true,
-            ValidAudience = jwtAudience,
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
-            ValidateLifetime = true,
-            RequireExpirationTime = false,
-            ClockSkew = TimeSpan.FromSeconds(30)
-        };
-        options.Events = new JwtBearerEvents
-        {
-            OnMessageReceived = context =>
-            {
-                var accessToken = context.Request.Query["access_token"];
-                if (!string.IsNullOrEmpty(accessToken)
-                    && context.HttpContext.Request.Path.StartsWithSegments("/hubs/leads"))
-                    context.Token = accessToken;
-                return Task.CompletedTask;
-            }
-        };
+          var accessToken = context.Request.Query["access_token"];
+          if (!string.IsNullOrEmpty(accessToken)
+                  && context.HttpContext.Request.Path.StartsWithSegments("/hubs/leads"))
+            context.Token = accessToken;
+          return Task.CompletedTask;
+        }
+      };
     });
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy("active-session", policy => policy.RequireAssertion(context =>
-        !string.Equals(
-            context.User.FindFirst("must_change_password")?.Value,
-            "true",
-            StringComparison.OrdinalIgnoreCase)));
-    options.AddPolicy("leadpulse", policy => policy.RequireAssertion(context =>
+  options.AddPolicy("active-session", policy => policy.RequireAssertion(context =>
+      !string.Equals(
+          context.User.FindFirst("must_change_password")?.Value,
+          "true",
+          StringComparison.OrdinalIgnoreCase)));
+  options.AddPolicy("leadpulse", policy => policy.RequireAssertion(context =>
+      !string.Equals(
+          context.User.FindFirst("must_change_password")?.Value,
+          "true",
+          StringComparison.OrdinalIgnoreCase)
+      && (context.User.IsInRole("super_admin")
+          || context.User.HasClaim("tenant_permission", "prospects.read")
+          || context.User.HasClaim("tenant_permission", "live_feed.read")
+          || context.User.HasClaim("tenant_permission", "lead_search.jobs.read"))));
+  var modulePermissions = new Dictionary<string, string>
+  {
+    ["live_feed"] = "live_feed.read",
+    ["prospects"] = "prospects.read",
+    ["offers"] = "offers.read",
+    ["offer_approvals"] = "offers.approve",
+    ["scraper"] = "lead_search.jobs.read",
+    ["activity_logs"] = "activity_logs.read",
+    ["settings"] = "company.settings.read"
+  };
+  foreach (var (module, permission) in modulePermissions)
+  {
+    options.AddPolicy($"module:{module}", policy => policy.RequireAssertion(context =>
         !string.Equals(
             context.User.FindFirst("must_change_password")?.Value,
             "true",
             StringComparison.OrdinalIgnoreCase)
-        && (context.User.IsInRole("super_admin")
-            || context.User.HasClaim("module", "prospects")
-            || context.User.HasClaim("module", "live_feed")
-            || context.User.HasClaim("module", "scraper"))));
-    foreach (var module in new[] { "live_feed", "prospects", "offers", "offer_approvals", "scraper", "activity_logs", "settings" })
-    {
-        options.AddPolicy($"module:{module}", policy => policy.RequireAssertion(context =>
-            !string.Equals(
-                context.User.FindFirst("must_change_password")?.Value,
-                "true",
-                StringComparison.OrdinalIgnoreCase)
-            && (context.User.IsInRole("super_admin") || context.User.HasClaim("module", module))));
-    }
+        && (context.User.IsInRole("super_admin") || context.User.HasClaim("tenant_permission", permission))));
+  }
+  foreach (var permission in new[]
+  {
+        "members.manage","prospects.create","prospects.update","suppression.read",
+        "live_feed.update","offers.create","offers.update","offers.delete","offers.activate",
+        "lead_search.conversations.read","lead_search.jobs.create","lead_search.jobs.cancel","integrations.read",
+        "integrations.manage","integrations.dispatch"
+    })
+    options.AddPolicy(permission, policy => policy.RequireAssertion(context =>
+        !string.Equals(context.User.FindFirst("must_change_password")?.Value, "true", StringComparison.OrdinalIgnoreCase)
+        && (context.User.IsInRole("super_admin") || context.User.HasClaim("tenant_permission", permission))));
 });
 
 var app = builder.Build();
 
 app.UseForwardedHeaders();
 app.UseCors("Frontend");
-app.UseRateLimiter();
 app.UseStaticFiles();
 app.UseAuthentication();
+app.UseMiddleware<TenantContextMiddleware>();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<LeadPulseHub>("/hubs/leads");

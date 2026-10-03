@@ -37,6 +37,7 @@ public sealed class ActivityLogsController(ActivityLogsRepository repository) : 
         [FromQuery] string? source = null,
         [FromQuery] string? eventType = null,
         [FromQuery] string? search = null,
+        [FromQuery] Guid? ownerUserId = null,
         CancellationToken cancellationToken = default)
     {
         if (page < 1) return BadRequest(new { message = "Page must be at least 1." });
@@ -54,12 +55,12 @@ public sealed class ActivityLogsController(ActivityLogsRepository repository) : 
             return BadRequest(new { message = "Search cannot exceed 200 characters." });
 
         var result = await repository.GetPageAsync(
-            page, pageSize, source, eventType, search, cancellationToken);
+            page, pageSize, source, eventType, search, ownerUserId, cancellationToken);
         return Ok(new ActivityLogsPageResponse(result.Items, result.TotalCount, page, pageSize));
     }
 
     [HttpPost("scraper-run")]
-    [Authorize(Policy = "module:scraper")]
+    [Authorize(Policy = "lead_search.jobs.create")]
     [ProducesResponseType<ActivityLogResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

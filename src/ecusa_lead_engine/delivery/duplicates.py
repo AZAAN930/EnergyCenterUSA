@@ -85,6 +85,7 @@ class DotNetProspectDuplicateClient:
         job_id: UUID | None = None,
         candidate_id: UUID | None = None,
         zip_code: str = "",
+        company_id: UUID | None = None,
     ) -> frozenset[str]:
         """Retain the original safe API while treating either block as existing."""
         matches = await self.lookup_email_matches(
@@ -92,6 +93,7 @@ class DotNetProspectDuplicateClient:
             job_id=job_id,
             candidate_id=candidate_id,
             zip_code=zip_code,
+            company_id=company_id,
         )
         return matches.existing_emails | matches.suppressed_emails
 
@@ -102,6 +104,7 @@ class DotNetProspectDuplicateClient:
         job_id: UUID | None = None,
         candidate_id: UUID | None = None,
         zip_code: str = "",
+        company_id: UUID | None = None,
     ) -> AuthoritativeEmailLookup:
         requested = tuple(dict.fromkeys(emails))
         if not requested:
@@ -124,7 +127,10 @@ class DotNetProspectDuplicateClient:
                 response = await self._client.post(
                     self._endpoint,
                     json={"emails": list(requested)},
-                    headers={"Authorization": f"Bearer {token}"},
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        **({"X-Company-Id": str(company_id)} if company_id is not None else {}),
+                    },
                 )
                 if response.status_code != 401 or auth_attempt == 1:
                     break

@@ -61,6 +61,7 @@ Thumbs.db
 *.md
 !docs/
 !docs/dotnet_duplicate_contract.md
+!docs/tenancy-phase-1-inventory.md
 
 # Python caches, environments, and build output
 __pycache__/

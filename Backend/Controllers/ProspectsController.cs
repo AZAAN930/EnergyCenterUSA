@@ -12,6 +12,7 @@ namespace Backend.Controllers;
 public sealed class ProspectsController(ProspectsRepository repository) : ControllerBase
 {
     [HttpPost]
+    [Authorize(Policy = "prospects.create")]
     [ProducesResponseType<ProspectResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProspectResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -119,6 +120,7 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
         [FromQuery] DateOnly? createdTo = null,
         [FromQuery] DateOnly? updatedFrom = null,
         [FromQuery] DateOnly? updatedTo = null,
+        [FromQuery] Guid? ownerUserId = null,
         CancellationToken cancellationToken = default)
     {
         if (page < 1) return BadRequest(new { message = "Page must be at least 1." });
@@ -147,18 +149,20 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
             return BadRequest(new { message = "Search cannot exceed 200 characters." });
         }
         if (!string.IsNullOrEmpty(normalizedSearch)
-            && normalizedSearchField is not ("id" or "name" or "zipcode" or "email"))
-            return BadRequest(new { message = "Search field must be id, name, zipcode, or email." });
+            && normalizedSearchField is not ("all" or "id" or "name" or "zipcode" or "email"))
+            return BadRequest(new { message = "Search field must be all, id, name, zipcode, or email." });
 
         var result = await repository.GetPageAsync(
             page, pageSize, status, type,
             normalizedSearchField, normalizedSearch,
             createdFrom, createdTo, updatedFrom, updatedTo,
+            ownerUserId,
             cancellationToken);
         return Ok(new ProspectsPageResponse(result.Items, result.TotalCount, page, pageSize));
     }
 
     [HttpPatch("{id:long}/status")]
+    [Authorize(Policy = "prospects.update")]
     [ProducesResponseType<ProspectResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -172,6 +176,8 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
         var status = request.Status?.Trim();
         if (string.IsNullOrEmpty(status))
             return BadRequest(new { message = "Status cannot be empty." });
+        if (status is not ("Queued" or "Email Sent" or "Email Opened"))
+            return BadRequest(new { message = "Status must be Queued, Email Sent, or Email Opened." });
 
         var prospect = await repository.UpdateStatusAsync(id, status, CurrentActor(), cancellationToken);
         return prospect is null
@@ -180,6 +186,7 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
     }
 
     [HttpPatch("{id:long}/email-content")]
+    [Authorize(Policy = "prospects.update")]
     [ProducesResponseType<ProspectEmailContentResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

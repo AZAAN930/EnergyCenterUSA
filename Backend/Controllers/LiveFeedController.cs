@@ -7,9 +7,11 @@ using Microsoft.AspNetCore.Mvc;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize(Policy = "module:live_feed")]
+[Authorize(Policy = "module:prospects")]
 [Route("api/live-feed")]
-public sealed class LiveFeedController(LiveFeedRepository repository) : ControllerBase
+public sealed class LiveFeedController(
+    LiveFeedRepository repository,
+    ProspectsRepository prospectsRepository) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<LiveFeedPageResponse>(StatusCodes.Status200OK)]
@@ -26,6 +28,7 @@ public sealed class LiveFeedController(LiveFeedRepository repository) : Controll
         [FromQuery] DateOnly? openedTo = null,
         [FromQuery] DateOnly? createdFrom = null,
         [FromQuery] DateOnly? createdTo = null,
+        [FromQuery] Guid? ownerUserId = null,
         CancellationToken cancellationToken = default)
     {
         if (page < 1)
@@ -56,12 +59,14 @@ public sealed class LiveFeedController(LiveFeedRepository repository) : Controll
             openedTo,
             createdFrom,
             createdTo,
+            ownerUserId,
             cancellationToken);
 
         return Ok(new LiveFeedPageResponse(result.Items, result.TotalCount, page, pageSize));
     }
 
     [HttpPost("{id:long}")]
+    [Authorize(Policy = "prospects.update")]
     [ProducesResponseType<LiveFeedResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -78,6 +83,8 @@ public sealed class LiveFeedController(LiveFeedRepository repository) : Controll
             ?? User.FindFirstValue(ClaimTypes.Email)
             ?? "Authenticated user";
         var liveFeedRecord = await repository.RecordEmailOpenedAsync(id, actor, cancellationToken);
+        if (liveFeedRecord is not null)
+            await prospectsRepository.UpdateStatusAsync(id, "Email Opened", actor, cancellationToken);
         return liveFeedRecord is null
             ? NotFound(new { message = $"Prospect with ID {id} was not found." })
             : Ok(liveFeedRecord);

@@ -1,0 +1,107 @@
+@font-face {
+  font-family: 'Sora';
+  src: url('/fonts/sora-400.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sora';
+  src: url('/fonts/sora-500.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sora';
+  src: url('/fonts/sora-600.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sora';
+  src: url('/fonts/sora-700.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sora';
+  src: url('/fonts/sora-800.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+}
+
+:root {
+  --font-ui: 'Sora', 'Segoe UI Variable', 'Segoe UI', sans-serif;
+  --tracking-display: -0.04em;
+  --tracking-heading: -0.03em;
+  --tracking-label: -0.01em;
+}
+
+html,
+body {
+  font-family: var(--font-ui);
+  font-weight: 400;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  letter-spacing: var(--tracking-heading);
+  text-wrap: balance;
+}
+
+h1 {
+  font-weight: 600;
+  letter-spacing: var(--tracking-display);
+}
+
+button,
+label,
+th,
+nav {
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+}
+
+small,
+caption,
+.login-subtitle {
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+table,
+code,
+time,
+[data-numeric] {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  color: #ffffff;
+  background: #168b46;
+}

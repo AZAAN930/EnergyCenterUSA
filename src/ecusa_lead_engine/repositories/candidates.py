@@ -84,7 +84,7 @@ def is_reserved_email_unique_conflict(exc: IntegrityError) -> bool:
     """Recognize only the reserved-email SQL Server uniqueness invariant."""
     original = getattr(exc, "orig", None)
     message = " ".join(str(value) for value in getattr(original, "args", ())).lower()
-    return "uq_candidates_reserved_email" in message and ("2601" in message or "2627" in message)
+    return ("uq_candidates_reserved_email" in message or "uq_candidates_company_reserved_email" in message) and ("2601" in message or "2627" in message)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1819,7 +1819,7 @@ class CandidateRepository:
         logger.info(
             "TARGET_SLOT_RESERVATION_DUPLICATE_EMAIL",
             candidate_id=str(candidate_id),
-            constraint="uq_candidates_reserved_email",
+            constraint="uq_candidates_company_reserved_email",
         )
         return ReservationResult.DUPLICATE_EMAIL
 
