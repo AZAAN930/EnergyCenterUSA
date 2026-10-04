@@ -178,6 +178,11 @@ builder.Services.AddAuthorization(options =>
 
 var app = builder.Build();
 
+var mailboxCredentialProtector = app.Services.GetRequiredService<MailboxCredentialProtector>();
+if (app.Environment.IsProduction() && !mailboxCredentialProtector.HasDedicatedKey)
+    throw new InvalidOperationException(
+        "MailboxEncryption:ActiveKeyId and its 256-bit key must be configured in production.");
+
 app.UseForwardedHeaders();
 app.UseCors("Frontend");
 app.UseStaticFiles();

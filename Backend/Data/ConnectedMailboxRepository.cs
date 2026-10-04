@@ -95,7 +95,9 @@ public sealed class ConnectedMailboxRepository(
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
-    public async Task<MailboxConnectionSettings?> GetConnectionSettingsAsync(Guid id,CancellationToken cancellationToken)
+    public async Task<MailboxConnectionSettings?> GetConnectionSettingsAsync(
+        Guid id,
+        CancellationToken cancellationToken)
     {
         const string sql="""
             SELECT id,email_address,sender_name,imap_host,imap_port,imap_security,
@@ -104,11 +106,67 @@ public sealed class ConnectedMailboxRepository(
             FROM app_config.mailpool_mailboxes
             WHERE id=@id AND company_id=@companyId AND status='connected';
             """;
-        await using var connection=factory.CreateConnection();await connection.OpenAsync(cancellationToken);
-        await using var command=new SqlCommand(sql,connection);command.Parameters.AddWithValue("@id",id);AddCompany(command);
-        await using var reader=await command.ExecuteReaderAsync(cancellationToken);if(!await reader.ReadAsync(cancellationToken))return null;
-        var imapPassword=credentialProtector.Unprotect(reader.GetString(7));var shared=reader.GetBoolean(11);
-        return new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetInt32(4),reader.GetString(5),reader.GetString(6),imapPassword,reader.GetString(8),reader.GetInt32(9),reader.GetString(10),shared?reader.GetString(6):reader.GetString(12),shared?imapPassword:credentialProtector.Unprotect(reader.GetString(13)));
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue("@id", id);
+        AddCompany(command);
+
+        Guid mailboxId;
+        string emailAddress, senderName, imapHost, imapSecurity, imapUsername;
+        string smtpHost, smtpSecurity, smtpUsername, encryptedImapPassword;
+        string? encryptedSmtpPassword;
+        int imapPort, smtpPort;
+        bool shared;
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            if (!await reader.ReadAsync(cancellationToken)) return null;
+            mailboxId = reader.GetGuid(0);
+            emailAddress = reader.GetString(1);
+            senderName = reader.GetString(2);
+            imapHost = reader.GetString(3);
+            imapPort = reader.GetInt32(4);
+            imapSecurity = reader.GetString(5);
+            imapUsername = reader.GetString(6);
+            encryptedImapPassword = reader.GetString(7);
+            smtpHost = reader.GetString(8);
+            smtpPort = reader.GetInt32(9);
+            smtpSecurity = reader.GetString(10);
+            shared = reader.GetBoolean(11);
+            smtpUsername = shared ? imapUsername : reader.GetString(12);
+            encryptedSmtpPassword = shared ? null : reader.GetString(13);
+        }
+
+        var imapPassword = credentialProtector.Unprotect(encryptedImapPassword);
+        var smtpPassword = shared
+            ? imapPassword
+            : credentialProtector.Unprotect(encryptedSmtpPassword!);
+
+        if (credentialProtector.NeedsRotation(encryptedImapPassword)
+            || encryptedSmtpPassword is not null
+                && credentialProtector.NeedsRotation(encryptedSmtpPassword))
+        {
+            const string rotateSql = """
+                UPDATE app_config.mailpool_mailboxes
+                SET imap_password_encrypted=@imapPassword,
+                    smtp_password_encrypted=@smtpPassword,
+                    updated_at=SYSUTCDATETIME()
+                WHERE id=@id AND company_id=@companyId;
+                """;
+            await using var rotate = new SqlCommand(rotateSql, connection);
+            rotate.Parameters.AddWithValue("@id", mailboxId);
+            AddCompany(rotate);
+            rotate.Parameters.AddWithValue("@imapPassword", credentialProtector.Protect(imapPassword));
+            rotate.Parameters.AddWithValue(
+                "@smtpPassword",
+                shared ? DBNull.Value : credentialProtector.Protect(smtpPassword));
+            await rotate.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        return new(
+            mailboxId, emailAddress, senderName, imapHost, imapPort, imapSecurity,
+            imapUsername, imapPassword, smtpHost, smtpPort, smtpSecurity,
+            smtpUsername, smtpPassword);
     }
 
     private void AddCompany(SqlCommand command) => command.Parameters.AddWithValue(
