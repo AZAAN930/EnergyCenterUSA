@@ -173,6 +173,9 @@
               <path d="M17 3v4m-2-2h4" />
             </svg>
             <span class="nav-text">Inbox</span>
+            @if (unreadInboxCount() > 0) {
+              <span class="inbox-nav-badge" [attr.aria-label]="unreadInboxCount() + ' unread emails'">{{ unreadInboxCount() > 99 ? '99+' : unreadInboxCount() }}</span>
+            }
           </button>
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
@@ -2483,7 +2486,7 @@
               } @else {
                 <div class="company-inbox-layout">
                   <aside class="inbox-message-list" aria-label="Messages">
-                    <div class="inbox-list-heading"><strong>Inbox</strong><span>{{ inboxMessages().length }} messages</span></div>
+                    <div class="inbox-list-heading"><strong>Inbox</strong><span>{{ unreadInboxCount() }} unread · {{ inboxMessages().length }} messages</span></div>
                     @if (inboxLoading()) { <div class="inbox-list-state">Loading messages...</div> }
                     @for (message of inboxMessages(); track message.id) {
                       <button type="button" class="inbox-message-row" [class.unread]="!message.isRead" [class.active]="selectedInboxMessage()?.id === message.id" (click)="openInboxMessage(message)">
@@ -2495,7 +2498,11 @@
                     @if (selectedInboxMessage(); as message) {
                       <header><div><h2>{{ message.subject }}</h2><p>From {{ message.from }}</p></div><button type="button" class="secondary-button" (click)="openCompose(message)">Reply</button></header>
                       <div class="inbox-recipient-line"><span>To</span>{{ message.to.join(', ') }}</div>
-                      <div class="inbox-message-body">{{ message.body }}</div>
+                      @if (message.htmlBody) {
+                        <div class="inbox-message-body inbox-message-html" [innerHTML]="message.htmlBody"></div>
+                      } @else {
+                        <div class="inbox-message-body">{{ message.body }}</div>
+                      }
                     } @else { <div class="inbox-reader-empty"><span aria-hidden="true">✉</span><strong>Select a message</strong><p>Choose an email from the inbox to read or reply.</p></div> }
                   </article>
                 </div>

@@ -15,9 +15,9 @@ public sealed class MailboxInboxService
         using var imap=await ConnectImap(settings,token);var inbox=imap.Inbox;await inbox.OpenAsync(FolderAccess.ReadOnly,token);
         var ids=await inbox.SearchAsync(SearchQuery.All,token);var selected=ids.TakeLast(limit).Reverse().ToList();
         if(selected.Count==0)return [];
-        var summaries=await inbox.FetchAsync(selected,MessageSummaryItems.UniqueId|MessageSummaryItems.Envelope|MessageSummaryItems.Flags|MessageSummaryItems.InternalDate|MessageSummaryItems.BodyStructure,token);
+        var summaries=await inbox.FetchAsync(selected,MessageSummaryItems.UniqueId|MessageSummaryItems.Envelope|MessageSummaryItems.Flags|MessageSummaryItems.InternalDate|MessageSummaryItems.BodyStructure|MessageSummaryItems.PreviewText,token);
         return summaries.OrderByDescending(x=>x.InternalDate).Select(x=>new MailboxMessageSummaryResponse(
-            x.UniqueId.Id,x.Envelope?.From?.ToString()??"Unknown sender",x.Envelope?.Subject??"(No subject)","Open to read this message",x.InternalDate??x.Envelope?.Date??DateTimeOffset.MinValue,x.Flags?.HasFlag(MessageFlags.Seen)??false,x.Attachments?.Any()??false)).ToArray();
+            x.UniqueId.Id,x.Envelope?.From?.ToString()??"Unknown sender",x.Envelope?.Subject??"(No subject)",x.PreviewText??"",x.InternalDate??x.Envelope?.Date??DateTimeOffset.MinValue,x.Flags?.HasFlag(MessageFlags.Seen)??false,x.Attachments?.Any()??false)).ToArray();
     }
 
     public async Task<MailboxMessageResponse?> GetMessageAsync(MailboxConnectionSettings settings,uint id,CancellationToken token)
@@ -25,7 +25,7 @@ public sealed class MailboxInboxService
         using var imap=await ConnectImap(settings,token);var inbox=imap.Inbox;await inbox.OpenAsync(FolderAccess.ReadWrite,token);var uid=new UniqueId(id);
         MimeMessage message;try{message=await inbox.GetMessageAsync(uid,token);}catch(MessageNotFoundException){return null;}
         await inbox.AddFlagsAsync(uid,MessageFlags.Seen,true,token);
-        return new(id,message.From.ToString(),message.To.Mailboxes.Select(x=>x.Address).ToArray(),message.Cc.Mailboxes.Select(x=>x.Address).ToArray(),message.Subject??"(No subject)",message.TextBody??StripHtml(message.HtmlBody),message.Date,true,message.Attachments.Any());
+        return new(id,message.From.ToString(),message.To.Mailboxes.Select(x=>x.Address).ToArray(),message.Cc.Mailboxes.Select(x=>x.Address).ToArray(),message.Subject??"(No subject)",message.TextBody??StripHtml(message.HtmlBody),message.HtmlBody,message.Date,true,message.Attachments.Any());
     }
 
     public async Task SendAsync(MailboxConnectionSettings settings,SendMailboxMessageRequest request,CancellationToken token)

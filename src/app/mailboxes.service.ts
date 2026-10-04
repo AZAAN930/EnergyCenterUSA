@@ -19,7 +19,7 @@ export interface ConnectConnectedMailboxRequest {
   useImapCredentials: boolean; smtpUsername: string | null; smtpPassword: string | null;
 }
 export interface MailboxMessageSummary { id:number; from:string; subject:string; preview:string; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
-export interface MailboxMessage { id:number; from:string; to:string[]; cc:string[]; subject:string; body:string; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
+export interface MailboxMessage { id:number; from:string; to:string[]; cc:string[]; subject:string; body:string; htmlBody:string|null; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
 export interface SendMailboxMessageRequest { to:string[]; cc:string[]; subject:string; body:string; replyToMessageId:number|null; }
 
 @Injectable({ providedIn: 'root' })
