@@ -332,8 +332,11 @@ export class App {
       1,
       ...this.overviewActivity().flatMap((point) => [point.prospects, point.sent, point.opened]),
     );
-
-    return Math.max(80, Math.ceil(max / 20) * 20);
+    const roughStep = max / 4;
+    const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+    const normalized = roughStep / magnitude;
+    const step = (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
+    return Math.max(4, step * 4);
   });
 
   protected readonly overviewActivityPaths = computed(() => ({

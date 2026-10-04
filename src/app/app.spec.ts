@@ -345,6 +345,7 @@ describe('App', () => {
       selectOverviewRange(value: string): void;
       overviewTotal(): number;
       overviewSent(): number;
+      overviewActivityMax(): number;
       overviewProspects(): unknown[];
       overviewMapPoints(): unknown[];
     };
@@ -368,6 +369,7 @@ describe('App', () => {
     expect(Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1).toBe(7);
     expect(app.overviewTotal()).toBe(1);
     expect(app.overviewSent()).toBe(1);
+    expect(app.overviewActivityMax()).toBe(4);
     expect(app.overviewProspects().length).toBe(1);
     expect(app.overviewMapPoints().length).toBe(1);
   });
