@@ -16,7 +16,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import type * as Leaflet from 'leaflet';
+import * as Leaflet from 'leaflet';
+import 'leaflet.markercluster';
 import type { ProspectMapPoint } from '../../prospects.service';
 
 import { TabComponentBase } from '../tab-component-base';
@@ -54,11 +55,13 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly mapElement = viewChild.required<ElementRef<HTMLElement>>('locationMap');
   private readonly expandedMapElement = viewChild<ElementRef<HTMLElement>>('expandedLocationMap');
-  private leaflet?: typeof Leaflet;
+  private readonly leaflet = Leaflet;
   private map?: Leaflet.Map;
   private clusters?: Leaflet.MarkerClusterGroup;
   private expandedMap?: Leaflet.Map;
   private expandedClusters?: Leaflet.MarkerClusterGroup;
+  private initialBoundsFitted = false;
+  private layoutFrame?: number;
 
   protected updateActivityTooltip(event: PointerEvent): void {
     const points = this.overviewActivity();
@@ -92,16 +95,8 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
     return 'center';
   }
 
-  async ngAfterViewInit(): Promise<void> {
-    const L = await import('leaflet');
-    await import('leaflet.markercluster');
-    this.leaflet = L;
-
+  ngAfterViewInit(): void {
     const continentalUsBounds = this.continentalUsBounds();
-    this.map = this.createMap(this.mapElement().nativeElement);
-    this.clusters = this.createClusters(this.map);
-    await this.addMapBase(this.map);
-    this.map.fitBounds(continentalUsBounds, { padding: [22, 22] });
 
     effect(() => {
       const points = this.overviewMapPoints();
@@ -111,26 +106,56 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
     }, { injector: this.injector });
 
     const mapElement = this.mapElement().nativeElement;
-    let firstLayout = true;
-    const resizeObserver = new ResizeObserver(() => {
-      // Keep Leaflet's moveend event: markercluster uses it to restore layers
-      // that were pruned while the container had zero/partial dimensions.
-      this.map?.invalidateSize();
-      if (firstLayout) {
-        firstLayout = false;
-        this.map?.fitBounds(continentalUsBounds, { padding: [22, 22], animate: false });
-      }
-      this.renderPoints(this.overviewMapPoints());
+    const resizeObserver = new ResizeObserver(([entry]) => {
+      if (!entry || entry.contentRect.width <= 0 || entry.contentRect.height <= 0) return;
+      if (this.map) this.refreshMapLayout(continentalUsBounds);
+      else this.initializeMap(continentalUsBounds);
     });
     resizeObserver.observe(mapElement);
-    this.destroyRef.onDestroy(() => resizeObserver.disconnect());
-    this.destroyRef.onDestroy(() => this.expandedMap?.remove());
+    this.queueMapLayout(continentalUsBounds);
+    this.destroyRef.onDestroy(() => {
+      resizeObserver.disconnect();
+      if (this.layoutFrame !== undefined) cancelAnimationFrame(this.layoutFrame);
+      this.map?.remove();
+      this.expandedMap?.remove();
+    });
   }
 
-  protected openExpandedMap(event?: Event): void {
-    const target = event?.target as HTMLElement | null;
-    if (target?.closest('.leaflet-control')) return;
+  private queueMapLayout(bounds: Leaflet.LatLngBounds): void {
+    if (this.destroyRef.destroyed) return;
+    if (this.layoutFrame !== undefined) cancelAnimationFrame(this.layoutFrame);
+    this.layoutFrame = requestAnimationFrame(() => {
+      this.layoutFrame = undefined;
+      if (this.map) this.refreshMapLayout(bounds);
+      else this.initializeMap(bounds);
+    });
+  }
 
+  private initializeMap(bounds: Leaflet.LatLngBounds): void {
+    const element = this.mapElement().nativeElement;
+    if (this.map || element.clientWidth <= 0 || element.clientHeight <= 0) return;
+
+    this.map = this.createMap(element);
+    this.clusters = this.createClusters(this.map);
+    this.addMapBase(this.map);
+    this.map.fitBounds(bounds, { padding: [22, 22], animate: false });
+    this.initialBoundsFitted = true;
+    this.renderPoints(this.overviewMapPoints());
+  }
+
+  private refreshMapLayout(bounds: Leaflet.LatLngBounds): void {
+    const element = this.mapElement().nativeElement;
+    if (!this.map || element.clientWidth <= 0 || element.clientHeight <= 0) return;
+
+    this.map.invalidateSize({ animate: false });
+    if (!this.initialBoundsFitted) {
+      this.initialBoundsFitted = true;
+      this.map.fitBounds(bounds, { padding: [22, 22], animate: false });
+    }
+    this.renderPoints(this.overviewMapPoints());
+  }
+
+  protected openExpandedMap(): void {
     this.expandedMapOpen.set(true);
     window.setTimeout(() => this.initializeExpandedMap());
   }
@@ -144,57 +169,47 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
 
   private initializeExpandedMap(): void {
     const element = this.expandedMapElement()?.nativeElement;
-    if (!element || !this.leaflet || this.expandedMap) return;
+    if (!element || this.expandedMap) return;
 
     this.expandedMap = this.createMap(element);
     this.expandedClusters = this.createClusters(this.expandedMap);
-    void this.addMapBase(this.expandedMap);
+    this.addMapBase(this.expandedMap);
     this.expandedMap.fitBounds(this.continentalUsBounds(), { padding: [34, 34], animate: false });
     this.renderPoints(this.overviewMapPoints(), this.expandedMap, this.expandedClusters);
   }
 
   private createMap(element: HTMLElement): Leaflet.Map {
-    const L = this.leaflet!;
+    const L = this.leaflet;
     const map = L.map(element, {
       center: [38.8, -96.5],
       zoom: 4,
       minZoom: 3,
-      maxZoom: 12,
+      maxZoom: 18,
       zoomControl: false,
       attributionControl: false,
       maxBounds: L.latLngBounds([20, -132], [53, -60]),
       maxBoundsViscosity: 0.8,
     });
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
+    L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
     return map;
   }
 
   private continentalUsBounds(): Leaflet.LatLngBounds {
-    return this.leaflet!.latLngBounds([24.396308, -125], [49.384358, -66.93457]);
+    return this.leaflet.latLngBounds([24.396308, -125], [49.384358, -66.93457]);
   }
 
-  private async addMapBase(map: Leaflet.Map): Promise<void> {
-    const L = this.leaflet!;
-    try {
-      const response = await fetch('/us-states.geojson');
-      if (!response.ok) throw new Error('US map data could not be loaded.');
-      const usa = await response.json();
-      L.geoJSON({
-        ...usa,
-        features: usa.features.filter(
-          (feature: any) => !['Alaska', 'Hawaii', 'Puerto Rico'].includes(feature?.properties?.name),
-        ),
-      }, {
-        style: { color: '#91b5c5', weight: 1.15, opacity: 1, fillColor: '#e7f1f5', fillOpacity: 1 },
-        interactive: false,
-      }).addTo(map);
-    } catch (error) {
-      console.error('Unable to load US vector map.', error);
-    }
+  private addMapBase(map: Leaflet.Map): void {
+    const L = this.leaflet;
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
+      maxZoom: 19,
+    }).addTo(map);
   }
 
   private createClusters(map: Leaflet.Map): Leaflet.MarkerClusterGroup {
-    const L = this.leaflet!;
+    const L = this.leaflet;
     return L.markerClusterGroup({
       showCoverageOnHover: false,
       maxClusterRadius: 58,
@@ -224,7 +239,6 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
     if (!map || !clusters) return;
     clusters.clearLayers();
     const L = this.leaflet;
-    if (!L) return;
     for (const point of points) {
       const position: Leaflet.LatLngExpression = [point.latitude, point.longitude];
       const content = this.tooltip(point);

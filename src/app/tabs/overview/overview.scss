@@ -1421,11 +1421,6 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
   overflow: hidden;
 }
 
-.location-map--expandable {
-  cursor: zoom-in;
-}
-
-.location-map--expandable:focus-visible,
 .location-map-expand-hint:focus-visible {
   outline: 2px solid var(--green);
   outline-offset: -3px;
@@ -1501,7 +1496,6 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
   font-family: inherit;
 }
 
-.overview-expanded-map .leaflet-tile-pane { display: none; }
 .overview-expanded-map .leaflet-overlay-pane > svg { width: auto; height: auto; overflow: visible; }
 .overview-expanded-map .leaflet-overlay-pane path { transition: fill 150ms ease, stroke 150ms ease; }
 .overview-expanded-map .leaflet-control-zoom { overflow: hidden; margin: 0 0 15px 15px; border: 1px solid #d8e4de; border-radius: 9px; background: var(--surface); box-shadow: 0 4px 14px rgb(13 58 34 / 9%); }
@@ -1518,7 +1512,11 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
   font-family: inherit;
 }
 
-.location-map .leaflet-tile-pane { display: none; }
+.location-map .leaflet-tile-pane,
+.overview-expanded-map .leaflet-tile-pane {
+  filter: grayscale(.68) sepia(.18) hue-rotate(82deg) saturate(.78) brightness(1.04) contrast(.92);
+}
+
 .location-map .leaflet-overlay-pane > svg {
   width: auto;
   height: auto;
@@ -1641,6 +1639,33 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
 .location-map .leaflet-control-zoom a:hover,
 .location-map .leaflet-control-zoom a:focus-visible { color: var(--green-dark); background: #f4faf6; }
 
+.location-map .leaflet-control-attribution,
+.overview-expanded-map .leaflet-control-attribution {
+  margin: 0 4px 3px 0;
+  padding: 1px 3px;
+  color: #53645b;
+  background: rgb(255 255 255 / 68%);
+  font-size: 7px;
+  line-height: 1.2;
+  opacity: .72;
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.location-map .leaflet-control-attribution:hover,
+.location-map .leaflet-control-attribution:focus-within,
+.overview-expanded-map .leaflet-control-attribution:hover,
+.overview-expanded-map .leaflet-control-attribution:focus-within {
+  background: rgb(255 255 255 / 92%);
+  opacity: 1;
+}
+
+.location-map .leaflet-control-attribution a,
+.overview-expanded-map .leaflet-control-attribution a {
+  color: #086a35;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .prospect-marker-wrap,
 .prospect-cluster-wrap { border: 0 !important; background: transparent !important; }
 
@@ -1733,6 +1758,10 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
 .location-map-note { margin: 0; padding: 6px 14px 8px; border-top: 1px solid var(--line); color: var(--text-soft); background: var(--surface-soft); font-size: 8px; }
 
 .dark .location-map.leaflet-container { background: #111d17; }
+.dark .location-map .leaflet-tile-pane,
+.dark .overview-expanded-map .leaflet-tile-pane {
+  filter: grayscale(.82) invert(.9) sepia(.22) hue-rotate(82deg) saturate(.72) brightness(.52) contrast(1.18);
+}
 .dark .location-map .leaflet-overlay-pane path { fill: #1b3025; stroke: #668576; }
 .dark .location-map .leaflet-control-zoom { border-color: var(--line); }
 .dark .location-map .leaflet-control-zoom a { color: var(--text); background: var(--surface); border-color: var(--line); }
@@ -1740,6 +1769,14 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
 .dark .overview-expanded-map .leaflet-overlay-pane path { fill: #1b3025; stroke: #668576; }
 .dark .overview-expanded-map .leaflet-control-zoom { border-color: var(--line); }
 .dark .overview-expanded-map .leaflet-control-zoom a { color: var(--text); background: var(--surface); border-color: var(--line); }
+.dark .location-map .leaflet-control-attribution,
+.dark .overview-expanded-map .leaflet-control-attribution { color: #c2d0c8; background: rgb(17 29 23 / 64%); }
+.dark .location-map .leaflet-control-attribution:hover,
+.dark .location-map .leaflet-control-attribution:focus-within,
+.dark .overview-expanded-map .leaflet-control-attribution:hover,
+.dark .overview-expanded-map .leaflet-control-attribution:focus-within { background: rgb(17 29 23 / 92%); }
+.dark .location-map .leaflet-control-attribution a,
+.dark .overview-expanded-map .leaflet-control-attribution a { color: #8bd8aa; }
 .dark .leaflet-tooltip.prospect-map-tooltip,
 .dark .leaflet-popup.prospect-map-popup .leaflet-popup-content-wrapper { border-color: var(--line); color: var(--text); background: #17241d; }
 .dark .leaflet-tooltip.prospect-map-tooltip::before { border-top-color: #17241d; }

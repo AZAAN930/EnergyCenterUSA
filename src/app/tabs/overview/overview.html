@@ -476,13 +476,8 @@
 
       <div
         #locationMap
-        class="location-map location-map--expandable"
-        role="button"
-        tabindex="0"
-        aria-label="Open expanded map of prospects across the United States"
-        (click)="openExpandedMap($event)"
-        (keydown.enter)="openExpandedMap($event)"
-        (keydown.space)="$event.preventDefault(); openExpandedMap($event)"
+        class="location-map"
+        aria-label="Interactive map of prospects across the United States"
       ></div>
       <button type="button" class="location-map-expand-hint" (click)="openExpandedMap()">
           <svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5" /></svg>
