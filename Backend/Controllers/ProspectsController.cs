@@ -117,13 +117,17 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
     public async Task<ActionResult<ProspectOverviewResponse>> GetOverview(
         [FromQuery] DateOnly? createdFrom = null,
         [FromQuery] DateOnly? createdTo = null,
+        [FromQuery] int timezoneOffsetMinutes = 0,
         [FromQuery] Guid? ownerUserId = null,
         CancellationToken cancellationToken = default)
     {
         if (createdFrom > createdTo)
             return BadRequest(new { message = "Created date From cannot be after To." });
+        if (timezoneOffsetMinutes is < -840 or > 840)
+            return BadRequest(new { message = "Timezone offset must be between -840 and 840 minutes." });
 
-        return Ok(await repository.GetOverviewAsync(createdFrom, createdTo, ownerUserId, cancellationToken));
+        return Ok(await repository.GetOverviewAsync(
+            createdFrom, createdTo, timezoneOffsetMinutes, ownerUserId, cancellationToken));
     }
 
     [HttpGet]

@@ -164,6 +164,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
     public async Task<ProspectOverviewResponse> GetOverviewAsync(
         DateOnly? createdFrom,
         DateOnly? createdTo,
+        int timezoneOffsetMinutes,
         Guid? ownerUserId,
         CancellationToken token)
     {
@@ -186,6 +187,8 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
         {
             const string sql = """
                 SET NOCOUNT ON;
+                DECLARE @rangeFrom datetime2 = DATEADD(minute,@timezoneOffsetMinutes,@createdFrom);
+                DECLARE @rangeTo datetime2 = DATEADD(minute,@timezoneOffsetMinutes,DATEADD(day,1,@createdTo));
 
                 SELECT
                     COUNT_BIG(*) AS total_count,
@@ -196,8 +199,8 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 WHERE company_id=@companyId
                   AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
                   AND email_opted_out=0
-                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
-                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo));
+                  AND (@rangeFrom IS NULL OR created_at>=@rangeFrom)
+                  AND (@rangeTo IS NULL OR created_at<@rangeTo);
 
                 SELECT
                     activity_date,
@@ -206,7 +209,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                     SUM(opened_count) AS opened_count
                 FROM (
                     SELECT
-                        CONVERT(date, created_at) AS activity_date,
+                        CONVERT(date, DATEADD(minute,-@timezoneOffsetMinutes,created_at)) AS activity_date,
                         COUNT_BIG(*) AS prospect_count,
                         CONVERT(bigint, 0) AS sent_count,
                         CONVERT(bigint, 0) AS opened_count
@@ -214,26 +217,28 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                     WHERE company_id=@companyId
                       AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
                       AND email_opted_out=0
-                      AND (@createdFrom IS NULL OR created_at>=@createdFrom)
-                      AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
-                    GROUP BY CONVERT(date, created_at)
+                      AND (@rangeFrom IS NULL OR created_at>=@rangeFrom)
+                      AND (@rangeTo IS NULL OR created_at<@rangeTo)
+                    GROUP BY CONVERT(date, DATEADD(minute,-@timezoneOffsetMinutes,created_at))
 
                     UNION ALL
 
                     SELECT
-                        CONVERT(date, updated_at) AS activity_date,
+                        CONVERT(date, DATEADD(minute,-@timezoneOffsetMinutes,activity.created_at)) AS activity_date,
                         CONVERT(bigint, 0) AS prospect_count,
-                        COUNT_BIG(CASE WHEN status IN ('Email Sent','Email Opened') THEN 1 END) AS sent_count,
-                        COUNT_BIG(CASE WHEN status='Email Opened' THEN 1 END) AS opened_count
-                    FROM lead_management.prospects
-                    WHERE company_id=@companyId
-                      AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
-                      AND email_opted_out=0
-                      AND (@createdFrom IS NULL OR created_at>=@createdFrom)
-                      AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
-                      AND (@createdFrom IS NULL OR updated_at>=@createdFrom)
-                      AND (@createdTo IS NULL OR updated_at<DATEADD(day,1,@createdTo))
-                    GROUP BY CONVERT(date, updated_at)
+                        COUNT_BIG(CASE WHEN activity.new_status='Email Sent' THEN 1 END) AS sent_count,
+                        COUNT_BIG(CASE WHEN activity.new_status='Email Opened' THEN 1 END) AS opened_count
+                    FROM lead_management.activity_logs activity
+                    INNER JOIN lead_management.prospects prospect
+                        ON prospect.company_id=activity.company_id AND prospect.id=activity.prospect_id
+                    WHERE activity.company_id=@companyId
+                      AND (@ownerUserId IS NULL OR prospect.owner_user_id=@ownerUserId)
+                      AND prospect.email_opted_out=0
+                      AND activity.event_type='prospect_status_changed'
+                      AND activity.new_status IN ('Email Sent','Email Opened')
+                      AND (@rangeFrom IS NULL OR activity.created_at>=@rangeFrom)
+                      AND (@rangeTo IS NULL OR activity.created_at<@rangeTo)
+                    GROUP BY CONVERT(date, DATEADD(minute,-@timezoneOffsetMinutes,activity.created_at))
                 ) AS activity
                 GROUP BY activity_date
                 ORDER BY activity_date;
@@ -244,8 +249,8 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 WHERE company_id=@companyId
                   AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
                   AND email_opted_out=0
-                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
-                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                  AND (@rangeFrom IS NULL OR created_at>=@rangeFrom)
+                  AND (@rangeTo IS NULL OR created_at<@rangeTo)
                 ORDER BY created_at DESC,id DESC;
 
                 SELECT TOP (@limit)
@@ -254,8 +259,8 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 WHERE company_id=@companyId
                   AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
                   AND email_opted_out=0
-                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
-                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                  AND (@rangeFrom IS NULL OR created_at>=@rangeFrom)
+                  AND (@rangeTo IS NULL OR created_at<@rangeTo)
                   AND latitude IS NOT NULL
                   AND longitude IS NOT NULL
                 ORDER BY created_at DESC,id DESC;
@@ -265,8 +270,8 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 WHERE company_id=@companyId
                   AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
                   AND email_opted_out=0
-                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
-                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                  AND (@rangeFrom IS NULL OR created_at>=@rangeFrom)
+                  AND (@rangeTo IS NULL OR created_at<@rangeTo)
                   AND (latitude IS NULL OR longitude IS NULL);
 
                 SELECT TOP (@rankingLimit)
@@ -276,8 +281,8 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 WHERE company_id=@companyId
                   AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
                   AND email_opted_out=0
-                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
-                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                  AND (@rangeFrom IS NULL OR created_at>=@rangeFrom)
+                  AND (@rangeTo IS NULL OR created_at<@rangeTo)
                 GROUP BY COALESCE(NULLIF(LTRIM(RTRIM(type)),''),'Other')
                 ORDER BY COUNT_BIG(*) DESC, label;
 
@@ -313,8 +318,8 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 WHERE company_id=@companyId
                   AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
                   AND email_opted_out=0
-                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
-                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                  AND (@rangeFrom IS NULL OR created_at>=@rangeFrom)
+                  AND (@rangeTo IS NULL OR created_at<@rangeTo)
                   AND normalized.city_name IS NOT NULL
                 GROUP BY city.city_label
                 ORDER BY COUNT_BIG(*) DESC, label;
@@ -327,6 +332,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             Add(command, "@ownerUserId", tenant.ResolveOwnerUserId(ownerUserId));
             Add(command, "@createdFrom", from);
             Add(command, "@createdTo", to);
+            Add(command, "@timezoneOffsetMinutes", timezoneOffsetMinutes);
             Add(command, "@limit", 1000);
             Add(command, "@rankingLimit", 5);
 

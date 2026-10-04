@@ -307,6 +307,7 @@
       [class.sidebar-is-collapsed]="sidebarCollapsed()"
       [class.scraper-main]="activePage() === 'scraper'"
       [class.overview-main]="activePage() === 'overview'"
+      [class.inbox-main]="activePage() === 'inbox-placement'"
     >
       <header
         class="topbar border-b border-[#dfe7e1]/80 bg-white/90 shadow-[0_8px_28px_rgba(22,64,41,.04)] backdrop-blur-xl [.dark_&]:border-[#273a2e] [.dark_&]:bg-[#0d1812]/90 [.dark_&]:shadow-[0_10px_30px_rgba(0,0,0,.18)]"
@@ -427,6 +428,7 @@
         [class.scraper-content]="activePage() === 'scraper'"
         [class.settings-content]="activePage() === 'settings'"
         [class.overview-content]="activePage() === 'overview'"
+        [class.inbox-placement-content]="activePage() === 'inbox-placement'"
       >
         @switch (activePage()) {
           @case ('overview') {

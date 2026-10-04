@@ -253,6 +253,7 @@ export class App {
   private readonly ngZone = inject(NgZone);
   private inboxPollTimer?: number;
   private inboxPollInFlight = false;
+  private inboxMessageRequestId = 0;
   private lastPolledMailboxId = '';
   private knownInboxMessageIds = new Set<number>();
   protected readonly loginIdentifier = signal('');
@@ -547,6 +548,7 @@ export class App {
   );
   protected readonly selectedInboxMailboxId = signal('');
   protected readonly selectedInboxMessage = signal<MailboxMessage | null>(null);
+  protected readonly inboxMessageLoading = signal(false);
   protected readonly inboxLoading = signal(false);
   protected readonly inboxError = signal('');
   protected readonly composeOpen = signal(false);
@@ -2715,6 +2717,8 @@ export class App {
   }
 
   protected async selectInboxMailbox(id: string): Promise<void> {
+    this.inboxMessageRequestId++;
+    this.inboxMessageLoading.set(false);
     this.selectedInboxMailboxId.set(id);
     this.selectedInboxMessage.set(null);
     this.lastPolledMailboxId = '';
@@ -2723,19 +2727,25 @@ export class App {
   }
 
   protected async openInboxMessage(message: MailboxMessageSummary): Promise<void> {
-    this.inboxMessages.update((items) =>
-      items.map((item) => item.id === message.id ? { ...item, isRead: true } : item),
-    );
+    const requestId = ++this.inboxMessageRequestId;
+    this.inboxMessageLoading.set(true);
     try {
-      this.selectedInboxMessage.set(
-        await this.mailboxesApi.message(this.selectedInboxMailboxId(), message.id),
+      const opened = await this.mailboxesApi.message(this.selectedInboxMailboxId(), message.id);
+      if (requestId !== this.inboxMessageRequestId) return;
+      this.selectedInboxMessage.set(opened);
+      this.inboxMessages.update((items) =>
+        items.map((item) => item.id === message.id ? { ...item, isRead: true } : item),
       );
     } catch (error) {
-      this.inboxError.set(error instanceof Error ? error.message : 'Message could not be opened.');
+      if (requestId === this.inboxMessageRequestId)
+        this.inboxError.set(error instanceof Error ? error.message : 'Message could not be opened.');
+    } finally {
+      if (requestId === this.inboxMessageRequestId) this.inboxMessageLoading.set(false);
     }
   }
 
   protected openCompose(reply: MailboxMessage | null = null): void {
+    this.inboxError.set('');
     this.composeReplyToId.set(reply?.id ?? null);
     this.composeTo.set(reply ? this.replyAddress(reply.from) : '');
     this.composeSubject.set(

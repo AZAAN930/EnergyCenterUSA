@@ -34,7 +34,7 @@ public sealed class ProspectEmailController(
         if (mailbox is null) return Conflict(new { message = "Connect a mailbox before sending email." });
 
         var subject = ProspectEmailTemplate.Merge(offer.EmailSubject, prospect).Trim();
-        var body = ProspectEmailTemplate.Merge(offer.EmailBody, prospect).Trim();
+        var body = ProspectEmailTemplate.Merge(offer.EmailBody, prospect);
         var trackingToken = Guid.NewGuid();
         prospect = await prospects.PrepareEmailAsync(id, subject, body, trackingToken, token);
         if (prospect?.Status != "Queued") return Conflict(new { message = "This prospect is no longer queued." });

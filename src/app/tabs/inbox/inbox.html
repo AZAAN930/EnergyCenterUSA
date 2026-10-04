@@ -1,50 +1,128 @@
-<section class="company-inbox" aria-label="Company inbox">
-  <header class="company-inbox-toolbar">
-    <div><span class="eyebrow">Mailbox</span><h1>Inbox</h1></div>
-    <div class="company-inbox-actions">
+<section class="company-inbox inbox-v2" aria-labelledby="inbox-title">
+  <header class="inbox-v2-toolbar">
+    <div class="inbox-v2-title">
+      <span class="inbox-v2-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z"/><path d="m5 7 5.35 4.28a2.65 2.65 0 0 0 3.3 0L19 7"/></svg>
+      </span>
+      <div><h1 id="inbox-title">Inbox</h1><p>Read and reply from your connected company mailbox.</p></div>
+    </div>
+    <div class="inbox-v2-actions">
       @if (inboxLoading()) {
-        <span class="inbox-sync-indicator" role="status" aria-live="polite"><span class="inbox-spinner" aria-hidden="true"></span>Loading messages</span>
+        <span class="inbox-v2-sync" role="status" aria-live="polite"><span class="inbox-spinner" aria-hidden="true"></span>Syncing</span>
       }
-      <select [ngModel]="selectedInboxMailboxId()" (ngModelChange)="selectInboxMailbox($event)" aria-label="Mailbox">
-        @for (mailbox of mailboxes(); track mailbox.id) { <option [value]="mailbox.id">{{ mailbox.emailAddress }}</option> }
-      </select>
-      <button type="button" class="secondary-button" (click)="loadInboxWorkspace()" [disabled]="inboxLoading()">Refresh</button>
-      <button type="button" class="apply-button" (click)="openCompose()" [disabled]="!selectedInboxMailboxId()">Compose</button>
+      <label class="inbox-v2-mailbox-select">
+        <span class="sr-only">Active mailbox</span>
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z"/><path d="m5 7 5.35 4.28a2.65 2.65 0 0 0 3.3 0L19 7"/></svg>
+        <select [ngModel]="selectedInboxMailboxId()" (ngModelChange)="selectInboxMailbox($event)" aria-label="Active mailbox">
+          @for (mailbox of mailboxes(); track mailbox.id) { <option [value]="mailbox.id">{{ mailbox.emailAddress }}</option> }
+        </select>
+      </label>
+      <button type="button" class="inbox-v2-icon-button" (click)="loadInboxWorkspace()" [disabled]="inboxLoading()" aria-label="Refresh inbox" title="Refresh inbox">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 5v6h-6"/></svg>
+      </button>
+      <button type="button" class="apply-button inbox-v2-compose" (click)="openCompose()" [disabled]="!selectedInboxMailboxId()">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4L16.5 3.5Z"/></svg>
+        Compose
+      </button>
     </div>
   </header>
-  @if (inboxError()) { <div class="mailbox-error" role="alert"><span>!</span><div><strong>Inbox unavailable</strong><p>{{ inboxError() }}</p></div></div> }
+
+  @if (inboxError()) {
+    <div class="mailbox-error inbox-v2-error" role="alert"><span>!</span><div><strong>Inbox unavailable</strong><p>{{ inboxError() }}</p></div></div>
+  }
+
   @if (!inboxLoading() && !mailboxes().length) {
-    <div class="inbox-no-mailbox"><span>@</span><h2>No mailbox connected</h2><p>Ask a Super Admin to connect a mailbox for {{ tenantContext.current()?.companyName }}.</p></div>
+    <div class="inbox-v2-empty inbox-v2-no-mailbox">
+      <span class="inbox-v2-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z"/><path d="m5 7 5.35 4.28a2.65 2.65 0 0 0 3.3 0L19 7"/></svg></span>
+      <h2>Connect your company mailbox</h2>
+      <p>Ask a Super Admin to connect a mailbox for {{ tenantContext.current()?.companyName }} before sending or receiving messages.</p>
+    </div>
   } @else {
-    <div class="company-inbox-layout">
-      <aside class="inbox-message-list" aria-label="Messages">
-        <div class="inbox-list-heading"><strong>Inbox</strong><span>{{ unreadInboxCount() }} unread · {{ inboxMessages().length }} messages</span></div>
-        @if (inboxLoading()) {
-          <div class="inbox-loading-state" role="status" aria-live="polite"><span class="inbox-spinner inbox-spinner-large" aria-hidden="true"></span><strong>Loading your inbox</strong><small>Retrieving the latest messages securely…</small></div>
-        }
-        @for (message of inboxMessages(); track message.id) {
-          <button type="button" class="inbox-message-row" [class.unread]="!message.isRead" [class.active]="selectedInboxMessage()?.id === message.id" (click)="openInboxMessage(message)">
-            <span class="inbox-sender">{{ message.from }}</span><strong>{{ message.subject }}</strong><small>{{ message.preview }}</small><time>{{ formatDateTime(message.receivedAt) }}</time>
-          </button>
-        } @empty { @if (!inboxLoading()) { <div class="inbox-list-state">This inbox is empty.</div> } }
+    <div class="inbox-v2-layout" [class.message-open]="selectedInboxMessage()">
+      <aside class="inbox-v2-list" aria-label="Messages">
+        <div class="inbox-v2-list-tools">
+          <div class="inbox-v2-list-heading">
+            <div><strong>Messages</strong><span>{{ inboxMessages().length }} total</span></div>
+            @if (unreadInboxCount()) { <span class="inbox-v2-unread-count">{{ unreadInboxCount() }} unread</span> }
+          </div>
+          <label class="inbox-v2-search">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <span class="sr-only">Search messages</span>
+            <input type="search" placeholder="Search messages" [ngModel]="inboxSearch()" (ngModelChange)="inboxSearch.set($event)" />
+            @if (inboxSearch()) { <button type="button" (click)="inboxSearch.set('')" aria-label="Clear search">×</button> }
+          </label>
+        </div>
+
+        <div class="inbox-v2-list-scroll">
+          @if (inboxLoading()) {
+            <div class="inbox-v2-skeletons" role="status" aria-live="polite" aria-label="Loading messages">
+              @for (row of [1,2,3,4,5,6]; track row) {
+                <div class="inbox-v2-skeleton"><i></i><div><b></b><span></span><small></small></div></div>
+              }
+            </div>
+          } @else {
+            @for (message of filteredInboxMessages(); track message.id) {
+              <button type="button" class="inbox-v2-message" [class.unread]="!message.isRead" [class.active]="selectedInboxMessage()?.id === message.id" (click)="openInboxMessage(message)" [attr.aria-current]="selectedInboxMessage()?.id === message.id ? 'true' : null">
+                <span class="inbox-v2-avatar" aria-hidden="true">{{ message.from.charAt(0).toUpperCase() }}</span>
+                <span class="inbox-v2-message-copy">
+                  <span class="inbox-v2-message-top"><strong>{{ message.from }}</strong><time>{{ formatDateTime(message.receivedAt) }}</time></span>
+                  <span class="inbox-v2-subject">{{ message.subject || '(No subject)' }}</span>
+                  <span class="inbox-v2-preview">{{ message.preview }}</span>
+                </span>
+                @if (message.hasAttachments) {
+                  <svg class="inbox-v2-attachment" viewBox="0 0 24 24" fill="none" aria-label="Has attachment"><path d="m20.5 11.5-8.9 8.9a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>
+                }
+                @if (!message.isRead) { <span class="inbox-v2-unread-dot" aria-label="Unread"></span> }
+              </button>
+            } @empty {
+              <div class="inbox-v2-empty inbox-v2-list-empty">
+                <span class="inbox-v2-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z"/><path d="m5 7 5.35 4.28a2.65 2.65 0 0 0 3.3 0L19 7"/></svg></span>
+                <strong>{{ inboxSearch() ? 'No matching messages' : 'Your inbox is clear' }}</strong>
+                <p>{{ inboxSearch() ? 'Try a sender, subject, or different keyword.' : 'New messages will appear here automatically.' }}</p>
+              </div>
+            }
+          }
+        </div>
       </aside>
-      <article class="inbox-reader">
-        @if (selectedInboxMessage(); as message) {
-          <header><div><h2>{{ message.subject }}</h2><p>From {{ message.from }}</p></div><button type="button" class="secondary-button" (click)="openCompose(message)">Reply</button></header>
-          <div class="inbox-recipient-line"><span>To</span>{{ message.to.join(', ') }}</div>
-          @if (message.htmlBody) { <div class="inbox-message-body inbox-message-html" [innerHTML]="message.htmlBody"></div> }
-          @else { <div class="inbox-message-body">{{ message.body }}</div> }
-        } @else { <div class="inbox-reader-empty"><span aria-hidden="true">✉</span><strong>Select a message</strong><p>Choose an email from the inbox to read or reply.</p></div> }
+
+      <article class="inbox-v2-reader" aria-live="polite">
+        @if (inboxMessageLoading()) {
+          <div class="inbox-v2-reader-loading" role="status"><span class="inbox-spinner" aria-hidden="true"></span>Opening message…</div>
+        } @else if (selectedInboxMessage(); as message) {
+          <header class="inbox-v2-reader-header">
+            <button type="button" class="inbox-v2-back" (click)="closeMessage()" aria-label="Back to messages"><svg viewBox="0 0 24 24" fill="none"><path d="m15 18-6-6 6-6"/></svg></button>
+            <div class="inbox-v2-reader-title"><h2>{{ message.subject || '(No subject)' }}</h2><span>{{ formatDateTime(message.receivedAt) }}</span></div>
+            <button type="button" class="secondary-button inbox-v2-reply" (click)="openCompose(message)"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 17-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>Reply</button>
+          </header>
+          <div class="inbox-v2-correspondent">
+            <span class="inbox-v2-avatar inbox-v2-avatar-large" aria-hidden="true">{{ message.from.charAt(0).toUpperCase() }}</span>
+            <div><strong>{{ message.from }}</strong><span>to {{ message.to.join(', ') }}</span>@if (message.cc.length) { <span>cc {{ message.cc.join(', ') }}</span> }</div>
+          </div>
+          <div class="inbox-v2-reader-scroll">
+            @if (message.htmlBody) { <div class="inbox-v2-body inbox-message-html" [innerHTML]="message.htmlBody"></div> }
+            @else { <div class="inbox-v2-body">{{ message.body }}</div> }
+          </div>
+        } @else {
+          <div class="inbox-v2-empty inbox-v2-reader-empty">
+            <span class="inbox-v2-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M7 8h10M7 12h7M5 20h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg></span>
+            <strong>Select a conversation</strong>
+            <p>Choose a message from the list to read it and continue the conversation.</p>
+          </div>
+        }
       </article>
     </div>
   }
 </section>
+
 @if (composeOpen()) {
-  <div class="compose-window" role="dialog" aria-modal="true" aria-label="Compose email">
-    <header><strong>{{ composeReplyToId() ? 'Reply' : 'New message' }}</strong><button type="button" (click)="closeCompose()" aria-label="Close">×</button></header>
-    <label><span>To</span><input type="email" [ngModel]="composeTo()" (ngModelChange)="composeTo.set($event)" /></label>
-    <label><span>Subject</span><input [ngModel]="composeSubject()" (ngModelChange)="composeSubject.set($event)" /></label>
-    <textarea placeholder="Write your message..." [ngModel]="composeBody()" (ngModelChange)="composeBody.set($event)"></textarea>
-    <footer><span>Sent securely</span><button class="apply-button" type="button" (click)="sendInboxMessage()" [disabled]="composeSending() || !composeTo().trim() || !composeSubject().trim() || !composeBody().trim()">{{ composeSending() ? 'Sending...' : 'Send' }}</button></footer>
-  </div>
+  <dialog #composeDialog class="compose-window inbox-compose-v2" aria-labelledby="compose-title" (cancel)="cancelCompose($event)" (click)="dismissComposeBackdrop($event)">
+    <header><div><strong id="compose-title">{{ composeReplyToId() ? 'Reply to conversation' : 'New message' }}</strong><span>From {{ activeMailboxEmail() }}</span></div><button type="button" (click)="closeCompose()" aria-label="Close composer">×</button></header>
+    <div class="inbox-compose-fields">
+      <label><span>To</span><input data-compose-initial type="email" placeholder="recipient@company.com" [ngModel]="composeTo()" (ngModelChange)="composeTo.set($event)" /></label>
+      <label><span>Subject</span><input placeholder="Add a subject" [ngModel]="composeSubject()" (ngModelChange)="composeSubject.set($event)" /></label>
+    </div>
+    @if (inboxError()) { <div class="inbox-compose-error" role="alert"><strong>Message not sent.</strong><span>{{ inboxError() }}</span></div> }
+    <textarea placeholder="Write your message…" aria-label="Message body" [ngModel]="composeBody()" (ngModelChange)="composeBody.set($event)"></textarea>
+    <footer><span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2"/><rect x="5" y="10" width="14" height="10" rx="2"/></svg>Sent through your connected mailbox</span><button class="apply-button" type="button" (click)="sendInboxMessage()" [disabled]="composeSending() || !composeTo().trim() || !composeSubject().trim() || !composeBody().trim()">{{ composeSending() ? 'Sending…' : 'Send message' }}</button></footer>
+  </dialog>
 }

@@ -1,6 +1,6 @@
 using Backend.Contracts;
 using Backend.Services;
-using System.Text.RegularExpressions;
+using System.Net;
 
 namespace Backend.Tests;
 
@@ -33,14 +33,16 @@ public sealed class ProspectEmailTemplateTests
     }
 
     [Fact]
-    public void RenderHtml_preserves_paragraphs_and_signature_line_breaks()
+    public void RenderHtml_preserves_every_line_and_blank_line_exactly()
     {
+        const string body = "Hi Madni,\n\nFirst paragraph.\n\n\nSecond <paragraph>.\n\nBest,\nAzaan";
         var html = ProspectEmailTemplate.RenderHtml(
-            "Hi Madni,\n\nFirst paragraph.\n\nSecond paragraph.\n\nBest,\nAzaan",
+            body,
             "https://api.example.com/open/token.gif");
+        var renderedBody = html[(html.IndexOf('>') + 1)..html.IndexOf("</div>", StringComparison.Ordinal)];
 
-        Assert.Equal(4, Regex.Matches(html, "<p ").Count);
-        Assert.Contains("Best,<br>Azaan", html);
-        Assert.Contains("margin:0 0 16px", html);
+        Assert.Contains("white-space:pre-wrap", html);
+        Assert.Equal(body, WebUtility.HtmlDecode(renderedBody));
+        Assert.DoesNotContain("<p", html);
     }
 }

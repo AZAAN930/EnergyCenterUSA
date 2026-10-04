@@ -144,7 +144,7 @@ export class ProspectsService {
   getOverview(filters: Pick<ProspectDateFilters, 'ownerUserId' | 'createdFrom' | 'createdTo'> = {}): Promise<ProspectOverviewResponse> {
     const token = this.auth.accessToken;
     if (!token) return Promise.reject(new Error('Your session has expired. Please sign in again.'));
-    let params = new HttpParams();
+    let params = new HttpParams().set('timezoneOffsetMinutes', new Date().getTimezoneOffset());
     if (filters.ownerUserId) params = params.set('ownerUserId', filters.ownerUserId);
     if (filters.createdFrom) params = params.set('createdFrom', filters.createdFrom);
     if (filters.createdTo) params = params.set('createdTo', filters.createdTo);

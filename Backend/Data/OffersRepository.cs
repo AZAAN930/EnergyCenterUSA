@@ -43,7 +43,7 @@ public sealed class OffersRepository(SqlConnectionFactory factory, ITenantContex
         AddTenant(command);
         Add(command, "@name", request.Name.Trim());
         Add(command, "@subject", request.EmailSubject.Trim());
-        Add(command, "@body", request.EmailBody.Trim());
+        Add(command, "@body", request.EmailBody);
         Add(command, "@actor", actor);
         await using var reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) throw new InvalidOperationException("SQL Server did not return the created offer.");
@@ -82,7 +82,7 @@ public sealed class OffersRepository(SqlConnectionFactory factory, ITenantContex
         Add(command, "@id", id);
         Add(command, "@name", request.Name.Trim());
         Add(command, "@subject", request.EmailSubject.Trim());
-        Add(command, "@body", request.EmailBody.Trim());
+        Add(command, "@body", request.EmailBody);
         await using var reader = await command.ExecuteReaderAsync(token);
         return await reader.ReadAsync(token) ? Read(reader) : null;
     }
