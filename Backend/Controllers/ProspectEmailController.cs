@@ -1,6 +1,4 @@
-using System.Net;
 using System.Security.Claims;
-using System.Text.Encodings.Web;
 using Backend.Contracts;
 using Backend.Data;
 using Backend.Services;
@@ -42,10 +40,7 @@ public sealed class ProspectEmailController(
         if (prospect?.Status != "Queued") return Conflict(new { message = "This prospect is no longer queued." });
 
         var trackingUrl = Url.ActionLink(nameof(TrackEmailOpen), values: new { token = trackingToken })!;
-        var htmlBody = HtmlEncoder.Default.Encode(body)
-            .Replace("\r\n", "<br>", StringComparison.Ordinal)
-            .Replace("\n", "<br>", StringComparison.Ordinal)
-            + $"<img src=\"{WebUtility.HtmlEncode(trackingUrl)}\" width=\"1\" height=\"1\" alt=\"\" style=\"display:block;width:1px;height:1px;border:0\">";
+        var htmlBody = ProspectEmailTemplate.RenderHtml(body, trackingUrl);
         await mailboxService.SendAsync(mailbox, new([recipient], null, subject, body, null, htmlBody), token);
 
         var sent = await prospects.UpdateStatusAsync(id, "Email Sent", CurrentActor(), token);

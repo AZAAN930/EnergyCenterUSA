@@ -1,5 +1,6 @@
 using Backend.Contracts;
 using Backend.Services;
+using System.Text.RegularExpressions;
 
 namespace Backend.Tests;
 
@@ -29,5 +30,17 @@ public sealed class ProspectEmailTemplateTests
             null, null, null, null, null);
 
         Assert.Equal("Hi {{custom field}}", ProspectEmailTemplate.Merge("Hi {{custom field}}", prospect));
+    }
+
+    [Fact]
+    public void RenderHtml_preserves_paragraphs_and_signature_line_breaks()
+    {
+        var html = ProspectEmailTemplate.RenderHtml(
+            "Hi Madni,\n\nFirst paragraph.\n\nSecond paragraph.\n\nBest,\nAzaan",
+            "https://api.example.com/open/token.gif");
+
+        Assert.Equal(4, Regex.Matches(html, "<p ").Count);
+        Assert.Contains("Best,<br>Azaan", html);
+        Assert.Contains("margin:0 0 16px", html);
     }
 }
