@@ -1,0 +1,61 @@
+using Backend.Contracts;
+using Backend.Controllers;
+using Microsoft.AspNetCore.Authorization;
+
+namespace Backend.Tests;
+
+public sealed class ConnectedMailboxesControllerTests
+{
+    [Fact]
+    public void Mailbox_reads_require_an_active_scraper_session()
+    {
+        var authorization = Assert.Single(
+            typeof(ConnectedMailboxesController)
+                .GetCustomAttributes(typeof(AuthorizeAttribute), true)
+                .Cast<AuthorizeAttribute>());
+        Assert.Equal("active-session", authorization.Policy);
+
+        var getAuthorization = Assert.Single(
+            typeof(ConnectedMailboxesController)
+                .GetMethod(nameof(ConnectedMailboxesController.GetAll))!
+                .GetCustomAttributes(typeof(AuthorizeAttribute), true)
+                .Cast<AuthorizeAttribute>());
+        Assert.Equal("module:scraper", getAuthorization.Policy);
+    }
+
+    [Theory]
+    [InlineData(nameof(ConnectedMailboxesController.Connect))]
+    [InlineData(nameof(ConnectedMailboxesController.Delete))]
+    public void Mailbox_configuration_is_restricted_to_super_admins(string action)
+    {
+        var authorization = Assert.Single(
+            typeof(ConnectedMailboxesController)
+                .GetMethod(action)!
+                .GetCustomAttributes(typeof(AuthorizeAttribute), true)
+                .Cast<AuthorizeAttribute>());
+        Assert.Equal("super_admin", authorization.Roles);
+    }
+
+    [Fact]
+    public void Separate_smtp_credentials_are_required_when_not_shared()
+    {
+        var request = ValidRequest() with
+        {
+            UseImapCredentials = false,
+            SmtpUsername = null,
+            SmtpPassword = null
+        };
+        Assert.Equal(
+            "SMTP username and password are required.",
+            ConnectedMailboxesController.Validate(request));
+    }
+
+    [Fact]
+    public void Valid_mailbox_configuration_passes_validation() =>
+        Assert.Null(ConnectedMailboxesController.Validate(ValidRequest()));
+
+    private static ConnectConnectedMailboxRequest ValidRequest() => new(
+        "sender@example.com", "Sam Carter", "imap.example.com", 993, "ssl_tls",
+        "sender@example.com", "secret", "smtp.example.com", 587, "starttls",
+        true, null, null);
+}

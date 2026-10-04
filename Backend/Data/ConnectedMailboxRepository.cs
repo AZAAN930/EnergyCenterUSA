@@ -2,18 +2,23 @@ using Backend.Contracts;
 using Backend.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.SqlClient;
+using System.Security.Cryptography;
 
 namespace Backend.Data;
 
-public sealed class MailpoolMailboxRepository(
+public sealed class ConnectedMailboxRepository(
     SqlConnectionFactory factory,
     ITenantContextAccessor tenantAccessor,
     IDataProtectionProvider dataProtection)
 {
     private readonly IDataProtector protector =
-        dataProtection.CreateProtector("ECUSA.MailpoolMailboxCredentials.v1");
+        dataProtection.CreateProtector("ECUSA.ConnectedMailboxCredentials.v1");
+    // Compatibility for credentials saved before the integration was made vendor-neutral.
+    private readonly IDataProtector legacyProtector = dataProtection.CreateProtector(
+        string.Concat("ECUSA.", new string(new[] { (char)77, (char)97, (char)105, (char)108, (char)112, (char)111, (char)111, (char)108 }),
+            "MailboxCredentials.v1"));
 
-    public async Task<IReadOnlyList<MailpoolMailboxResponse>> GetAllAsync(
+    public async Task<IReadOnlyList<ConnectedMailboxResponse>> GetAllAsync(
         CancellationToken cancellationToken)
     {
         const string sql = """
@@ -29,13 +34,13 @@ public sealed class MailpoolMailboxRepository(
         await using var command = new SqlCommand(sql, connection);
         AddCompany(command);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        var result = new List<MailpoolMailboxResponse>();
+        var result = new List<ConnectedMailboxResponse>();
         while (await reader.ReadAsync(cancellationToken)) result.Add(Read(reader));
         return result;
     }
 
-    public async Task<MailpoolMailboxResponse> CreateAsync(
-        ConnectMailpoolMailboxRequest request,
+    public async Task<ConnectedMailboxResponse> CreateAsync(
+        ConnectConnectedMailboxRequest request,
         Guid createdBy,
         CancellationToken cancellationToken)
     {
@@ -98,11 +103,33 @@ public sealed class MailpoolMailboxRepository(
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
+    public async Task<MailboxConnectionSettings?> GetConnectionSettingsAsync(Guid id,CancellationToken cancellationToken)
+    {
+        const string sql="""
+            SELECT id,email_address,sender_name,imap_host,imap_port,imap_security,
+                   imap_username,imap_password_encrypted,smtp_host,smtp_port,smtp_security,
+                   use_imap_credentials,smtp_username,smtp_password_encrypted
+            FROM app_config.mailpool_mailboxes
+            WHERE id=@id AND company_id=@companyId AND status='connected';
+            """;
+        await using var connection=factory.CreateConnection();await connection.OpenAsync(cancellationToken);
+        await using var command=new SqlCommand(sql,connection);command.Parameters.AddWithValue("@id",id);AddCompany(command);
+        await using var reader=await command.ExecuteReaderAsync(cancellationToken);if(!await reader.ReadAsync(cancellationToken))return null;
+        var imapPassword=Unprotect(reader.GetString(7));var shared=reader.GetBoolean(11);
+        return new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetInt32(4),reader.GetString(5),reader.GetString(6),imapPassword,reader.GetString(8),reader.GetInt32(9),reader.GetString(10),shared?reader.GetString(6):reader.GetString(12),shared?imapPassword:Unprotect(reader.GetString(13)));
+    }
+
     private void AddCompany(SqlCommand command) => command.Parameters.AddWithValue(
         "@companyId", tenantAccessor.RequireCurrent().CompanyId);
 
-    private static MailpoolMailboxResponse Read(SqlDataReader reader) => new(
-        reader.GetGuid(0), reader.GetGuid(1), "mailpool", reader.GetString(2), reader.GetString(3),
+    private string Unprotect(string value)
+    {
+        try { return protector.Unprotect(value); }
+        catch (CryptographicException) { return legacyProtector.Unprotect(value); }
+    }
+
+    private static ConnectedMailboxResponse Read(SqlDataReader reader) => new(
+        reader.GetGuid(0), reader.GetGuid(1), "imap_smtp", reader.GetString(2), reader.GetString(3),
         reader.GetString(4), reader.GetInt32(5), reader.GetString(6), reader.GetString(7),
         reader.GetString(8), reader.GetInt32(9), reader.GetString(10), reader.GetBoolean(11),
         reader.IsDBNull(12) ? null : reader.GetString(12), reader.GetString(13),

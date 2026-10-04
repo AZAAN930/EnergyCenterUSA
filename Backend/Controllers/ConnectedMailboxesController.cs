@@ -11,20 +11,22 @@ using Microsoft.Data.SqlClient;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize(Roles = "super_admin")]
-[Route("api/mailpool-mailboxes")]
-public sealed class MailpoolMailboxesController(
-    MailpoolMailboxRepository repository,
-    MailpoolConnectionTester connectionTester) : ControllerBase
+[Authorize(Policy = "active-session")]
+[Route("api/mailboxes")]
+public sealed class ConnectedMailboxesController(
+    ConnectedMailboxRepository repository,
+    MailboxConnectionTester connectionTester) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<MailpoolMailboxResponse>>> GetAll(
+    [Authorize(Policy = "module:scraper")]
+    public async Task<ActionResult<IReadOnlyList<ConnectedMailboxResponse>>> GetAll(
         CancellationToken cancellationToken) =>
         Ok(await repository.GetAllAsync(cancellationToken));
 
     [HttpPost]
-    public async Task<ActionResult<MailpoolMailboxResponse>> Connect(
-        ConnectMailpoolMailboxRequest request,
+    [Authorize(Roles = "super_admin")]
+    public async Task<ActionResult<ConnectedMailboxResponse>> Connect(
+        ConnectConnectedMailboxRequest request,
         CancellationToken cancellationToken)
     {
         var error = Validate(request);
@@ -40,6 +42,7 @@ public sealed class MailpoolMailboxesController(
         try
         {
             await connectionTester.TestAsync(new(
+                Guid.Empty, request.EmailAddress.Trim(), request.SenderName.Trim(),
                 request.ImapHost.Trim(), request.ImapPort, request.ImapSecurity,
                 request.ImapUsername.Trim(), request.ImapPassword,
                 request.SmtpHost.Trim(), request.SmtpPort, request.SmtpSecurity,
@@ -49,29 +52,30 @@ public sealed class MailpoolMailboxesController(
         }
         catch (SqlException exception) when (exception.Number is 2601 or 2627)
         {
-            return Conflict(new { message = "That Mailpool mailbox is already connected to this company." });
+            return Conflict(new { message = "That mailbox is already connected to this company." });
         }
         catch (AuthenticationException)
         {
-            return BadRequest(new { message = "Mailpool rejected the mailbox credentials." });
+            return BadRequest(new { message = "The mail server rejected the mailbox credentials." });
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return StatusCode(StatusCodes.Status504GatewayTimeout,
-                new { message = "The Mailpool connection test timed out." });
+                new { message = "The mailbox connection test timed out." });
         }
         catch (Exception exception) when (
             exception is IOException or System.Net.Sockets.SocketException or SslHandshakeException)
         {
-            return BadRequest(new { message = "The Mailpool IMAP or SMTP server could not be reached securely." });
+            return BadRequest(new { message = "The IMAP or SMTP server could not be reached securely." });
         }
     }
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
         await repository.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();
 
-    internal static string? Validate(ConnectMailpoolMailboxRequest request)
+    internal static string? Validate(ConnectConnectedMailboxRequest request)
     {
         if (!MailAddress.TryCreate(request.EmailAddress?.Trim(), out _)
             || request.EmailAddress.Trim().Length > 320)
@@ -79,7 +83,7 @@ public sealed class MailpoolMailboxesController(
         if (string.IsNullOrWhiteSpace(request.SenderName) || request.SenderName.Trim().Length > 200)
             return "Sender name is required and cannot exceed 200 characters.";
         if (!ValidHost(request.ImapHost) || !ValidHost(request.SmtpHost))
-            return "Enter valid Mailpool IMAP and SMTP host names.";
+            return "Enter valid IMAP and SMTP host names.";
         if (request.ImapPort is < 1 or > 65535 || request.SmtpPort is < 1 or > 65535)
             return "IMAP and SMTP ports must be between 1 and 65535.";
         if (!ValidSecurity(request.ImapSecurity) || !ValidSecurity(request.SmtpSecurity))

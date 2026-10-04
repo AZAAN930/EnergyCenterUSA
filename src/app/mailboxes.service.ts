@@ -4,35 +4,41 @@ import { firstValueFrom, Observable } from 'rxjs';
 import { API_BASE_URL } from './api.config';
 import { AuthService } from './auth.service';
 
-export interface MailpoolMailbox {
-  id: string; companyId: string; provider: 'mailpool'; emailAddress: string; senderName: string;
+export interface ConnectedMailbox {
+  id: string; companyId: string; provider: 'imap_smtp'; emailAddress: string; senderName: string;
   imapHost: string; imapPort: number; imapSecurity: 'ssl_tls' | 'starttls'; imapUsername: string;
   smtpHost: string; smtpPort: number; smtpSecurity: 'ssl_tls' | 'starttls';
   usesImapCredentials: boolean; smtpUsername: string | null; status: string;
   testedAt: string; createdAt: string;
 }
 
-export interface ConnectMailpoolMailboxRequest {
+export interface ConnectConnectedMailboxRequest {
   emailAddress: string; senderName: string; imapHost: string; imapPort: number;
   imapSecurity: 'ssl_tls' | 'starttls'; imapUsername: string; imapPassword: string;
   smtpHost: string; smtpPort: number; smtpSecurity: 'ssl_tls' | 'starttls';
   useImapCredentials: boolean; smtpUsername: string | null; smtpPassword: string | null;
 }
+export interface MailboxMessageSummary { id:number; from:string; subject:string; preview:string; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
+export interface MailboxMessage { id:number; from:string; to:string[]; cc:string[]; subject:string; body:string; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
+export interface SendMailboxMessageRequest { to:string[]; cc:string[]; subject:string; body:string; replyToMessageId:number|null; }
 
 @Injectable({ providedIn: 'root' })
-export class MailpoolMailboxesService {
-  private readonly apiUrl = `${API_BASE_URL}/mailpool-mailboxes`;
+export class ConnectedMailboxesService {
+  private readonly apiUrl = `${API_BASE_URL}/mailboxes`;
   constructor(private readonly http: HttpClient, private readonly auth: AuthService) {}
 
-  list(): Promise<MailpoolMailbox[]> {
-    return this.send(this.http.get<MailpoolMailbox[]>(this.apiUrl, { headers: this.headers() }));
+  list(): Promise<ConnectedMailbox[]> {
+    return this.send(this.http.get<ConnectedMailbox[]>(this.apiUrl, { headers: this.headers() }));
   }
-  connect(request: ConnectMailpoolMailboxRequest): Promise<MailpoolMailbox> {
-    return this.send(this.http.post<MailpoolMailbox>(this.apiUrl, request, { headers: this.headers() }));
+  connect(request: ConnectConnectedMailboxRequest): Promise<ConnectedMailbox> {
+    return this.send(this.http.post<ConnectedMailbox>(this.apiUrl, request, { headers: this.headers() }));
   }
   remove(id: string): Promise<void> {
     return this.send(this.http.delete<void>(`${this.apiUrl}/${encodeURIComponent(id)}`, { headers: this.headers() }));
   }
+  messages(mailboxId:string):Promise<MailboxMessageSummary[]>{return this.send(this.http.get<MailboxMessageSummary[]>(`${API_BASE_URL}/inbox/${mailboxId}/messages`,{headers:this.headers()}));}
+  message(mailboxId:string,messageId:number):Promise<MailboxMessage>{return this.send(this.http.get<MailboxMessage>(`${API_BASE_URL}/inbox/${mailboxId}/messages/${messageId}`,{headers:this.headers()}));}
+  sendMessage(mailboxId:string,request:SendMailboxMessageRequest):Promise<void>{return this.send(this.http.post<void>(`${API_BASE_URL}/inbox/${mailboxId}/messages`,request,{headers:this.headers()}));}
 
   private headers(): { Authorization: string } {
     if (!this.auth.accessToken) throw new Error('Your session has expired. Please sign in again.');
@@ -45,7 +51,7 @@ export class MailpoolMailboxesService {
         throw new Error(error.error.message);
       if (error instanceof HttpErrorResponse && error.status === 0)
         throw new Error('The mailbox API could not be reached.');
-      throw new Error('The Mailpool mailbox request failed.');
+      throw new Error('The mailbox request failed.');
     }
   }
 }

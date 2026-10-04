@@ -1,6 +1,6 @@
 namespace Backend.Contracts;
 
-public sealed record MailpoolMailboxResponse(
+public sealed record ConnectedMailboxResponse(
     Guid Id,
     Guid CompanyId,
     string Provider,
@@ -19,7 +19,7 @@ public sealed record MailpoolMailboxResponse(
     DateTimeOffset TestedAt,
     DateTimeOffset CreatedAt);
 
-public sealed record ConnectMailpoolMailboxRequest(
+public sealed record ConnectConnectedMailboxRequest(
     string EmailAddress,
     string SenderName,
     string ImapHost,
@@ -34,7 +34,10 @@ public sealed record ConnectMailpoolMailboxRequest(
     string? SmtpUsername,
     string? SmtpPassword);
 
-public sealed record MailpoolConnectionSettings(
+public sealed record MailboxConnectionSettings(
+    Guid MailboxId,
+    string EmailAddress,
+    string SenderName,
     string ImapHost,
     int ImapPort,
     string ImapSecurity,
@@ -45,3 +48,7 @@ public sealed record MailpoolConnectionSettings(
     string SmtpSecurity,
     string SmtpUsername,
     string SmtpPassword);
+
+public sealed record MailboxMessageSummaryResponse(uint Id,string From,string Subject,string Preview,DateTimeOffset ReceivedAt,bool IsRead,bool HasAttachments);
+public sealed record MailboxMessageResponse(uint Id,string From,IReadOnlyList<string> To,IReadOnlyList<string> Cc,string Subject,string Body,DateTimeOffset ReceivedAt,bool IsRead,bool HasAttachments);
+public sealed record SendMailboxMessageRequest(IReadOnlyList<string> To,IReadOnlyList<string>? Cc,string Subject,string Body,uint? ReplyToMessageId);

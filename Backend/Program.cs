@@ -38,8 +38,9 @@ builder.Services.AddScoped<TenantAdministrationRepository>();
 builder.Services.AddScoped<IUserDailyProspectLimitReader>(services =>
     services.GetRequiredService<WorkspaceUsersRepository>());
 builder.Services.AddScoped<BackgroundServicesRepository>();
-builder.Services.AddScoped<MailpoolMailboxRepository>();
-builder.Services.AddScoped<MailpoolConnectionTester>();
+builder.Services.AddScoped<ConnectedMailboxRepository>();
+builder.Services.AddScoped<MailboxConnectionTester>();
+builder.Services.AddScoped<MailboxInboxService>();
 builder.Services.AddScoped<LeadChatOwnershipRepository>();
 builder.Services.AddScoped<ITenantAccessReader, TenantAccessRepository>();
 builder.Services.AddScoped<ITenantContextResolver, TenantContextResolver>();
