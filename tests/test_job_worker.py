@@ -147,6 +147,35 @@ async def test_worker_uses_same_coordinator_for_every_request_source() -> None:
 
 
 @pytest.mark.asyncio
+async def test_worker_refreshes_provider_credentials_before_running_job_pass() -> None:
+    events: list[str] = []
+    pending = job(RequestSource.STRUCTURED_API)
+    repository = FakeJobRepository([pending])
+
+    class OrderingCoordinator(FakeCoordinator):
+        async def run_pass(self, job_id):
+            events.append("coordinator")
+            return await super().run_pass(job_id)
+
+    async def refresh_credentials() -> None:
+        events.append("credentials")
+
+    worker = JobWorker(
+        SessionFactory(),
+        OrderingCoordinator(),
+        concurrency=1,
+        poll_interval_seconds=1,
+        stale_after_seconds=60,
+        job_repository_factory=lambda session: repository,
+        before_job_pass=refresh_credentials,
+    )
+
+    await worker.run_once()
+
+    assert events == ["credentials", "coordinator"]
+
+
+@pytest.mark.asyncio
 async def test_worker_never_claims_more_than_configured_concurrency() -> None:
     jobs = [job(RequestSource.STRUCTURED_API) for _ in range(5)]
     repository = FakeJobRepository(jobs)

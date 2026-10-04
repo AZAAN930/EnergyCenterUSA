@@ -524,12 +524,16 @@
                           } @else {
                             <form
                               class="lead-composer"
-                              (submit)="$event.preventDefault(); sendLeadChatMessage()"
+                              (submit)="
+                                $event.preventDefault();
+                                sendLeadChatMessage(leadChatComposer.value)
+                              "
                             >
                               <label class="sr-only" for="lead-chat-composer"
                                 >Describe the leads you want</label
                               >
                               <textarea
+                                #leadChatComposer
                                 class="disabled:cursor-not-allowed disabled:opacity-55"
                                 id="lead-chat-composer"
                                 rows="1"
@@ -541,7 +545,7 @@
                                 [disabled]="leadChatComposerLocked()"
                                 [ngModel]="leadChatInput()"
                                 (ngModelChange)="leadChatInput.set($event)"
-                                (keydown)="handleLeadChatKeydown($event)"
+                                (keydown)="handleLeadChatKeydown($event, leadChatComposer.value)"
                                 name="leadChatInput"
                               ></textarea>
                               <button

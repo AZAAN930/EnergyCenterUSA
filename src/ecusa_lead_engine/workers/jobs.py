@@ -5,7 +5,7 @@ import random
 import re
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from uuid import uuid4
@@ -40,6 +40,7 @@ from ecusa_lead_engine.services.coordinator import JobCoordinator, JobPassError
 
 logger = structlog.get_logger(__name__)
 JobRepositoryFactory = Callable[[AsyncSession], JobRepository]
+BeforeJobPass = Callable[[], Awaitable[None]]
 
 
 class WorkerFailureKind(StrEnum):
@@ -65,6 +66,7 @@ class JobWorker:
         now: Callable[[], datetime] | None = None,
         random_value: Callable[[], float] | None = None,
         job_repository_factory: JobRepositoryFactory = JobRepository,
+        before_job_pass: BeforeJobPass | None = None,
     ) -> None:
         if (
             concurrency < 1
@@ -88,6 +90,7 @@ class JobWorker:
         self._now = now or (lambda: datetime.now(UTC))
         self._random = random_value or random.random
         self._job_repository_factory = job_repository_factory
+        self._before_job_pass = before_job_pass
         self._retry_attempts: OrderedDict[object, int] = OrderedDict()
         self._startup_recovery_complete = False
         self._owner = uuid4()
@@ -134,6 +137,8 @@ class JobWorker:
             name=f"job-heartbeat-{job.id}",
         )
         try:
+            if self._before_job_pass is not None:
+                await self._before_job_pass()
             result = await self._coordinator.run_pass(job.id)
         except Exception as exc:
             failure = _failure_context(exc)

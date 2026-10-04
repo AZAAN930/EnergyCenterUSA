@@ -340,6 +340,7 @@ def create_app(
             mode == "serper_google" and resolved_settings.google_places_enabled
         )
         google_provider = None
+        serper_provider = None
         if use_google:
             google_api_key = resolved_settings.google_places_api_key
             if google_api_key is None:
@@ -364,7 +365,7 @@ def create_app(
             if serper_api_key is None:
                 raise RuntimeError("Serper discovery requires ECUSA_SERPER_API_KEY")
             application.state.serper_http_client = httpx.AsyncClient()
-            provider = SerperMapsProvider(
+            serper_provider = SerperMapsProvider(
                 application.state.serper_http_client,
                 api_key=serper_api_key.get_secret_value(),
                 base_url=resolved_settings.serper_base_url,
@@ -373,12 +374,26 @@ def create_app(
                 retry_attempts=resolved_settings.serper_retry_attempts,
                 retry_backoff_seconds=resolved_settings.serper_retry_backoff_seconds,
             )
+            provider = serper_provider
             recorder_factory = partial(SerperRequestRecorder, session_factory)
             if mode == "serper_google" and google_provider is not None:
                 fallback_provider = google_provider
                 fallback_recorder_factory = partial(GooglePlacesRequestRecorder, session_factory)
         if provider is None or recorder_factory is None:
             raise RuntimeError("discovery provider composition is incomplete")
+
+        async def refresh_discovery_credentials() -> None:
+            def load_current_settings() -> Settings:
+                get_settings.cache_clear()
+                return get_settings()
+
+            current = await asyncio.to_thread(load_current_settings)
+            if google_provider is not None and current.google_places_api_key is not None:
+                google_provider.update_api_key(
+                    current.google_places_api_key.get_secret_value()
+                )
+            if serper_provider is not None and current.serper_api_key is not None:
+                serper_provider.update_api_key(current.serper_api_key.get_secret_value())
         structlog.get_logger(__name__).info(
             "DISCOVERY_PROVIDER_MODE",
             mode=mode,
@@ -533,6 +548,7 @@ def create_app(
                 ),
                 retry_max_delay_seconds=resolved_settings.job_worker_retry_max_delay_seconds,
                 retry_jitter_ratio=resolved_settings.job_worker_retry_jitter_ratio,
+                before_job_pass=refresh_discovery_credentials,
             )
     application.state.intent_parser = intent_parser or _configured_intent_parser(resolved_settings)
     application.include_router(router)

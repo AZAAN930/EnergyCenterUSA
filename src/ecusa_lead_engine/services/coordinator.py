@@ -238,6 +238,15 @@ class JobCoordinator:
         job, pipeline_count, delivery_open_count, activity = await self._snapshot(job_id)
         evaluation = await self._evaluate_target(job_id)
         trace.target_snapshot = evaluation.snapshot
+        if self._candidate_scheduler_enabled and evaluation.snapshot.discovered_candidates:
+            trace.stage = "filtering"
+            started = time.perf_counter()
+            await self._filtering.filter_next_batch(job_id, limit=self._batch_size)
+            self._log_stage_timing("filtering", started, job_id)
+            trace.stage = "snapshot"
+            job, pipeline_count, delivery_open_count, activity = await self._snapshot(job_id)
+            evaluation = await self._evaluate_target(job_id)
+            trace.target_snapshot = evaluation.snapshot
         if (
             self._candidate_scheduler_enabled
             and pipeline_count
@@ -267,7 +276,7 @@ class JobCoordinator:
             if stopped is not None:
                 return stopped
 
-        if self._candidate_scheduler_enabled or trace.pipeline_work_attempted:
+        if trace.pipeline_work_attempted:
             trace.stage = "snapshot"
             job, pipeline_count, delivery_open_count, activity = await self._snapshot(job_id)
             evaluation = await self._evaluate_target(job_id)
@@ -321,9 +330,17 @@ class JobCoordinator:
                     )
                     return await self._finalize(job, target)
                 if outcomes:
-                    if self._candidate_wake is not None:
-                        self._candidate_wake()
-                    if not self._candidate_scheduler_enabled:
+                    if self._candidate_scheduler_enabled:
+                        trace.stage = "filtering"
+                        started = time.perf_counter()
+                        await self._filtering.filter_next_batch(
+                            job_id,
+                            limit=self._batch_size,
+                        )
+                        self._log_stage_timing("filtering", started, job_id)
+                        if self._candidate_wake is not None:
+                            self._candidate_wake()
+                    else:
                         trace.target_snapshot = replace(
                             evaluation.snapshot,
                             discovered_candidates=sum(

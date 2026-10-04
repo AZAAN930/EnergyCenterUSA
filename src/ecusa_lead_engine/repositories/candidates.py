@@ -283,7 +283,7 @@ DELIVERY_CLAIM_BY_ID_SQL = text(
 )
 
 CANDIDATE_WORK_STATES = (
-    "'discovered', 'filtered', 'crawling', 'email_found', 'verifying', 'verified'"
+    "'filtered', 'crawling', 'email_found', 'verifying', 'verified'"
 )
 
 CANDIDATE_WORK_CLAIM_SQL = text(

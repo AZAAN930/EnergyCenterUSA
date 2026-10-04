@@ -24,6 +24,14 @@ export interface UpdateBackgroundServicesRequest {
   discoveryProvider:string; googlePlacesBaseUrl:string; googlePlacesApiKey:string; serperBaseUrl:string; serperApiKey:string; intentProvider:string; primaryBaseUrl:string; primaryModel:string; primaryApiKey:string; fallbackProvider:string; fallbackBaseUrl:string; fallbackModel:string; fallbackApiKey:string;
 }
 
+export interface GooglePlacesApiKeyTestResult {
+  valid: boolean;
+  httpStatus: number;
+  status: string;
+  message: string;
+  resultCount: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class BackgroundServicesService {
   private readonly apiUrl = `${API_BASE_URL}/background-services`;
@@ -50,6 +58,17 @@ export class BackgroundServicesService {
         headers: this.authHeaders(),
       }),
       'Background service settings could not be saved.',
+    );
+  }
+
+  testGooglePlacesApiKey(apiKey: string): Promise<GooglePlacesApiKeyTestResult> {
+    return this.send(
+      this.http.post<GooglePlacesApiKeyTestResult>(
+        `${this.apiUrl}/scraper/test-google-key`,
+        { apiKey },
+        { headers: this.authHeaders() },
+      ),
+      'The Google Places API key could not be tested.',
     );
   }
 

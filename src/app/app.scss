@@ -6323,3 +6323,23 @@ main.scraper-main {
     align-items: center;
   }
 }
+.google-key-test {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.google-key-test p {
+  margin: 0;
+  color: #65746b;
+  font-size: 12px;
+}
+
+.google-key-test-result.success {
+  color: #14783d;
+}
+
+.google-key-test-result.error {
+  color: #b42318;
+}

@@ -481,7 +481,7 @@ export class App {
   private readonly leadChatConversationStorageKey = 'ecusa-lead-chat-conversation-id';
   private readonly leadChatJobStorageKey = 'ecusa-lead-chat-job-id';
   private readonly activePageStorageKey = 'ecusa-active-page';
-  private readonly leadChatJobPollIntervalMs = 2500;
+  private readonly leadChatJobPollIntervalMs = 5000;
   private leadChatJobPollTimer: ReturnType<typeof setTimeout> | null = null;
   private leadChatJobPollInFlight = false;
   private leadChatRecoveryQueued = false;
@@ -552,6 +552,12 @@ export class App {
   protected readonly composeSending = signal(false);
   protected readonly scraperDiscoveryProvider = signal('google_only');
   protected readonly scraperGoogleKey = signal('');
+  protected readonly scraperGoogleKeyConfigured = signal(false);
+  protected readonly scraperGoogleKeyTesting = signal(false);
+  protected readonly scraperGoogleKeyTestResult = signal<{
+    valid: boolean;
+    message: string;
+  } | null>(null);
   protected readonly scraperGoogleUrl = signal('https://places.googleapis.com/v1');
   protected readonly scraperSerperKey = signal('');
   protected readonly scraperSerperUrl = signal('https://google.serper.dev');
@@ -1589,10 +1595,10 @@ export class App {
     return field.replaceAll('_', ' ').replace(/^./, (character) => character.toUpperCase());
   }
 
-  protected handleLeadChatKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'Enter' || event.shiftKey) return;
+  protected handleLeadChatKeydown(event: KeyboardEvent, inputValue?: string): void {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
     event.preventDefault();
-    if (!this.leadChatComposerLocked()) this.sendLeadChatMessage();
+    if (!this.leadChatComposerLocked()) this.sendLeadChatMessage(inputValue);
   }
 
   protected newLeadSearch(): void {
@@ -1917,7 +1923,9 @@ export class App {
     if (event.deliveredLeads > this.leadSearchDisplayedCount()) {
       void this.resyncLeadSearchProspects({ ...event, updatedAt: event.occurredAt }, true);
     }
-    void this.loadLeadChatQuota();
+    if (['completed', 'partially_completed', 'failed', 'cancelled'].includes(event.status)) {
+      void this.loadLeadChatQuota();
+    }
   }
 
   private startLeadChatJobPolling(): void {
@@ -1950,7 +1958,9 @@ export class App {
       if (jobId !== this.leadChatJobId()) return;
       this.applyRecoveredJob(job);
       await this.resyncLeadSearchProspects(job, true);
-      await this.loadLeadChatQuota();
+      if (['completed', 'partially_completed', 'failed', 'cancelled'].includes(job.status)) {
+        await this.loadLeadChatQuota();
+      }
       this.leadChatRecoveryError.set('');
     } catch (error) {
       if (error instanceof LeadChatRequestError && error.status === 401) {
@@ -2570,6 +2580,33 @@ export class App {
     }
   }
 
+  protected async testScraperGoogleKey(inputValue?: string): Promise<void> {
+    if (this.currentUserRole() !== 'Super Admin' || this.scraperGoogleKeyTesting()) return;
+    const apiKey = (inputValue ?? this.scraperGoogleKey()).trim();
+    if (!apiKey) {
+      this.scraperGoogleKeyTestResult.set({
+        valid: false,
+        message: 'Paste a new Google Places API key before testing.',
+      });
+      return;
+    }
+
+    this.scraperGoogleKey.set(apiKey);
+    this.scraperGoogleKeyTesting.set(true);
+    this.scraperGoogleKeyTestResult.set(null);
+    try {
+      const result = await this.backgroundServicesApi.testGooglePlacesApiKey(apiKey);
+      this.scraperGoogleKeyTestResult.set({ valid: result.valid, message: result.message });
+    } catch (error) {
+      this.scraperGoogleKeyTestResult.set({
+        valid: false,
+        message: error instanceof Error ? error.message : 'The API key test failed.',
+      });
+    } finally {
+      this.scraperGoogleKeyTesting.set(false);
+    }
+  }
+
   private async loadBackgroundServices(): Promise<void> {
     if (this.currentUserRole() !== 'Super Admin' || this.backgroundServicesLoading()) return;
 
@@ -2804,7 +2841,9 @@ export class App {
     this.scraperSerperUrl.set(c.serperBaseUrl ?? 'https://google.serper.dev');
     this.scraperPrimaryUrl.set(c.primaryBaseUrl ?? '');
     this.scraperFallbackUrl.set(c.fallbackBaseUrl ?? '');
-    this.scraperGoogleKey.set(c.googlePlacesApiKeyConfigured ? '••••••••' : '');
+    this.scraperGoogleKeyConfigured.set(c.googlePlacesApiKeyConfigured);
+    this.scraperGoogleKey.set('');
+    this.scraperGoogleKeyTestResult.set(null);
     this.scraperSerperKey.set(c.serperApiKeyConfigured ? '••••••••' : '');
     this.scraperPrimaryKey.set(c.primaryApiKeyConfigured ? '••••••••' : '');
     this.scraperFallbackKey.set(c.fallbackApiKeyConfigured ? '••••••••' : '');

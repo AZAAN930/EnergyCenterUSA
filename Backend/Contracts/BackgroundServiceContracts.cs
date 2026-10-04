@@ -29,3 +29,12 @@ public sealed record UpdateBackgroundServicesRequest(
     string? FallbackModel,
     string? FallbackBaseUrl,
     string? FallbackApiKey);
+
+public sealed record TestGooglePlacesApiKeyRequest(string ApiKey);
+
+public sealed record TestGooglePlacesApiKeyResponse(
+    bool Valid,
+    int HttpStatus,
+    string Status,
+    string Message,
+    int ResultCount);

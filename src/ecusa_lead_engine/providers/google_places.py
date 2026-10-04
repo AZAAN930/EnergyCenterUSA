@@ -114,6 +114,13 @@ class GooglePlacesProvider:
         self._sleep = sleep
         del address_validator
 
+    def update_api_key(self, api_key: str) -> None:
+        """Rotate credentials for future requests without recreating the client."""
+        normalized = api_key.strip()
+        if not normalized:
+            raise ValueError("Google Places API key is required")
+        self._api_key = normalized
+
     async def search(
         self,
         request: DiscoveryRequest,

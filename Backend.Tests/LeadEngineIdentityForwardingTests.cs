@@ -132,6 +132,7 @@ public sealed class LeadEngineIdentityForwardingTests
             new ConfigurationBuilder().Build(),
             tenant,
             new EphemeralDataProtectionProvider(),
+            new TestHttpClientFactory(new HttpClient()),
             NullLogger<BackgroundServicesController>.Instance)
         {
             ControllerContext = new ControllerContext

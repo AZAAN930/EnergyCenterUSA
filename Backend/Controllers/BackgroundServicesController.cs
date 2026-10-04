@@ -22,6 +22,7 @@ public sealed class BackgroundServicesController(
     IConfiguration configuration,
     ITenantContextAccessor tenantAccessor,
     IDataProtectionProvider dataProtection,
+    IHttpClientFactory httpClientFactory,
     ILogger<BackgroundServicesController> logger) : ControllerBase
 {
     [HttpGet]
@@ -59,6 +60,74 @@ public sealed class BackgroundServicesController(
             userId,
             cancellationToken);
         return Ok(configuration);
+    }
+
+    [HttpPost("scraper/test-google-key")]
+    [Authorize(Policy = "integrations.manage")]
+    [Authorize(Roles = "super_admin")]
+    [ProducesResponseType<TestGooglePlacesApiKeyResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<TestGooglePlacesApiKeyResponse>> TestGooglePlacesApiKey(
+        TestGooglePlacesApiKeyRequest request,
+        CancellationToken cancellationToken)
+    {
+        var apiKey = request.ApiKey?.Trim();
+        if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Length > 512)
+            return BadRequest(new { message = "Paste a Google Places API key to test." });
+
+        using var message = new HttpRequestMessage(
+            HttpMethod.Post,
+            "https://places.googleapis.com/v1/places:searchText");
+        message.Headers.TryAddWithoutValidation("X-Goog-Api-Key", apiKey);
+        message.Headers.TryAddWithoutValidation(
+            "X-Goog-FieldMask",
+            "places.id,places.displayName");
+        message.Content = JsonContent.Create(new
+        {
+            textQuery = "plumber in Columbus, Ohio",
+            pageSize = 1,
+            languageCode = "en",
+            regionCode = "US"
+        });
+
+        try
+        {
+            using var response = await httpClientFactory.CreateClient("lead-engine")
+                .SendAsync(message, cancellationToken);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            var resultCount = body.TryGetProperty("places", out var places)
+                && places.ValueKind == JsonValueKind.Array
+                ? places.GetArrayLength()
+                : 0;
+            var googleError = body.TryGetProperty("error", out var error) ? error : default;
+            var status = googleError.ValueKind == JsonValueKind.Object
+                && googleError.TryGetProperty("status", out var statusValue)
+                ? statusValue.GetString() ?? response.StatusCode.ToString()
+                : response.StatusCode.ToString();
+            var detail = googleError.ValueKind == JsonValueKind.Object
+                && googleError.TryGetProperty("message", out var messageValue)
+                ? messageValue.GetString()
+                : null;
+            return Ok(new TestGooglePlacesApiKeyResponse(
+                response.IsSuccessStatusCode,
+                (int)response.StatusCode,
+                status,
+                response.IsSuccessStatusCode
+                    ? "Google Places accepted this key. You can save it and restart the scraper."
+                    : detail ?? "Google Places rejected this key.",
+                resultCount));
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return StatusCode(StatusCodes.Status504GatewayTimeout,
+                new { message = "Google Places did not respond before the test timed out." });
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogWarning(exception, "Google Places API-key test could not connect.");
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { message = "Google Places could not be reached for the key test." });
+        }
     }
 
     [HttpPost("scraper/dispatch")]

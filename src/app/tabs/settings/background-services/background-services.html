@@ -114,10 +114,19 @@
                                 <label
                                   ><span>Google Places API key</span
                                   ><input
+                                    #googleKeyInput
                                     type="password"
                                     autocomplete="new-password"
+                                    [placeholder]="
+                                      scraperGoogleKeyConfigured()
+                                        ? 'Saved - paste a new key to replace'
+                                        : 'Paste Google Places API key'
+                                    "
                                     [value]="scraperGoogleKey()"
-                                    (input)="scraperGoogleKey.set($any($event.target).value)"
+                                    (input)="
+                                      scraperGoogleKey.set($any($event.target).value);
+                                      scraperGoogleKeyTestResult.set(null)
+                                    "
                                 /></label>
                                 <label
                                   ><span>Serper API key</span
@@ -127,6 +136,31 @@
                                     [value]="scraperSerperKey()"
                                     (input)="scraperSerperKey.set($any($event.target).value)"
                                 /></label>
+                              </div>
+                              <div class="google-key-test">
+                                <button
+                                  type="button"
+                                  class="secondary-button"
+                                  (click)="testScraperGoogleKey(googleKeyInput.value)"
+                                  [disabled]="scraperGoogleKeyTesting()"
+                                >
+                                  {{ scraperGoogleKeyTesting() ? 'Testing...' : 'Test Google key' }}
+                                </button>
+                                @if (scraperGoogleKeyTestResult(); as result) {
+                                  <p
+                                    class="google-key-test-result"
+                                    [class.success]="result.valid"
+                                    [class.error]="!result.valid"
+                                    role="status"
+                                  >
+                                    {{ result.message }}
+                                  </p>
+                                } @else {
+                                  <p>
+                                    Tests the pasted key directly with Google. The key is not saved
+                                    by this test.
+                                  </p>
+                                }
                               </div>
                               <details class="provider-advanced">
                                 <summary>Advanced URLs</summary>
