@@ -41,6 +41,7 @@ import { Offer, OffersService } from './offers.service';
 import { ApiProspect, ProspectsPage, ProspectsService } from './prospects.service';
 import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
 import { CompanySummary, TenantContextService } from './tenant-context.service';
+import { MailpoolMailbox, MailpoolMailboxesService } from './mailpool-mailboxes.service';
 
 type Page =
   | 'overview'
@@ -78,7 +79,8 @@ type UserModule =
   | 'Settings';
 type OffersTab = 'library' | 'pending-approvals';
 type SettingsTab =
-  'general' | 'notifications' | 'account' | 'companies' | 'users' | 'background-services';
+  | 'general' | 'notifications' | 'account' | 'companies' | 'users' | 'mailboxes'
+  | 'background-services';
 
 interface LeadFeedRow {
   id: number;
@@ -197,6 +199,7 @@ export class App {
   private readonly workspaceUsersApi = inject(WorkspaceUsersService);
   protected readonly tenantContext = inject(TenantContextService);
   private readonly backgroundServicesApi = inject(BackgroundServicesService);
+  private readonly mailpoolMailboxesApi = inject(MailpoolMailboxesService);
   protected readonly leadPulse = inject(LeadPulseService);
   private readonly leadChatApi = inject(LeadChatService);
   private readonly destroyRef = inject(DestroyRef);
@@ -438,6 +441,23 @@ export class App {
   protected readonly backgroundServicesLoading = signal(false);
   protected readonly backgroundServicesSaving = signal(false);
   protected readonly backgroundServicesError = signal('');
+  protected readonly mailboxes = signal<MailpoolMailbox[]>([]);
+  protected readonly mailboxesLoading = signal(false);
+  protected readonly mailboxConnecting = signal(false);
+  protected readonly mailboxError = signal('');
+  protected readonly mailboxEmail = signal('');
+  protected readonly mailboxSenderName = signal('');
+  protected readonly mailboxImapHost = signal('');
+  protected readonly mailboxImapPort = signal(993);
+  protected readonly mailboxImapSecurity = signal<'ssl_tls' | 'starttls'>('ssl_tls');
+  protected readonly mailboxImapUsername = signal('');
+  protected readonly mailboxImapPassword = signal('');
+  protected readonly mailboxSmtpHost = signal('');
+  protected readonly mailboxSmtpPort = signal(587);
+  protected readonly mailboxSmtpSecurity = signal<'ssl_tls' | 'starttls'>('starttls');
+  protected readonly mailboxUseImapCredentials = signal(true);
+  protected readonly mailboxSmtpUsername = signal('');
+  protected readonly mailboxSmtpPassword = signal('');
   protected readonly scraperDiscoveryProvider = signal('google_only');
   protected readonly scraperGoogleKey = signal('');
   protected readonly scraperGoogleUrl = signal('https://places.googleapis.com/v1');
@@ -1115,7 +1135,7 @@ export class App {
 
   protected setSettingsTab(tab: SettingsTab): void {
     if (
-      (tab === 'companies' || tab === 'background-services') &&
+      (tab === 'companies' || tab === 'mailboxes' || tab === 'background-services') &&
       this.currentUserRole() !== 'Super Admin'
     )
       return;
@@ -1124,6 +1144,7 @@ export class App {
     this.settingsTab.set(tab);
     if (tab === 'users') void this.loadWorkspaceUsers();
     if (tab === 'companies') void this.loadCompanies();
+    if (tab === 'mailboxes') void this.loadMailboxes();
     if (tab === 'background-services') void this.loadBackgroundServices();
   }
 
@@ -1131,6 +1152,7 @@ export class App {
     const tabs: SettingsTab[] = ['general', 'notifications', 'account'];
     if (this.currentUserRole() === 'Super Admin') tabs.push('companies');
     if (this.canManageUsers()) tabs.push('users');
+    if (this.currentUserRole() === 'Super Admin') tabs.push('mailboxes');
     if (this.currentUserRole() === 'Super Admin') tabs.push('background-services');
 
     const currentIndex = tabs.indexOf(currentTab);
@@ -2232,6 +2254,69 @@ export class App {
     } finally {
       this.backgroundServicesLoading.set(false);
     }
+  }
+
+  private async loadMailboxes(): Promise<void> {
+    if (this.currentUserRole() !== 'Super Admin' || this.mailboxesLoading()) return;
+    this.mailboxesLoading.set(true);
+    this.mailboxError.set('');
+    try { this.mailboxes.set(await this.mailpoolMailboxesApi.list()); }
+    catch (error) {
+      this.mailboxError.set(error instanceof Error ? error.message : 'Mailboxes could not be loaded.');
+    } finally { this.mailboxesLoading.set(false); }
+  }
+
+  protected async connectMailbox(): Promise<void> {
+    if (this.mailboxConnecting()) return;
+    this.mailboxConnecting.set(true);
+    this.mailboxError.set('');
+    try {
+      const mailbox = await this.mailpoolMailboxesApi.connect({
+        emailAddress: this.mailboxEmail().trim(),
+        senderName: this.mailboxSenderName().trim(),
+        imapHost: this.mailboxImapHost().trim(),
+        imapPort: Number(this.mailboxImapPort()),
+        imapSecurity: this.mailboxImapSecurity(),
+        imapUsername: this.mailboxImapUsername().trim(),
+        imapPassword: this.mailboxImapPassword(),
+        smtpHost: this.mailboxSmtpHost().trim(),
+        smtpPort: Number(this.mailboxSmtpPort()),
+        smtpSecurity: this.mailboxSmtpSecurity(),
+        useImapCredentials: this.mailboxUseImapCredentials(),
+        smtpUsername: this.mailboxUseImapCredentials() ? null : this.mailboxSmtpUsername().trim(),
+        smtpPassword: this.mailboxUseImapCredentials() ? null : this.mailboxSmtpPassword(),
+      });
+      this.mailboxes.update((items) => [...items, mailbox].sort((a, b) => a.emailAddress.localeCompare(b.emailAddress)));
+      this.mailboxEmail.set(''); this.mailboxSenderName.set('');
+      this.mailboxImapUsername.set(''); this.mailboxImapPassword.set('');
+      this.mailboxSmtpUsername.set(''); this.mailboxSmtpPassword.set('');
+      this.showToast('Mailpool mailbox tested and connected');
+    } catch (error) {
+      this.mailboxError.set(error instanceof Error ? error.message : 'Mailbox connection failed.');
+    } finally { this.mailboxConnecting.set(false); }
+  }
+
+  protected async removeMailbox(mailbox: MailpoolMailbox): Promise<void> {
+    if (!window.confirm(`Disconnect ${mailbox.emailAddress} from this company?`)) return;
+    this.mailboxError.set('');
+    try {
+      await this.mailpoolMailboxesApi.remove(mailbox.id);
+      this.mailboxes.update((items) => items.filter((item) => item.id !== mailbox.id));
+      this.showToast('Mailbox disconnected');
+    } catch (error) {
+      this.mailboxError.set(error instanceof Error ? error.message : 'Mailbox could not be removed.');
+    }
+  }
+
+  protected resetMailboxForm(): void {
+    if (this.mailboxConnecting()) return;
+    this.mailboxEmail.set(''); this.mailboxSenderName.set('');
+    this.mailboxImapHost.set(''); this.mailboxImapPort.set(993);
+    this.mailboxImapSecurity.set('ssl_tls'); this.mailboxImapUsername.set('');
+    this.mailboxImapPassword.set(''); this.mailboxSmtpHost.set('');
+    this.mailboxSmtpPort.set(587); this.mailboxSmtpSecurity.set('starttls');
+    this.mailboxUseImapCredentials.set(true); this.mailboxSmtpUsername.set('');
+    this.mailboxSmtpPassword.set(''); this.mailboxError.set('');
   }
 
   private applyBackgroundServicesConfiguration(

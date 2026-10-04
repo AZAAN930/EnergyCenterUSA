@@ -12,6 +12,13 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Keep local and hosted API logging independent of the Windows Event Log.
+// The Event Log provider can require elevated permissions and must never turn
+// an otherwise handled request failure into a second 500 response.
+builder.Logging.ClearProviders();
+builder.Logging.AddConsole();
+builder.Logging.AddDebug();
+
 var connectionString = builder.Configuration.GetConnectionString("ECUSA")
     ?? throw new InvalidOperationException("ConnectionStrings:ECUSA is not configured.");
 var jwtKey = builder.Configuration["Jwt:Key"]
@@ -31,6 +38,8 @@ builder.Services.AddScoped<TenantAdministrationRepository>();
 builder.Services.AddScoped<IUserDailyProspectLimitReader>(services =>
     services.GetRequiredService<WorkspaceUsersRepository>());
 builder.Services.AddScoped<BackgroundServicesRepository>();
+builder.Services.AddScoped<MailpoolMailboxRepository>();
+builder.Services.AddScoped<MailpoolConnectionTester>();
 builder.Services.AddScoped<LeadChatOwnershipRepository>();
 builder.Services.AddScoped<ITenantAccessReader, TenantAccessRepository>();
 builder.Services.AddScoped<ITenantContextResolver, TenantContextResolver>();
@@ -117,6 +126,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         }
       };
     });
+builder.Services.AddDataProtection();
 builder.Services.AddAuthorization(options =>
 {
   options.AddPolicy("active-session", policy => policy.RequireAssertion(context =>
