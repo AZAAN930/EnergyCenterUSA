@@ -216,6 +216,8 @@ class CandidateCreate(BaseModel):
     website: str | None = Field(default=None, min_length=1, max_length=2048)
     domain: str | None = Field(default=None, min_length=1, max_length=255)
     category: str | None = Field(default=None, min_length=1, max_length=255)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
     discovered_email_candidates: list[EmailCandidateRecord] = Field(default_factory=list)
     email_verification_evidence: list[EmailVerificationRecord] = Field(default_factory=list)
 

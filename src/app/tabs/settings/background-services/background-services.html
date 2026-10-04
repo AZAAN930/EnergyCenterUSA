@@ -1,0 +1,298 @@
+                    @if (currentUserRole() === 'Super Admin') {
+                      <section
+                        id="settings-background-services-panel"
+                        class="settings-card background-services-card"
+                        role="tabpanel"
+                        aria-labelledby="settings-background-services-tab"
+                        tabindex="0"
+                      >
+                        <div class="background-services-heading">
+                          <div>
+                            <h2>Background Services</h2>
+                            <p>
+                              Manage webhook destinations and provider routing for workspace
+                              automation.
+                            </p>
+                          </div>
+                          <span class="service-security-badge">Restricted access</span>
+                        </div>
+
+                        @if (backgroundServicesLoading()) {
+                          <div class="settings-loading">Loading background services...</div>
+                        } @else {
+                          <div class="background-service-list">
+                            <article class="background-service-item">
+                              <div class="service-identity">
+                                <span class="service-icon">SC</span>
+                                <div>
+                                  <h3>{{ scraperServiceName() }}</h3>
+                                  <p>Receives single ZIP and bulk-import scraper jobs.</p>
+                                </div>
+                              </div>
+                              <label>
+                                <span>Webhook URL</span>
+                                <input
+                                  type="url"
+                                  autocomplete="off"
+                                  spellcheck="false"
+                                  placeholder="https://automation.example.com/webhook/scraper"
+                                  [value]="scraperWebhookDraft()"
+                                  (input)="scraperWebhookDraft.set($any($event.target).value)"
+                                />
+                              </label>
+                              @if (scraperWebhookUpdatedAt()) {
+                                <small
+                                  >Last updated
+                                  {{ formatDateTime(scraperWebhookUpdatedAt()) }}</small
+                                >
+                              }
+                            </article>
+
+                            <article class="background-service-item">
+                              <div class="service-identity">
+                                <span class="service-icon email">EM</span>
+                                <div>
+                                  <h3>{{ sendEmailServiceName() }}</h3>
+                                  <p>Receives queued prospect data for the email workflow.</p>
+                                </div>
+                              </div>
+                              <label>
+                                <span>Webhook URL</span>
+                                <input
+                                  type="url"
+                                  autocomplete="off"
+                                  spellcheck="false"
+                                  placeholder="https://automation.example.com/webhook/send-email"
+                                  [value]="sendEmailWebhookDraft()"
+                                  (input)="sendEmailWebhookDraft.set($any($event.target).value)"
+                                />
+                              </label>
+                              @if (sendEmailWebhookUpdatedAt()) {
+                                <small
+                                  >Last updated
+                                  {{ formatDateTime(sendEmailWebhookUpdatedAt()) }}</small
+                                >
+                              }
+                            </article>
+                          </div>
+
+                          <article class="provider-settings">
+                            <header class="provider-settings-heading">
+                              <div>
+                                <h3>Scraper providers</h3>
+                                <p>
+                                  Configure discovery and AI routing. Saved keys remain masked and
+                                  are never returned by the API.
+                                </p>
+                              </div>
+                            </header>
+
+                            <section
+                              class="provider-group"
+                              aria-labelledby="discovery-provider-heading"
+                            >
+                              <div class="provider-group-heading">
+                                <div>
+                                  <h4 id="discovery-provider-heading">Discovery</h4>
+                                  <p>Select where new business records are discovered.</p>
+                                </div>
+                              </div>
+                              <div class="scraper-settings-grid">
+                                <label
+                                  ><span>Discovery provider</span
+                                  ><p-select
+                                    class="settings-select"
+                                    panelStyleClass="!mt-1.5 !min-w-[210px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                                    ariaLabel="Discovery provider"
+                                    [appendTo]="'body'"
+                                    [options]="scraperDiscoveryProviders"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    [ngModel]="scraperDiscoveryProvider()"
+                                    (ngModelChange)="scraperDiscoveryProvider.set($event)"
+                                /></label>
+                                <label
+                                  ><span>Google Places API key</span
+                                  ><input
+                                    type="password"
+                                    autocomplete="new-password"
+                                    [value]="scraperGoogleKey()"
+                                    (input)="scraperGoogleKey.set($any($event.target).value)"
+                                /></label>
+                                <label
+                                  ><span>Serper API key</span
+                                  ><input
+                                    type="password"
+                                    autocomplete="new-password"
+                                    [value]="scraperSerperKey()"
+                                    (input)="scraperSerperKey.set($any($event.target).value)"
+                                /></label>
+                              </div>
+                              <details class="provider-advanced">
+                                <summary>Advanced URLs</summary>
+                                <div class="scraper-settings-grid">
+                                  <label
+                                    ><span>Google Places base URL</span
+                                    ><input
+                                      type="url"
+                                      [value]="scraperGoogleUrl()"
+                                      (input)="
+                                        scraperGoogleUrl.set($any($event.target).value)
+                                      " /></label
+                                  ><label
+                                    ><span>Serper base URL</span
+                                    ><input
+                                      type="url"
+                                      [value]="scraperSerperUrl()"
+                                      (input)="scraperSerperUrl.set($any($event.target).value)"
+                                  /></label>
+                                </div>
+                              </details>
+                            </section>
+
+                            <section
+                              class="provider-group"
+                              aria-labelledby="primary-provider-heading"
+                            >
+                              <div class="provider-group-heading">
+                                <div>
+                                  <h4 id="primary-provider-heading">Primary AI</h4>
+                                  <p>Choose the main provider and model used for qualification.</p>
+                                </div>
+                              </div>
+                              <div class="scraper-settings-grid">
+                                <label
+                                  ><span>Provider</span
+                                  ><p-select
+                                    class="settings-select"
+                                    panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                                    ariaLabel="Primary AI provider"
+                                    [appendTo]="'body'"
+                                    [options]="scraperAiProviders"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    [ngModel]="scraperIntentProvider()"
+                                    (ngModelChange)="selectPrimaryAiProvider($event)"
+                                /></label>
+                                <label
+                                  ><span>Model</span
+                                  ><p-select
+                                    class="settings-select"
+                                    panelStyleClass="!mt-1.5 !min-w-[240px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                                    ariaLabel="Primary AI model"
+                                    [appendTo]="'body'"
+                                    [options]="scraperModelOptions(scraperIntentProvider())"
+                                    [ngModel]="scraperPrimaryModel()"
+                                    (ngModelChange)="scraperPrimaryModel.set($event)"
+                                /></label>
+                                <label
+                                  ><span>API key</span
+                                  ><input
+                                    type="password"
+                                    autocomplete="new-password"
+                                    [value]="scraperPrimaryKey()"
+                                    (input)="scraperPrimaryKey.set($any($event.target).value)"
+                                /></label>
+                              </div>
+                              <details class="provider-advanced">
+                                <summary>Advanced URL</summary>
+                                <label
+                                  ><span>Primary AI base URL</span
+                                  ><input
+                                    type="url"
+                                    [value]="scraperPrimaryUrl()"
+                                    (input)="scraperPrimaryUrl.set($any($event.target).value)"
+                                /></label>
+                              </details>
+                            </section>
+
+                            <section
+                              class="provider-group"
+                              aria-labelledby="fallback-provider-heading"
+                            >
+                              <div class="provider-group-heading">
+                                <div>
+                                  <h4 id="fallback-provider-heading">Fallback AI</h4>
+                                  <p>
+                                    Optionally route requests to another provider when the primary
+                                    is unavailable.
+                                  </p>
+                                </div>
+                              </div>
+                              <div class="scraper-settings-grid">
+                                <label
+                                  ><span>Provider</span
+                                  ><p-select
+                                    class="settings-select"
+                                    panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                                    ariaLabel="Fallback AI provider"
+                                    [appendTo]="'body'"
+                                    [options]="scraperFallbackProviders"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    [ngModel]="scraperFallbackProvider()"
+                                    (ngModelChange)="selectFallbackAiProvider($event)"
+                                /></label>
+                                @if (scraperFallbackProvider()) {
+                                  <label
+                                    ><span>Model</span
+                                    ><p-select
+                                      class="settings-select"
+                                      panelStyleClass="!mt-1.5 !min-w-[240px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                                      ariaLabel="Fallback AI model"
+                                      [appendTo]="'body'"
+                                      [options]="scraperModelOptions(scraperFallbackProvider())"
+                                      [ngModel]="scraperFallbackModel()"
+                                      (ngModelChange)="scraperFallbackModel.set($event)"
+                                  /></label>
+                                  <label
+                                    ><span>API key</span
+                                    ><input
+                                      type="password"
+                                      autocomplete="new-password"
+                                      [value]="scraperFallbackKey()"
+                                      (input)="scraperFallbackKey.set($any($event.target).value)"
+                                  /></label>
+                                }
+                              </div>
+                              @if (scraperFallbackProvider()) {
+                                <details class="provider-advanced">
+                                  <summary>Advanced URL</summary>
+                                  <label
+                                    ><span>Fallback AI base URL</span
+                                    ><input
+                                      type="url"
+                                      [value]="scraperFallbackUrl()"
+                                      (input)="scraperFallbackUrl.set($any($event.target).value)"
+                                  /></label>
+                                </details>
+                              } @else {
+                                <p class="provider-disabled-note">
+                                  No fallback provider will be used.
+                                </p>
+                              }
+                            </section>
+                          </article>
+
+                          @if (backgroundServicesError()) {
+                            <p class="user-form-error background-services-error" role="alert">
+                              {{ backgroundServicesError() }}
+                            </p>
+                          }
+
+                          <div class="background-services-actions">
+                            <p>
+                              Changes apply to future scraper discovery, AI qualification, and email
+                              workflow requests.
+                            </p>
+                            <button
+                              class="apply-button"
+                              (click)="saveBackgroundServices()"
+                              [disabled]="backgroundServicesSaving()"
+                            >
+                              {{ backgroundServicesSaving() ? 'Saving...' : 'Save configuration' }}
+                            </button>
+                          </div>
+                        }
+                      </section>
+                    }

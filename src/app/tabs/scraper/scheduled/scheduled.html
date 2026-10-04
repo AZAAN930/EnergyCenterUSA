@@ -1,0 +1,38 @@
+                    <div class="scraper-schedule-summary">
+                      <div>
+                        <strong>Automatic Scheduled Scraping</strong>
+                        <p>Runs automatically to keep your lead pipeline fresh.</p>
+                      </div>
+                      <button
+                        type="button"
+                        class="scraper-schedule-toggle"
+                        [class.paused]="!scraperScheduledEnabled()"
+                        (click)="toggleScheduledScraping()"
+                      >
+                        {{ scraperScheduledEnabled() ? 'Enabled' : 'Paused' }}
+                      </button>
+                    </div>
+                    <div class="scraper-schedule-actions">
+                      <label>
+                        <span class="sr-only">Scraping schedule</span>
+                        <select
+                          [ngModel]="scraperSchedule()"
+                          (ngModelChange)="scraperSchedule.set($event)"
+                        >
+                          <option>Daily at 6:00 AM</option>
+                          <option>Daily at 12:00 PM</option>
+                          <option>Every Monday at 6:00 AM</option>
+                          <option>Every Friday at 6:00 AM</option>
+                        </select>
+                      </label>
+                      <button
+                        class="scraper-manual-button"
+                        type="button"
+                        (click)="runScheduledScrape()"
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="m8 5 11 7-11 7Z" />
+                        </svg>
+                        Run Manually Now
+                      </button>
+                    </div>

@@ -55,6 +55,24 @@ TERMINAL_STATES = {
     ConversationStatus.EXPIRED,
     ConversationStatus.FAILED,
 }
+CONFIRMATION_PHRASES = frozenset(
+    {
+        "confirm",
+        "go ahead",
+        "proceed",
+        "run it",
+        "start",
+        "start search",
+        "start the search",
+        "yes",
+        "yes start",
+        "yes start the search",
+    }
+)
+
+
+def _unambiguous_confirmation(message: str) -> bool:
+    return " ".join(re.findall(r"[a-z0-9]+", message.casefold())) in CONFIRMATION_PHRASES
 
 
 def request_summary(pending: PendingConversationRequest) -> RequestSummary:
@@ -203,16 +221,22 @@ class ConversationService:
             return await self._expire(conversation, request)
 
         history = list(conversation.messages)
-        try:
-            patch = await self._parser.parse_patch(
-                request.message,
-                self._bounded_llm_history(history),
-            )
-        except IntentParserError as exc:
-            CONVERSATION_PARSE_FAILURES.inc()
-            raise ConversationProcessingError(
-                "conversation intent could not be interpreted"
-            ) from exc
+        if (
+            current_status is ConversationStatus.AWAITING_CONFIRMATION
+            and _unambiguous_confirmation(request.message)
+        ):
+            patch = IntentPatch(action=IntentAction.CONFIRM)
+        else:
+            try:
+                patch = await self._parser.parse_patch(
+                    request.message,
+                    self._bounded_llm_history(history),
+                )
+            except IntentParserError as exc:
+                CONVERSATION_PARSE_FAILURES.inc()
+                raise ConversationProcessingError(
+                    "conversation intent could not be interpreted"
+                ) from exc
 
         try:
             pending, location_problem = await self._apply_patch(

@@ -1,0 +1,86 @@
+            <section class="data-card dnd-card">
+              <div class="data-card-title">
+                <div>
+                  <h2>Suppressed emails</h2>
+                  <p>{{ dndEmails().length }} recipients excluded from marketing emails.</p>
+                </div>
+                <button
+                  class="secondary-button dnd-refresh-button"
+                  type="button"
+                  (click)="loadDndEmails()"
+                  [disabled]="dndEmailsLoading()"
+                >
+                  @if (dndEmailsLoading()) {
+                    <span class="table-loader" aria-hidden="true"></span> Loading
+                  } @else {
+                    Refresh
+                  }
+                </button>
+              </div>
+              <div class="table-scroll">
+                <table class="activity-table dnd-table">
+                  <thead>
+                    <tr>
+                      <th>Email</th>
+                      <th>Prospect ID</th>
+                      <th>Name</th>
+                      <th>Source</th>
+                      <th>Reason</th>
+                      <th>Suppressed on</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @if (dndEmailsLoading()) {
+                      <tr>
+                        <td colspan="6" class="empty-table">
+                          <div role="status" aria-live="polite">
+                            <span class="table-loader" aria-hidden="true"></span
+                            ><span>Loading suppressed emails...</span>
+                          </div>
+                        </td>
+                      </tr>
+                    } @else {
+                      @for (item of dndEmails(); track item.id) {
+                        <tr>
+                          <td data-label="Email">
+                            <a class="dnd-email-link" [href]="'mailto:' + item.email">{{
+                              item.email
+                            }}</a>
+                          </td>
+                          <td data-label="Prospect ID">{{ item.prospectDisplayId || '—' }}</td>
+                          <td data-label="Name">{{ item.prospectName || '—' }}</td>
+                          <td data-label="Source">{{ item.source }}</td>
+                          <td data-label="Reason" class="dnd-reason">{{ item.reason || '—' }}</td>
+                          <td data-label="Suppressed on" class="date-cell">
+                            {{ item.unsubscribedAt | date: 'MMM d, y, h:mm a' }}
+                          </td>
+                        </tr>
+                      } @empty {
+                        <tr>
+                          <td colspan="6" class="empty-table dnd-state-cell">
+                            @if (dndEmailsError()) {
+                              <div class="dnd-state is-error" role="alert">
+                                <strong>Suppressed emails could not be loaded</strong
+                                ><span>{{ dndEmailsError() }}</span
+                                ><button
+                                  class="secondary-button"
+                                  type="button"
+                                  (click)="loadDndEmails()"
+                                >
+                                  Try again
+                                </button>
+                              </div>
+                            } @else {
+                              <div class="dnd-state">
+                                <strong>No suppressed emails</strong
+                                ><span>Recipients who opt out will appear here.</span>
+                              </div>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>

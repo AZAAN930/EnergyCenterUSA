@@ -81,4 +81,6 @@ def to_candidate(
         website=website,
         domain=domain,
         category=category,
+        latitude=business.latitude,
+        longitude=business.longitude,
     )

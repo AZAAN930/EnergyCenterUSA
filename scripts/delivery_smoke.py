@@ -10,9 +10,10 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from uuid import UUID, uuid4
 
 import httpx
+from sqlalchemy import select
 
-from ecusa_lead_engine.core.config import Settings
-from ecusa_lead_engine.db.models import Candidate
+from ecusa_lead_engine.core.config import Settings, get_settings
+from ecusa_lead_engine.db.models import Candidate, Job
 from ecusa_lead_engine.db.session import create_engine, create_session_factory
 from ecusa_lead_engine.delivery.auth import DotNetTokenProvider
 from ecusa_lead_engine.delivery.client import DotNetProspectClient
@@ -31,6 +32,7 @@ from ecusa_lead_engine.models.persistence import (
     EmailClassification,
     EmailVerificationRecord,
     JobCreate,
+    JobStatus,
     ReservationStatus,
     SmtpStatus,
     ZipProgress,
@@ -53,6 +55,7 @@ SMOKE_EMAIL_PREFIX = "phase10-delivery-smoke+"
 SMOKE_ZIP = "43001"
 SMOKE_JOB_PREFIX = "phase10-delivery-smoke-"
 SMOKE_PROVIDER = "phase10_delivery_smoke"
+ZERO_UUID = UUID(int=0)
 
 
 def smoke_email(job_id: UUID) -> str:
@@ -89,9 +92,14 @@ def smoke_verification_evidence(email: str, now: datetime) -> EmailVerificationR
     )
 
 
-def smoke_job_values() -> JobCreate:
+def smoke_job_values(
+    company_id: UUID = ZERO_UUID,
+    owner_user_id: UUID = ZERO_UUID,
+) -> JobCreate:
     return JobCreate(
+        company_id=company_id,
         correlation_id=f"{SMOKE_JOB_PREFIX}{uuid4()}",
+        owner_user_id=owner_user_id,
         request_source=RequestSource.STRUCTURED_API,
         requested_total=1,
         business_types=["Phase 10 Delivery Smoke Business"],
@@ -101,9 +109,16 @@ def smoke_job_values() -> JobCreate:
     )
 
 
-def smoke_candidate_values(job_id: UUID, email: str) -> CandidateCreate:
+def smoke_candidate_values(
+    job_id: UUID,
+    email: str,
+    company_id: UUID = ZERO_UUID,
+    owner_user_id: UUID = ZERO_UUID,
+) -> CandidateCreate:
     marker = job_id.hex[:8]
     return CandidateCreate(
+        company_id=company_id,
+        owner_user_id=owner_user_id,
         job_id=job_id,
         discovery_provider=SMOKE_PROVIDER,
         provider_place_id=f"{SMOKE_PROVIDER}-{uuid4()}",
@@ -214,17 +229,30 @@ def print_seed_identity(candidate: Candidate, *, output: Output = print) -> None
 
 async def create_test_candidate() -> int:
     """Create one typed smoke job and advance one typed candidate through reservation."""
-    settings = Settings()
+    settings = get_settings()
     require_database_configuration(settings)
     engine = create_engine(settings)
     session_factory = create_session_factory(engine)
     now = datetime.now(UTC)
     try:
         async with session_factory.begin() as session:
-            job = await JobRepository(session).create(smoke_job_values())
+            identity = (
+                await session.execute(
+                    select(Job.company_id, Job.owner_user_id)
+                    .where(Job.company_id != UUID(int=0))
+                    .order_by(Job.created_at.desc())
+                    .limit(1)
+                )
+            ).one_or_none()
+            if identity is None:
+                raise RuntimeError("a valid tenant job is required to seed delivery smoke data")
+            job = await JobRepository(session).create(smoke_job_values(*identity))
+            await JobRepository(session).update_state(job.id, JobStatus.RUNNING)
             repository = CandidateRepository(session)
             test_email = smoke_email(job.id)
-            candidate = await repository.create(smoke_candidate_values(job.id, test_email))
+            candidate = await repository.create(
+                smoke_candidate_values(job.id, test_email, *identity)
+            )
             if not await repository.record_filter_decision(
                 candidate.id,
                 target=CandidateStatus.FILTERED,
@@ -270,7 +298,7 @@ async def create_test_candidate() -> int:
 
 async def delete_test_candidate(candidate_id: UUID) -> int:
     """Delete only a candidate and job carrying the controlled smoke markers."""
-    settings = Settings()
+    settings = get_settings()
     require_database_configuration(settings)
     engine = create_engine(settings)
     session_factory = create_session_factory(engine)
@@ -296,7 +324,7 @@ async def delete_test_candidate(candidate_id: UUID) -> int:
 
 
 async def run_delivery(candidate_id: UUID, *, live: bool) -> int:
-    settings = Settings()
+    settings = get_settings()
     require_configuration(settings, live=live)
     engine = create_engine(settings)
     session_factory = create_session_factory(engine)

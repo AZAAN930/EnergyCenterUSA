@@ -10,7 +10,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
 {
     private const string IdempotencyIndexName = "UX_prospects_idempotency_key";
     private const string NormalizedEmailIndexName = "UX_prospects_normalized_email";
-    private const string Columns = "id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id";
+    private const string Columns = "id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id,latitude,longitude";
 
     public async Task<(ProspectResponse Prospect, bool Created)> CreateAsync(
         CreateProspectRequest request,
@@ -35,19 +35,21 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 WHERE company_id=@companyId AND email=@normalizedEmail AND resubscribed_at IS NULL
             )
                 THROW 51009, 'EMAIL_SUPPRESSED', 1;
-            INSERT INTO lead_management.prospects(company_id,owner_user_id,name,type,phone,email,normalized_email,address,website,zipcode,status,idempotency_key,source_job_id)
-            VALUES(@companyId,@ownerUserId,@name,@type,NULLIF(LTRIM(RTRIM(@phone)),''),@email,@normalizedEmail,NULLIF(LTRIM(RTRIM(@address)),''),NULLIF(LTRIM(RTRIM(@website)),''),NULLIF(LTRIM(RTRIM(@zipcode)),''),@status,@idempotencyKey,@sourceJobId);
-            SELECT id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id FROM lead_management.prospects WHERE company_id=@companyId AND id=CONVERT(bigint,SCOPE_IDENTITY());
+            INSERT INTO lead_management.prospects(company_id,owner_user_id,name,type,phone,email,normalized_email,address,website,zipcode,status,idempotency_key,source_job_id,latitude,longitude)
+            VALUES(@companyId,COALESCE((SELECT owner_user_id FROM lead_scraper.jobs WHERE company_id=@companyId AND id=@sourceJobId),@requestingUserId),@name,@type,NULLIF(LTRIM(RTRIM(@phone)),''),@email,@normalizedEmail,NULLIF(LTRIM(RTRIM(@address)),''),NULLIF(LTRIM(RTRIM(@website)),''),NULLIF(LTRIM(RTRIM(@zipcode)),''),@status,@idempotencyKey,@sourceJobId,@latitude,@longitude);
+            SELECT id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id,latitude,longitude FROM lead_management.prospects WHERE company_id=@companyId AND id=CONVERT(bigint,SCOPE_IDENTITY());
             """;
         try
         {
             await using var c=factory.CreateConnection(); await c.OpenAsync(token);
             await using var transaction = (SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable, token);
             await using var cmd=new SqlCommand(sql,c,transaction);
-            AddTenant(cmd, tenant); Add(cmd,"@actor",actor); Add(cmd,"@name",request.Name.Trim()); Add(cmd,"@type",request.Type.Trim()); Add(cmd,"@phone",request.Phone); Add(cmd,"@email",normalizedEmail); Add(cmd,"@address",request.Address); Add(cmd,"@website",request.Website); Add(cmd,"@zipcode",request.Zipcode); Add(cmd,"@status",request.Status?.Trim() ?? "Queued");
+            Add(cmd,"@companyId",tenant.CompanyId); Add(cmd,"@requestingUserId",tenant.UserId); Add(cmd,"@actor",actor); Add(cmd,"@name",request.Name.Trim()); Add(cmd,"@type",request.Type.Trim()); Add(cmd,"@phone",request.Phone); Add(cmd,"@email",normalizedEmail); Add(cmd,"@address",request.Address); Add(cmd,"@website",request.Website); Add(cmd,"@zipcode",request.Zipcode); Add(cmd,"@status",request.Status?.Trim() ?? "Queued");
             cmd.Parameters.Add("@normalizedEmail", SqlDbType.VarChar, 320).Value = (object?)normalizedEmail ?? DBNull.Value;
             cmd.Parameters.Add("@idempotencyKey", SqlDbType.VarChar, 128).Value = (object?)idempotencyKey ?? DBNull.Value;
             cmd.Parameters.Add("@sourceJobId", SqlDbType.UniqueIdentifier).Value = (object?)request.SourceJobId ?? DBNull.Value;
+            cmd.Parameters.Add("@latitude", SqlDbType.Float).Value = (object?)request.Latitude ?? DBNull.Value;
+            cmd.Parameters.Add("@longitude", SqlDbType.Float).Value = (object?)request.Longitude ?? DBNull.Value;
             await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException("SQL Server did not return the created prospect.");
             var prospect = Read(r);
             await r.DisposeAsync();
@@ -159,10 +161,266 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
     internal async Task<ProspectResponse?> GetByIdAsync(Guid companyId,Guid? ownerUserId,long id,CancellationToken token)
     { await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand($"SELECT {Columns} FROM lead_management.prospects WHERE company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND id=@id",c); Add(cmd,"@companyId",companyId);Add(cmd,"@ownerUserId",ownerUserId);Add(cmd,"@id",id); await using var r=await cmd.ExecuteReaderAsync(token); return await r.ReadAsync(token)?Read(r):null; }
 
+    public async Task<ProspectOverviewResponse> GetOverviewAsync(
+        DateOnly? createdFrom,
+        DateOnly? createdTo,
+        Guid? ownerUserId,
+        CancellationToken token)
+    {
+        var tenant = tenantAccessor.RequireCurrent();
+        var from = createdFrom?.ToDateTime(TimeOnly.MinValue);
+        var to = createdTo?.ToDateTime(TimeOnly.MinValue);
+
+        try
+        {
+            return await QueryAsync();
+        }
+        catch (SqlException ex) when (ex.IsTransient && !token.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "SQL Server connection interrupted while loading the Overview; retrying once.");
+            await Task.Delay(150, token);
+            return await QueryAsync();
+        }
+
+        async Task<ProspectOverviewResponse> QueryAsync()
+        {
+            const string sql = """
+                SET NOCOUNT ON;
+
+                SELECT
+                    COUNT_BIG(*) AS total_count,
+                    COUNT_BIG(CASE WHEN status='Queued' THEN 1 END) AS queued_count,
+                    COUNT_BIG(CASE WHEN status='Email Sent' THEN 1 END) AS sent_count,
+                    COUNT_BIG(CASE WHEN status='Email Opened' THEN 1 END) AS opened_count
+                FROM lead_management.prospects
+                WHERE company_id=@companyId
+                  AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
+                  AND email_opted_out=0
+                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
+                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo));
+
+                SELECT
+                    activity_date,
+                    SUM(prospect_count) AS prospect_count,
+                    SUM(sent_count) AS sent_count,
+                    SUM(opened_count) AS opened_count
+                FROM (
+                    SELECT
+                        CONVERT(date, created_at) AS activity_date,
+                        COUNT_BIG(*) AS prospect_count,
+                        CONVERT(bigint, 0) AS sent_count,
+                        CONVERT(bigint, 0) AS opened_count
+                    FROM lead_management.prospects
+                    WHERE company_id=@companyId
+                      AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
+                      AND email_opted_out=0
+                      AND (@createdFrom IS NULL OR created_at>=@createdFrom)
+                      AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                    GROUP BY CONVERT(date, created_at)
+
+                    UNION ALL
+
+                    SELECT
+                        CONVERT(date, updated_at) AS activity_date,
+                        CONVERT(bigint, 0) AS prospect_count,
+                        COUNT_BIG(CASE WHEN status IN ('Email Sent','Email Opened') THEN 1 END) AS sent_count,
+                        COUNT_BIG(CASE WHEN status='Email Opened' THEN 1 END) AS opened_count
+                    FROM lead_management.prospects
+                    WHERE company_id=@companyId
+                      AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
+                      AND email_opted_out=0
+                      AND (@createdFrom IS NULL OR created_at>=@createdFrom)
+                      AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                      AND (@createdFrom IS NULL OR updated_at>=@createdFrom)
+                      AND (@createdTo IS NULL OR updated_at<DATEADD(day,1,@createdTo))
+                    GROUP BY CONVERT(date, updated_at)
+                ) AS activity
+                GROUP BY activity_date
+                ORDER BY activity_date;
+
+                SELECT TOP (@limit)
+                    id,name,type,zipcode,status,created_at,updated_at
+                FROM lead_management.prospects
+                WHERE company_id=@companyId
+                  AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
+                  AND email_opted_out=0
+                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
+                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                ORDER BY created_at DESC,id DESC;
+
+                SELECT TOP (@limit)
+                    id,name,type,status,COALESCE(zipcode,''),address,latitude,longitude
+                FROM lead_management.prospects
+                WHERE company_id=@companyId
+                  AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
+                  AND email_opted_out=0
+                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
+                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                  AND latitude IS NOT NULL
+                  AND longitude IS NOT NULL
+                ORDER BY created_at DESC,id DESC;
+
+                SELECT COUNT_BIG(*)
+                FROM lead_management.prospects
+                WHERE company_id=@companyId
+                  AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
+                  AND email_opted_out=0
+                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
+                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                  AND (latitude IS NULL OR longitude IS NULL);
+
+                SELECT TOP (@rankingLimit)
+                    COALESCE(NULLIF(LTRIM(RTRIM(type)),''),'Other') AS label,
+                    COUNT_BIG(*) AS value
+                FROM lead_management.prospects
+                WHERE company_id=@companyId
+                  AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
+                  AND email_opted_out=0
+                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
+                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                GROUP BY COALESCE(NULLIF(LTRIM(RTRIM(type)),''),'Other')
+                ORDER BY COUNT_BIG(*) DESC, label;
+
+                SELECT TOP (@rankingLimit)
+                    city.city_label AS label,
+                    COUNT_BIG(*) AS value
+                FROM lead_management.prospects
+                CROSS APPLY (
+                    SELECT REPLACE(REPLACE(LTRIM(RTRIM(COALESCE(address,''))),'.',''),',','.') AS address_parts
+                ) AS parsed
+                CROSS APPLY (
+                    SELECT
+                        CASE
+                            WHEN LOWER(PARSENAME(parsed.address_parts,1)) IN ('us','usa','united states')
+                                THEN PARSENAME(parsed.address_parts,2)
+                            ELSE PARSENAME(parsed.address_parts,1)
+                        END AS state_zip,
+                        CASE
+                            WHEN LOWER(PARSENAME(parsed.address_parts,1)) IN ('us','usa','united states')
+                                THEN PARSENAME(parsed.address_parts,3)
+                            ELSE PARSENAME(parsed.address_parts,2)
+                        END AS city_name
+                ) AS address_parts
+                CROSS APPLY (
+                    SELECT
+                        NULLIF(LTRIM(RTRIM(address_parts.city_name)),'') AS city_name,
+                        NULLIF(LEFT(LTRIM(RTRIM(address_parts.state_zip)),2),'') AS state_code
+                ) AS normalized
+                CROSS APPLY (
+                    SELECT normalized.city_name +
+                        CASE WHEN normalized.state_code IS NULL THEN '' ELSE ', ' + normalized.state_code END AS city_label
+                ) AS city
+                WHERE company_id=@companyId
+                  AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
+                  AND email_opted_out=0
+                  AND (@createdFrom IS NULL OR created_at>=@createdFrom)
+                  AND (@createdTo IS NULL OR created_at<DATEADD(day,1,@createdTo))
+                  AND normalized.city_name IS NOT NULL
+                GROUP BY city.city_label
+                ORDER BY COUNT_BIG(*) DESC, label;
+                """;
+
+            await using var connection = factory.CreateConnection();
+            await connection.OpenAsync(token);
+            await using var command = new SqlCommand(sql, connection);
+            Add(command, "@companyId", tenant.CompanyId);
+            Add(command, "@ownerUserId", tenant.ResolveOwnerUserId(ownerUserId));
+            Add(command, "@createdFrom", from);
+            Add(command, "@createdTo", to);
+            Add(command, "@limit", 1000);
+            Add(command, "@rankingLimit", 5);
+
+            await using var reader = await command.ExecuteReaderAsync(token);
+            if (!await reader.ReadAsync(token))
+                throw new InvalidOperationException("SQL Server did not return Overview summary data.");
+
+            var totalCount = reader.GetInt64(0);
+            var queuedCount = reader.GetInt64(1);
+            var sentCount = reader.GetInt64(2);
+            var openedCount = reader.GetInt64(3);
+
+            if (!await reader.NextResultAsync(token))
+                throw new InvalidOperationException("SQL Server did not return Overview activity.");
+            var activity = new List<OverviewActivityResponse>();
+            while (await reader.ReadAsync(token))
+            {
+                activity.Add(new(
+                    DateOnly.FromDateTime(reader.GetDateTime(0)),
+                    reader.GetInt64(1),
+                    reader.GetInt64(2),
+                    reader.GetInt64(3)));
+            }
+
+            if (!await reader.NextResultAsync(token))
+                throw new InvalidOperationException("SQL Server did not return Overview prospects.");
+            var prospects = new List<OverviewProspectResponse>();
+            while (await reader.ReadAsync(token))
+            {
+                prospects.Add(new(
+                    reader.GetInt64(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.IsDBNull(3) ? null : reader.GetString(3),
+                    reader.GetString(4),
+                    reader.GetFieldValue<DateTimeOffset>(5),
+                    reader.GetFieldValue<DateTimeOffset>(6)));
+            }
+
+            if (!await reader.NextResultAsync(token))
+                throw new InvalidOperationException("SQL Server did not return Overview map data.");
+            var mapPoints = new List<ProspectMapPointResponse>();
+            while (await reader.ReadAsync(token))
+            {
+                mapPoints.Add(new(
+                    reader.GetInt64(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    reader.GetString(4),
+                    reader.IsDBNull(5) ? null : reader.GetString(5),
+                    reader.GetDouble(6),
+                    reader.GetDouble(7)));
+            }
+
+            if (!await reader.NextResultAsync(token) || !await reader.ReadAsync(token))
+                throw new InvalidOperationException("SQL Server did not return Overview map omission data.");
+
+            var omittedCount = checked((int)reader.GetInt64(0));
+
+            if (!await reader.NextResultAsync(token))
+                throw new InvalidOperationException("SQL Server did not return Overview category data.");
+            var categories = new List<OverviewRankingResponse>();
+            while (await reader.ReadAsync(token))
+            {
+                categories.Add(new(reader.GetString(0), reader.GetInt64(1)));
+            }
+
+            if (!await reader.NextResultAsync(token))
+                throw new InvalidOperationException("SQL Server did not return Overview city data.");
+            var cities = new List<OverviewRankingResponse>();
+            while (await reader.ReadAsync(token))
+            {
+                cities.Add(new(reader.GetString(0), reader.GetInt64(1)));
+            }
+
+            return new(
+                prospects,
+                activity,
+                totalCount,
+                queuedCount,
+                sentCount,
+                openedCount,
+                mapPoints,
+                omittedCount,
+                categories,
+                cities);
+        }
+    }
+
     public async Task<(IReadOnlyList<ProspectResponse> Items,long TotalCount)> GetPageAsync(int page,int pageSize,string? status,string? type,string searchField,string? search,DateOnly? createdFrom,DateOnly? createdTo,DateOnly? updatedFrom,DateOnly? updatedTo,Guid? ownerUserId,CancellationToken token)
     {
         const string sql="""
-            SELECT id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id,COUNT_BIG(*) OVER()
+            SELECT id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id,latitude,longitude,COUNT_BIG(*) OVER()
             FROM lead_management.prospects
             WHERE company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND email_opted_out=0 AND (@status IS NULL OR status=@status) AND (@type IS NULL OR type=@type)
               AND (@search IS NULL OR (@field='all' AND (name LIKE @search OR normalized_email LIKE @search OR phone LIKE @search OR type LIKE @search OR address LIKE @search OR zipcode LIKE @search)) OR (@field='id' AND (display_id LIKE @search OR CONVERT(varchar(30),id) LIKE @search)) OR (@field='name' AND name LIKE @search) OR (@field='zipcode' AND zipcode LIKE @search) OR (@field='email' AND normalized_email=@search))
@@ -170,7 +428,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             ORDER BY created_at DESC,id DESC OFFSET ((@page-1)*@size) ROWS FETCH NEXT @size ROWS ONLY;
             """;
         var tenant=tenantAccessor.RequireCurrent(); try { return await Page(sql); } catch(SqlException ex) when(ex.IsTransient && !token.IsCancellationRequested) { logger.LogWarning(ex,"SQL Server connection interrupted; retrying once."); await Task.Delay(150,token); return await Page(sql); }
-        async Task<(IReadOnlyList<ProspectResponse>,long)> Page(string query){ await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(query,c); Add(cmd,"@companyId",tenant.CompanyId);Add(cmd,"@ownerUserId",tenant.ResolveOwnerUserId(ownerUserId));Add(cmd,"@page",page);Add(cmd,"@size",pageSize);Add(cmd,"@status",status);Add(cmd,"@type",type);Add(cmd,"@field",searchField);Add(cmd,"@search",string.IsNullOrWhiteSpace(search)?null:searchField=="email"?search:$"%{search}%");Add(cmd,"@cf",createdFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ct",createdTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@uf",updatedFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ut",updatedTo?.ToDateTime(TimeOnly.MinValue)); var items=new List<ProspectResponse>();long total=0;await using var r=await cmd.ExecuteReaderAsync(token);while(await r.ReadAsync(token)){total=r.GetInt64(15);items.Add(Read(r));}return(items,total);}
+        async Task<(IReadOnlyList<ProspectResponse>,long)> Page(string query){ await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(query,c); Add(cmd,"@companyId",tenant.CompanyId);Add(cmd,"@ownerUserId",tenant.ResolveOwnerUserId(ownerUserId));Add(cmd,"@page",page);Add(cmd,"@size",pageSize);Add(cmd,"@status",status);Add(cmd,"@type",type);Add(cmd,"@field",searchField);Add(cmd,"@search",string.IsNullOrWhiteSpace(search)?null:searchField=="email"?search:$"%{search}%");Add(cmd,"@cf",createdFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ct",createdTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@uf",updatedFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ut",updatedTo?.ToDateTime(TimeOnly.MinValue)); var items=new List<ProspectResponse>();long total=0;await using var r=await cmd.ExecuteReaderAsync(token);while(await r.ReadAsync(token)){total=r.GetInt64(17);items.Add(Read(r));}return(items,total);}
     }
 
     private static void Add(SqlCommand c,string n,object? v)=>c.Parameters.AddWithValue(n,v??DBNull.Value);
@@ -184,7 +442,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
     private static bool IsIndexConflict(int errorNumber, string message, string indexName) =>
         errorNumber is 2601 or 2627
         && message.Contains(indexName, StringComparison.OrdinalIgnoreCase);
-    private static ProspectResponse Read(SqlDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),r.IsDBNull(4)?null:r.GetString(4),r.IsDBNull(5)?null:r.GetString(5),r.IsDBNull(6)?null:r.GetString(6),r.IsDBNull(7)?null:r.GetString(7),r.IsDBNull(8)?null:r.GetString(8),r.GetString(9),r.GetFieldValue<DateTimeOffset>(10),r.GetFieldValue<DateTimeOffset>(11),r.IsDBNull(12)?null:r.GetString(12),r.IsDBNull(13)?null:r.GetString(13),r.IsDBNull(14)?null:r.GetGuid(14));
+    private static ProspectResponse Read(SqlDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),r.IsDBNull(4)?null:r.GetString(4),r.IsDBNull(5)?null:r.GetString(5),r.IsDBNull(6)?null:r.GetString(6),r.IsDBNull(7)?null:r.GetString(7),r.IsDBNull(8)?null:r.GetString(8),r.GetString(9),r.GetFieldValue<DateTimeOffset>(10),r.GetFieldValue<DateTimeOffset>(11),r.IsDBNull(12)?null:r.GetString(12),r.IsDBNull(13)?null:r.GetString(13),r.IsDBNull(14)?null:r.GetGuid(14),r.IsDBNull(15)?null:r.GetDouble(15),r.IsDBNull(16)?null:r.GetDouble(16));
 }
 
 public sealed class ProspectEmailAlreadyExistsException(string normalizedEmail, Exception innerException)

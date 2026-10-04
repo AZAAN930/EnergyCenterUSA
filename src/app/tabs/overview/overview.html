@@ -1,0 +1,632 @@
+<section class="overview" aria-labelledby="overview-title" [attr.aria-busy]="overviewLoading()">
+  <h1 id="overview-title" class="sr-only">Overview</h1>
+
+  @if (overviewLoading()) {
+    <div class="overview-loading-indicator" role="status" aria-live="polite" aria-label="Loading overview">
+      <span class="table-loader" aria-hidden="true"></span>
+      <span>Loading overview...</span>
+    </div>
+  }
+
+  @if (overviewError()) {
+  <div class="overview-error" role="alert">
+    <span>{{ overviewError() }}</span>
+    <button type="button" (click)="refreshOverview()">Retry</button>
+  </div>
+  }
+
+  <header class="overview-welcome">
+    <div>
+      <h2>Good to see you, <strong>{{ userFirstName() }}</strong>.</h2>
+      <p>Let’s turn prospects into opportunities.</p>
+    </div>
+
+    <div class="overview-range-control">
+      <label class="sr-only" for="overview-range">Overview date range</label>
+      <p-select
+        inputId="overview-range"
+        class="overview-range-select"
+        [options]="overviewRangeOptions"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="overviewRangeSelection()"
+        (ngModelChange)="selectOverviewRange($event)"
+        [fluid]="true"
+        appendTo="body"
+        panelStyleClass="overview-range-panel"
+        ariaLabel="Overview date range"
+      />
+
+      @if (overviewRangeEditorOpen()) {
+        <div class="overview-range-editor" role="dialog" aria-label="Choose a custom overview date range">
+          <label>
+            <span>From</span>
+            <p-datepicker
+              inputId="overview-custom-from"
+              ariaLabel="Overview start date"
+              dateFormat="mm/dd/yy"
+              [showIcon]="true"
+              iconDisplay="input"
+              [fluid]="true"
+              appendTo="body"
+              [baseZIndex]="1001"
+              panelStyleClass="overview-date-panel"
+              [ngModel]="overviewCustomFromDate()"
+              (ngModelChange)="setOverviewCustomFromDate($event)"
+            />
+          </label>
+          <label>
+            <span>To</span>
+            <p-datepicker
+              inputId="overview-custom-to"
+              ariaLabel="Overview end date"
+              dateFormat="mm/dd/yy"
+              [showIcon]="true"
+              iconDisplay="input"
+              [fluid]="true"
+              appendTo="body"
+              [baseZIndex]="1001"
+              panelStyleClass="overview-date-panel"
+              [ngModel]="overviewCustomToDate()"
+              (ngModelChange)="setOverviewCustomToDate($event)"
+            />
+          </label>
+          @if (overviewCustomRangeError()) {
+            <p class="overview-range-error">{{ overviewCustomRangeError() }}</p>
+          }
+          <div class="overview-range-actions">
+            <button type="button" (click)="cancelOverviewCustomRange()">Cancel</button>
+            <button type="button" (click)="applyOverviewCustomRange()">Apply</button>
+          </div>
+        </div>
+      }
+    </div>
+
+    <span class="overview-welcome-accent" aria-hidden="true">
+      <i></i><i></i><i></i>
+    </span>
+  </header>
+
+  <!-- =====================================================
+       KPI CARDS
+       ===================================================== -->
+  <section class="overview-kpis" aria-label="Prospecting summary">
+
+    <div class="overview-kpi overview-kpi--prospects">
+      <span class="overview-kpi-icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M19 8v6M22 11h-6" />
+        </svg>
+      </span>
+
+      <span class="overview-kpi-copy">
+        <span class="overview-kpi-label">New prospects</span>
+
+        <strong>
+          {{ overviewLoading() ? '—' : overviewTotal() }}
+        </strong>
+
+        <small>
+          Added in {{ overviewRangeSummary() }}
+        </small>
+      </span>
+
+      <span class="overview-kpi-art" aria-hidden="true"></span>
+    </div>
+
+
+    <div class="overview-kpi overview-kpi--queued">
+      <span class="overview-kpi-icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+      </span>
+
+      <span class="overview-kpi-copy">
+        <span class="overview-kpi-label">Ready to email</span>
+
+        <strong>
+          {{ overviewLoading() ? '—' : overviewQueued() }}
+        </strong>
+
+        <small>Waiting in queue</small>
+      </span>
+
+      <span class="overview-kpi-art" aria-hidden="true"></span>
+    </div>
+
+
+    <div class="overview-kpi overview-kpi--sent">
+      <span class="overview-kpi-icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="m4 7 8 6 8-6" />
+        </svg>
+      </span>
+
+      <span class="overview-kpi-copy">
+        <span class="overview-kpi-label">Emails sent</span>
+
+        <strong>
+          {{
+          overviewLoading()
+          ? '—'
+          : overviewSent() + overviewOpened()
+          }}
+        </strong>
+
+        <small>Across active pipeline</small>
+      </span>
+
+      <span class="overview-kpi-art" aria-hidden="true"></span>
+    </div>
+
+
+    <div class="overview-kpi overview-kpi--opened">
+      <span class="overview-kpi-icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      </span>
+
+      <span class="overview-kpi-copy">
+        <span class="overview-kpi-label">Open rate</span>
+
+        <strong>
+          {{
+          overviewLoading()
+          ? '—'
+          : overviewOpenRate() + '%'
+          }}
+        </strong>
+
+        <small>{{ overviewOpened() }} unique opens</small>
+      </span>
+
+      <span class="overview-kpi-art" aria-hidden="true"></span>
+    </div>
+
+  </section>
+
+
+  <!-- =====================================================
+       MAIN ROW
+       ===================================================== -->
+  <section class="overview-primary-grid">
+
+    <!-- Prospecting Activity -->
+    <article class="overview-card activity-panel">
+
+      <header class="panel-header">
+        <div>
+          <h2>Prospecting Activity</h2>
+          <p>New prospects, emails sent, and opens over time</p>
+        </div>
+      </header>
+
+
+      <div class="activity-chart">
+
+        <div class="activity-y-axis">
+          <span>{{ overviewActivityMax() }}</span>
+          <span>
+            {{ overviewActivityMax() * 0.75 | number:'1.0-0' }}
+          </span>
+          <span>
+            {{ overviewActivityMax() * 0.5 | number:'1.0-0' }}
+          </span>
+          <span>
+            {{ overviewActivityMax() * 0.25 | number:'1.0-0' }}
+          </span>
+          <span>0</span>
+        </div>
+
+
+        <div
+          class="activity-plot"
+          (pointermove)="updateActivityTooltip($event)"
+          (pointerleave)="hideActivityTooltip()"
+        >
+
+          <div class="activity-grid-lines">
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+
+
+          <svg class="activity-svg" viewBox="0 0 100 100" preserveAspectRatio="none"
+            aria-label="Prospecting activity over time">
+            <defs>
+
+              <linearGradient id="overviewProspectArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#168b46" stop-opacity=".20" />
+                <stop offset="100%" stop-color="#168b46" stop-opacity=".02" />
+              </linearGradient>
+
+              <linearGradient id="overviewSentArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#55c985" stop-opacity=".17" />
+                <stop offset="100%" stop-color="#55c985" stop-opacity=".02" />
+              </linearGradient>
+
+              <linearGradient id="overviewOpenedArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f18b0e" stop-opacity=".16" />
+                <stop offset="100%" stop-color="#f18b0e" stop-opacity=".02" />
+              </linearGradient>
+
+            </defs>
+
+
+            <path class="activity-area activity-area--prospects" [attr.d]="
+                  overviewActivityPaths().prospects +
+                  ' L 100 100 L 0 100 Z'
+                " />
+
+            <path class="activity-area activity-area--sent" [attr.d]="
+                  overviewActivityPaths().sent +
+                  ' L 100 100 L 0 100 Z'
+                " />
+
+            <path class="activity-area activity-area--opened" [attr.d]="
+                  overviewActivityPaths().opened +
+                  ' L 100 100 L 0 100 Z'
+                " />
+
+
+            <path class="activity-line activity-line--prospects" [attr.d]="overviewActivityPaths().prospects" />
+
+            <path class="activity-line activity-line--sent" [attr.d]="overviewActivityPaths().sent" />
+
+            <path class="activity-line activity-line--opened" [attr.d]="overviewActivityPaths().opened" />
+
+          </svg>
+
+          @if (activityTooltipPoint(); as point) {
+            <div
+              class="activity-tooltip"
+              [class.activity-tooltip--start]="activityTooltipAlignment() === 'start'"
+              [class.activity-tooltip--end]="activityTooltipAlignment() === 'end'"
+              [style.left.%]="activityTooltipPosition()"
+              role="tooltip"
+            >
+              <strong>{{ point.label }}</strong>
+              <span class="activity-tooltip-value activity-tooltip-value--prospects">
+                <i></i>New prospects <b>{{ point.prospects }}</b>
+              </span>
+              <span class="activity-tooltip-value activity-tooltip-value--sent">
+                <i></i>Emails sent <b>{{ point.sent }}</b>
+              </span>
+              <span class="activity-tooltip-value activity-tooltip-value--opened">
+                <i></i>Email opens <b>{{ point.opened }}</b>
+              </span>
+            </div>
+          }
+
+
+          <div class="activity-x-axis" [style.grid-template-columns]="
+                'repeat(' +
+                overviewActivity().length +
+                ', minmax(0, 1fr))'
+              ">
+            @for (
+            point of overviewActivity();
+            track point.key;
+            let i = $index
+            ) {
+
+            @if (
+            overviewActivity().length <= 7 ||
+            i === 0 ||
+            i === overviewActivity().length - 1 ||
+            i % overviewActivityLabelStep() === 0
+            ) {
+
+            <span>{{ point.label }}</span>
+
+            } @else {
+
+            <span class="activity-date-hidden"></span>
+
+            }
+
+            }
+          </div>
+
+        </div>
+      </div>
+
+
+      <footer class="activity-legend">
+
+        <span>
+          <i class="legend-prospects"></i>
+          New Prospects
+        </span>
+
+        <span>
+          <i class="legend-sent"></i>
+          Emails Sent
+        </span>
+
+        <span>
+          <i class="legend-opened"></i>
+          Email Opens
+        </span>
+
+      </footer>
+    </article>
+
+
+    <!-- Right column -->
+    <aside class="overview-side-column">
+
+      <!-- Suppression -->
+      <button type="button" class="suppression-card" (click)="openOverviewDetail('dnd-emails')">
+        <span class="suppression-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6l-8-3Zm-3 9 2 2 4-5" />
+          </svg>
+        </span>
+
+        <span class="suppression-copy">
+          <strong>Suppression list status</strong>
+
+          <small>
+            {{
+            dndEmailsLoading()
+            ? 'Checking protected addresses…'
+            : dndEmails().length + ' DND emails protected'
+            }}
+          </small>
+        </span>
+
+        <span class="suppression-arrow" aria-hidden="true">›</span>
+
+        <span class="suppression-wave" aria-hidden="true"></span>
+      </button>
+
+
+      <div class="ranking-grid">
+
+        <!-- Categories -->
+        <section class="overview-card ranking-card">
+          <h2>Top business categories</h2>
+
+          <div class="ranking-list">
+            @if (overviewCategories().length) {
+              @for (item of overviewCategories(); track item.label) {
+              <div class="ranking-row">
+
+                <span class="ranking-label">
+                  {{ item.label }}
+                </span>
+
+                <span class="ranking-track">
+                  <i [style.width.%]="item.percent"></i>
+                </span>
+
+                <span class="ranking-value">
+                  {{ item.value }}
+                </span>
+
+              </div>
+              }
+            } @else {
+              <p class="ranking-empty">No category data in this range.</p>
+            }
+          </div>
+        </section>
+
+
+        <!-- Cities -->
+        <section class="overview-card ranking-card">
+          <h2>Top cities</h2>
+
+          <div class="ranking-list">
+            @if (overviewCities().length) {
+              @for (item of overviewCities(); track item.label) {
+              <div class="ranking-row">
+
+                <span class="ranking-label">
+                  {{ item.label }}
+                </span>
+
+                <span class="ranking-track">
+                  <i [style.width.%]="item.percent"></i>
+                </span>
+
+                <span class="ranking-value">
+                  {{ item.value }}
+                </span>
+
+              </div>
+              }
+            } @else {
+              <p class="ranking-empty">No city data in this range.</p>
+            }
+          </div>
+        </section>
+
+      </div>
+    </aside>
+
+  </section>
+
+
+  <!-- =====================================================
+       BOTTOM ROW
+       ===================================================== -->
+  <section class="overview-bottom-grid">
+
+    <!-- Location -->
+    <article class="overview-card location-panel">
+
+      <header class="panel-header location-header">
+        <div>
+          <h2>Prospects by location</h2>
+        </div>
+      </header>
+
+
+      <div
+        #locationMap
+        class="location-map location-map--expandable"
+        role="button"
+        tabindex="0"
+        aria-label="Open expanded map of prospects across the United States"
+        (click)="openExpandedMap($event)"
+        (keydown.enter)="openExpandedMap($event)"
+        (keydown.space)="$event.preventDefault(); openExpandedMap($event)"
+      ></div>
+      <button type="button" class="location-map-expand-hint" (click)="openExpandedMap()">
+          <svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5" /></svg>
+          Expand map
+      </button>
+      @if (!overviewLoading() && !overviewMapPoints().length) {
+        <div class="location-map-state">No prospects with coordinates in this period.</div>
+      }
+      @if (overviewMapOmitted()) {
+        <p class="location-map-note">{{ overviewMapOmitted() }} prospect{{ overviewMapOmitted() === 1 ? '' : 's' }} omitted because coordinates were unavailable.</p>
+      }
+    </article>
+
+
+    <!-- Recent prospects -->
+    <section class="overview-card recent-prospects">
+
+      <header class="recent-header">
+
+        <div>
+          <h2>Recently added prospects</h2>
+
+          <p>
+            The newest prospects in this reporting window.
+          </p>
+        </div>
+
+        <button type="button" class="view-all-button" (click)="openOverviewDetail('prospects')">
+          View all
+          <span aria-hidden="true">→</span>
+        </button>
+
+      </header>
+
+
+      <div class="recent-table-head" aria-hidden="true">
+        <span>Prospect</span>
+        <span>Type</span>
+        <span>ZIP</span>
+        <span>Status</span>
+        <span>Added at</span>
+        <span></span>
+      </div>
+
+
+      <div class="recent-prospect-list">
+
+        @for (
+        prospect of overviewRecentProspects();
+        track prospect.id
+        ) {
+
+        <button type="button" class="recent-prospect-row" (click)="openOverviewDetail('prospects')">
+
+          <span class="recent-prospect-name">
+
+            <span class="recent-prospect-avatar">
+              {{
+              prospect.name
+              .slice(0, 1)
+              .toUpperCase()
+              }}
+            </span>
+
+            <strong>
+              {{ prospect.name }}
+            </strong>
+
+          </span>
+
+
+          <span class="recent-prospect-type">
+            {{ prospect.type || 'Business prospect' }}
+          </span>
+
+
+          <span class="recent-prospect-location">
+            {{ prospect.zipcode || '—' }}
+          </span>
+
+
+          <span class="recent-prospect-status" [attr.data-status]="prospect.status">
+            {{ prospect.status }}
+          </span>
+
+
+          <time>
+            {{ formatDateTime(prospect.createdAt) }}
+          </time>
+
+
+          <span class="recent-arrow" aria-hidden="true">
+            ›
+          </span>
+
+        </button>
+
+        } @empty {
+
+        <div class="recent-prospects-empty">
+          No prospects were added in this period.
+        </div>
+
+        }
+
+      </div>
+
+    </section>
+
+  </section>
+
+  @if (expandedMapOpen()) {
+    <div
+      class="modal-backdrop overview-map-backdrop"
+      (click)="closeExpandedMap()"
+      (document:keydown.escape)="closeExpandedMap()"
+    >
+      <section
+        class="email-modal overview-map-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="overview-map-title"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
+        (click)="$event.stopPropagation()"
+      >
+        <header class="modal-header">
+          <div class="modal-title-group">
+            <span class="modal-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M3 6.5 8.5 3l7 3L21 3v14.5l-5.5 3-7-3L3 21V6.5Z M8.5 3v14.5M15.5 6v14.5" /></svg>
+            </span>
+            <div>
+              <h2 id="overview-map-title">Prospects by location</h2>
+              <p>Explore {{ overviewMapPoints().length }} prospect{{ overviewMapPoints().length === 1 ? '' : 's' }} across the United States.</p>
+            </div>
+          </div>
+          <button class="modal-close" type="button" (click)="closeExpandedMap()" aria-label="Close expanded map">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        </header>
+
+        <div #expandedLocationMap class="overview-expanded-map" aria-label="Expanded interactive map of prospects across the United States"></div>
+      </section>
+    </div>
+  }
+
+</section>

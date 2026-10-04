@@ -1,0 +1,125 @@
+            <div class="settings-workspace">
+              <nav
+                class="settings-tabs"
+                role="tablist"
+                aria-label="Settings sections"
+                aria-orientation="vertical"
+              >
+                <button
+                  id="settings-general-tab"
+                  role="tab"
+                  [class.active]="settingsTab() === 'general'"
+                  [attr.aria-selected]="settingsTab() === 'general'"
+                  [attr.tabindex]="settingsTab() === 'general' ? 0 : -1"
+                  aria-controls="settings-general-panel"
+                  (click)="setSettingsTab('general')"
+                  (keydown)="moveSettingsTab($event, 'general')"
+                >
+                  Appearance
+                </button>
+                <button
+                  id="settings-notifications-tab"
+                  role="tab"
+                  [class.active]="settingsTab() === 'notifications'"
+                  [attr.aria-selected]="settingsTab() === 'notifications'"
+                  [attr.tabindex]="settingsTab() === 'notifications' ? 0 : -1"
+                  aria-controls="settings-notifications-panel"
+                  (click)="setSettingsTab('notifications')"
+                  (keydown)="moveSettingsTab($event, 'notifications')"
+                >
+                  Notifications
+                </button>
+                <button
+                  id="settings-account-tab"
+                  role="tab"
+                  [class.active]="settingsTab() === 'account'"
+                  [attr.aria-selected]="settingsTab() === 'account'"
+                  [attr.tabindex]="settingsTab() === 'account' ? 0 : -1"
+                  aria-controls="settings-account-panel"
+                  (click)="setSettingsTab('account')"
+                  (keydown)="moveSettingsTab($event, 'account')"
+                >
+                  Account
+                </button>
+                @if (currentUserRole() === 'Super Admin') {
+                  <button
+                    id="settings-companies-tab"
+                    role="tab"
+                    [class.active]="settingsTab() === 'companies'"
+                    [attr.aria-selected]="settingsTab() === 'companies'"
+                    [attr.tabindex]="settingsTab() === 'companies' ? 0 : -1"
+                    aria-controls="settings-companies-panel"
+                    (click)="setSettingsTab('companies')"
+                    (keydown)="moveSettingsTab($event, 'companies')"
+                  >
+                    Companies
+                  </button>
+                }
+                @if (canManageUsers()) {
+                  <button
+                    id="settings-users-tab"
+                    role="tab"
+                    [class.active]="settingsTab() === 'users'"
+                    [attr.aria-selected]="settingsTab() === 'users'"
+                    [attr.tabindex]="settingsTab() === 'users' ? 0 : -1"
+                    aria-controls="settings-users-panel"
+                    (click)="setSettingsTab('users')"
+                    (keydown)="moveSettingsTab($event, 'users')"
+                  >
+                    User Management
+                  </button>
+                }
+                @if (currentUserRole() === 'Super Admin') {
+                  <button
+                    id="settings-mailboxes-tab"
+                    role="tab"
+                    [class.active]="settingsTab() === 'mailboxes'"
+                    [attr.aria-selected]="settingsTab() === 'mailboxes'"
+                    [attr.tabindex]="settingsTab() === 'mailboxes' ? 0 : -1"
+                    aria-controls="settings-mailboxes-panel"
+                    (click)="setSettingsTab('mailboxes')"
+                    (keydown)="moveSettingsTab($event, 'mailboxes')"
+                  >
+                    Mailboxes
+                  </button>
+                  <button
+                    id="settings-background-services-tab"
+                    role="tab"
+                    [class.active]="settingsTab() === 'background-services'"
+                    [attr.aria-selected]="settingsTab() === 'background-services'"
+                    [attr.tabindex]="settingsTab() === 'background-services' ? 0 : -1"
+                    aria-controls="settings-background-services-panel"
+                    (click)="setSettingsTab('background-services')"
+                    (keydown)="moveSettingsTab($event, 'background-services')"
+                  >
+                    Background Services
+                  </button>
+                }
+              </nav>
+
+              <div class="settings-panel">
+                @switch (settingsTab()) {
+                  @case ('general') {
+                    <app-general-settings-tab [app]="source" />
+                  }
+                  @case ('notifications') {
+                    <app-notifications-settings-tab [app]="source" />
+                  }
+                  @case ('account') {
+                    <app-account-settings-tab [app]="source" />
+                  }
+                  @case ('companies') {
+                    <app-companies-settings-tab [app]="source" />
+                  }
+                  @case ('users') {
+                    <app-users-settings-tab [app]="source" />
+                  }
+                  @case ('mailboxes') {
+                    <app-mailboxes-settings-tab [app]="source" />
+                  }
+                  @case ('background-services') {
+                    <app-background-services-settings-tab [app]="source" />
+                  }
+                }
+              </div>
+            </div>

@@ -1,0 +1,110 @@
+                    @if (currentUserRole() === 'Super Admin') {
+                      <section
+                        id="settings-companies-panel"
+                        class="settings-card company-management-card"
+                        role="tabpanel"
+                        aria-labelledby="settings-companies-tab"
+                        tabindex="0"
+                      >
+                        <div class="user-management-heading">
+                          <div>
+                            <h2>Companies</h2>
+                            <p>
+                              Select an audited company context, review membership totals, or change
+                              company availability.
+                            </p>
+                          </div>
+                        </div>
+                        <form
+                          class="company-create-form"
+                          (submit)="$event.preventDefault(); createCompany()"
+                        >
+                          <label>
+                            <span>Company name</span>
+                            <input
+                              autocomplete="organization"
+                              [ngModel]="newCompanyName()"
+                              (ngModelChange)="newCompanyName.set($event)"
+                              name="companyName"
+                            />
+                          </label>
+                          <label>
+                            <span>URL slug</span>
+                            <input
+                              autocomplete="off"
+                              [ngModel]="newCompanySlug()"
+                              (ngModelChange)="newCompanySlug.set($event)"
+                              name="companySlug"
+                              placeholder="example-company"
+                            />
+                          </label>
+                          <button
+                            class="secondary-button"
+                            type="submit"
+                            [disabled]="
+                              companyAdminLoading() ||
+                              !newCompanyName().trim() ||
+                              !newCompanySlug().trim()
+                            "
+                          >
+                            Create company
+                          </button>
+                        </form>
+                        @if (companyAdminError()) {
+                          <p class="company-admin-error" role="alert">{{ companyAdminError() }}</p>
+                        }
+                        <div class="company-list" [attr.aria-busy]="companyAdminLoading()">
+                          @for (company of tenantContext.companies(); track company.id) {
+                            <article
+                              class="company-row"
+                              [class.current]="company.id === tenantContext.current()?.companyId"
+                            >
+                              <div>
+                                <strong>{{ company.name }}</strong>
+                                <span
+                                  >{{ company.slug }} · {{ company.activeMembers }} active
+                                  {{ company.activeMembers === 1 ? 'member' : 'members' }}</span
+                                >
+                              </div>
+                              <span
+                                class="company-status"
+                                [class.suspended]="company.status === 'suspended'"
+                                >{{ company.status }}</span
+                              >
+                              <div class="company-actions">
+                                <button
+                                  type="button"
+                                  (click)="enterCompany(company)"
+                                  [disabled]="
+                                    companyAdminLoading() ||
+                                    company.status !== 'active' ||
+                                    company.id === tenantContext.current()?.companyId
+                                  "
+                                >
+                                  {{
+                                    company.id === tenantContext.current()?.companyId
+                                      ? 'Current context'
+                                      : 'Enter company'
+                                  }}
+                                </button>
+                                <button
+                                  type="button"
+                                  (click)="toggleCompanyStatus(company)"
+                                  [disabled]="companyAdminLoading()"
+                                >
+                                  {{ company.status === 'active' ? 'Suspend' : 'Activate' }}
+                                </button>
+                              </div>
+                            </article>
+                          } @empty {
+                            <div class="empty-table">
+                              {{
+                                companyAdminLoading()
+                                  ? 'Loading companies...'
+                                  : 'No companies found.'
+                              }}
+                            </div>
+                          }
+                        </div>
+                      </section>
+                    }

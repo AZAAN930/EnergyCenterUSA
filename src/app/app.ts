@@ -5,6 +5,7 @@ import {
   DestroyRef,
   HostListener,
   NgZone,
+  ViewEncapsulation,
   computed,
   effect,
   inject,
@@ -38,10 +39,27 @@ import {
   StructuredLeadRequest,
 } from './lead-chat.service';
 import { Offer, OffersService } from './offers.service';
-import { ApiProspect, ProspectsPage, ProspectsService } from './prospects.service';
+import {
+  ApiProspect,
+  OverviewActivity,
+  OverviewProspect,
+  OverviewRanking,
+  ProspectMapPoint,
+  ProspectOverviewResponse,
+  ProspectsPage,
+  ProspectsService,
+} from './prospects.service';
 import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
 import { CompanySummary, TenantContextService } from './tenant-context.service';
 import { MailpoolMailbox, MailpoolMailboxesService } from './mailpool-mailboxes.service';
+import { OverviewTab } from './tabs/overview/overview';
+import { LiveFeedTab } from './tabs/live-feed/live-feed';
+import { DndEmailsTab } from './tabs/dnd-emails/dnd-emails';
+import { OffersTab as OffersTabComponent } from './tabs/offers/offers';
+import { ProspectsTab } from './tabs/prospects/prospects';
+import { ScraperTabComponent } from './tabs/scraper/scraper';
+import { ActivityLogsTab } from './tabs/activity-logs/activity-logs';
+import { SettingsTab as SettingsTabComponent } from './tabs/settings/settings';
 
 type Page =
   | 'overview'
@@ -77,6 +95,11 @@ type UserModule =
   | 'Prospect Finder'
   | 'Activity Logs'
   | 'Settings';
+type OverviewRangePreset = '7' | '30' | '90' | 'custom';
+type OverviewRange =
+  | { preset: Exclude<OverviewRangePreset, 'custom'> }
+  | { preset: 'custom'; from: string; to: string };
+type OverviewActivityBucket = 'day' | 'week' | 'month';
 type OffersTab = 'library' | 'pending-approvals';
 type SettingsTab =
   | 'general' | 'notifications' | 'account' | 'companies' | 'users' | 'mailboxes'
@@ -185,11 +208,27 @@ interface LeadChatProgressSnapshot {
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule, CdkTrapFocus],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DatePickerModule,
+    SelectModule,
+    CdkTrapFocus,
+    OverviewTab,
+    LiveFeedTab,
+    DndEmailsTab,
+    OffersTabComponent,
+    ProspectsTab,
+    ScraperTabComponent,
+    ActivityLogsTab,
+    SettingsTabComponent,
+  ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
+  encapsulation: ViewEncapsulation.None,
 })
 export class App {
+  protected readonly self = this;
   protected readonly auth = inject(AuthService);
   private readonly prospectsApi = inject(ProspectsService);
   private readonly dndEmailsApi = inject(DndEmailsService);
@@ -216,81 +255,108 @@ export class App {
   protected readonly passwordChangeLoading = signal(false);
   protected readonly passwordChangeError = signal('');
   protected readonly activePage = signal<Page>('overview');
-  protected readonly overviewPeriod = signal<7 | 30 | 90>(30);
-  protected readonly overviewProspects = signal<ApiProspect[]>([]);
+  private readonly overviewRange = signal<OverviewRange>({ preset: '30' });
+  protected readonly overviewRangeSelection = signal<OverviewRangePreset>('30');
+  protected readonly overviewRangeEditorOpen = signal(false);
+  protected readonly overviewCustomFrom = signal('');
+  protected readonly overviewCustomTo = signal('');
+  protected readonly overviewCustomFromDate = computed(() =>
+    this.parseOverviewDateKey(this.overviewCustomFrom()),
+  );
+  protected readonly overviewCustomToDate = computed(() =>
+    this.parseOverviewDateKey(this.overviewCustomTo()),
+  );
+  protected readonly overviewCustomRangeError = signal('');
+  protected readonly overviewProspects = signal<OverviewProspect[]>([]);
+  private readonly overviewActivityRows = signal<OverviewActivity[]>([]);
   protected readonly overviewTotal = signal(0);
   protected readonly overviewQueued = signal(0);
   protected readonly overviewSent = signal(0);
   protected readonly overviewOpened = signal(0);
-  protected readonly overviewLoading = signal(false);
+  // Keep the first Overview render covered while workspace data starts loading
+  // after session restoration. Subsequent loads set this signal synchronously
+  // on page entry as well.
+  protected readonly overviewLoading = signal(true);
   protected readonly overviewError = signal('');
+  protected readonly overviewMapPoints = signal<ProspectMapPoint[]>([]);
+  protected readonly overviewMapOmitted = signal(0);
+  private readonly overviewCategoryRows = signal<OverviewRanking[]>([]);
+  private readonly overviewCityRows = signal<OverviewRanking[]>([]);
+
+  protected readonly overviewRangeSummary = computed(() => {
+    const range = this.overviewRange();
+    if (range.preset !== 'custom') return `Last ${range.preset} days`;
+    return `${this.formatOverviewDate(range.from)} – ${this.formatOverviewDate(range.to)}`;
+  });
 
   protected readonly overviewActivity = computed(() => {
-    const period = this.overviewPeriod();
-
-    const points = Array.from({ length: period }, (_, index) => {
-      const date = new Date();
-      date.setHours(0, 0, 0, 0);
-      date.setDate(date.getDate() - (period - 1 - index));
-
-      return {
-        date,
-        key: this.overviewDateKey(date),
-        label: date.toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-        }),
-        prospects: 0,
-      };
-    });
+    const bounds = this.overviewDateBounds();
+    const bucket = this.overviewActivityBucket(bounds.days);
+    const points = this.createOverviewActivityPoints(bounds.from, bounds.to, bucket);
 
     const pointMap = new Map(points.map((point) => [point.key, point]));
 
-    for (const prospect of this.overviewProspects()) {
-      const created = new Date(prospect.createdAt);
+    for (const row of this.overviewActivityRows()) {
+      if (row.date < bounds.fromKey || row.date > bounds.toKey) continue;
+      const date = this.parseOverviewDateKey(row.date);
+      if (!date) continue;
 
-      if (Number.isNaN(created.getTime())) continue;
-
-      const point = pointMap.get(this.overviewDateKey(created));
-
-      if (point) {
-        point.prospects += 1;
-      }
+      const point = pointMap.get(this.overviewActivityKey(date, bucket));
+      if (!point) continue;
+      point.prospects += row.prospects;
+      point.sent += row.sent;
+      point.opened += row.opened;
     }
 
     return points;
   });
 
+  protected readonly overviewActivityLabelStep = computed(() =>
+    Math.max(1, Math.ceil(this.overviewActivity().length / 10)),
+  );
+
   protected readonly overviewActivityMax = computed(() => {
     const max = Math.max(
       1,
-      ...this.overviewActivity().map((point) => point.prospects),
+      ...this.overviewActivity().flatMap((point) => [point.prospects, point.sent, point.opened]),
     );
 
-    return Math.max(5, Math.ceil(max / 5) * 5);
+    return Math.max(80, Math.ceil(max / 20) * 20);
   });
 
-  protected readonly overviewActivityPolyline = computed(() => {
+  protected readonly overviewActivityPaths = computed(() => ({
+    prospects: this.overviewChartPath('prospects'),
+    sent: this.overviewChartPath('sent'),
+    opened: this.overviewChartPath('opened'),
+  }));
+
+  private overviewChartPath(series: 'prospects' | 'sent' | 'opened'): string {
     const points = this.overviewActivity();
     const max = this.overviewActivityMax();
 
     if (!points.length) return '';
 
-    return points
-      .map((point, index) => {
-        const x =
-          points.length === 1
-            ? 0
-            : (index / (points.length - 1)) * 100;
-
-        const y = 100 - (point.prospects / max) * 88;
-
-        return `${x},${y}`;
-      })
-      .join(' ');
-  });
+    const coordinates = points.map((point, index) => ({
+      x: points.length === 1 ? 0 : index / (points.length - 1) * 100,
+      y: 100 - point[series] / max * 94,
+    }));
+    return coordinates.slice(1).reduce(
+      (path, point, index) => {
+        const previous = coordinates[index];
+        const midpoint = { x: (previous.x + point.x) / 2, y: (previous.y + point.y) / 2 };
+        return `${path} Q ${previous.x} ${previous.y} ${midpoint.x} ${midpoint.y}`;
+      },
+      `M ${coordinates[0].x} ${coordinates[0].y}`,
+    ) + ` T ${coordinates.at(-1)!.x} ${coordinates.at(-1)!.y}`;
+  }
 
   private overviewLoadSequence = 0;
+  private readonly overviewCache = new Map<
+    string,
+    { data: ProspectOverviewResponse; loadedAt: number }
+  >();
+  private readonly overviewInFlight = new Map<string, Promise<void>>();
+  private readonly overviewCacheTtlMs = 30_000;
   protected readonly sidebarCollapsed = signal(false);
   protected readonly mobileMenuOpen = signal(false);
   protected readonly darkMode = signal(false);
@@ -613,6 +679,12 @@ export class App {
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
       .slice(0, 5),
   );
+  protected readonly overviewCategories = computed(() =>
+    this.toOverviewRankingRows(this.overviewCategoryRows()),
+  );
+  protected readonly overviewCities = computed(() =>
+    this.toOverviewRankingRows(this.overviewCityRows()),
+  );
   protected readonly leadSearchCurrentActivity = computed(() => {
     if (this.leadChatCancelling()) return 'Stopping the search safely';
     const job = this.leadChatJob();
@@ -878,6 +950,8 @@ export class App {
     void this.leadPulse.stop();
     this.auth.logout();
     this.tenantContext.clear();
+    this.resetOverviewCache();
+    this.overviewLoading.set(true);
     this.loginPassword.set('');
     this.loginPasswordVisible.set(false);
     this.currentPassword.set('');
@@ -918,6 +992,10 @@ export class App {
 
   protected userDisplayName(): string {
     return this.auth.user()?.fullName || this.auth.user()?.username || 'User';
+  }
+
+  protected userFirstName(): string {
+    return this.userDisplayName().trim().split(/\s+/)[0] || 'there';
   }
 
   protected async changeRequiredPassword(): Promise<void> {
@@ -1050,12 +1128,13 @@ export class App {
   private refreshRealtimeData(): void {
     if (!this.auth.user()) return;
     if (this.hasModule('Prospects')) void this.loadProspects();
-    if (this.activePage() === 'overview') void this.loadOverview();
+    if (this.activePage() === 'overview') void this.loadOverview(true);
   }
 
   protected navigateTo(page: Page): void {
     if (page === 'live-feed' || page === 'offers') page = 'prospects';
     if (!this.canAccessPage(page)) return;
+    if (page === 'overview') this.overviewLoading.set(true);
     this.activePage.set(page);
     window.sessionStorage.setItem(this.activePageStorageKey, page);
     this.mobileMenuOpen.set(false);
@@ -1079,58 +1158,265 @@ export class App {
     return `${year}-${month}-${day}`;
   }
 
-  protected setOverviewPeriod(period: 7 | 30 | 90): void {
-    if (this.overviewPeriod() === period) return;
-    this.overviewPeriod.set(period);
+  private parseOverviewDateKey(value: string): Date | null {
+    const [year, month, day] = value.split('-').map(Number);
+    if (!year || !month || !day) return null;
+    const date = new Date(year, month - 1, day);
+    date.setHours(0, 0, 0, 0);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+      ? date
+      : null;
+  }
+
+  private overviewDateBounds(range = this.overviewRange()) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (range.preset === 'custom') {
+      const customFrom = this.parseOverviewDateKey(range.from) ?? today;
+      const customTo = this.parseOverviewDateKey(range.to) ?? today;
+      const from = customFrom <= customTo ? customFrom : customTo;
+      const to = customFrom <= customTo ? customTo : customFrom;
+      return {
+        from,
+        to,
+        fromKey: this.overviewDateKey(from),
+        toKey: this.overviewDateKey(to),
+        days: Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1,
+      };
+    }
+
+    const from = new Date(today);
+    from.setDate(from.getDate() - (Number(range.preset) - 1));
+    return {
+      from,
+      to: today,
+      fromKey: this.overviewDateKey(from),
+      toKey: this.overviewDateKey(today),
+      days: Number(range.preset),
+    };
+  }
+
+  private formatOverviewDate(value: string): string {
+    const date = this.parseOverviewDateKey(value);
+    return date?.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }) ?? value;
+  }
+
+  private overviewActivityBucket(days: number): OverviewActivityBucket {
+    if (days <= 90) return 'day';
+    if (days <= 365) return 'week';
+    return 'month';
+  }
+
+  private overviewActivityKey(value: Date, bucket: OverviewActivityBucket): string {
+    if (bucket === 'day') return this.overviewDateKey(value);
+    if (bucket === 'month') {
+      return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    const monday = new Date(value);
+    const day = monday.getDay() || 7;
+    monday.setDate(monday.getDate() - day + 1);
+    return this.overviewDateKey(monday);
+  }
+
+  private createOverviewActivityPoints(from: Date, to: Date, bucket: OverviewActivityBucket) {
+    const points: Array<{
+      date: Date;
+      key: string;
+      label: string;
+      prospects: number;
+      sent: number;
+      opened: number;
+    }> = [];
+    const cursor = new Date(from);
+
+    if (bucket === 'week') {
+      const day = cursor.getDay() || 7;
+      cursor.setDate(cursor.getDate() - day + 1);
+    } else if (bucket === 'month') {
+      cursor.setDate(1);
+    }
+
+    while (cursor <= to) {
+      const date = new Date(cursor);
+      const label = bucket === 'month'
+        ? date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+        : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      points.push({
+        date,
+        key: this.overviewActivityKey(date, bucket),
+        label,
+        prospects: 0,
+        sent: 0,
+        opened: 0,
+      });
+
+      if (bucket === 'day') cursor.setDate(cursor.getDate() + 1);
+      else if (bucket === 'week') cursor.setDate(cursor.getDate() + 7);
+      else cursor.setMonth(cursor.getMonth() + 1);
+    }
+
+    return points;
+  }
+
+  private toOverviewRankingRows(rows: OverviewRanking[]) {
+    const max = rows[0]?.value || 1;
+    return rows.map(row => ({
+      label: row.label,
+      value: row.value,
+      percent: Math.max(18, row.value / max * 100),
+    }));
+  }
+
+  protected selectOverviewRange(value: string): void {
+    if (!['7', '30', '90', 'custom'].includes(value)) return;
+    const preset = value as OverviewRangePreset;
+    this.overviewRangeSelection.set(preset);
+
+    if (preset === 'custom') {
+      const bounds = this.overviewDateBounds();
+      this.overviewCustomFrom.set(bounds.fromKey);
+      this.overviewCustomTo.set(bounds.toKey);
+      this.overviewCustomRangeError.set('');
+      this.overviewRangeEditorOpen.set(true);
+      return;
+    }
+
+    this.overviewRange.set({ preset });
+    this.overviewRangeEditorOpen.set(false);
+    this.overviewCustomRangeError.set('');
     void this.loadOverview();
   }
 
+  protected applyOverviewCustomRange(): void {
+    const from = this.overviewCustomFrom();
+    const to = this.overviewCustomTo();
+    if (!this.parseOverviewDateKey(from) || !this.parseOverviewDateKey(to) || from > to) {
+      this.overviewCustomRangeError.set('Choose a valid start and end date.');
+      return;
+    }
+
+    this.overviewRange.set({ preset: 'custom', from, to });
+    this.overviewRangeSelection.set('custom');
+    this.overviewRangeEditorOpen.set(false);
+    this.overviewCustomRangeError.set('');
+    void this.loadOverview();
+  }
+
+  protected cancelOverviewCustomRange(): void {
+    this.overviewRangeSelection.set(this.overviewRange().preset);
+    this.overviewRangeEditorOpen.set(false);
+    this.overviewCustomRangeError.set('');
+  }
+
+  protected setOverviewCustomFrom(value: string): void {
+    this.overviewCustomFrom.set(value);
+  }
+
+  protected setOverviewCustomTo(value: string): void {
+    this.overviewCustomTo.set(value);
+  }
+
+  protected setOverviewCustomFromDate(value: Date | null): void {
+    this.setOverviewCustomFrom(value ? this.overviewDateKey(value) : '');
+  }
+
+  protected setOverviewCustomToDate(value: Date | null): void {
+    this.setOverviewCustomTo(value ? this.overviewDateKey(value) : '');
+  }
+
   protected refreshOverview(): void {
-    if (!this.overviewLoading()) void this.loadOverview();
+    if (!this.overviewLoading()) void this.loadOverview(true);
   }
 
   protected openOverviewDetail(page: 'prospects' | 'dnd-emails' | 'scraper'): void {
     if (this.canAccessPage(page)) this.navigateTo(page);
   }
 
-  private async loadOverview(): Promise<void> {
-    if (!this.auth.user() || !this.hasModule('Prospects')) return;
-    const requestSequence = ++this.overviewLoadSequence;
-    this.overviewLoading.set(true);
-    this.overviewError.set('');
-    const from = new Date();
-    from.setDate(from.getDate() - (this.overviewPeriod() - 1));
-    const createdFrom = from.toISOString().slice(0, 10);
-    const ownerUserId = this.selectedOwnerUserId() || undefined;
-    try {
-      const [recent, queued, sent, opened] = await Promise.all([
-        this.prospectsApi.getPage(1, 1000, { createdFrom, ownerUserId }),
-        this.prospectsApi.getPage(1, 1, { searchField: 'status', search: 'Queued', ownerUserId }),
-        this.prospectsApi.getPage(1, 1, {
-          searchField: 'status',
-          search: 'Email Sent',
-          ownerUserId,
-        }),
-        this.prospectsApi.getPage(1, 1, {
-          searchField: 'status',
-          search: 'Email Opened',
-          ownerUserId,
-        }),
-      ]);
-      if (requestSequence !== this.overviewLoadSequence) return;
-      this.overviewProspects.set(recent.items);
-      this.overviewTotal.set(recent.totalCount);
-      this.overviewQueued.set(queued.totalCount);
-      this.overviewSent.set(sent.totalCount);
-      this.overviewOpened.set(opened.totalCount);
-      if (this.canViewDndEmails() && !this.dndEmails().length && !this.dndEmailsLoading())
-        await this.loadDndEmails();
-    } catch {
-      if (requestSequence === this.overviewLoadSequence)
-        this.overviewError.set('Overview data could not be loaded. Try refreshing the workspace.');
-    } finally {
-      if (requestSequence === this.overviewLoadSequence) this.overviewLoading.set(false);
+  private overviewCacheKey(): string {
+    const bounds = this.overviewDateBounds();
+    return [
+      this.tenantContext.current()?.companyId ?? 'unknown-company',
+      this.selectedOwnerUserId() || 'all-owners',
+      bounds.fromKey,
+      bounds.toKey,
+    ].join(':');
+  }
+
+  private applyOverview(data: ProspectOverviewResponse): void {
+    this.overviewProspects.set(data.prospects);
+    this.overviewActivityRows.set(data.activity ?? []);
+    this.overviewTotal.set(data.totalCount);
+    this.overviewQueued.set(data.queuedCount);
+    this.overviewSent.set(data.sentCount);
+    this.overviewOpened.set(data.openedCount);
+    this.overviewMapPoints.set(data.mapPoints);
+    this.overviewMapOmitted.set(data.omittedCount);
+    this.overviewCategoryRows.set(data.categories ?? []);
+    this.overviewCityRows.set(data.cities ?? []);
+  }
+
+  private clearOverviewCache(): void {
+    this.overviewCache.clear();
+  }
+
+  private resetOverviewCache(): void {
+    this.clearOverviewCache();
+    this.overviewInFlight.clear();
+    this.overviewLoadSequence++;
+  }
+
+  private loadOverview(force = false): Promise<void> {
+    if (!this.auth.user() || !this.hasModule('Prospects')) {
+      this.overviewLoading.set(false);
+      return Promise.resolve();
     }
+
+    const key = this.overviewCacheKey();
+    const cached = this.overviewCache.get(key);
+    const isFresh = cached && Date.now() - cached.loadedAt < this.overviewCacheTtlMs;
+    if (cached) {
+      this.applyOverview(cached.data);
+      this.overviewLoading.set(false);
+      if (!force && isFresh) return Promise.resolve();
+    }
+
+    const existing = this.overviewInFlight.get(key);
+    if (existing) return existing;
+
+    const requestSequence = ++this.overviewLoadSequence;
+    // Keep the shared overview loader visible while a stale/forced range is refreshed.
+    // Otherwise the old range remains visible during the request and looks like a
+    // partially-applied filter.
+    if (!cached || !isFresh || force) this.overviewLoading.set(true);
+    this.overviewError.set('');
+    const bounds = this.overviewDateBounds();
+    const ownerUserId = this.selectedOwnerUserId() || undefined;
+    const request = this.prospectsApi
+      .getOverview({ createdFrom: bounds.fromKey, createdTo: bounds.toKey, ownerUserId })
+      .then(async (data) => {
+        if (requestSequence !== this.overviewLoadSequence) return;
+        this.overviewCache.set(key, { data, loadedAt: Date.now() });
+        this.applyOverview(data);
+        if (this.canViewDndEmails() && !this.dndEmails().length && !this.dndEmailsLoading())
+          await this.loadDndEmails();
+      })
+      .catch(() => {
+        if (requestSequence === this.overviewLoadSequence)
+          this.overviewError.set('Overview data could not be loaded. Try refreshing the workspace.');
+      })
+      .finally(() => {
+        if (requestSequence === this.overviewLoadSequence) this.overviewLoading.set(false);
+        if (this.overviewInFlight.get(key) === request) this.overviewInFlight.delete(key);
+      });
+
+    this.overviewInFlight.set(key, request);
+    return request;
   }
 
   protected setSettingsTab(tab: SettingsTab): void {
@@ -2098,6 +2384,8 @@ export class App {
   }
 
   private handleProspectCreated(event: LeadPulseEvent<ApiProspect>): void {
+    this.clearOverviewCache();
+    if (this.activePage() === 'overview') void this.loadOverview(true);
     this.unreadProspectIds.update((ids) => {
       const updated = new Set(ids);
       updated.add(event.record.id);
@@ -2604,6 +2892,7 @@ export class App {
       await this.leadPulse.stop();
       const context = await this.tenantContext.switchCompany(company.id);
       this.auth.user.update((user) => (user ? { ...user, modules: context.modules } : user));
+      this.resetOverviewCache();
       this.workspaceUsers.set([]);
       this.selectedOwnerUserId.set('');
       await Promise.all([this.loadAuthorizedWorkspaceData(), this.leadPulse.start()]);
@@ -2625,6 +2914,7 @@ export class App {
       await this.leadPulse.stop();
       const context = await this.tenantContext.switchCompany(company.id);
       this.auth.user.update((user) => (user ? { ...user, modules: context.modules } : user));
+      this.resetOverviewCache();
       this.currentUserRole.set(
         context.isSuperAdmin
           ? 'Super Admin'
@@ -3373,6 +3663,8 @@ export class App {
         emailBody: body,
       });
       const updated = await this.prospectsApi.updateStatus(lead.id, 'Email Sent');
+      this.clearOverviewCache();
+      if (this.activePage() === 'overview') void this.loadOverview(true);
       this.prospectRows.update((rows) =>
         rows.map((row) => (row.id === lead.id ? this.mapProspect(updated) : row)),
       );

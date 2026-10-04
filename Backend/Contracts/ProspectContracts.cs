@@ -17,13 +17,60 @@ public sealed record ProspectResponse(
     DateTimeOffset UpdatedAt,
     string? EmailSubject,
     string? EmailBody,
-    Guid? SourceJobId);
+    Guid? SourceJobId,
+    double? Latitude,
+    double? Longitude);
 
 public sealed record ProspectsPageResponse(
     IReadOnlyList<ProspectResponse> Items,
     long TotalCount,
     int Page,
     int PageSize);
+
+public sealed record ProspectMapPointResponse(
+    long Id,
+    string Name,
+    string Type,
+    string Status,
+    string Zipcode,
+    string? Address,
+    double Latitude,
+    double Longitude);
+
+public sealed record ProspectMapResponse(
+    IReadOnlyList<ProspectMapPointResponse> Items,
+    int OmittedCount);
+
+public sealed record OverviewProspectResponse(
+    long Id,
+    string Name,
+    string Type,
+    string? Zipcode,
+    string Status,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+public sealed record OverviewActivityResponse(
+    DateOnly Date,
+    long Prospects,
+    long Sent,
+    long Opened);
+
+public sealed record OverviewRankingResponse(
+    string Label,
+    long Value);
+
+public sealed record ProspectOverviewResponse(
+    IReadOnlyList<OverviewProspectResponse> Prospects,
+    IReadOnlyList<OverviewActivityResponse> Activity,
+    long TotalCount,
+    long QueuedCount,
+    long SentCount,
+    long OpenedCount,
+    IReadOnlyList<ProspectMapPointResponse> MapPoints,
+    int OmittedCount,
+    IReadOnlyList<OverviewRankingResponse> Categories,
+    IReadOnlyList<OverviewRankingResponse> Cities);
 
 public sealed record UpdateProspectStatusRequest(string Status);
 
@@ -48,4 +95,6 @@ public sealed record CreateProspectRequest(
     string? Website = null,
     string? Zipcode = null,
     string? Status = null,
-    Guid? SourceJobId = null);
+    Guid? SourceJobId = null,
+    double? Latitude = null,
+    double? Longitude = null);

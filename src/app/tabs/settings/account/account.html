@@ -1,0 +1,26 @@
+                    <section
+                      id="settings-account-panel"
+                      class="settings-card settings-section-card account-card"
+                      role="tabpanel"
+                      aria-labelledby="settings-account-tab"
+                      tabindex="0"
+                    >
+                      <h2>Account</h2>
+                      <p>Your workspace profile details.</p>
+                      <div class="account-profile">
+                        <span class="avatar large">{{ userInitials() }}</span>
+                        <div>
+                          <strong>{{ auth.user()?.fullName || auth.user()?.username }}</strong>
+                          <span>{{ auth.user()?.email }}</span>
+                          <small>{{ currentUserRole() }} · Signed in</small>
+                        </div>
+                        <button
+                          class="secondary-button"
+                          type="button"
+                          disabled
+                          title="Profile editing is not available yet"
+                        >
+                          Profile editing unavailable
+                        </button>
+                      </div>
+                    </section>

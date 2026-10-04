@@ -1,0 +1,777 @@
+                    <div
+                      class="lead-chat-layout"
+                      [class.recents-collapsed]="leadChatRecentsCollapsed()"
+                    >
+                      <section
+                        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                        aria-label="Prospect Finder"
+                      >
+                        @if (leadChatRecoveryError()) {
+                          <div
+                            class="m-auto flex max-w-[520px] flex-col items-center rounded-[14px] border border-[#e8b7b7] bg-[#fff2f2] px-[22px] py-[20px] text-center text-[#8e2929] [.dark_&]:border-[#633838] [.dark_&]:bg-[#2b1818] [.dark_&]:text-[#f1a6a6]"
+                            role="alert"
+                          >
+                            <strong class="text-[14px]">{{ leadChatRecoveryError() }}</strong>
+                            <p class="mt-[6px] mb-[14px] text-[13px] opacity-80">
+                              Retry the saved search, or clear the stale browser session and begin a
+                              new search.
+                            </p>
+                            <div class="flex gap-[9px]">
+                              <button
+                                class="min-h-[44px] rounded-[9px] border border-current bg-transparent px-[15px] text-[12px] font-extrabold"
+                                type="button"
+                                (click)="restoreLeadChatSession()"
+                                [disabled]="leadChatRecoveryLoading()"
+                              >
+                                Retry
+                              </button>
+                              <button
+                                class="min-h-[44px] rounded-[9px] border border-[#168b46] bg-[#168b46] px-[15px] text-[12px] font-extrabold text-white"
+                                type="button"
+                                (click)="newLeadSearch()"
+                              >
+                                Start new search
+                              </button>
+                            </div>
+                          </div>
+                        } @else if (leadChatRecoveryLoading()) {
+                          <div
+                            class="m-auto flex items-center gap-2 text-[13px] text-[var(--text-soft)]"
+                            role="status"
+                            aria-live="polite"
+                          >
+                            <span class="table-loader" aria-hidden="true"></span>
+                            <span>Loading conversation…</span>
+                          </div>
+                        } @else {
+                          @if (!leadChatHasConversation()) {
+                            <div
+                              class="grid min-h-0 flex-1 content-center justify-items-center overflow-y-auto px-[18px] pt-[34px] pb-[26px] text-center max-[700px]:px-0"
+                            >
+                              <span
+                                class="mb-[18px] grid h-[54px] w-[54px] place-items-center rounded-[15px] bg-[var(--green-soft)] text-[var(--green)] shadow-[0_10px_24px_rgba(22,139,70,.11)]"
+                                aria-hidden="true"
+                              >
+                                <svg class="h-[27px] w-[27px]" viewBox="0 0 24 24">
+                                  <path
+                                    d="M9 4h6M12 4V2M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3Z"
+                                  />
+                                  <path d="M8 12h.01M16 12h.01M9 16h6M4 13H2M22 13h-2" />
+                                </svg>
+                              </span>
+                              <p
+                                class="m-0 max-w-[570px] text-[14px] leading-[1.65] text-[var(--text-soft)]"
+                              >
+                                Include a location, business category, target count, or exclusions
+                                to begin.
+                              </p>
+                            </div>
+                          } @else {
+                            <div
+                              class="grid min-h-0 flex-1 content-start gap-[18px] overflow-y-auto px-[4px] pt-[8px] pb-[22px]"
+                              aria-live="polite"
+                              aria-label="Lead search conversation"
+                            >
+                              @for (
+                                chatMessage of leadChatMessages();
+                                track chatMessage.clientMessageId || $index
+                              ) {
+                                @if (chatMessage.job; as completedJob) {
+                                  <article class="lead-task" aria-label="Completed lead search">
+                                    <span class="lead-task__avatar" aria-hidden="true">
+                                      <svg viewBox="0 0 24 24">
+                                        <path
+                                          d="M9 4h6M12 4V2M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3Z"
+                                        />
+                                        <path d="M8 12h.01M16 12h.01M9 16h6M4 13H2M22 13h-2" />
+                                      </svg>
+                                    </span>
+                                    <div class="lead-task__content">
+                                      <span class="lead-task__author">ECUSA AI</span>
+                                      <div class="lead-task__status">
+                                        <strong>{{ chatMessage.text }}</strong>
+                                      </div>
+                                      <div
+                                        class="lead-task__progress"
+                                        role="progressbar"
+                                        aria-label="Prospects found"
+                                        aria-valuemin="0"
+                                        [attr.aria-valuemax]="completedJob.targetLeads"
+                                        [attr.aria-valuenow]="completedJob.deliveredLeads"
+                                      >
+                                        <span
+                                          ><i
+                                            [style.transform]="
+                                              'scaleX(' +
+                                              (completedJob.targetLeads
+                                                ? completedJob.deliveredLeads /
+                                                  completedJob.targetLeads
+                                                : 0) +
+                                              ')'
+                                            "
+                                          ></i
+                                        ></span>
+                                        <small
+                                          >{{ completedJob.deliveredLeads }} of
+                                          {{ completedJob.targetLeads }} prospects</small
+                                        >
+                                      </div>
+                                      @if (chatMessage.prospectNames?.length) {
+                                        <div class="lead-task__matches">
+                                          @for (
+                                            name of chatMessage.prospectNames!.slice(0, 3);
+                                            track name
+                                          ) {
+                                            <span
+                                              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                                                <path d="m6 12 4 4 8-9" /></svg
+                                              >{{ name }}</span
+                                            >
+                                          }
+                                          @if (chatMessage.prospectNames!.length > 3) {
+                                            <small
+                                              >+{{
+                                                chatMessage.prospectNames!.length - 3
+                                              }}
+                                              more</small
+                                            >
+                                          }
+                                        </div>
+                                      }
+                                      <div class="lead-task__actions">
+                                        <button
+                                          type="button"
+                                          class="lead-task__primary"
+                                          (click)="viewLeadSearchResults()"
+                                        >
+                                          View prospects
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </article>
+                                } @else {
+                                  <article
+                                    class="lead-chat-message"
+                                    [class.user]="chatMessage.role === 'user'"
+                                  >
+                                    @if (chatMessage.role === 'assistant') {
+                                      <span class="lead-chat-message__avatar" aria-hidden="true"
+                                        ><svg viewBox="0 0 24 24">
+                                          <path
+                                            d="M9 4h6M12 4V2M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3Z"
+                                          />
+                                          <path
+                                            d="M8 12h.01M16 12h.01M9 16h6M4 13H2M22 13h-2"
+                                          /></svg
+                                      ></span>
+                                    }
+                                    <div class="lead-chat-message__content">
+                                      <span class="lead-chat-message__author">{{
+                                        chatMessage.role === 'user' ? 'You' : 'ECUSA AI'
+                                      }}</span>
+                                      <p>{{ chatMessage.text }}</p>
+                                    </div>
+                                  </article>
+                                }
+                              }
+                              @if (
+                                leadChatState() === 'awaiting_confirmation' && !leadChatLoading()
+                              ) {
+                                <section
+                                  class="lead-search-brief ml-[38px] w-[min(620px,calc(100%_-_38px))] rounded-[14px] bg-[var(--surface-soft)] p-4 max-[680px]:ml-0 max-[680px]:w-full"
+                                  aria-labelledby="lead-search-brief-title"
+                                >
+                                  <h4
+                                    id="lead-search-brief-title"
+                                    class="m-0 text-[15px] font-bold tracking-[-.02em] text-[var(--text)]"
+                                  >
+                                    Review search
+                                  </h4>
+                                  @if (leadChatStructuredRequest(); as request) {
+                                    <dl
+                                      class="mt-3 grid grid-cols-3 gap-x-5 gap-y-3 max-[560px]:grid-cols-1"
+                                    >
+                                      @if (request.targetLeads !== null) {
+                                        <div class="min-w-0">
+                                          <dt
+                                            class="mb-0.5 text-[11px] font-semibold text-[var(--text-faint)]"
+                                          >
+                                            Target
+                                          </dt>
+                                          <dd
+                                            class="m-0 text-[13px] font-semibold text-[var(--text)]"
+                                          >
+                                            {{ request.targetLeads }} prospects
+                                          </dd>
+                                        </div>
+                                      }
+                                      @if (request.location) {
+                                        <div class="min-w-0">
+                                          <dt
+                                            class="mb-0.5 text-[11px] font-semibold text-[var(--text-faint)]"
+                                          >
+                                            Location
+                                          </dt>
+                                          <dd
+                                            class="m-0 break-words text-[13px] font-semibold text-[var(--text)]"
+                                          >
+                                            {{ request.location }}
+                                          </dd>
+                                        </div>
+                                      }
+                                      @if (request.businessTypes.length) {
+                                        <div class="min-w-0">
+                                          <dt
+                                            class="mb-0.5 text-[11px] font-semibold text-[var(--text-faint)]"
+                                          >
+                                            Business types
+                                          </dt>
+                                          <dd
+                                            class="m-0 break-words text-[13px] font-semibold text-[var(--text)]"
+                                          >
+                                            {{ request.businessTypes.join(', ') }}
+                                          </dd>
+                                        </div>
+                                      }
+                                      @if (request.zipCodes.length) {
+                                        <div
+                                          class="col-span-full border-t border-[var(--line)] pt-3 max-[560px]:col-span-1"
+                                        >
+                                          <dt
+                                            class="mb-1 text-[11px] font-semibold text-[var(--text-faint)]"
+                                          >
+                                            ZIP codes
+                                          </dt>
+                                          <dd
+                                            class="m-0 break-words text-[12px] leading-[1.55] text-[var(--text-soft)]"
+                                          >
+                                            {{ request.zipCodes.join(', ') }}
+                                          </dd>
+                                        </div>
+                                      }
+                                      @if (request.exclusions.length) {
+                                        <div class="col-span-full max-[560px]:col-span-1">
+                                          <dt
+                                            class="mb-0.5 text-[11px] font-semibold text-[var(--text-faint)]"
+                                          >
+                                            Exclusions
+                                          </dt>
+                                          <dd
+                                            class="m-0 break-words text-[12px] leading-[1.55] text-[var(--text-soft)]"
+                                          >
+                                            {{ request.exclusions.join(', ') }}
+                                          </dd>
+                                        </div>
+                                      }
+                                    </dl>
+                                  }
+                                  @if (leadChatMissingFields().length) {
+                                    <p class="mt-3 mb-0 text-[12px] leading-[1.5] text-[#a56712]">
+                                      <strong>Still needed:</strong>
+                                      @for (
+                                        field of leadChatMissingFields();
+                                        track field;
+                                        let last = $last
+                                      ) {
+                                        {{ leadChatMissingFieldLabel(field) }}{{ last ? '' : ', ' }}
+                                      }
+                                    </p>
+                                  }
+                                  <div
+                                    class="mt-4 flex items-center justify-end gap-2 border-t border-[var(--line)] pt-3 max-[420px]:grid max-[420px]:grid-cols-2"
+                                    aria-label="Confirm lead search"
+                                  >
+                                    <button
+                                      type="button"
+                                      class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--green)] hover:bg-[var(--green-soft)] hover:text-[var(--green)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
+                                      (click)="editLeadSearchPlan()"
+                                    >
+                                      <svg
+                                        class="h-[15px] w-[15px] flex-none"
+                                        viewBox="0 0 24 24"
+                                        aria-hidden="true"
+                                      >
+                                        <path
+                                          d="m4 20 4.2-1 10.5-10.5a2.1 2.1 0 0 0-3-3L5.2 16 4 20Z"
+                                        />
+                                        <path d="m13.8 7.2 3 3" />
+                                      </svg>
+                                      Adjust request
+                                    </button>
+                                    <button
+                                      type="button"
+                                      class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[9px] border border-[var(--green)] bg-[var(--green)] px-3.5 text-[12px] font-bold text-white transition-colors hover:border-[var(--green-dark)] hover:bg-[var(--green-dark)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)] disabled:cursor-not-allowed disabled:opacity-55"
+                                      (click)="startLeadSearch()"
+                                      [disabled]="leadChatQuotaExhausted()"
+                                      [title]="
+                                        leadChatQuotaExhausted()
+                                          ? 'Daily prospect limit reached. Capacity resets at midnight UTC.'
+                                          : 'Start search'
+                                      "
+                                    >
+                                      Start search
+                                      <svg
+                                        class="h-[15px] w-[15px] flex-none"
+                                        viewBox="0 0 24 24"
+                                        aria-hidden="true"
+                                      >
+                                        <path d="M5 12h14M14 7l5 5-5 5" />
+                                      </svg>
+                                    </button>
+                                  </div>
+                                </section>
+                              }
+                              @if (
+                                leadChatState() === 'job_created' ||
+                                leadChatState() === 'completed' ||
+                                leadChatState() === 'partially_completed' ||
+                                leadChatState() === 'failed' ||
+                                leadChatState() === 'cancelled' ||
+                                leadChatState() === 'expired'
+                              ) {
+                                @if (leadChatJob(); as job) {
+                                  <article
+                                    class="lead-task"
+                                    [class.is-running]="leadChatState() === 'job_created'"
+                                    [class.is-failed]="leadChatState() === 'failed'"
+                                    aria-label="Lead search status"
+                                  >
+                                    <span class="lead-task__avatar" aria-hidden="true">
+                                      <svg viewBox="0 0 24 24">
+                                        <path
+                                          d="M9 4h6M12 4V2M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3Z"
+                                        />
+                                        <path d="M8 12h.01M16 12h.01M9 16h6M4 13H2M22 13h-2" />
+                                      </svg>
+                                    </span>
+                                    <div class="lead-task__content">
+                                      <span class="lead-task__author">ECUSA AI</span>
+                                      <div
+                                        class="lead-task__status"
+                                        role="status"
+                                        aria-live="polite"
+                                      >
+                                        @if (leadChatState() === 'job_created') {
+                                          <span
+                                            class="lead-task__spinner"
+                                            aria-hidden="true"
+                                          ></span>
+                                        }
+                                        <strong>{{ leadSearchCurrentActivity() }}</strong>
+                                      </div>
+                                      <div
+                                        class="lead-task__progress"
+                                        role="progressbar"
+                                        aria-label="Prospects found"
+                                        aria-valuemin="0"
+                                        [attr.aria-valuemax]="job.targetLeads"
+                                        [attr.aria-valuenow]="leadSearchDisplayedCount()"
+                                      >
+                                        <span
+                                          ><i
+                                            [style.transform]="
+                                              'scaleX(' + leadSearchProgress() / 100 + ')'
+                                            "
+                                          ></i
+                                        ></span>
+                                        <small
+                                          >{{ leadSearchDisplayedCount() }} of
+                                          {{ job.targetLeads }} prospects</small
+                                        >
+                                      </div>
+
+                                      @if (leadSearchProspects().length) {
+                                        <div
+                                          class="lead-task__matches"
+                                          aria-live="polite"
+                                          aria-relevant="additions"
+                                        >
+                                          @for (
+                                            prospect of leadSearchProspects().slice(0, 3);
+                                            track prospect.id
+                                          ) {
+                                            <span
+                                              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                                                <path d="m6 12 4 4 8-9" /></svg
+                                              >{{ prospect.name }}</span
+                                            >
+                                          }
+                                          @if (leadSearchProspects().length > 3) {
+                                            <small
+                                              >+{{ leadSearchProspects().length - 3 }} more</small
+                                            >
+                                          }
+                                        </div>
+                                      }
+
+                                      <div class="lead-task__actions">
+                                        @if (leadChatCancelError()) {
+                                          <span class="lead-task__error" role="alert"
+                                            >{{ leadChatCancelError() }}
+                                            <button
+                                              type="button"
+                                              (click)="retryLeadSearchCancellation()"
+                                              [disabled]="leadChatCancelling()"
+                                            >
+                                              Retry
+                                            </button></span
+                                          >
+                                        }
+                                        @if (leadChatJobCancellable() || leadChatCancelling()) {
+                                          <button
+                                            type="button"
+                                            class="lead-task__cancel"
+                                            (click)="requestLeadSearchCancellation()"
+                                            [disabled]="leadChatCancelling()"
+                                          >
+                                            {{ leadChatCancelling() ? 'Cancelling…' : 'Cancel' }}
+                                          </button>
+                                        } @else if (
+                                          leadChatState() === 'completed' ||
+                                          leadChatState() === 'partially_completed' ||
+                                          leadChatState() === 'cancelled'
+                                        ) {
+                                          <button
+                                            type="button"
+                                            class="lead-task__primary"
+                                            (click)="viewLeadSearchResults()"
+                                          >
+                                            View prospects
+                                          </button>
+                                        }
+                                      </div>
+                                    </div>
+                                  </article>
+                                }
+                              }
+                              @if (leadChatLoading()) {
+                                <div
+                                  class="lead-ai-typing"
+                                  role="status"
+                                  aria-label="ECUSA AI is responding"
+                                >
+                                  <span class="lead-ai-typing__avatar" aria-hidden="true"
+                                    ><svg viewBox="0 0 24 24">
+                                      <path
+                                        d="M9 4h6M12 4V2M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3Z"
+                                      />
+                                      <path d="M8 12h.01M16 12h.01M9 16h6M4 13H2M22 13h-2" /></svg
+                                  ></span>
+                                  <span class="lead-ai-typing__bubble" aria-hidden="true"
+                                    ><i></i><i></i><i></i
+                                  ></span>
+                                  <span class="sr-only">ECUSA AI is responding</span>
+                                </div>
+                              }
+                            </div>
+                          }
+
+                          @if (leadChatError()) {
+                            <div
+                              class="lead-chat-error mb-[14px] flex items-center justify-between gap-[16px] rounded-[10px] border border-[#e8b7b7] bg-[#fff2f2] px-[14px] py-[12px] text-[#8e2929] [.dark_&]:border-[#633838] [.dark_&]:bg-[#2b1818] [.dark_&]:text-[#f1a6a6] max-[480px]:flex-col max-[480px]:items-stretch"
+                              role="alert"
+                            >
+                              <div>
+                                <strong class="text-[13px]">Message not sent</strong>
+                                <p class="mt-[3px] mb-0 text-[12px]">{{ leadChatError() }}</p>
+                              </div>
+                              @if (leadChatCanRetry()) {
+                                <button
+                                  class="min-h-[44px] flex-none rounded-[9px] border border-current bg-transparent px-[15px] text-[12px] font-extrabold text-inherit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
+                                  type="button"
+                                  (click)="retryLeadChatMessage()"
+                                  [disabled]="leadChatLoading()"
+                                >
+                                  Retry
+                                </button>
+                              }
+                            </div>
+                          }
+
+                          @if (!leadChatHasConversation()) {
+                            <div class="lead-examples" aria-label="Example lead searches">
+                              <span>Try an example</span>
+                              <div>
+                                @for (example of leadChatExamples; track example) {
+                                  <button
+                                    type="button"
+                                    (click)="sendLeadChatMessage(example)"
+                                    [title]="example"
+                                  >
+                                    {{ example }}
+                                  </button>
+                                }
+                              </div>
+                            </div>
+                          }
+
+                          @if (leadChatState() === 'cancelled') {
+                            <div
+                              class="flex min-h-[54px] shrink-0 items-center gap-[10px] rounded-[14px] bg-[var(--surface-soft)] px-[15px] text-[12px] text-[var(--text-soft)]"
+                              role="status"
+                            >
+                              <svg
+                                class="h-[16px] w-[16px] flex-none text-[var(--green)]"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                              >
+                                <path d="M7 10V8a5 5 0 0 1 10 0v2M6 10h12v10H6z" />
+                              </svg>
+                              <span
+                                >This search is closed. Start a new lead search to continue.</span
+                              >
+                            </div>
+                          } @else {
+                            <form
+                              class="lead-composer"
+                              (submit)="$event.preventDefault(); sendLeadChatMessage()"
+                            >
+                              <label class="sr-only" for="lead-chat-composer"
+                                >Describe the leads you want</label
+                              >
+                              <textarea
+                                class="disabled:cursor-not-allowed disabled:opacity-55"
+                                id="lead-chat-composer"
+                                rows="1"
+                                [placeholder]="
+                                  leadChatComposerLocked()
+                                    ? 'AI is processing your request…'
+                                    : 'Describe the leads you want...'
+                                "
+                                [disabled]="leadChatComposerLocked()"
+                                [ngModel]="leadChatInput()"
+                                (ngModelChange)="leadChatInput.set($event)"
+                                (keydown)="handleLeadChatKeydown($event)"
+                                name="leadChatInput"
+                              ></textarea>
+                              <button
+                                type="submit"
+                                aria-label="Send message"
+                                [disabled]="leadChatComposerLocked() || !leadChatInput().trim()"
+                              >
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="m5 12 14-7-4 14-3-6-7-1Z" />
+                                  <path d="m12 13 7-8" />
+                                </svg>
+                              </button>
+                            </form>
+                            @if (!leadChatComposerLocked()) {
+                              <p
+                                class="mt-[7px] mr-[3px] mb-0 text-right text-[11px] text-[var(--text-faint)] max-[480px]:hidden"
+                              >
+                                Enter to send · Shift + Enter for a new line
+                              </p>
+                            }
+                          }
+                        }
+                        @if (leadChatCancelConfirmationOpen()) {
+                          <div
+                            class="fixed inset-0 z-[1000] grid place-items-center bg-[rgba(16,25,20,.56)] p-[18px]"
+                            (click)="keepLeadSearchRunning()"
+                          >
+                            <section
+                              class="w-[min(430px,100%)] rounded-[14px] bg-[var(--surface)] p-[22px] shadow-[0_20px_55px_rgba(0,0,0,.24)]"
+                              role="dialog"
+                              aria-modal="true"
+                              aria-labelledby="cancel-lead-search-title"
+                              aria-describedby="cancel-lead-search-description"
+                              (click)="$event.stopPropagation()"
+                            >
+                              <h3
+                                id="cancel-lead-search-title"
+                                class="mt-0 mb-[9px] text-[18px] tracking-[-.025em]"
+                              >
+                                Cancel this search?
+                              </h3>
+                              <p
+                                id="cancel-lead-search-description"
+                                class="mt-0 mb-[20px] text-[13px] leading-[1.6] text-[var(--text-soft)]"
+                              >
+                                Prospects already delivered will remain saved. Cancelling stops the
+                                search from delivering more prospects.
+                              </p>
+                              <div class="flex justify-end gap-[9px] max-[480px]:flex-col-reverse">
+                                <button
+                                  type="button"
+                                  class="min-h-[44px] rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-[15px] text-[12px] font-extrabold text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)] disabled:cursor-not-allowed disabled:opacity-55"
+                                  (click)="keepLeadSearchRunning()"
+                                  [disabled]="leadChatCancelling()"
+                                >
+                                  Keep Running
+                                </button>
+                                <button
+                                  type="button"
+                                  class="min-h-[44px] rounded-[9px] border border-[#a33434] bg-[#a33434] px-[15px] text-[12px] font-extrabold text-white hover:not-disabled:bg-[#872929] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bd4b4b] disabled:cursor-not-allowed disabled:opacity-55"
+                                  (click)="confirmLeadSearchCancellation()"
+                                  [disabled]="leadChatCancelling()"
+                                >
+                                  {{ leadChatCancelling() ? 'Cancelling...' : 'Cancel Search' }}
+                                </button>
+                              </div>
+                            </section>
+                          </div>
+                        }
+                        @if (leadChatNewSearchConfirmationOpen()) {
+                          <div
+                            class="fixed inset-0 z-[1000] grid place-items-center bg-[rgba(16,25,20,.56)] p-[18px]"
+                            (click)="keepCurrentLeadSearch()"
+                          >
+                            <section
+                              class="w-[min(430px,100%)] rounded-[14px] bg-[var(--surface)] p-[22px] shadow-[0_20px_55px_rgba(0,0,0,.24)]"
+                              role="dialog"
+                              aria-modal="true"
+                              aria-labelledby="new-lead-search-title"
+                              aria-describedby="new-lead-search-description"
+                              (click)="$event.stopPropagation()"
+                            >
+                              <h3
+                                id="new-lead-search-title"
+                                class="mt-0 mb-[9px] text-[18px] tracking-[-.025em]"
+                              >
+                                Start a new search?
+                              </h3>
+                              <p
+                                id="new-lead-search-description"
+                                class="mt-0 mb-[20px] text-[13px] leading-[1.6] text-[var(--text-soft)]"
+                              >
+                                This conversation and its current progress will be cleared.
+                                Prospects already delivered will remain saved.
+                              </p>
+                              <div class="flex justify-end gap-[9px] max-[480px]:flex-col-reverse">
+                                <button
+                                  type="button"
+                                  class="min-h-[44px] rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-[15px] text-[12px] font-extrabold text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
+                                  (click)="keepCurrentLeadSearch()"
+                                >
+                                  Keep current search
+                                </button>
+                                <button
+                                  type="button"
+                                  class="min-h-[44px] rounded-[9px] border border-[var(--green)] bg-[var(--green)] px-[15px] text-[12px] font-extrabold text-white hover:bg-[var(--green-dark)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
+                                  (click)="confirmNewLeadSearch()"
+                                >
+                                  Start new search
+                                </button>
+                              </div>
+                            </section>
+                          </div>
+                        }
+                      </section>
+                      <aside
+                        class="lead-chat-recents"
+                        [class.collapsed]="leadChatRecentsCollapsed()"
+                        aria-label="Recent lead-search chats"
+                      >
+                        <div class="lead-chat-recents__header">
+                          @if (!leadChatRecentsCollapsed()) {
+                            <div>
+                              <h3>Recent chats</h3>
+                              <p>Your latest lead searches</p>
+                            </div>
+                          }
+                          <div class="lead-chat-recents__actions">
+                            @if (leadChatHasConversation()) {
+                              <button
+                                type="button"
+                                class="lead-chat-recents__new"
+                                (click)="requestNewLeadSearch()"
+                                aria-label="New lead search"
+                                title="New lead search"
+                              >
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M12 5v14M5 12h14" />
+                                </svg>
+                                @if (!leadChatRecentsCollapsed()) {
+                                  <span>New chat</span>
+                                }
+                              </button>
+                            }
+                            <button
+                              type="button"
+                              class="lead-chat-recents__toggle"
+                              [attr.aria-expanded]="!leadChatRecentsCollapsed()"
+                              [attr.aria-label]="
+                                leadChatRecentsCollapsed()
+                                  ? 'Expand recent chats'
+                                  : 'Collapse recent chats'
+                              "
+                              [title]="
+                                leadChatRecentsCollapsed()
+                                  ? 'Expand recent chats'
+                                  : 'Collapse recent chats'
+                              "
+                              (click)="leadChatRecentsCollapsed.set(!leadChatRecentsCollapsed())"
+                            >
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path
+                                  [attr.d]="
+                                    leadChatRecentsCollapsed() ? 'm9 6 6 6-6 6' : 'm15 6-6 6 6 6'
+                                  "
+                                />
+                              </svg>
+                            </button>
+                          </div>
+                        </div>
+                        @if (!leadChatRecentsCollapsed()) {
+                          <nav aria-label="Recent chats">
+                            @if (leadChatRecentsLoading()) {
+                              <div class="lead-chat-recents__empty" role="status">
+                                <span class="table-loader" aria-hidden="true"></span
+                                ><span>Loading recent chats...</span>
+                              </div>
+                            } @else if (leadChatRecentsError()) {
+                              <div class="lead-chat-recents__empty" role="alert">
+                                <span>{{ leadChatRecentsError() }}</span
+                                ><button
+                                  type="button"
+                                  class="lead-chat-recents__retry"
+                                  (click)="loadRecentLeadChats()"
+                                >
+                                  Retry
+                                </button>
+                              </div>
+                            } @else {
+                              @for (
+                                chat of leadChatRecentConversations();
+                                track chat.conversationId
+                              ) {
+                                <button
+                                  type="button"
+                                  [class.active]="chat.conversationId === leadChatConversationId()"
+                                  [disabled]="
+                                    leadChatRecoveryLoading() ||
+                                    (leadChatJobCancellable() &&
+                                      chat.conversationId !== leadChatConversationId())
+                                  "
+                                  [title]="
+                                    leadChatJobCancellable() &&
+                                    chat.conversationId !== leadChatConversationId()
+                                      ? 'Finish or cancel the active search before switching chats'
+                                      : chat.title
+                                  "
+                                  (click)="openRecentLeadChat(chat.conversationId)"
+                                >
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M5 5h14v11H9l-4 4V5Z" />
+                                    <path d="M8 9h8M8 12h5" />
+                                  </svg>
+                                  <span
+                                    ><strong>{{ chat.title }}</strong
+                                    ><small>{{
+                                      chat.updatedAt | date: 'MMM d, h:mm a'
+                                    }}</small></span
+                                  >
+                                </button>
+                              } @empty {
+                                <div class="lead-chat-recents__empty">
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M5 5h14v11H9l-4 4V5Z" />
+                                  </svg>
+                                  <span>Your searches will appear here.</span>
+                                </div>
+                              }
+                            }
+                          </nav>
+                        }
+                      </aside>
+                    </div>

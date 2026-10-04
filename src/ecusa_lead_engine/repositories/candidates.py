@@ -84,7 +84,11 @@ def is_reserved_email_unique_conflict(exc: IntegrityError) -> bool:
     """Recognize only the reserved-email SQL Server uniqueness invariant."""
     original = getattr(exc, "orig", None)
     message = " ".join(str(value) for value in getattr(original, "args", ())).lower()
-    return ("uq_candidates_reserved_email" in message or "uq_candidates_company_reserved_email" in message) and ("2601" in message or "2627" in message)
+    reserved_email_conflict = (
+        "uq_candidates_reserved_email" in message
+        or "uq_candidates_company_reserved_email" in message
+    )
+    return reserved_email_conflict and ("2601" in message or "2627" in message)
 
 
 @dataclass(frozen=True, slots=True)
@@ -895,7 +899,7 @@ class CandidateRepository:
         return TargetStateCounts(*(int(value) for value in row))
 
     async def cancel_pending_deliveries(self, job_id: UUID) -> int:
-        """Make reserved but not in-flight work inert after durable job cancellation."""
+        """Release every undelivered reservation after durable job cancellation."""
         result = await self._session.execute(
             update(Candidate)
             .where(
@@ -906,19 +910,23 @@ class CandidateRepository:
                         Job.status == "cancelled",
                     )
                 ),
-                Candidate.processing_state.in_(
-                    [
-                        CandidateStatus.RESERVED.value,
-                        CandidateStatus.PENDING_DELIVERY.value,
-                        CandidateStatus.RETRY.value,
-                    ]
-                ),
+                Candidate.reservation_state == ReservationStatus.RESERVED.value,
+                Candidate.delivery_state != DeliveryStatus.DELIVERED.value,
             )
             .values(
                 processing_state=CandidateStatus.FAILED.value,
+                reservation_state=ReservationStatus.NONE.value,
                 delivery_state=DeliveryStatus.FAILED.value,
                 next_delivery_attempt_at=None,
                 last_delivery_error="job_cancelled",
+                updated_at=text("SYSUTCDATETIME()"),
+            )
+        )
+        await self._session.execute(
+            update(Job)
+            .where(Job.id == job_id, Job.status == JobStatus.CANCELLED.value)
+            .values(
+                reserved_count=Job.delivered_count,
                 updated_at=text("SYSUTCDATETIME()"),
             )
         )

@@ -1,0 +1,88 @@
+                    @if (currentUserRole() === 'Super Admin') {
+                      <section id="settings-mailboxes-panel" class="settings-card mailbox-card"
+                        role="tabpanel" aria-labelledby="settings-mailboxes-tab" tabindex="0">
+                        <div class="mailbox-heading">
+                          <div class="mailbox-heading-copy">
+                            <span class="mailbox-brand-mark" aria-hidden="true">MP</span>
+                            <div>
+                              <span class="mailbox-eyebrow">Email infrastructure</span>
+                              <h2>Mailpool mailboxes</h2>
+                              <p>Connect and verify sending accounts for <strong>{{ tenantContext.current()?.companyName }}</strong>.</p>
+                            </div>
+                          </div>
+                          <span class="service-security-badge">Super Admin only</span>
+                        </div>
+
+                        <form class="mailbox-form" (submit)="$event.preventDefault(); connectMailbox()">
+                          <fieldset>
+                            <legend><b>1</b><span>Account details<small>Shown to recipients and campaign operators.</small></span></legend>
+                            <div class="mailbox-grid two-columns">
+                              <label><span>Email address</span><input type="email" required autocomplete="off" placeholder="sender@example.com" [ngModel]="mailboxEmail()" (ngModelChange)="mailboxEmail.set($event)" name="mailboxEmail" /></label>
+                              <label><span>Sender name</span><input required autocomplete="name" placeholder="Sam Carter" [ngModel]="mailboxSenderName()" (ngModelChange)="mailboxSenderName.set($event)" name="mailboxSenderName" /></label>
+                            </div>
+                          </fieldset>
+
+                          <fieldset>
+                            <legend><b>2</b><span>IMAP settings<small>Used to read replies and keep conversations in sync.</small></span></legend>
+                            <div class="mailbox-grid connection-grid">
+                              <label><span>IMAP host</span><input required autocomplete="off" placeholder="imap.example.com" [ngModel]="mailboxImapHost()" (ngModelChange)="mailboxImapHost.set($event)" name="imapHost" /></label>
+                              <label><span>Port</span><input type="number" required min="1" max="65535" [ngModel]="mailboxImapPort()" (ngModelChange)="mailboxImapPort.set(+$event)" name="imapPort" /></label>
+                              <label><span>Security</span><select [ngModel]="mailboxImapSecurity()" (ngModelChange)="mailboxImapSecurity.set($event)" name="imapSecurity"><option value="ssl_tls">SSL/TLS</option><option value="starttls">STARTTLS</option></select></label>
+                              <label><span>IMAP username</span><input required autocomplete="off" [ngModel]="mailboxImapUsername()" (ngModelChange)="mailboxImapUsername.set($event)" name="imapUsername" /></label>
+                              <label><span>IMAP password or app password</span><input type="password" required autocomplete="new-password" [ngModel]="mailboxImapPassword()" (ngModelChange)="mailboxImapPassword.set($event)" name="imapPassword" /></label>
+                            </div>
+                          </fieldset>
+
+                          <fieldset>
+                            <legend><b>3</b><span>SMTP settings<small>Used to send campaign messages.</small></span></legend>
+                            <div class="mailbox-grid connection-grid">
+                              <label><span>SMTP host</span><input required autocomplete="off" placeholder="smtp.example.com" [ngModel]="mailboxSmtpHost()" (ngModelChange)="mailboxSmtpHost.set($event)" name="smtpHost" /></label>
+                              <label><span>Port</span><input type="number" required min="1" max="65535" [ngModel]="mailboxSmtpPort()" (ngModelChange)="mailboxSmtpPort.set(+$event)" name="smtpPort" /></label>
+                              <label><span>Security</span><select [ngModel]="mailboxSmtpSecurity()" (ngModelChange)="mailboxSmtpSecurity.set($event)" name="smtpSecurity"><option value="starttls">STARTTLS</option><option value="ssl_tls">SSL/TLS</option></select></label>
+                            </div>
+                            <label class="mailbox-checkbox"><input type="checkbox" [ngModel]="mailboxUseImapCredentials()" (ngModelChange)="mailboxUseImapCredentials.set($event)" name="sharedCredentials" /><span><strong>Use the IMAP username and password</strong><small>Most Mailpool mailboxes use the same credentials for both.</small></span></label>
+                            @if (!mailboxUseImapCredentials()) {
+                              <div class="mailbox-grid two-columns">
+                                <label><span>SMTP username</span><input required autocomplete="off" [ngModel]="mailboxSmtpUsername()" (ngModelChange)="mailboxSmtpUsername.set($event)" name="smtpUsername" /></label>
+                                <label><span>SMTP password</span><input type="password" required autocomplete="new-password" [ngModel]="mailboxSmtpPassword()" (ngModelChange)="mailboxSmtpPassword.set($event)" name="smtpPassword" /></label>
+                              </div>
+                            }
+                          </fieldset>
+
+                          @if (mailboxError()) {
+                            <div class="mailbox-error" role="alert">
+                              <span aria-hidden="true">!</span>
+                              <div><strong>Connection problem</strong><p>{{ mailboxError() }}</p></div>
+                            </div>
+                          }
+                          <div class="mailbox-actions">
+                            <span class="mailbox-security-note"><i aria-hidden="true">✓</i> Passwords are encrypted and never returned to the browser.</span>
+                            <div class="mailbox-action-buttons">
+                              <button class="secondary-button" type="button" [disabled]="mailboxConnecting()" (click)="resetMailboxForm()">Cancel</button>
+                              <button class="apply-button" type="submit" [disabled]="mailboxConnecting()">{{ mailboxConnecting() ? 'Testing connections...' : 'Test and connect' }}</button>
+                            </div>
+                          </div>
+                        </form>
+
+                        <div class="mailbox-list-heading">
+                          <div><h3>Connected mailboxes</h3><p>{{ mailboxes().length }} configured for this company</p></div>
+                        </div>
+                        <div class="mailbox-list" [attr.aria-busy]="mailboxesLoading()">
+                          @for (mailbox of mailboxes(); track mailbox.id) {
+                            <article class="mailbox-row">
+                              <div><strong>{{ mailbox.senderName }}</strong><span>{{ mailbox.emailAddress }}</span></div>
+                              <div><span>{{ mailbox.imapHost }}:{{ mailbox.imapPort }}</span><small>IMAP</small></div>
+                              <div><span>{{ mailbox.smtpHost }}:{{ mailbox.smtpPort }}</span><small>SMTP</small></div>
+                              <span class="company-status">{{ mailbox.status }}</span>
+                              <button type="button" class="secondary-button" (click)="removeMailbox(mailbox)">Disconnect</button>
+                            </article>
+                          } @empty {
+                            <div class="mailbox-empty">
+                              <span class="mailbox-empty-icon" aria-hidden="true">@</span>
+                              <strong>{{ mailboxesLoading() ? 'Loading mailboxes...' : 'No mailboxes connected yet' }}</strong>
+                              <p>{{ mailboxesLoading() ? 'Retrieving company mailbox settings.' : 'Complete the configuration above to connect the first Mailpool mailbox.' }}</p>
+                            </div>
+                          }
+                        </div>
+                      </section>
+                    }

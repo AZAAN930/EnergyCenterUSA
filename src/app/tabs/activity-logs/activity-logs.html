@@ -1,0 +1,248 @@
+            <section class="data-card simple-page-card activity-log-card">
+              <div class="data-card-title">
+                <div>
+                  <h2>Workspace Log</h2>
+                  <p>{{ activityLogTotalCount() }} database and scraper events recorded.</p>
+                </div>
+                <div class="data-card-actions">
+                  <button
+                    class="secondary-button"
+                    type="button"
+                    [disabled]="!activityLogRows().length"
+                    (click)="exportActivityLogs()"
+                  >
+                    Export current page
+                  </button>
+                  <button
+                    class="refresh-button"
+                    type="button"
+                    [disabled]="activityLogsLoading()"
+                    aria-label="Refresh Activity Logs"
+                    title="Refresh Activity Logs"
+                    (click)="refreshActivityLogs()"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="activity-log-controls">
+                <label class="activity-log-search">
+                  <span class="sr-only">Search activity logs</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m16 16 5 5" />
+                  </svg>
+                  <input
+                    type="search"
+                    placeholder="Search lead, event, or team member"
+                    [ngModel]="activityLogSearch()"
+                    (ngModelChange)="activityLogSearch.set($event)"
+                    (keyup.enter)="applyActivityLogFilters()"
+                  />
+                </label>
+                <div class="activity-log-filter">
+                  <p-select
+                    class="activity-log-select !flex !h-[42px] !min-h-[42px] !w-full !items-center !rounded-[10px] !border-[#cdd9d1] !bg-white !shadow-none [&_.p-select-dropdown]:!w-9 [&_.p-select-label]:!py-0 [&_.p-select-label]:!pl-3 [&_.p-select-label]:text-[11px] [&_.p-select-label]:font-medium [.dark_&]:!border-[#354a3d] [.dark_&]:!bg-[#101b15]"
+                    panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!p-0 [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                    ariaLabel="Filter activity logs by source"
+                    [appendTo]="'body'"
+                    [options]="activityLogSources"
+                    optionLabel="label"
+                    optionValue="value"
+                    [ngModel]="activityLogSource()"
+                    (ngModelChange)="activityLogSource.set($event)"
+                  >
+                    <ng-template #item let-option
+                      ><div class="flex min-h-9 w-full items-center px-3 text-[11px] font-medium">
+                        {{ option.label }}
+                      </div></ng-template
+                    >
+                  </p-select>
+                </div>
+                <div class="activity-log-filter">
+                  <p-select
+                    class="activity-log-select !flex !h-[42px] !min-h-[42px] !w-full !items-center !rounded-[10px] !border-[#cdd9d1] !bg-white !shadow-none [&_.p-select-dropdown]:!w-9 [&_.p-select-label]:!py-0 [&_.p-select-label]:!pl-3 [&_.p-select-label]:text-[11px] [&_.p-select-label]:font-medium [.dark_&]:!border-[#354a3d] [.dark_&]:!bg-[#101b15]"
+                    panelStyleClass="!mt-1.5 !min-w-[210px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!p-0 [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                    ariaLabel="Filter activity logs by event"
+                    [appendTo]="'body'"
+                    [options]="activityLogEventTypes"
+                    optionLabel="label"
+                    optionValue="value"
+                    [ngModel]="activityLogEventType()"
+                    (ngModelChange)="activityLogEventType.set($event)"
+                  >
+                    <ng-template #item let-option
+                      ><div class="flex min-h-9 w-full items-center px-3 text-[11px] font-medium">
+                        {{ option.label }}
+                      </div></ng-template
+                    >
+                  </p-select>
+                </div>
+                <button
+                  class="primary-button"
+                  type="button"
+                  [disabled]="activityLogsLoading()"
+                  (click)="applyActivityLogFilters()"
+                >
+                  Apply
+                </button>
+                <button
+                  class="secondary-button"
+                  type="button"
+                  [disabled]="activityLogsLoading()"
+                  (click)="resetActivityLogFilters()"
+                >
+                  Reset
+                </button>
+              </div>
+
+              @if (activityLogsError()) {
+                <div class="activity-log-error" role="alert">
+                  <div>
+                    <strong>Activity logs could not be loaded</strong><span>Please try again.</span>
+                  </div>
+                  <button
+                    class="secondary-button"
+                    type="button"
+                    [disabled]="activityLogsLoading()"
+                    (click)="refreshActivityLogs()"
+                  >
+                    Retry
+                  </button>
+                </div>
+              }
+
+              <div class="table-scroll">
+                <table class="activity-table activity-log-table">
+                  <thead>
+                    <tr>
+                      <th>Date &amp; Time</th>
+                      <th>Event</th>
+                      <th>Source</th>
+                      <th>Lead ID</th>
+                      <th>Lead Name</th>
+                      <th>Status Change</th>
+                      <th>Details</th>
+                      <th>Actor</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @if (activityLogsLoading()) {
+                      <tr>
+                        <td colspan="8" class="empty-table">
+                          <div role="status" aria-live="polite">
+                            <span class="table-loader"></span><span>Loading Activity Logs...</span>
+                          </div>
+                        </td>
+                      </tr>
+                    } @else {
+                      @for (activity of activityLogRows(); track activity.id) {
+                        <tr>
+                          <td class="date-cell">
+                            {{ activity.createdAt | date: 'MMM d, y, h:mm:ss a z' }}
+                          </td>
+                          <td>
+                            <span
+                              class="activity-event-pill"
+                              [class.failed]="activity.eventType === 'scraper_run_failed'"
+                              [class.success]="
+                                activity.eventType === 'prospect_created' ||
+                                activity.eventType === 'scraper_run_completed'
+                              "
+                            >
+                              {{ activityEventLabel(activity.eventType) }}
+                            </span>
+                          </td>
+                          <td>
+                            <span class="activity-source-pill">{{ activity.source }}</span>
+                          </td>
+                          <td class="activity-lead-id">{{ activity.prospectDisplayId || '—' }}</td>
+                          <td>{{ activity.prospectName || '—' }}</td>
+                          <td>
+                            @if (activity.oldStatus || activity.newStatus) {
+                              <span class="activity-status-change">
+                                @if (activity.oldStatus) {
+                                  <span>{{ activity.oldStatus }}</span
+                                  ><b>→</b>
+                                }
+                                <span>{{ activity.newStatus || '—' }}</span>
+                              </span>
+                            } @else {
+                              —
+                            }
+                          </td>
+                          <td
+                            class="activity-message-cell"
+                            [title]="activity.message"
+                            [attr.aria-label]="activity.message"
+                          >
+                            {{ activity.message }}
+                          </td>
+                          <td>{{ activity.actor }}</td>
+                        </tr>
+                      } @empty {
+                        <tr>
+                          <td colspan="8" class="empty-table">
+                            @if (activityLogsError()) {
+                              No activity records are available.
+                            } @else {
+                              <div class="activity-log-empty">
+                                <strong>No matching activity</strong
+                                ><span>Try changing or clearing the current filters.</span
+                                ><button
+                                  class="secondary-button"
+                                  type="button"
+                                  (click)="resetActivityLogFilters()"
+                                >
+                                  Clear filters
+                                </button>
+                              </div>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="pagination activity-log-pagination">
+                <p>
+                  Showing <strong>{{ activityLogDisplayedStart() }}</strong
+                  >&ndash;<strong>{{ activityLogDisplayedEnd() }}</strong> of
+                  <strong>{{ activityLogTotalCount() }}</strong>
+                </p>
+                <div>
+                  <button
+                    (click)="goToActivityLogPage(activityLogCurrentPage() - 1)"
+                    [disabled]="activityLogsLoading() || activityLogCurrentPage() === 1"
+                    aria-label="Previous activity log page"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+                  </button>
+                  @for (page of activityLogPageNumbers(); track page) {
+                    <button
+                      [class.current]="page === activityLogCurrentPage()"
+                      [attr.aria-current]="page === activityLogCurrentPage() ? 'page' : null"
+                      [attr.aria-label]="'Activity log page ' + page"
+                      [disabled]="activityLogsLoading()"
+                      (click)="goToActivityLogPage(page)"
+                    >
+                      {{ page }}
+                    </button>
+                  }
+                  <button
+                    (click)="goToActivityLogPage(activityLogCurrentPage() + 1)"
+                    [disabled]="
+                      activityLogsLoading() || activityLogCurrentPage() === activityLogTotalPages()
+                    "
+                    aria-label="Next activity log page"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                  </button>
+                </div>
+              </div>
+            </section>

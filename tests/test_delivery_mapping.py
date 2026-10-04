@@ -23,6 +23,8 @@ def candidate(**overrides: object) -> SimpleNamespace:
         "provider_place_id": "provider-secret",
         "id": "internal-id",
         "job_id": UUID("00000000-0000-0000-0000-000000000789"),
+        "latitude": 40.1573,
+        "longitude": -82.8912,
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -38,6 +40,8 @@ def test_candidate_maps_to_exact_backend_dto() -> None:
         "address": "1 Main St, Columbus, OH 43001",
         "website": "https://example.com",
         "zipcode": "43001",
+        "latitude": 40.1573,
+        "longitude": -82.8912,
         "status": "Queued",
         "sourceJobId": "00000000-0000-0000-0000-000000000789",
     }

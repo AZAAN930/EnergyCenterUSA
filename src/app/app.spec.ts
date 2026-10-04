@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { fakeAsync, flushMicrotasks, TestBed, tick } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { ActivityLogsService } from './activity-logs.service';
 import { App } from './app';
@@ -9,7 +10,7 @@ import { DndEmailsService } from './dnd-emails.service';
 import { LiveFeedService } from './live-feed.service';
 import { LeadPulseEvent, LeadPulseService, LeadSearchJobProgressEvent } from './lead-pulse.service';
 import { LeadChatRequestError, LeadChatService } from './lead-chat.service';
-import { ApiProspect, ProspectsService } from './prospects.service';
+import { ApiProspect, ProspectOverviewResponse, ProspectsService } from './prospects.service';
 import { OffersService } from './offers.service';
 import { WorkspaceUsersService } from './workspace-users.service';
 import { ActiveTenantContext, TenantContextService } from './tenant-context.service';
@@ -54,6 +55,28 @@ const prospectsMock = {
     totalCount: 1,
     page: 1,
     pageSize: 21,
+  }),
+  getOverview: async (_filters?: unknown): Promise<ProspectOverviewResponse> => ({
+    prospects: [
+      {
+        id: 123,
+        name: 'ScaleCarepros.com',
+        type: 'Agency Founder',
+        zipcode: '440120',
+        status: 'Queued' as const,
+        createdAt: '2026-08-13T19:52:26.505843+00:00',
+        updatedAt: '2026-08-13T19:52:26.505843+00:00',
+      },
+    ],
+    activity: [],
+    totalCount: 1,
+    queuedCount: 1,
+    sentCount: 0,
+    openedCount: 0,
+    mapPoints: [],
+    omittedCount: 1,
+    categories: [],
+    cities: [],
   }),
 };
 
@@ -253,6 +276,7 @@ describe('App', () => {
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
+        provideHttpClient(),
         { provide: AuthService, useValue: authMock },
         { provide: LiveFeedService, useValue: liveFeedMock },
         { provide: ProspectsService, useValue: prospectsMock },
@@ -272,6 +296,72 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
+  });
+
+  it('applies one selected range to the complete overview response', async () => {
+    const overviewResponse: ProspectOverviewResponse = {
+      prospects: [
+        {
+          id: 7,
+          name: 'Filtered prospect',
+          type: 'Plumber',
+          zipcode: '43215',
+          status: 'Email Sent',
+          createdAt: '2026-10-01T12:00:00Z',
+          updatedAt: '2026-10-02T12:00:00Z',
+        },
+      ],
+      activity: [{ date: '2026-10-01', prospects: 1, sent: 1, opened: 0 }],
+      totalCount: 1,
+      queuedCount: 0,
+      sentCount: 1,
+      openedCount: 0,
+      mapPoints: [{
+        id: 7,
+        name: 'Filtered prospect',
+        type: 'Plumber',
+        address: null,
+        zipcode: '43215',
+        status: 'Email Sent',
+        latitude: 39.96,
+        longitude: -82.99,
+      }],
+      omittedCount: 0,
+      categories: [{ label: 'Plumber', value: 1 }],
+      cities: [{ label: 'Columbus, OH', value: 1 }],
+    };
+    const getOverview = spyOn(prospectsMock, 'getOverview').and.resolveTo(overviewResponse);
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance as unknown as {
+      activePage: { set(value: string): void };
+      selectOverviewRange(value: string): void;
+      overviewTotal(): number;
+      overviewSent(): number;
+      overviewProspects(): unknown[];
+      overviewMapPoints(): unknown[];
+    };
+
+    // Keep this request-path regression test independent of Leaflet's browser mock.
+    app.activePage.set('prospects');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    getOverview.calls.reset();
+
+    app.selectOverviewRange('7');
+    await fixture.whenStable();
+
+    expect(getOverview).toHaveBeenCalledTimes(1);
+    const filters = getOverview.calls.mostRecent().args[0] as {
+      createdFrom: string;
+      createdTo: string;
+    };
+    const from = new Date(`${filters.createdFrom}T00:00:00`);
+    const to = new Date(`${filters.createdTo}T00:00:00`);
+    expect(Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1).toBe(7);
+    expect(app.overviewTotal()).toBe(1);
+    expect(app.overviewSent()).toBe(1);
+    expect(app.overviewProspects().length).toBe(1);
+    expect(app.overviewMapPoints().length).toBe(1);
   });
 
   it('should render the live feed without summary cards', () => {

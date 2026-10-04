@@ -123,7 +123,7 @@ async def test_cancelled_is_idempotent(monkeypatch) -> None:
     snapshot = await JobCancellationService(Factory()).cancel(JOB_ID)
 
     assert snapshot.status is JobStatus.CANCELLED
-    assert FakeCandidates.cancellations == 0
+    assert FakeCandidates.cancellations == 1
 
 
 @pytest.mark.parametrize(

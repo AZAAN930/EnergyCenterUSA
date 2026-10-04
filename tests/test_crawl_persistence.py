@@ -51,6 +51,9 @@ def test_expected_forward_migrations_preserve_scraper_ownership() -> None:
         "20260914_0007_add_job_leases.py",
         "20261003_0008_tenant_scope_scraper_data.py",
         "20261003_0009_enforce_scraper_tenant_identity.py",
+        "20261004_0010_add_candidate_coordinates.py",
+        "20261004_0011_release_stale_reservations.py",
+        "20261004_0012_requeue_stale_duplicate_rejections.py",
     ]
     assert set(Base.metadata.tables) == {
         "lead_scraper.jobs",

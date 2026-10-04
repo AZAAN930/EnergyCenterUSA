@@ -29,6 +29,57 @@ export interface ProspectsPage {
   pageSize: number;
 }
 
+export interface ProspectMapPoint {
+  id: number;
+  name: string;
+  type: string;
+  status: string;
+  zipcode: string;
+  address: string | null;
+  latitude: number;
+  longitude: number;
+}
+
+export interface ProspectMapResponse {
+  items: ProspectMapPoint[];
+  omittedCount: number;
+}
+
+export interface OverviewProspect {
+  id: number;
+  name: string;
+  type: string;
+  zipcode: string | null;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OverviewActivity {
+  date: string;
+  prospects: number;
+  sent: number;
+  opened: number;
+}
+
+export interface OverviewRanking {
+  label: string;
+  value: number;
+}
+
+export interface ProspectOverviewResponse {
+  prospects: OverviewProspect[];
+  activity: OverviewActivity[];
+  totalCount: number;
+  queuedCount: number;
+  sentCount: number;
+  openedCount: number;
+  mapPoints: ProspectMapPoint[];
+  omittedCount: number;
+  categories: OverviewRanking[];
+  cities: OverviewRanking[];
+}
+
 export interface ProspectDateFilters {
   ownerUserId?: string;
   createdFrom?: string;
@@ -75,6 +126,32 @@ export class ProspectsService {
         headers: { Authorization: `Bearer ${token}` },
       }),
     );
+  }
+
+  getMap(filters: Pick<ProspectDateFilters, 'ownerUserId' | 'createdFrom' | 'createdTo'> = {}): Promise<ProspectMapResponse> {
+    const token = this.auth.accessToken;
+    if (!token) return Promise.reject(new Error('Your session has expired. Please sign in again.'));
+    let params = new HttpParams();
+    if (filters.ownerUserId) params = params.set('ownerUserId', filters.ownerUserId);
+    if (filters.createdFrom) params = params.set('createdFrom', filters.createdFrom);
+    if (filters.createdTo) params = params.set('createdTo', filters.createdTo);
+    return firstValueFrom(this.http.get<ProspectMapResponse>(`${this.apiUrl}/map`, {
+      params,
+      headers: { Authorization: `Bearer ${token}` },
+    }));
+  }
+
+  getOverview(filters: Pick<ProspectDateFilters, 'ownerUserId' | 'createdFrom' | 'createdTo'> = {}): Promise<ProspectOverviewResponse> {
+    const token = this.auth.accessToken;
+    if (!token) return Promise.reject(new Error('Your session has expired. Please sign in again.'));
+    let params = new HttpParams();
+    if (filters.ownerUserId) params = params.set('ownerUserId', filters.ownerUserId);
+    if (filters.createdFrom) params = params.set('createdFrom', filters.createdFrom);
+    if (filters.createdTo) params = params.set('createdTo', filters.createdTo);
+    return firstValueFrom(this.http.get<ProspectOverviewResponse>(`${this.apiUrl}/overview`, {
+      params,
+      headers: { Authorization: `Bearer ${token}` },
+    }));
   }
 
   updateEmailContent(id: number, emailSubject: string, emailBody: string): Promise<void> {

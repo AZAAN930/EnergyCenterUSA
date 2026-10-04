@@ -16,9 +16,18 @@ from ecusa_lead_engine.models.conversations import (
     ProcessedConversationMessage,
     RequestSummary,
 )
-from ecusa_lead_engine.services.conversations import ConversationService
+from ecusa_lead_engine.services.conversations import (
+    ConversationService,
+    _unambiguous_confirmation,
+)
 
 CONVERSATION_ID = UUID("00000000-0000-0000-0000-000000000111")
+
+
+def test_only_unambiguous_confirmation_phrases_skip_the_intent_provider() -> None:
+    assert _unambiguous_confirmation("Yes, start the search.")
+    assert _unambiguous_confirmation("Go ahead!")
+    assert not _unambiguous_confirmation("Yes, but change it to 20")
 
 
 class Resolver:

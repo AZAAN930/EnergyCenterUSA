@@ -23,6 +23,8 @@ def business(address: str = "1 Main St, Albany, NY 01234") -> ProviderBusiness:
         website="HTTPS://WWW.Example.COM/contact#team",
         phone="(518) 555-0100",
         category="Plumber",
+        latitude=42.6526,
+        longitude=-73.7562,
     )
 
 
@@ -60,6 +62,8 @@ def test_candidate_mapping_normalizes_supported_existing_columns() -> None:
     assert result.normalized_phone == "5185550100"
     assert result.website == "https://www.example.com/contact"
     assert result.domain == "example.com"
+    assert result.latitude == 42.6526
+    assert result.longitude == -73.7562
 
 
 def test_phone_and_domain_normalization_handle_missing_values() -> None:

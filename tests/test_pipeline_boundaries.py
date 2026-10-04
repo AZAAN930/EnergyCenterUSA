@@ -16,7 +16,7 @@ def test_coordinator_delegates_instead_of_importing_dotnet_client() -> None:
     assert "CandidateRepository(session).reserve" in source
 
 
-def test_cancellation_makes_only_not_yet_inflight_deliveries_inert() -> None:
+def test_cancellation_releases_all_undelivered_reservations() -> None:
     source = Path("src/ecusa_lead_engine/repositories/candidates.py").read_text()
     section = source[
         source.index("async def cancel_pending_deliveries") : source.index(
@@ -24,9 +24,9 @@ def test_cancellation_makes_only_not_yet_inflight_deliveries_inert() -> None:
         )
     ]
 
-    assert "CandidateStatus.PENDING_DELIVERY.value" in section
-    assert "CandidateStatus.RETRY.value" in section
-    assert "CandidateStatus.DELIVERING.value" not in section
+    assert "Candidate.reservation_state == ReservationStatus.RESERVED.value" in section
+    assert "Candidate.delivery_state != DeliveryStatus.DELIVERED.value" in section
+    assert "reservation_state=ReservationStatus.NONE.value" in section
 
 
 def test_production_composition_uses_only_scrapling_for_website_fetching() -> None:
@@ -169,7 +169,7 @@ def test_candidate_scheduling_adds_no_orchestration_table() -> None:
     migration_files = list(Path("alembic/versions").glob("*.py"))
 
     assert "class Orchestration" not in models
-    assert len(migration_files) == 9
+    assert len(migration_files) == 12
 
 
 def test_no_direct_dotnet_owned_schema_writes_in_phase11b_files() -> None:

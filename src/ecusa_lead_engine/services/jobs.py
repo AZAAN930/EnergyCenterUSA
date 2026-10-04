@@ -138,19 +138,7 @@ class JobCancellationService:
                 raise JobCancellationConflictError(
                     f"job {job_id} is already terminal as {result.previous_status.value}"
                 )
-
-        if result.changed:
-            try:
-                async with self._session_factory.begin() as session:
-                    await CandidateRepository(session).cancel_pending_deliveries(job_id)
-            except Exception as exc:
-                logger.warning(
-                    "job_cancel_delivery_cleanup_failed",
-                    job_id=str(job_id),
-                    previous_status=result.previous_status.value,
-                    resulting_status=JobStatus.CANCELLED.value,
-                    error_type=type(exc).__name__,
-                )
+            await CandidateRepository(session).cancel_pending_deliveries(job_id)
 
         if result.changed:
             logger.info(

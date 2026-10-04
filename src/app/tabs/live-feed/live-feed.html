@@ -1,0 +1,480 @@
+            <section
+              class="data-card live-activity-card overflow-hidden rounded-2xl border border-[#dce6df] bg-white shadow-[0_18px_50px_rgba(23,66,42,.08)] [.dark_&]:border-[#293b31] [.dark_&]:bg-[#101b15] [.dark_&]:shadow-[0_22px_60px_rgba(0,0,0,.28)]"
+            >
+              <div
+                class="data-card-title gap-5 border-b border-[#e5ebe7] px-5 py-5 sm:px-6 sm:py-6 [.dark_&]:border-[#293a31]"
+              >
+                <div>
+                  <h2 class="text-lg font-bold tracking-[-.025em] sm:text-xl">Activity stream</h2>
+                  <p class="mt-1.5 max-w-[65ch] text-xs leading-5 sm:text-sm">
+                    Search, filter, and act on your newest prospects.
+                  </p>
+                </div>
+                <div class="data-card-actions">
+                  <button
+                    class="refresh-button min-h-11 min-w-11 rounded-xl border border-[#d7e2db] bg-[#f8faf8] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46] [.dark_&]:border-[#31463a] [.dark_&]:bg-[#14221a]"
+                    (click)="refreshLiveFeed()"
+                    [disabled]="liveFeedLoading()"
+                    aria-label="Refresh Live Feed"
+                    title="Refresh Live Feed"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+                    </svg>
+                  </button>
+                  <button
+                    class="export-button min-h-11 rounded-xl px-4 shadow-[0_9px_22px_rgba(22,139,70,.2)] transition-[background-color,box-shadow,transform] hover:-translate-y-px hover:shadow-[0_12px_28px_rgba(22,139,70,.26)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46]"
+                    (click)="exportLiveFeed()"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
+                      <path d="M5 19h14" />
+                    </svg>
+                    Export Excel
+                  </button>
+                </div>
+              </div>
+              <div class="table-toolbar !top-[5px] gap-3">
+                <div class="filter-wrap">
+                  <button
+                    class="filter-button min-h-11 rounded-xl border border-[#d7e2db] bg-white px-3.5 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46] [.dark_&]:border-[#31463a] [.dark_&]:bg-[#14221a]"
+                    [class.active]="filterOpen() || activeFilterCount()"
+                    (click)="toggleFilterPanel()"
+                    [attr.aria-expanded]="filterOpen()"
+                    aria-controls="live-feed-date-filter"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z" />
+                    </svg>
+                    Dates Filter
+                    @if (activeFilterCount()) {
+                      <span class="filter-count">{{ activeFilterCount() }}</span>
+                    }
+                    <svg class="filter-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                      <path [attr.d]="filterOpen() ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'" />
+                    </svg>
+                  </button>
+                  @if (filterOpen()) {
+                    <div
+                      id="live-feed-date-filter"
+                      class="date-filter-panel !w-[min(440px,calc(100vw-24px))]"
+                      role="dialog"
+                      aria-label="Live Feed date filters"
+                    >
+                      <section class="date-filter-section">
+                        <h3>OPEN DATE</h3>
+                        <div class="date-filter-range">
+                          <label
+                            ><span>FROM</span
+                            ><p-datepicker
+                              inputId="live-opened-from"
+                              ariaLabel="Open date from"
+                              placeholder="Select date"
+                              dateFormat="yy-mm-dd"
+                              dataType="string"
+                              [showIcon]="true"
+                              iconDisplay="input"
+                              [fluid]="true"
+                              appendTo="body"
+                              [baseZIndex]="1000"
+                              [ngModel]="liveOpenedFrom()"
+                              (ngModelChange)="liveOpenedFrom.set($event || '')"
+                          /></label>
+                          <label
+                            ><span>TO</span
+                            ><p-datepicker
+                              inputId="live-opened-to"
+                              ariaLabel="Open date to"
+                              placeholder="Select date"
+                              dateFormat="yy-mm-dd"
+                              dataType="string"
+                              [showIcon]="true"
+                              iconDisplay="input"
+                              [fluid]="true"
+                              appendTo="body"
+                              [baseZIndex]="1000"
+                              [ngModel]="liveOpenedTo()"
+                              (ngModelChange)="liveOpenedTo.set($event || '')"
+                          /></label>
+                        </div>
+                      </section>
+                      <section class="date-filter-section">
+                        <h3>CREATED DATE</h3>
+                        <div class="date-filter-range">
+                          <label
+                            ><span>FROM</span
+                            ><p-datepicker
+                              inputId="live-created-from"
+                              ariaLabel="Created date from"
+                              placeholder="Select date"
+                              dateFormat="yy-mm-dd"
+                              dataType="string"
+                              [showIcon]="true"
+                              iconDisplay="input"
+                              [fluid]="true"
+                              appendTo="body"
+                              [baseZIndex]="1000"
+                              [ngModel]="liveCreatedFrom()"
+                              (ngModelChange)="liveCreatedFrom.set($event || '')"
+                          /></label>
+                          <label
+                            ><span>TO</span
+                            ><p-datepicker
+                              inputId="live-created-to"
+                              ariaLabel="Created date to"
+                              placeholder="Select date"
+                              dateFormat="yy-mm-dd"
+                              dataType="string"
+                              [showIcon]="true"
+                              iconDisplay="input"
+                              [fluid]="true"
+                              appendTo="body"
+                              [baseZIndex]="1000"
+                              [ngModel]="liveCreatedTo()"
+                              (ngModelChange)="liveCreatedTo.set($event || '')"
+                          /></label>
+                        </div>
+                      </section>
+                      <div class="date-filter-footer">
+                        <small>Select dates, then choose Done.</small>
+                        <div>
+                          <button type="button" class="text-button" (click)="resetFilters()">
+                            Clear
+                          </button>
+                          <button type="button" class="apply-button" (click)="applyFilters()">
+                            Done
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  }
+                </div>
+                <div
+                  class="lead-search !h-9 !w-[clamp(260px,28vw,400px)] rounded-lg border border-[#b9c9be] bg-white shadow-[0_2px_5px_rgba(8,24,15,.08)] transition-colors focus-within:border-[#168b46] [.dark_&]:border-[#43584b] [.dark_&]:bg-[#14221a] [.dark_&]:shadow-[0_2px_5px_rgba(0,0,0,.3)]"
+                  role="search"
+                  aria-label="Search Live Feed"
+                >
+                  <p-select
+                    class="ml-1 !flex !h-8 !min-h-8 w-[104px] shrink-0 self-center !items-center !rounded-lg !border-0 !bg-[#f1f5f2] !shadow-none [&_.p-select-dropdown]:!w-7 [&_.p-select-label]:!py-0 [&_.p-select-label]:!pl-2.5 [&_.p-select-label]:text-[10px] [&_.p-select-label]:font-semibold [.dark_&]:!bg-[#0d1812]"
+                    panelStyleClass="!mt-2 !w-[142px] !overflow-hidden !rounded-[10px] !border !border-[#aebfb3] !bg-white !p-1.5 !shadow-[0_18px_36px_rgba(8,24,15,.24),0_3px_8px_rgba(8,24,15,.12)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!p-0 [&_.p-select-option:hover]:!bg-[#edf3ef] [&_.p-select-option-selected]:!bg-[#dfeee3] [&_.p-select-option-selected]:!text-[#0d6430] [.dark_&]:!border-[#4b6253] [.dark_&]:!bg-[#101b15] [.dark_&]:!shadow-[0_20px_40px_rgba(0,0,0,.48),0_3px_8px_rgba(0,0,0,.28)] [.dark_&_.p-select-option:hover]:!bg-[#1b2d22] [.dark_&_.p-select-option-selected]:!bg-[#203d2a] [.dark_&_.p-select-option-selected]:!text-[#7acb4b]"
+                    ariaLabel="Search Live Feed by"
+                    [options]="liveSearchFields"
+                    optionLabel="label"
+                    optionValue="value"
+                    [ngModel]="liveSearchField()"
+                    (ngModelChange)="selectLiveSearchField($event)"
+                  >
+                    <ng-template #item let-option>
+                      <div class="flex min-h-7 w-full items-center px-2.5 text-[10px] font-medium">
+                        {{ option.label }}
+                      </div>
+                    </ng-template>
+                  </p-select>
+                  <svg
+                    class="ml-3 size-4 shrink-0 self-center text-[#7a8b81] [.dark_&]:text-[#819389]"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m16 16 5 5" />
+                  </svg>
+                  <input
+                    class="lead-search-input !h-full !w-full flex-1 bg-transparent !px-2.5 text-xs outline-none"
+                    type="text"
+                    name="liveFeedSearch"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [attr.aria-label]="searchPlaceholder(liveSearchField())"
+                    [placeholder]="searchPlaceholder(liveSearchField())"
+                    [ngModel]="liveSearchTerm()"
+                    (ngModelChange)="updateLiveSearchTerm($event)"
+                    (keydown.enter)="applyLiveSearch()"
+                  />
+                  @if (liveSearchTerm()) {
+                    <button
+                      class="mr-1 grid size-8 shrink-0 self-center place-items-center rounded-lg border-0 bg-transparent text-[#7a8b81] transition-colors hover:bg-[#edf4ef] hover:text-[#17231d] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#168b46] [.dark_&]:hover:bg-[#26372d] [.dark_&]:hover:text-white"
+                      type="button"
+                      aria-label="Clear Live Feed search"
+                      (click)="liveSearchTerm.set(''); applyLiveSearch()"
+                    >
+                      <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 6 12 12M18 6 6 18" />
+                      </svg>
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <div class="table-scroll hidden overflow-x-auto overscroll-x-contain md:block">
+                <table
+                  class="activity-table lead-feed-table min-w-[1220px]"
+                  (mouseover)="showTableTooltip($event)"
+                  (mouseleave)="hideTableTooltip()"
+                >
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Phone</th>
+                      <th>Email</th>
+                      <th>Address</th>
+                      <th>Zipcode</th>
+                      <th>Status</th>
+                      <th>Open Date &amp; Time</th>
+                      <th>Created Date &amp; Time</th>
+                      <th class="action-heading">Call Now</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @if (liveFeedLoading()) {
+                      <tr class="transition-colors hover:bg-[#f3f8f4] [.dark_&]:hover:bg-[#17271d]">
+                        <td colspan="11" class="empty-table">
+                          <div role="status" aria-live="polite">
+                            <span class="table-loader"></span><span>Loading Live Feed...</span>
+                          </div>
+                        </td>
+                      </tr>
+                    } @else {
+                      @for (lead of paginatedLeadRows(); track lead.id) {
+                        <tr>
+                          <td [attr.data-tooltip]="lead.displayId">
+                            <strong class="lead-id">{{ lead.displayId }}</strong>
+                          </td>
+                          <td [attr.data-tooltip]="lead.name">
+                            <span class="person-cell"
+                              ><i>{{ lead.name.slice(0, 1) }}</i
+                              ><span class="person-name">{{ lead.name }}</span></span
+                            >
+                          </td>
+                          <td [attr.data-tooltip]="lead.type">
+                            <span
+                              class="activity-type"
+                              [class.called]="lead.type === 'Called'"
+                              [class.follow-up]="lead.type === 'Follow-up'"
+                              [class.new-prospect]="lead.type === 'New prospect'"
+                              >{{ lead.type }}</span
+                            >
+                          </td>
+                          <td [attr.data-tooltip]="lead.phone">
+                            <a class="contact-link" [href]="'tel:' + lead.phone">{{
+                              lead.phone
+                            }}</a>
+                          </td>
+                          <td [attr.data-tooltip]="lead.email">
+                            <a class="contact-link email-link" [href]="'mailto:' + lead.email">{{
+                              lead.email
+                            }}</a>
+                          </td>
+                          <td class="address-cell" [attr.data-tooltip]="lead.address">
+                            {{ lead.address }}
+                          </td>
+                          <td [attr.data-tooltip]="lead.zipcode">{{ lead.zipcode }}</td>
+                          <td [attr.data-tooltip]="lead.status">
+                            <span
+                              class="status-pill"
+                              [class.pending]="lead.status === 'Pending'"
+                              [class.in-progress]="lead.status === 'In progress'"
+                              ><i></i>{{ lead.status }}</span
+                            >
+                          </td>
+                          <td class="date-cell" [attr.data-tooltip]="lead.openedAt">
+                            {{ lead.openedAt }}
+                          </td>
+                          <td class="date-cell" [attr.data-tooltip]="lead.createdAt">
+                            {{ lead.createdAt }}
+                          </td>
+                          <td
+                            class="action-cell"
+                            [attr.data-tooltip]="'Call ' + lead.name + ' at ' + lead.phone"
+                          >
+                            <a
+                              class="call-now-button"
+                              [href]="'tel:' + lead.phone"
+                              [attr.aria-label]="'Call ' + lead.name + ' now'"
+                            >
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path
+                                  d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"
+                                />
+                              </svg>
+                              <span>Call</span>
+                            </a>
+                          </td>
+                        </tr>
+                      } @empty {
+                        <tr>
+                          <td colspan="11" class="empty-table">
+                            @if (liveFeedError()) {
+                              {{ liveFeedError() }}
+                            } @else {
+                              No live feed records available.
+                            }
+                          </td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="divide-y divide-[#e5ebe7] md:hidden [.dark_&]:divide-[#293a31]">
+                @if (liveFeedLoading()) {
+                  <div
+                    class="grid min-h-44 place-items-center px-5 py-10 text-center"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <div
+                      class="grid justify-items-center gap-3 text-sm text-[#65736b] [.dark_&]:text-[#9eafa5]"
+                    >
+                      <span class="table-loader"></span>
+                      <span>Loading Live Feed...</span>
+                    </div>
+                  </div>
+                } @else {
+                  @for (lead of paginatedLeadRows(); track lead.id) {
+                    <article
+                      class="group px-5 py-5 transition-colors hover:bg-[#f7faf8] [.dark_&]:hover:bg-[#142219]"
+                    >
+                      <div class="flex items-start justify-between gap-4">
+                        <div class="flex min-w-0 items-center gap-3">
+                          <span
+                            class="grid size-11 shrink-0 place-items-center rounded-xl bg-[#e8f5eb] text-sm font-extrabold text-[#168b46] [.dark_&]:bg-[#193825] [.dark_&]:text-[#77d693]"
+                          >
+                            {{ lead.name.slice(0, 1) }}
+                          </span>
+                          <div class="min-w-0">
+                            <h3
+                              class="m-0 truncate text-[15px] font-bold text-[#17231d] [.dark_&]:text-[#edf7f0]"
+                            >
+                              {{ lead.name }}
+                            </h3>
+                            <div class="mt-1 flex flex-wrap items-center gap-2">
+                              <span class="text-[11px] font-bold text-[#168b46]">{{
+                                lead.displayId
+                              }}</span>
+                              <span class="text-[#bdc8c0] [.dark_&]:text-[#44584b]">·</span>
+                              <span class="text-xs text-[#6c7971] [.dark_&]:text-[#9cada2]">{{
+                                lead.type
+                              }}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          class="status-pill shrink-0"
+                          [class.pending]="lead.status === 'Pending'"
+                          [class.in-progress]="lead.status === 'In progress'"
+                          ><i></i>{{ lead.status }}</span
+                        >
+                      </div>
+
+                      <div
+                        class="mt-4 grid gap-2.5 rounded-xl bg-[#f6f9f7] p-3.5 text-xs [.dark_&]:bg-[#0d1812]"
+                      >
+                        <a
+                          class="flex min-w-0 items-center gap-2.5 font-semibold text-[#33443a] no-underline [.dark_&]:text-[#d2ded6]"
+                          [href]="'tel:' + lead.phone"
+                        >
+                          <svg
+                            class="size-4 shrink-0 text-[#168b46]"
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"
+                            />
+                          </svg>
+                          <span class="truncate">{{ lead.phone }}</span>
+                        </a>
+                        <a
+                          class="flex min-w-0 items-center gap-2.5 font-semibold text-[#33443a] no-underline [.dark_&]:text-[#d2ded6]"
+                          [href]="'mailto:' + lead.email"
+                        >
+                          <svg
+                            class="size-4 shrink-0 text-[#168b46]"
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                          >
+                            <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
+                          </svg>
+                          <span class="truncate">{{ lead.email }}</span>
+                        </a>
+                        <div
+                          class="flex min-w-0 items-start gap-2.5 text-[#65736b] [.dark_&]:text-[#9eafa5]"
+                        >
+                          <svg
+                            class="mt-0.5 size-4 shrink-0 text-[#168b46]"
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                          >
+                            <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+                            <circle cx="12" cy="10" r="2.5" />
+                          </svg>
+                          <span>{{ lead.address }} · {{ lead.zipcode }}</span>
+                        </div>
+                      </div>
+
+                      <div class="mt-4 flex items-center justify-between gap-3">
+                        <span class="text-[11px] leading-4 text-[#78867e] [.dark_&]:text-[#87988e]"
+                          >Opened {{ lead.openedAt }}</span
+                        >
+                        <a
+                          class="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#168b46] px-4 text-xs font-extrabold text-white no-underline shadow-[0_8px_20px_rgba(22,139,70,.2)] transition-[background-color,transform] hover:-translate-y-px hover:bg-[#0e6c35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46]"
+                          [href]="'tel:' + lead.phone"
+                          [attr.aria-label]="'Call ' + lead.name + ' now'"
+                        >
+                          <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"
+                            />
+                          </svg>
+                          Call
+                        </a>
+                      </div>
+                    </article>
+                  } @empty {
+                    <div
+                      class="px-5 py-14 text-center text-sm text-[#65736b] [.dark_&]:text-[#9eafa5]"
+                    >
+                      @if (liveFeedError()) {
+                        {{ liveFeedError() }}
+                      } @else {
+                        No live feed records available.
+                      }
+                    </div>
+                  }
+                }
+              </div>
+
+              <div
+                class="pagination gap-4 border-t border-[#e5ebe7] bg-[#fbfcfb] px-5 py-4 sm:px-6 [.dark_&]:border-[#293a31] [.dark_&]:bg-[#0d1812]"
+              >
+                <p>
+                  Showing <strong>{{ displayedStart() }}</strong
+                  >–<strong>{{ displayedEnd() }}</strong> of
+                  <strong>{{ liveFeedTotalCount() }}</strong>
+                </p>
+                <div>
+                  <button
+                    (click)="goToPage(currentPage() - 1)"
+                    [disabled]="currentPage() === 1"
+                    aria-label="Previous page"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+                  </button>
+                  @for (page of pageNumbers(); track page) {
+                    <button [class.current]="page === currentPage()" (click)="goToPage(page)">
+                      {{ page }}
+                    </button>
+                  }
+                  <button
+                    (click)="goToPage(currentPage() + 1)"
+                    [disabled]="currentPage() === totalPages()"
+                    aria-label="Next page"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                  </button>
+                </div>
+              </div>
+            </section>

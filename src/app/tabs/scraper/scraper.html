@@ -1,0 +1,17 @@
+            <section
+              class="data-card scraper-workspace-card flex h-[calc(100dvh-82px)] min-h-[560px] flex-col max-[820px]:h-[calc(100dvh-94px)] max-[820px]:min-h-[500px] max-[560px]:h-[calc(100dvh-102px)]"
+            >
+              <div class="scraper-panel flex min-h-0 flex-1 flex-col">
+                @switch (scraperTab()) {
+                  @case ('single') {
+                    <app-single-scraper-tab [app]="source" />
+                  }
+                  @case ('bulk') {
+                    <app-bulk-scraper-tab [app]="source" />
+                  }
+                  @case ('scheduled') {
+                    <app-scheduled-scraper-tab [app]="source" />
+                  }
+                }
+              </div>
+            </section>

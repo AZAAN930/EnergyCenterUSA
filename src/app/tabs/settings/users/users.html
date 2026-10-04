@@ -1,0 +1,105 @@
+                    @if (canManageUsers()) {
+                      <section
+                        id="settings-users-panel"
+                        class="settings-card user-management-card"
+                        role="tabpanel"
+                        aria-labelledby="settings-users-tab"
+                        tabindex="0"
+                      >
+                        <div class="user-management-heading">
+                          <div>
+                            <h2>User Management</h2>
+                            <p>Control accounts, roles, status, and workspace module access.</p>
+                          </div>
+                          <button class="secondary-button" (click)="openAddUserForm()">
+                            Add user
+                          </button>
+                        </div>
+                        <div class="user-management-table-wrap">
+                          <table class="user-management-table">
+                            <thead>
+                              <tr>
+                                <th>User ID</th>
+                                <th>Username</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Daily prospect limit</th>
+                                <th>Module permissions</th>
+                                <th>Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              @if (workspaceUsersLoading()) {
+                                <tr>
+                                  <td colspan="8" class="empty-table">
+                                    Loading workspace users...
+                                  </td>
+                                </tr>
+                              } @else {
+                                @for (user of workspaceUsers(); track user.id) {
+                                  <tr>
+                                    <td>
+                                      <strong class="managed-user-id" [title]="user.id">{{
+                                        workspaceUserDisplayId(user.id)
+                                      }}</strong>
+                                    </td>
+                                    <td>
+                                      <span class="managed-user">
+                                        <i>{{ user.name.slice(0, 1) }}</i>
+                                        <span
+                                          ><strong>{{ user.username }}</strong
+                                          ><small>{{ user.name }}</small></span
+                                        >
+                                      </span>
+                                    </td>
+                                    <td>{{ user.email }}</td>
+                                    <td>
+                                      <span class="role-badge">{{ user.role }}</span>
+                                    </td>
+                                    <td>
+                                      <span class="user-status"><i></i>{{ user.status }}</span>
+                                    </td>
+                                    <td>
+                                      {{
+                                        user.dailyProspectLimit === null
+                                          ? 'Unlimited'
+                                          : user.dailyProspectLimit + ' / day'
+                                      }}
+                                    </td>
+                                    <td>
+                                      <div class="permission-list">
+                                        @for (module of user.modules; track module) {
+                                          <span>{{ module }}</span>
+                                        }
+                                      </div>
+                                    </td>
+                                    <td>
+                                      <div class="user-row-actions">
+                                        <button (click)="openUserEditor(user)">Edit</button>
+                                        <button
+                                          (click)="resetUserPassword(user)"
+                                          [disabled]="resettingUserId() === user.id"
+                                        >
+                                          {{
+                                            resettingUserId() === user.id
+                                              ? 'Resetting...'
+                                              : 'Reset password'
+                                          }}
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                } @empty {
+                                  <tr>
+                                    <td colspan="8" class="empty-table">
+                                      {{ workspaceUsersError() || 'No workspace users found.' }}
+                                    </td>
+                                  </tr>
+                                }
+                              }
+                            </tbody>
+                          </table>
+                        </div>
+                      </section>
+                    }

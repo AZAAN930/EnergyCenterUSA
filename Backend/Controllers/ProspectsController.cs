@@ -55,6 +55,12 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
             return BadRequest(new { message = "Zipcode cannot exceed 10 characters." });
         if (request.Status is not null && string.IsNullOrWhiteSpace(request.Status))
             return BadRequest(new { message = "Status cannot be empty when supplied." });
+        if (request.Latitude.HasValue != request.Longitude.HasValue)
+            return BadRequest(new { message = "Latitude and longitude must be supplied together." });
+        if (request.Latitude is < -90 or > 90)
+            return BadRequest(new { message = "Latitude must be between -90 and 90." });
+        if (request.Longitude is < -180 or > 180)
+            return BadRequest(new { message = "Longitude must be between -180 and 180." });
 
         string? normalizedEmail;
         try
@@ -103,6 +109,21 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
                 normalizedEmail = exception.NormalizedEmail
             });
         }
+    }
+
+    [HttpGet("overview")]
+    [ProducesResponseType<ProspectOverviewResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ProspectOverviewResponse>> GetOverview(
+        [FromQuery] DateOnly? createdFrom = null,
+        [FromQuery] DateOnly? createdTo = null,
+        [FromQuery] Guid? ownerUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (createdFrom > createdTo)
+            return BadRequest(new { message = "Created date From cannot be after To." });
+
+        return Ok(await repository.GetOverviewAsync(createdFrom, createdTo, ownerUserId, cancellationToken));
     }
 
     [HttpGet]
@@ -159,6 +180,36 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
             ownerUserId,
             cancellationToken);
         return Ok(new ProspectsPageResponse(result.Items, result.TotalCount, page, pageSize));
+    }
+
+    [HttpGet("map")]
+    [ProducesResponseType<ProspectMapResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ProspectMapResponse>> GetMap(
+        [FromQuery] DateOnly? createdFrom = null,
+        [FromQuery] DateOnly? createdTo = null,
+        [FromQuery] Guid? ownerUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (createdFrom > createdTo)
+            return BadRequest(new { message = "Created date From cannot be after To." });
+
+        var result = await repository.GetPageAsync(
+            1, 1000, null, null, "name", null,
+            createdFrom, createdTo, null, null, ownerUserId, cancellationToken);
+        var points = new List<ProspectMapPointResponse>(result.Items.Count);
+        var omitted = 0;
+        foreach (var prospect in result.Items)
+        {
+            if (prospect.Latitude is not { } latitude || prospect.Longitude is not { } longitude)
+            {
+                omitted++;
+                continue;
+            }
+            points.Add(new(
+                prospect.Id, prospect.Name, prospect.Type, prospect.Status, prospect.Zipcode ?? "",
+                prospect.Address, latitude, longitude));
+        }
+        return Ok(new ProspectMapResponse(points, omitted));
     }
 
     [HttpPatch("{id:long}/status")]

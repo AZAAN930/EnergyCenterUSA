@@ -1,0 +1,46 @@
+                    <div class="scraper-upload-zone">
+                      <span class="scraper-panel-icon">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" />
+                          <path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" />
+                        </svg>
+                      </span>
+                      <div>
+                        <strong>Upload ZIP Code List</strong>
+                        <p>Choose an Excel (.xlsx) or CSV file containing ZIP codes.</p>
+                      </div>
+                      <input
+                        #scraperFile
+                        class="scraper-file-input"
+                        type="file"
+                        accept=".csv,.xlsx"
+                        (change)="selectScraperFile($event)"
+                      />
+                      <button
+                        class="scraper-file-button"
+                        type="button"
+                        (click)="scraperFile.click()"
+                      >
+                        {{ scraperFileName() ? 'Change File' : 'Choose File' }}
+                      </button>
+                      @if (scraperFileName()) {
+                        <span class="scraper-file-name">{{ scraperFileName() }}</span>
+                        <button
+                          class="scraper-primary-action scraper-import-button"
+                          type="button"
+                          [disabled]="bulkScrapeLoading()"
+                          (click)="startBulkScrape()"
+                        >
+                          @if (bulkScrapeLoading()) {
+                            <span class="button-spinner"></span>
+                            @if (bulkScrapeTotal()) {
+                              Sending {{ bulkScrapeTotal() }} ZIPs...
+                            } @else {
+                              Reading file...
+                            }
+                          } @else {
+                            Start Bulk Scraping
+                          }
+                        </button>
+                      }
+                    </div>

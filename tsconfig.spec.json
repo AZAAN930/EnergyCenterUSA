@@ -6,7 +6,8 @@
     "outDir": "./out-tsc/spec",
     "types": [
       "jasmine"
-    ]
+    ],
+    "noPropertyAccessFromIndexSignature": false
   },
   "include": [
     "src/**/*.d.ts",

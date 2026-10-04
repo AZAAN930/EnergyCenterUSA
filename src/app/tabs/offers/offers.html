@@ -1,0 +1,502 @@
+            <div class="offers-tabs" role="tablist" aria-label="Offers sections">
+              <button
+                id="offers-library-tab"
+                type="button"
+                role="tab"
+                aria-controls="offers-library-panel"
+                [attr.tabindex]="offersTab() === 'library' ? 0 : -1"
+                [class.active]="offersTab() === 'library'"
+                [attr.aria-selected]="offersTab() === 'library'"
+                (click)="setOffersTab('library')"
+                (keydown.arrowright)="moveOffersTab($event, 'pending-approvals')"
+              >
+                Offer Library
+              </button>
+              @if (hasModule('Offer Approvals')) {
+                <button
+                  id="offers-approvals-tab"
+                  type="button"
+                  role="tab"
+                  aria-controls="offers-approvals-panel"
+                  [attr.tabindex]="offersTab() === 'pending-approvals' ? 0 : -1"
+                  [class.active]="offersTab() === 'pending-approvals'"
+                  [attr.aria-selected]="offersTab() === 'pending-approvals'"
+                  (click)="setOffersTab('pending-approvals')"
+                  (keydown.arrowleft)="moveOffersTab($event, 'library')"
+                >
+                  Pending Approvals <span>{{ pendingOffers().length }}</span>
+                </button>
+              }
+            </div>
+
+            @if (offersTab() === 'library') {
+              @if (offerComposerOpen()) {
+                <div
+                  class="offer-modal-backdrop"
+                  (click)="closeOfferComposer()"
+                  (document:keydown.escape)="closeOfferComposer()"
+                >
+                  <section
+                    class="offer-composer"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="offer-composer-title"
+                    (click)="$event.stopPropagation()"
+                  >
+                    <div class="data-card-title">
+                      <div>
+                        <h2 id="offer-composer-title">
+                          {{
+                            editingOfferId() === null ? 'Create email offer' : 'Edit email offer'
+                          }}
+                        </h2>
+                        <p>
+                          {{
+                            editingOfferId() === null
+                              ? 'Build a reusable message for your team.'
+                              : 'Update this reusable email template.'
+                          }}
+                        </p>
+                      </div>
+                      <button
+                        class="modal-close"
+                        type="button"
+                        (click)="closeOfferComposer()"
+                        aria-label="Close offer form"
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="m6 6 12 12M18 6 6 18" />
+                        </svg>
+                      </button>
+                    </div>
+                    <form class="offer-form" (ngSubmit)="createOffer()">
+                      <label
+                        ><span>Offer name</span
+                        ><input
+                          name="offerName"
+                          maxlength="200"
+                          placeholder="Example: Summer Solar Savings"
+                          [ngModel]="offerName()"
+                          (ngModelChange)="offerName.set($event)"
+                      /></label>
+                      <label
+                        ><span>Email subject</span
+                        ><input
+                          name="offerSubject"
+                          maxlength="500"
+                          placeholder="Save on your energy bill this summer"
+                          [ngModel]="offerSubject()"
+                          (ngModelChange)="offerSubject.set($event)"
+                      /></label>
+                      <label class="offer-body-field"
+                        ><span>Email body</span
+                        ><textarea
+                          name="offerBody"
+                          rows="10"
+                          placeholder="Write the offer email here..."
+                          [ngModel]="offerBody()"
+                          (ngModelChange)="offerBody.set($event)"
+                        ></textarea>
+                      </label>
+                      @if (offersError()) {
+                        <p class="form-error" role="alert">{{ offersError() }}</p>
+                      }
+                      <div class="offer-form-actions">
+                        <button
+                          class="secondary-button"
+                          type="button"
+                          (click)="closeOfferComposer()"
+                        >
+                          Cancel
+                        </button>
+                        <button class="primary-button" type="submit" [disabled]="offerSaving()">
+                          @if (offerSaving()) {
+                            <span class="button-spinner"></span> Saving...
+                          } @else {
+                            {{ editingOfferId() === null ? 'Create Offer' : 'Save Changes' }}
+                          }
+                        </button>
+                      </div>
+                    </form>
+                  </section>
+                </div>
+              }
+
+              <section
+                id="offers-library-panel"
+                class="data-card offers-list-card"
+                role="tabpanel"
+                aria-labelledby="offers-library-tab"
+              >
+                <div class="data-card-title">
+                  <div>
+                    <h2>Your offers</h2>
+                    <p>{{ offers().length }} reusable email offers in this workspace.</p>
+                  </div>
+                  <div class="data-card-actions">
+                    <button class="primary-button" type="button" (click)="openOfferComposer()">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14" />
+                      </svg>
+                      Create Offer
+                    </button>
+                    <button
+                      class="refresh-button"
+                      type="button"
+                      (click)="loadOffers()"
+                      [disabled]="offersLoading()"
+                      aria-label="Refresh Offers"
+                      title="Refresh Offers"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="offer-list">
+                  @if (offersLoading()) {
+                    <div class="offer-empty" role="status" aria-live="polite">
+                      <span class="table-loader" aria-hidden="true"></span> Loading offers...
+                    </div>
+                  } @else {
+                    @for (offer of offers(); track offer.id) {
+                      <article class="offer-row" [class.offer-inactive]="!offer.isActive">
+                        <div class="offer-icon">
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
+                          </svg>
+                        </div>
+                        <div class="offer-copy">
+                          <div class="offer-title-row">
+                            <h3>{{ offer.name }}</h3>
+                            <div class="offer-lifecycle">
+                              <span
+                                class="approval-badge"
+                                [class.approved]="offer.approvalStatus === 'Approved'"
+                                [class.rejected]="offer.approvalStatus === 'Rejected'"
+                                >{{ offer.approvalStatus }}</span
+                              ><span class="offer-state" [class.active]="offer.isActive">{{
+                                offer.isActive ? 'Active' : 'Inactive'
+                              }}</span>
+                            </div>
+                          </div>
+                          <strong>{{ offer.emailSubject }}</strong>
+                          <p>{{ offer.emailBody }}</p>
+                          <small
+                            >Created by {{ offer.createdBy }} ·
+                            {{ offer.createdAt | date: 'MMM d, y, h:mm a' }}</small
+                          >
+                          @if (offer.reviewedBy) {
+                            <small class="review-summary"
+                              >Reviewed by {{ offer.reviewedBy }} ·
+                              {{ offer.reviewedAt | date: 'MMM d, y, h:mm a' }} —
+                              {{ offer.reviewReason }}</small
+                            >
+                          }
+                          @if (offer.approvalStatus !== 'Approved') {
+                            <small class="offer-approval-help"
+                              >Approval required before activation.</small
+                            >
+                          }
+                        </div>
+                        <div class="offer-actions">
+                          <button
+                            class="switch-control"
+                            type="button"
+                            role="switch"
+                            [attr.aria-checked]="offer.isActive"
+                            [attr.aria-label]="
+                              (offer.isActive ? 'Deactivate ' : 'Activate ') + offer.name
+                            "
+                            [class.on]="offer.isActive"
+                            [disabled]="
+                              togglingOfferId() === offer.id || offer.approvalStatus !== 'Approved'
+                            "
+                            [title]="
+                              offer.approvalStatus === 'Approved'
+                                ? 'Change active status'
+                                : 'Compliance approval required'
+                            "
+                            (click)="toggleOffer(offer)"
+                          >
+                            <span></span>
+                          </button>
+                          <div class="offer-menu-wrap">
+                            <button
+                              class="offer-menu-button"
+                              type="button"
+                              [attr.aria-label]="'Actions for ' + offer.name"
+                              [attr.aria-expanded]="offerMenuId() === offer.id"
+                              [attr.aria-controls]="'offer-menu-' + offer.id"
+                              (click)="toggleOfferMenu(offer.id)"
+                              (keydown.escape)="offerMenuId.set(null)"
+                            >
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="12" cy="5" r="1" />
+                                <circle cx="12" cy="12" r="1" />
+                                <circle cx="12" cy="19" r="1" />
+                              </svg>
+                            </button>
+                            @if (offerMenuId() === offer.id) {
+                              <div
+                                class="offer-action-menu"
+                                [id]="'offer-menu-' + offer.id"
+                                role="menu"
+                              >
+                                <button type="button" role="menuitem" (click)="editOffer(offer)">
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                                  </svg>
+                                  Edit
+                                </button>
+                                <button
+                                  class="danger"
+                                  type="button"
+                                  role="menuitem"
+                                  [disabled]="deletingOfferId() === offer.id"
+                                  (click)="requestDeleteOffer(offer)"
+                                >
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6M10 11v6M14 11v6" />
+                                  </svg>
+                                  Delete
+                                </button>
+                              </div>
+                            }
+                          </div>
+                        </div>
+                      </article>
+                    } @empty {
+                      <div class="offer-empty">
+                        @if (offersError()) {
+                          <strong>Offers could not be loaded</strong><span>Please try again.</span
+                          ><button class="secondary-button" type="button" (click)="loadOffers()">
+                            Try again
+                          </button>
+                        } @else {
+                          <strong>No offers yet</strong
+                          ><span>Create your first reusable email offer.</span>
+                        }
+                      </div>
+                    }
+                  }
+                </div>
+              </section>
+            } @else {
+              <section
+                id="offers-approvals-panel"
+                class="data-card pending-approvals-card"
+                role="tabpanel"
+                aria-labelledby="offers-approvals-tab"
+              >
+                <div class="data-card-title">
+                  <div>
+                    <h2>Pending Approvals</h2>
+                    <p>Review new and updated offers before they can be activated.</p>
+                  </div>
+                  <button
+                    class="refresh-button"
+                    type="button"
+                    (click)="loadPendingOffers()"
+                    [disabled]="pendingOffersLoading()"
+                    aria-label="Refresh Pending Approvals"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+                    </svg>
+                  </button>
+                </div>
+                <div class="approval-list">
+                  @if (pendingOffersLoading()) {
+                    <div class="offer-empty" role="status" aria-live="polite">
+                      <span class="table-loader" aria-hidden="true"></span> Loading pending
+                      approvals...
+                    </div>
+                  } @else {
+                    @for (offer of pendingOffers(); track offer.id) {
+                      <article class="approval-card">
+                        <header>
+                          <div>
+                            <span class="approval-badge">Pending</span>
+                            <h3>{{ offer.name }}</h3>
+                          </div>
+                          <time [attr.datetime]="offer.createdAt">{{
+                            offer.createdAt | date: 'MMM d, y, h:mm a'
+                          }}</time>
+                        </header>
+                        <dl>
+                          <div>
+                            <dt>Created by</dt>
+                            <dd>{{ offer.createdBy }}</dd>
+                          </div>
+                          <div>
+                            <dt>Email subject</dt>
+                            <dd>{{ offer.emailSubject }}</dd>
+                          </div>
+                        </dl>
+                        <section>
+                          <span>Email body</span>
+                          <p>{{ offer.emailBody }}</p>
+                        </section>
+                        <footer>
+                          <button
+                            class="reject-button"
+                            type="button"
+                            (click)="openOfferReview(offer, 'reject')"
+                          >
+                            Reject
+                          </button>
+                          <button
+                            class="approve-button"
+                            type="button"
+                            (click)="openOfferReview(offer, 'approve')"
+                          >
+                            Approve
+                          </button>
+                        </footer>
+                      </article>
+                    } @empty {
+                      <div class="offer-empty">
+                        @if (pendingOffersError()) {
+                          <strong>Approvals could not be loaded</strong
+                          ><span>Please try again.</span
+                          ><button
+                            class="secondary-button"
+                            type="button"
+                            (click)="loadPendingOffers()"
+                          >
+                            Try again
+                          </button>
+                        } @else {
+                          <strong>No pending approvals</strong
+                          ><span>No offers are waiting for compliance review.</span>
+                        }
+                      </div>
+                    }
+                  }
+                </div>
+              </section>
+            }
+
+            @if (reviewOffer()) {
+              <div
+                class="modal-backdrop"
+                (click)="closeOfferReview()"
+                (document:keydown.escape)="closeOfferReview()"
+              >
+                <section
+                  class="review-dialog"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="review-title"
+                  (click)="$event.stopPropagation()"
+                >
+                  <header>
+                    <div>
+                      <span class="eyebrow">Compliance decision</span>
+                      <h2 id="review-title">
+                        {{ reviewDecision() === 'approve' ? 'Approve' : 'Reject' }}
+                        {{ reviewOffer()!.name }}
+                      </h2>
+                    </div>
+                    <button
+                      class="modal-close"
+                      type="button"
+                      (click)="closeOfferReview()"
+                      aria-label="Close"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 6 12 12M18 6 6 18" />
+                      </svg>
+                    </button>
+                  </header>
+                  <p>
+                    This decision and your reason will be saved with your name and the current date
+                    and time.
+                  </p>
+                  <label
+                    ><span>Reason</span
+                    ><textarea
+                      rows="5"
+                      maxlength="1000"
+                      placeholder="Explain the compliance decision..."
+                      [ngModel]="reviewReason()"
+                      (ngModelChange)="reviewReason.set($event)"
+                    ></textarea>
+                  </label>
+                  <footer>
+                    <button class="secondary-button" type="button" (click)="closeOfferReview()">
+                      Cancel</button
+                    ><button
+                      [class]="reviewDecision() === 'approve' ? 'approve-button' : 'reject-button'"
+                      type="button"
+                      [disabled]="reviewSaving() || !reviewReason().trim()"
+                      (click)="submitOfferReview()"
+                    >
+                      {{
+                        reviewSaving()
+                          ? 'Saving...'
+                          : reviewDecision() === 'approve'
+                            ? 'Approve Offer'
+                            : 'Reject Offer'
+                      }}
+                    </button>
+                  </footer>
+                </section>
+              </div>
+            }
+
+            @if (deleteOfferCandidate()) {
+              <div
+                class="modal-backdrop"
+                (click)="closeDeleteOfferDialog()"
+                (document:keydown.escape)="closeDeleteOfferDialog()"
+              >
+                <section
+                  class="delete-offer-dialog"
+                  role="alertdialog"
+                  aria-modal="true"
+                  aria-labelledby="delete-offer-title"
+                  aria-describedby="delete-offer-description"
+                  (click)="$event.stopPropagation()"
+                >
+                  <div class="delete-offer-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M12 8v5M12 17h.01" />
+                      <path
+                        d="M10.3 3.7 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0Z"
+                      />
+                    </svg>
+                  </div>
+                  <div class="delete-offer-copy">
+                    <h2 id="delete-offer-title">Delete offer?</h2>
+                    <p id="delete-offer-description">
+                      “{{ deleteOfferCandidate()!.name }}” will be permanently deleted. This action
+                      cannot be undone.
+                    </p>
+                  </div>
+                  <footer>
+                    <button
+                      class="secondary-button"
+                      type="button"
+                      [disabled]="deletingOfferId() !== null"
+                      (click)="closeDeleteOfferDialog()"
+                    >
+                      Cancel</button
+                    ><button
+                      class="delete-confirm-button"
+                      type="button"
+                      [disabled]="deletingOfferId() !== null"
+                      (click)="deleteOffer()"
+                    >
+                      @if (deletingOfferId() !== null) {
+                        <span class="button-spinner"></span> Deleting...
+                      } @else {
+                        Delete offer
+                      }
+                    </button>
+                  </footer>
+                </section>
+              </div>
+            }

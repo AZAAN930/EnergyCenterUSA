@@ -27,6 +27,8 @@ class ProspectPayload(BaseModel):
     address: str | None = None
     website: str | None = Field(default=None, max_length=2048)
     zipcode: str | None = Field(default=None, max_length=10)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
     status: str = "Queued"
     source_job_id: str = Field(serialization_alias="sourceJobId")
 
@@ -53,6 +55,8 @@ class ProspectPayloadMapper:
                 address=candidate.address or candidate.normalized_address,
                 website=getattr(candidate, "website", None),
                 zipcode=extract_us_zip(candidate.address or "") or candidate.zip_code,
+                latitude=getattr(candidate, "latitude", None),
+                longitude=getattr(candidate, "longitude", None),
                 source_job_id=str(candidate.job_id),
             )
         except ValidationError as exc:

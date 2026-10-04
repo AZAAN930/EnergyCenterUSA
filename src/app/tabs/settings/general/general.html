@@ -1,0 +1,27 @@
+                    <section
+                      id="settings-general-panel"
+                      class="settings-card settings-section-card"
+                      role="tabpanel"
+                      aria-labelledby="settings-general-tab"
+                      tabindex="0"
+                    >
+                      <h2>Appearance</h2>
+                      <p>Choose how Energy Center looks on this device.</p>
+                      <div class="setting-row">
+                        <div>
+                          <strong>Dark mode</strong><span>Use a darker color palette.</span>
+                        </div>
+                        <button
+                          class="switch"
+                          role="switch"
+                          [class.on]="darkMode()"
+                          [attr.aria-checked]="darkMode()"
+                          (click)="toggleTheme()"
+                          [attr.aria-label]="
+                            darkMode() ? 'Turn off dark mode' : 'Turn on dark mode'
+                          "
+                        >
+                          <i></i>
+                        </button>
+                      </div>
+                    </section>

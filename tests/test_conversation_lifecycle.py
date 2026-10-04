@@ -263,13 +263,11 @@ async def test_multiturn_confirmation_creates_one_natural_language_job(
             provided_fields=[IntentField.TARGET_LEADS],
             target_leads=50,
         ),
-        IntentPatch(action=IntentAction.CONFIRM),
         IntentPatch(
             action=IntentAction.UPDATE_REQUEST,
             provided_fields=[IntentField.BUSINESS_TYPES],
             business_types=["electricians"],
         ),
-        IntentPatch(action=IntentAction.CONFIRM),
     )
     store = Store()
     service = make_service(monkeypatch, store, parser)
@@ -350,7 +348,7 @@ async def test_multiturn_confirmation_creates_one_natural_language_job(
         )
     )
     assert still_running.state is ConversationStatus.JOB_CREATED
-    assert parser.calls == 4
+    assert parser.calls == 3
 
     store.job_statuses[JOB_ID] = JobStatus.COMPLETED
     continued = await service.handle(

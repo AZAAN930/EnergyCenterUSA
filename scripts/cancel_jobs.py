@@ -5,7 +5,7 @@ import asyncio
 from collections.abc import Callable
 from uuid import UUID
 
-from ecusa_lead_engine.core.config import Settings
+from ecusa_lead_engine.core.config import get_settings
 from ecusa_lead_engine.db.models import Job
 from ecusa_lead_engine.db.session import create_engine, create_session_factory
 from ecusa_lead_engine.models.persistence import JobStatus
@@ -39,7 +39,7 @@ async def run(
     all_active: bool,
     reader: Callable[[str], str] = input,
 ) -> int:
-    settings = Settings()
+    settings = get_settings()
     if not settings.sql_server_configured:
         raise RuntimeError("complete ECUSA_SQL_SERVER_* settings are required")
     engine = create_engine(settings)
