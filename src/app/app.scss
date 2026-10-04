@@ -1701,6 +1701,11 @@ main.scraper-main {
   flex-direction: column;
   padding: 10px 12px 18px;
 }
+.content > app-prospects-tab {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
 .page-heading {
   display: flex;
   align-items: flex-end;
@@ -3074,8 +3079,11 @@ main.scraper-main {
 
 .prospects-table-card {
   display: flex;
+  width: 100%;
+  max-width: 100%;
   height: calc(100dvh - 96px);
   max-height: calc(100dvh - 96px);
+  min-width: 0;
   min-height: 0;
   flex: 1;
   flex-direction: column;
@@ -3212,9 +3220,34 @@ main.scraper-main {
   margin-top: 5px;
 }
 .prospects-table-card .table-scroll {
+  width: 100%;
+  max-width: 100%;
   min-height: 0;
   flex: 1;
   overflow: auto;
+  scrollbar-color: transparent transparent;
+  scrollbar-width: thin;
+}
+.prospects-table-card .table-scroll:hover,
+.prospects-table-card .table-scroll:focus-within {
+  scrollbar-color: var(--line-strong) transparent;
+}
+.prospects-table-card .table-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.prospects-table-card .table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.prospects-table-card .table-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  background-clip: padding-box;
+}
+.prospects-table-card .table-scroll:hover::-webkit-scrollbar-thumb,
+.prospects-table-card .table-scroll:focus-within::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  background-clip: padding-box;
 }
 .prospects-table-card .activity-table {
   height: auto;
@@ -3418,10 +3451,10 @@ main.scraper-main {
   width: 18%;
 }
 .prospects-table th:nth-child(2) {
-  width: 11%;
+  width: 10%;
 }
 .prospects-table th:nth-child(3) {
-  width: 17%;
+  width: 16%;
 }
 .prospects-table th:nth-child(4) {
   width: 11%;
@@ -3430,10 +3463,13 @@ main.scraper-main {
   width: 9%;
 }
 .prospects-table th:nth-child(6) {
-  width: 19%;
+  width: 18%;
 }
 .prospects-table th:nth-child(7) {
-  width: 15%;
+  width: 8%;
+}
+.prospects-table th:nth-child(8) {
+  width: 10%;
 }
 .prospect-primary,
 .prospect-contact,
@@ -3468,15 +3504,12 @@ main.scraper-main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.prospect-status-stack {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.prospect-action-cell {
+  white-space: nowrap;
 }
-.prospect-status-stack .prospect-send-button,
-.prospect-status-stack .view-sent-email {
-  flex: 0 0 auto;
+.prospect-action-cell .prospect-send-button,
+.prospect-action-cell .view-sent-email {
+  width: max-content;
 }
 .activity-date strong {
   color: var(--text-soft);
@@ -3687,6 +3720,99 @@ main.scraper-main {
   height: 36px;
   font-size: 10px;
 }
+.prospect-pagination-summary {
+  align-items: center;
+  gap: 16px !important;
+}
+.prospect-page-size {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-soft);
+  font-size: 9px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.prospect-page-size-select {
+  display: flex !important;
+  width: 86px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  align-items: center;
+  border: 1px solid #b9c9be !important;
+  border-radius: 8px !important;
+  color: var(--text) !important;
+  background: var(--surface) !important;
+  box-shadow: none !important;
+}
+.prospect-page-size-select .p-select-label {
+  min-width: 0;
+  padding: 0 8px 0 10px !important;
+  overflow: visible;
+  color: var(--text) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  line-height: 30px;
+  text-overflow: clip;
+}
+.prospect-page-size-select .p-select-dropdown {
+  width: 28px !important;
+  flex: 0 0 28px;
+  color: var(--text-soft) !important;
+}
+.prospect-page-size-select.p-focus {
+  border-color: var(--green) !important;
+  box-shadow: 0 0 0 2px var(--green-soft) !important;
+}
+.prospect-page-size-panel {
+  width: 86px;
+  margin-top: 8px;
+  overflow: hidden;
+  border: 1px solid #aebfb3;
+  border-radius: 10px;
+  padding: 6px;
+  color: #17231d;
+  background: #fff;
+  box-shadow: 0 18px 36px rgb(8 24 15 / 24%), 0 3px 8px rgb(8 24 15 / 12%);
+}
+.prospect-page-size-panel .p-select-list {
+  gap: 2px;
+}
+.prospect-page-size-panel .p-select-option {
+  min-height: 30px;
+  border-radius: 6px;
+  padding: 0;
+  color: #17231d;
+}
+.prospect-page-size-panel .p-select-option:hover,
+.prospect-page-size-panel .p-select-option.p-focus:not(.p-select-option-selected) {
+  background: #edf3ef;
+}
+.prospect-page-size-panel .p-select-option-selected {
+  color: #0d6430;
+  background: #dfeee3;
+}
+html.dark-theme .prospect-page-size-select {
+  border-color: #405447 !important;
+  background: #0d1812 !important;
+}
+html.dark-theme .prospect-page-size-panel {
+  border-color: #4b6253;
+  color: #ecf5ef;
+  background: #101b15;
+  box-shadow: 0 20px 40px rgb(0 0 0 / 48%), 0 3px 8px rgb(0 0 0 / 28%);
+}
+html.dark-theme .prospect-page-size-panel .p-select-option {
+  color: #ecf5ef;
+}
+html.dark-theme .prospect-page-size-panel .p-select-option:hover,
+html.dark-theme .prospect-page-size-panel .p-select-option.p-focus:not(.p-select-option-selected) {
+  background: #1b2d22;
+}
+html.dark-theme .prospect-page-size-panel .p-select-option-selected {
+  color: #7acb4b;
+  background: #203d2a;
+}
 .prospect-table-state-cell {
   white-space: normal !important;
 }
@@ -3717,13 +3843,13 @@ main.scraper-main {
 
 @media (min-width: 821px) and (max-width: 1350px) {
   .prospects-table {
-    min-width: 0;
+    min-width: 940px;
   }
 }
 
 @media (min-width: 821px) {
   .prospects-table-card .table-scroll {
-    overflow-x: hidden;
+    overflow-x: auto;
     overflow-y: auto;
   }
 }

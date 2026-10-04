@@ -428,6 +428,8 @@ export class App {
   protected readonly currentPage = signal(1);
   protected readonly prospectCurrentPage = signal(1);
   protected readonly pageSize = 21;
+  protected readonly prospectPageSize = signal(20);
+  protected readonly prospectPageSizeOptions = [20, 50, 100] as const;
   protected readonly activityLogPageSize = 25;
   protected readonly toast = signal('');
   protected readonly emailNotifications = signal(true);
@@ -816,7 +818,7 @@ export class App {
   });
 
   protected readonly prospectTotalPages = computed(() =>
-    Math.max(1, Math.ceil(this.prospectTotalCount() / this.pageSize)),
+    Math.max(1, Math.ceil(this.prospectTotalCount() / this.prospectPageSize())),
   );
 
   protected readonly paginatedProspectRows = computed(() => this.prospectRows());
@@ -826,14 +828,13 @@ export class App {
   );
 
   protected readonly prospectDisplayedStart = computed(() =>
-    this.prospectRows().length ? (this.prospectCurrentPage() - 1) * this.pageSize + 1 : 0,
+    this.prospectTotalCount()
+      ? (this.prospectCurrentPage() - 1) * this.prospectPageSize() + 1
+      : 0,
   );
 
   protected readonly prospectDisplayedEnd = computed(() =>
-    Math.min(
-      this.prospectDisplayedStart() + this.prospectRows().length - 1,
-      this.prospectTotalCount(),
-    ),
+    Math.min(this.prospectCurrentPage() * this.prospectPageSize(), this.prospectTotalCount()),
   );
 
   protected readonly activityLogTotalPages = computed(() =>
@@ -2451,7 +2452,7 @@ export class App {
     const alreadyVisible = this.prospectRows().some((prospect) => prospect.id === event.record.id);
     if (canInsertDirectly && !alreadyVisible) {
       this.prospectRows.update((prospects) =>
-        [this.mapProspect(event.record), ...prospects].slice(0, this.pageSize),
+        [this.mapProspect(event.record), ...prospects].slice(0, this.prospectPageSize()),
       );
       this.prospectTotalCount.update((count) => count + 1);
     } else if (this.hasModule('Prospects')) {
@@ -3258,6 +3259,13 @@ export class App {
     }
   }
 
+  protected setProspectPageSize(pageSize: number): void {
+    if (!this.prospectPageSizeOptions.includes(pageSize as 20 | 50 | 100)) return;
+    this.prospectPageSize.set(pageSize);
+    this.prospectCurrentPage.set(1);
+    void this.loadProspects();
+  }
+
   protected applyActivityLogFilters(): void {
     this.activityLogCurrentPage.set(1);
     void this.loadActivityLogs();
@@ -3573,15 +3581,19 @@ export class App {
     this.prospectsError.set('');
     try {
       const filters = this.appliedProspectDateFilters();
-      const result = await this.prospectsApi.getPage(this.prospectCurrentPage(), this.pageSize, {
-        createdFrom: filters.createdFrom || undefined,
-        createdTo: filters.createdTo || undefined,
-        updatedFrom: filters.updatedFrom || undefined,
-        updatedTo: filters.updatedTo || undefined,
-        searchField: this.prospectSearchField(),
-        search: this.prospectSearchTerm().trim() || undefined,
-        ownerUserId: this.selectedOwnerUserId() || undefined,
-      });
+      const result = await this.prospectsApi.getPage(
+        this.prospectCurrentPage(),
+        this.prospectPageSize(),
+        {
+          createdFrom: filters.createdFrom || undefined,
+          createdTo: filters.createdTo || undefined,
+          updatedFrom: filters.updatedFrom || undefined,
+          updatedTo: filters.updatedTo || undefined,
+          searchField: this.prospectSearchField(),
+          search: this.prospectSearchTerm().trim() || undefined,
+          ownerUserId: this.selectedOwnerUserId() || undefined,
+        },
+      );
       if (requestSequence === this.prospectLoadSequence) {
         this.prospectRows.set(result.items.map((item) => this.mapProspect(item)));
         this.prospectTotalCount.set(result.totalCount);

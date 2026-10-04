@@ -360,12 +360,13 @@
                       <th>Website</th>
                       <th>Location</th>
                       <th>Status</th>
+                      <th>Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     @if (prospectsLoading()) {
                       <tr>
-                        <td colspan="7" class="empty-table">
+                        <td colspan="8" class="empty-table">
                           <div role="status" aria-live="polite">
                             <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
                               <circle
@@ -459,61 +460,61 @@
                             class="prospect-status-cell"
                             [attr.data-tooltip]="prospect.status"
                           >
-                            <div class="prospect-status-stack">
-                              <span
-                                class="status-pill prospect-status"
-                                [class.ready]="prospect.status === 'Queued'"
-                                [class.processing]="prospect.status === 'Email Sent'"
-                                [class.opened]="prospect.status === 'Email Opened'"
-                                ><i></i>{{ prospect.status }}</span
+                            <span
+                              class="status-pill prospect-status"
+                              [class.ready]="prospect.status === 'Queued'"
+                              [class.processing]="prospect.status === 'Email Sent'"
+                              [class.opened]="prospect.status === 'Email Opened'"
+                              ><i></i>{{ prospect.status }}</span
+                            >
+                          </td>
+                          <td data-label="Action" class="prospect-action-cell">
+                            @if (prospect.status === 'Queued') {
+                              <button
+                                class="prospect-send-button"
+                                (click)="sendProspectToWebhook(prospect)"
+                                [disabled]="sendingProspectId() !== null"
+                                [attr.aria-label]="'Send email for ' + prospect.name"
+                                title="Send email"
                               >
-                              @if (prospect.status === 'Queued') {
-                                <button
-                                  class="prospect-send-button"
-                                  (click)="sendProspectToWebhook(prospect)"
-                                  [disabled]="sendingProspectId() !== null"
-                                  [attr.aria-label]="'Send email for ' + prospect.name"
-                                  title="Send email"
-                                >
-                                  @if (sendingProspectId() === prospect.id) {
-                                    <span class="button-spinner"></span>
-                                    Sending
-                                  } @else {
-                                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                                      <path d="m22 2-7 20-4-9-9-4Z" />
-                                      <path d="M22 2 11 13" />
-                                    </svg>
-                                    Send
-                                  }
-                                </button>
-                              } @else if (prospect.status === 'Email Opened' && prospect.phone) {
-                                <a
-                                  class="prospect-send-button call-now-button"
-                                  [href]="'tel:' + prospect.phone"
-                                  [attr.aria-label]="'Call ' + prospect.name + ' now'"
-                                >
+                                @if (sendingProspectId() === prospect.id) {
+                                  <span class="button-spinner"></span>
+                                  Sending
+                                } @else {
                                   <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path
-                                      d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"
-                                    />
+                                    <path d="m22 2-7 20-4-9-9-4Z" />
+                                    <path d="M22 2 11 13" />
                                   </svg>
-                                  Call now
-                                </a>
-                              } @else {
-                                <button
-                                  class="secondary-button view-sent-email"
-                                  type="button"
-                                  (click)="openEmailDetails(prospect)"
-                                >
-                                  View email
-                                </button>
-                              }
-                            </div>
+                                  Send
+                                }
+                              </button>
+                            } @else if (prospect.status === 'Email Opened' && prospect.phone) {
+                              <a
+                                class="prospect-send-button call-now-button"
+                                [href]="'tel:' + prospect.phone"
+                                [attr.aria-label]="'Call ' + prospect.name + ' now'"
+                              >
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path
+                                    d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"
+                                  />
+                                </svg>
+                                Call now
+                              </a>
+                            } @else {
+                              <button
+                                class="secondary-button view-sent-email"
+                                type="button"
+                                (click)="openEmailDetails(prospect)"
+                              >
+                                View email
+                              </button>
+                            }
                           </td>
                         </tr>
                       } @empty {
                         <tr>
-                          <td colspan="7" class="empty-table prospect-table-state-cell">
+                          <td colspan="8" class="empty-table prospect-table-state-cell">
                             @if (prospectsError()) {
                               <div class="prospect-table-state is-error" role="alert">
                                 <strong>Prospects could not be loaded</strong>
@@ -548,12 +549,33 @@
               </div>
 
               <div class="pagination">
-                <p>
-                  Showing <strong>{{ prospectDisplayedStart() }}</strong
-                  >–<strong>{{ prospectDisplayedEnd() }}</strong> of
-                  <strong>{{ prospectTotalCount() }}</strong>
-                </p>
-                <div>
+                <div class="prospect-pagination-summary">
+                  <p>
+                    Showing <strong>{{ prospectDisplayedStart() }}</strong
+                    >–<strong>{{ prospectDisplayedEnd() }}</strong> of
+                    <strong>{{ prospectTotalCount() }}</strong>
+                  </p>
+                  <label class="prospect-page-size">
+                    <span>Rows per page</span>
+                    <p-select
+                      class="prospect-page-size-select"
+                      panelStyleClass="prospect-page-size-panel"
+                      [options]="prospectPageSizeOptions"
+                      [ngModel]="prospectPageSize()"
+                      (ngModelChange)="setProspectPageSize($event)"
+                      [disabled]="prospectsLoading()"
+                      appendTo="body"
+                      ariaLabel="Prospects per page"
+                    >
+                      <ng-template #item let-size>
+                        <div class="flex min-h-7 w-full items-center px-2.5 text-[10px] font-medium">
+                          {{ size }}
+                        </div>
+                      </ng-template>
+                    </p-select>
+                  </label>
+                </div>
+                <div class="prospect-pagination-pages">
                   <button
                     (click)="goToProspectPage(prospectCurrentPage() - 1)"
                     [disabled]="prospectsLoading() || prospectCurrentPage() === 1"
