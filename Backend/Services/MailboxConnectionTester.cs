@@ -5,10 +5,10 @@ using MailKit.Security;
 
 namespace Backend.Services;
 
-public sealed class MailpoolConnectionTester
+public sealed class MailboxConnectionTester
 {
     public async Task TestAsync(
-        MailpoolConnectionSettings settings,
+        MailboxConnectionSettings settings,
         CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

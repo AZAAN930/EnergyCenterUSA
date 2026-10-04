@@ -1,0 +1,50 @@
+<section class="company-inbox" aria-label="Company inbox">
+  <header class="company-inbox-toolbar">
+    <div><span class="eyebrow">Mailbox</span><h1>Inbox</h1></div>
+    <div class="company-inbox-actions">
+      @if (inboxLoading()) {
+        <span class="inbox-sync-indicator" role="status" aria-live="polite"><span class="inbox-spinner" aria-hidden="true"></span>Loading messages</span>
+      }
+      <select [ngModel]="selectedInboxMailboxId()" (ngModelChange)="selectInboxMailbox($event)" aria-label="Mailbox">
+        @for (mailbox of mailboxes(); track mailbox.id) { <option [value]="mailbox.id">{{ mailbox.emailAddress }}</option> }
+      </select>
+      <button type="button" class="secondary-button" (click)="loadInboxWorkspace()" [disabled]="inboxLoading()">Refresh</button>
+      <button type="button" class="apply-button" (click)="openCompose()" [disabled]="!selectedInboxMailboxId()">Compose</button>
+    </div>
+  </header>
+  @if (inboxError()) { <div class="mailbox-error" role="alert"><span>!</span><div><strong>Inbox unavailable</strong><p>{{ inboxError() }}</p></div></div> }
+  @if (!inboxLoading() && !mailboxes().length) {
+    <div class="inbox-no-mailbox"><span>@</span><h2>No mailbox connected</h2><p>Ask a Super Admin to connect a mailbox for {{ tenantContext.current()?.companyName }}.</p></div>
+  } @else {
+    <div class="company-inbox-layout">
+      <aside class="inbox-message-list" aria-label="Messages">
+        <div class="inbox-list-heading"><strong>Inbox</strong><span>{{ unreadInboxCount() }} unread · {{ inboxMessages().length }} messages</span></div>
+        @if (inboxLoading()) {
+          <div class="inbox-loading-state" role="status" aria-live="polite"><span class="inbox-spinner inbox-spinner-large" aria-hidden="true"></span><strong>Loading your inbox</strong><small>Retrieving the latest messages securely…</small></div>
+        }
+        @for (message of inboxMessages(); track message.id) {
+          <button type="button" class="inbox-message-row" [class.unread]="!message.isRead" [class.active]="selectedInboxMessage()?.id === message.id" (click)="openInboxMessage(message)">
+            <span class="inbox-sender">{{ message.from }}</span><strong>{{ message.subject }}</strong><small>{{ message.preview }}</small><time>{{ formatDateTime(message.receivedAt) }}</time>
+          </button>
+        } @empty { @if (!inboxLoading()) { <div class="inbox-list-state">This inbox is empty.</div> } }
+      </aside>
+      <article class="inbox-reader">
+        @if (selectedInboxMessage(); as message) {
+          <header><div><h2>{{ message.subject }}</h2><p>From {{ message.from }}</p></div><button type="button" class="secondary-button" (click)="openCompose(message)">Reply</button></header>
+          <div class="inbox-recipient-line"><span>To</span>{{ message.to.join(', ') }}</div>
+          @if (message.htmlBody) { <div class="inbox-message-body inbox-message-html" [innerHTML]="message.htmlBody"></div> }
+          @else { <div class="inbox-message-body">{{ message.body }}</div> }
+        } @else { <div class="inbox-reader-empty"><span aria-hidden="true">✉</span><strong>Select a message</strong><p>Choose an email from the inbox to read or reply.</p></div> }
+      </article>
+    </div>
+  }
+</section>
+@if (composeOpen()) {
+  <div class="compose-window" role="dialog" aria-modal="true" aria-label="Compose email">
+    <header><strong>{{ composeReplyToId() ? 'Reply' : 'New message' }}</strong><button type="button" (click)="closeCompose()" aria-label="Close">×</button></header>
+    <label><span>To</span><input type="email" [ngModel]="composeTo()" (ngModelChange)="composeTo.set($event)" /></label>
+    <label><span>Subject</span><input [ngModel]="composeSubject()" (ngModelChange)="composeSubject.set($event)" /></label>
+    <textarea placeholder="Write your message..." [ngModel]="composeBody()" (ngModelChange)="composeBody.set($event)"></textarea>
+    <footer><span>Sent securely</span><button class="apply-button" type="button" (click)="sendInboxMessage()" [disabled]="composeSending() || !composeTo().trim() || !composeSubject().trim() || !composeBody().trim()">{{ composeSending() ? 'Sending...' : 'Send' }}</button></footer>
+  </div>
+}

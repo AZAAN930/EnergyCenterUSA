@@ -51,7 +51,13 @@ import {
 } from './prospects.service';
 import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
 import { CompanySummary, TenantContextService } from './tenant-context.service';
-import { MailpoolMailbox, MailpoolMailboxesService } from './mailpool-mailboxes.service';
+import {
+  ConnectedMailbox,
+  ConnectedMailboxesService,
+  MailboxMessage,
+  MailboxMessageSummary,
+} from './mailboxes.service';
+import { InboxTab } from './tabs/inbox/inbox';
 import { OverviewTab } from './tabs/overview/overview';
 import { LiveFeedTab } from './tabs/live-feed/live-feed';
 import { DndEmailsTab } from './tabs/dnd-emails/dnd-emails';
@@ -67,6 +73,7 @@ type Page =
   | 'prospects'
   | 'dnd-emails'
   | 'offers'
+  | 'inbox-placement'
   | 'scraper'
   | 'activity-logs'
   | 'settings';
@@ -222,6 +229,7 @@ interface LeadChatProgressSnapshot {
     ScraperTabComponent,
     ActivityLogsTab,
     SettingsTabComponent,
+    InboxTab,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -238,11 +246,15 @@ export class App {
   private readonly workspaceUsersApi = inject(WorkspaceUsersService);
   protected readonly tenantContext = inject(TenantContextService);
   private readonly backgroundServicesApi = inject(BackgroundServicesService);
-  private readonly mailpoolMailboxesApi = inject(MailpoolMailboxesService);
+  private readonly mailboxesApi = inject(ConnectedMailboxesService);
   protected readonly leadPulse = inject(LeadPulseService);
   private readonly leadChatApi = inject(LeadChatService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly ngZone = inject(NgZone);
+  private inboxPollTimer?: number;
+  private inboxPollInFlight = false;
+  private lastPolledMailboxId = '';
+  private knownInboxMessageIds = new Set<number>();
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
   protected readonly loginPasswordVisible = signal(false);
@@ -507,7 +519,7 @@ export class App {
   protected readonly backgroundServicesLoading = signal(false);
   protected readonly backgroundServicesSaving = signal(false);
   protected readonly backgroundServicesError = signal('');
-  protected readonly mailboxes = signal<MailpoolMailbox[]>([]);
+  protected readonly mailboxes = signal<ConnectedMailbox[]>([]);
   protected readonly mailboxesLoading = signal(false);
   protected readonly mailboxConnecting = signal(false);
   protected readonly mailboxError = signal('');
@@ -524,6 +536,20 @@ export class App {
   protected readonly mailboxUseImapCredentials = signal(true);
   protected readonly mailboxSmtpUsername = signal('');
   protected readonly mailboxSmtpPassword = signal('');
+  protected readonly inboxMessages = signal<MailboxMessageSummary[]>([]);
+  protected readonly unreadInboxCount = computed(
+    () => this.inboxMessages().filter((message) => !message.isRead).length,
+  );
+  protected readonly selectedInboxMailboxId = signal('');
+  protected readonly selectedInboxMessage = signal<MailboxMessage | null>(null);
+  protected readonly inboxLoading = signal(false);
+  protected readonly inboxError = signal('');
+  protected readonly composeOpen = signal(false);
+  protected readonly composeTo = signal('');
+  protected readonly composeSubject = signal('');
+  protected readonly composeBody = signal('');
+  protected readonly composeReplyToId = signal<number | null>(null);
+  protected readonly composeSending = signal(false);
   protected readonly scraperDiscoveryProvider = signal('google_only');
   protected readonly scraperGoogleKey = signal('');
   protected readonly scraperGoogleUrl = signal('https://places.googleapis.com/v1');
@@ -839,6 +865,7 @@ export class App {
     });
     this.destroyRef.onDestroy(() => {
       this.stopLeadChatJobPolling();
+      this.stopInboxPolling();
       if (this.leadSearchActivityTimer) clearTimeout(this.leadSearchActivityTimer);
       if (this.prospectHighlightTimer) clearTimeout(this.prospectHighlightTimer);
       document.documentElement.classList.remove('scraper-viewport-locked');
@@ -873,6 +900,7 @@ export class App {
         'prospects',
         'dnd-emails',
         'offers',
+        'inbox-placement',
         'scraper',
         'activity-logs',
         'settings',
@@ -948,6 +976,7 @@ export class App {
 
   protected logout(): void {
     void this.leadPulse.stop();
+    this.stopInboxPolling();
     this.auth.logout();
     this.tenantContext.clear();
     this.resetOverviewCache();
@@ -978,6 +1007,10 @@ export class App {
     this.notificationPanelOpen.set(false);
     this.newLeadSearch();
     this.leadChatRecentConversations.set([]);
+    this.mailboxes.set([]);
+    this.inboxMessages.set([]);
+    this.selectedInboxMailboxId.set('');
+    this.selectedInboxMessage.set(null);
   }
 
   protected userInitials(): string {
@@ -1090,6 +1123,7 @@ export class App {
       prospects: 'Prospects',
       'dnd-emails': 'Prospects',
       offers: 'Offers',
+      'inbox-placement': 'Prospect Finder',
       scraper: 'Prospect Finder',
       'activity-logs': 'Activity Logs',
       settings: 'Settings',
@@ -1102,6 +1136,7 @@ export class App {
       'overview',
       'prospects',
       'dnd-emails',
+      'inbox-placement',
       'scraper',
       'activity-logs',
       'settings',
@@ -1114,7 +1149,10 @@ export class App {
     if (this.hasModule('Prospects')) requests.push(this.loadOverview());
     if (this.hasModule('Prospects')) requests.push(this.loadProspects());
     if (this.hasModule('Prospects')) requests.push(this.loadOffers());
-    if (this.hasModule('Prospect Finder')) requests.push(this.loadLeadChatQuota());
+    if (this.hasModule('Prospect Finder')) {
+      requests.push(this.loadLeadChatQuota());
+      requests.push(this.startInboxPolling());
+    }
     if (this.canManageUsers() && !this.workspaceUsers().length)
       requests.push(this.loadWorkspaceUsers());
     if (!this.canAccessPage(this.activePage())) {
@@ -1145,6 +1183,11 @@ export class App {
     }
     if (page === 'activity-logs') void this.loadActivityLogs();
     if (page === 'scraper') void this.loadLeadChatQuota();
+    if (page === 'inbox-placement') {
+      if ('Notification' in window && Notification.permission === 'default')
+        void Notification.requestPermission();
+      void this.loadInboxWorkspace();
+    }
     if (page === 'dnd-emails') void this.loadDndEmails();
     if (page === 'settings') this.settingsTab.set('general');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2548,10 +2591,144 @@ export class App {
     if (this.currentUserRole() !== 'Super Admin' || this.mailboxesLoading()) return;
     this.mailboxesLoading.set(true);
     this.mailboxError.set('');
-    try { this.mailboxes.set(await this.mailpoolMailboxesApi.list()); }
+    try { this.mailboxes.set(await this.mailboxesApi.list()); }
     catch (error) {
       this.mailboxError.set(error instanceof Error ? error.message : 'Mailboxes could not be loaded.');
     } finally { this.mailboxesLoading.set(false); }
+  }
+
+  protected async loadInboxWorkspace(): Promise<void> {
+    await this.refreshInbox(false, true);
+  }
+
+  private async startInboxPolling(): Promise<void> {
+    if (this.inboxPollTimer) return;
+    await this.refreshInbox(false, false);
+    this.ngZone.runOutsideAngular(() => {
+      this.inboxPollTimer = window.setInterval(
+        () => this.ngZone.run(() => void this.refreshInbox(true, false)),
+        30_000,
+      );
+    });
+  }
+
+  private stopInboxPolling(): void {
+    if (this.inboxPollTimer) window.clearInterval(this.inboxPollTimer);
+    this.inboxPollTimer = undefined;
+    this.inboxPollInFlight = false;
+    this.lastPolledMailboxId = '';
+    this.knownInboxMessageIds.clear();
+  }
+
+  private async refreshInbox(notifyNew: boolean, showLoading: boolean): Promise<void> {
+    if (this.inboxPollInFlight || !this.auth.user()) return;
+    this.inboxPollInFlight = true;
+    if (showLoading) this.inboxLoading.set(true);
+    this.inboxError.set('');
+    try {
+      const mailboxes = await this.mailboxesApi.list();
+      this.mailboxes.set(mailboxes);
+      const selected = mailboxes.some((item) => item.id === this.selectedInboxMailboxId())
+        ? this.selectedInboxMailboxId()
+        : (mailboxes[0]?.id ?? '');
+      this.selectedInboxMailboxId.set(selected);
+      if (!selected) {
+        this.inboxMessages.set([]);
+        this.selectedInboxMessage.set(null);
+        return;
+      }
+      const messages = await this.mailboxesApi.messages(selected);
+      const sameMailbox = this.lastPolledMailboxId === selected;
+      const newUnread = sameMailbox && notifyNew
+        ? messages.filter((message) => !message.isRead && !this.knownInboxMessageIds.has(message.id))
+        : [];
+      this.inboxMessages.set(messages);
+      this.lastPolledMailboxId = selected;
+      this.knownInboxMessageIds = new Set(messages.map((message) => message.id));
+      const opened = this.selectedInboxMessage();
+      if (opened && !messages.some((message) => message.id === opened.id))
+        this.selectedInboxMessage.set(null);
+      if (newUnread.length) this.notifyNewInboxMessages(newUnread);
+    } catch (error) {
+      if (showLoading || this.activePage() === 'inbox-placement')
+        this.inboxError.set(error instanceof Error ? error.message : 'Inbox could not be loaded.');
+    } finally {
+      this.inboxPollInFlight = false;
+      if (showLoading) this.inboxLoading.set(false);
+    }
+  }
+
+  private notifyNewInboxMessages(messages: MailboxMessageSummary[]): void {
+    const label = messages.length === 1 ? 'New email received' : `${messages.length} new emails received`;
+    this.showToast(label);
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const first = messages[0];
+      new Notification(label, {
+        body: messages.length === 1 ? `${first.from}: ${first.subject}` : 'Open Inbox to review them.',
+        tag: `inbox-${this.selectedInboxMailboxId()}`,
+      });
+    }
+  }
+
+  protected async selectInboxMailbox(id: string): Promise<void> {
+    this.selectedInboxMailboxId.set(id);
+    this.selectedInboxMessage.set(null);
+    this.lastPolledMailboxId = '';
+    this.knownInboxMessageIds.clear();
+    await this.loadInboxWorkspace();
+  }
+
+  protected async openInboxMessage(message: MailboxMessageSummary): Promise<void> {
+    this.inboxMessages.update((items) =>
+      items.map((item) => item.id === message.id ? { ...item, isRead: true } : item),
+    );
+    try {
+      this.selectedInboxMessage.set(
+        await this.mailboxesApi.message(this.selectedInboxMailboxId(), message.id),
+      );
+    } catch (error) {
+      this.inboxError.set(error instanceof Error ? error.message : 'Message could not be opened.');
+    }
+  }
+
+  protected openCompose(reply: MailboxMessage | null = null): void {
+    this.composeReplyToId.set(reply?.id ?? null);
+    this.composeTo.set(reply ? this.replyAddress(reply.from) : '');
+    this.composeSubject.set(
+      reply ? (reply.subject.toLowerCase().startsWith('re:') ? reply.subject : `Re: ${reply.subject}`) : '',
+    );
+    this.composeBody.set('');
+    this.composeOpen.set(true);
+  }
+
+  protected closeCompose(): void {
+    if (!this.composeSending()) this.composeOpen.set(false);
+  }
+
+  protected async sendInboxMessage(): Promise<void> {
+    if (this.composeSending() || !this.selectedInboxMailboxId()) return;
+    this.composeSending.set(true);
+    this.inboxError.set('');
+    try {
+      await this.mailboxesApi.sendMessage(this.selectedInboxMailboxId(), {
+        to: this.composeTo().split(',').map((value) => value.trim()).filter(Boolean),
+        cc: [],
+        subject: this.composeSubject().trim(),
+        body: this.composeBody(),
+        replyToMessageId: this.composeReplyToId(),
+      });
+      this.composeOpen.set(false);
+      this.showToast('Message sent');
+    } catch (error) {
+      this.inboxError.set(error instanceof Error ? error.message : 'Message could not be sent.');
+    } finally {
+      this.composeSending.set(false);
+    }
+  }
+
+  private replyAddress(value: string): string {
+    const match = value.match(/<([^>]+)>/);
+    return (match?.[1] ?? value).trim();
   }
 
   protected async connectMailbox(): Promise<void> {
@@ -2559,7 +2736,7 @@ export class App {
     this.mailboxConnecting.set(true);
     this.mailboxError.set('');
     try {
-      const mailbox = await this.mailpoolMailboxesApi.connect({
+      const mailbox = await this.mailboxesApi.connect({
         emailAddress: this.mailboxEmail().trim(),
         senderName: this.mailboxSenderName().trim(),
         imapHost: this.mailboxImapHost().trim(),
@@ -2578,17 +2755,17 @@ export class App {
       this.mailboxEmail.set(''); this.mailboxSenderName.set('');
       this.mailboxImapUsername.set(''); this.mailboxImapPassword.set('');
       this.mailboxSmtpUsername.set(''); this.mailboxSmtpPassword.set('');
-      this.showToast('Mailpool mailbox tested and connected');
+      this.showToast('Mailbox tested and connected');
     } catch (error) {
       this.mailboxError.set(error instanceof Error ? error.message : 'Mailbox connection failed.');
     } finally { this.mailboxConnecting.set(false); }
   }
 
-  protected async removeMailbox(mailbox: MailpoolMailbox): Promise<void> {
+  protected async removeMailbox(mailbox: ConnectedMailbox): Promise<void> {
     if (!window.confirm(`Disconnect ${mailbox.emailAddress} from this company?`)) return;
     this.mailboxError.set('');
     try {
-      await this.mailpoolMailboxesApi.remove(mailbox.id);
+      await this.mailboxesApi.remove(mailbox.id);
       this.mailboxes.update((items) => items.filter((item) => item.id !== mailbox.id));
       this.showToast('Mailbox disconnected');
     } catch (error) {

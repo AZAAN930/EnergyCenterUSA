@@ -164,6 +164,20 @@
         @if (hasModule('Prospect Finder')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
+            [class.active]="activePage() === 'inbox-placement'"
+            (click)="navigateTo('inbox-placement')"
+            title="Inbox"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
+            </svg>
+            <span class="nav-text">Inbox</span>
+            @if (unreadInboxCount() > 0) {
+              <span class="nav-count" [attr.aria-label]="unreadInboxCount() + ' unread emails'">{{ unreadInboxCount() > 99 ? '99+' : unreadInboxCount() }}</span>
+            }
+          </button>
+          <button
+            class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'scraper'"
             (click)="navigateTo('scraper')"
             title="Prospect Finder"
@@ -426,6 +440,9 @@
           }
           @case ('offers') {
             <app-offers-tab [app]="self" />
+          }
+          @case ('inbox-placement') {
+            <app-inbox-tab [app]="self" />
           }
           @case ('prospects') {
             <app-prospects-tab [app]="self" />

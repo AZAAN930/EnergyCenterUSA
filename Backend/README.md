@@ -15,6 +15,29 @@ $dotnet = Join-Path $env:LOCALAPPDATA 'dotnet\dotnet.exe'
 & $dotnet user-secrets set "Jwt:Key" "<a-random-secret-at-least-32-characters>"
 ```
 
+### Production mailbox encryption
+
+Mailbox credentials use versioned AES-256-GCM encryption. Generate a dedicated key once and
+store it in the production deployment's secret manager (never in source control or SQL Server):
+
+```powershell
+$key = [byte[]]::new(32)
+[Security.Cryptography.RandomNumberGenerator]::Fill($key)
+[Convert]::ToBase64String($key)
+```
+
+Configure the same values on every backend instance:
+
+```text
+MailboxEncryption__ActiveKeyId=2026-10
+MailboxEncryption__Keys__2026-10=<base64 key from the secret manager>
+```
+
+Production startup fails safely if an active mailbox key is not configured. To rotate keys without
+mailbox downtime, add a new key, change `ActiveKeyId`, and retain every previous key. Credentials
+are re-encrypted with the active key when each mailbox is used. Remove an old key only after a
+database audit confirms no stored credential references its key ID.
+
 ## Run the backend
 
 From the `EnergyCenterUSA\Backend` directory, restore the dependencies and run the API:
