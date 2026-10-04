@@ -39,6 +39,7 @@ builder.Services.AddScoped<IUserDailyProspectLimitReader>(services =>
     services.GetRequiredService<WorkspaceUsersRepository>());
 builder.Services.AddScoped<BackgroundServicesRepository>();
 builder.Services.AddScoped<ConnectedMailboxRepository>();
+builder.Services.AddSingleton<MailboxCredentialProtector>();
 builder.Services.AddScoped<MailboxConnectionTester>();
 builder.Services.AddScoped<MailboxInboxService>();
 builder.Services.AddScoped<LeadChatOwnershipRepository>();

@@ -1,23 +1,15 @@
 using Backend.Contracts;
 using Backend.Security;
-using Microsoft.AspNetCore.DataProtection;
+using Backend.Services;
 using Microsoft.Data.SqlClient;
-using System.Security.Cryptography;
 
 namespace Backend.Data;
 
 public sealed class ConnectedMailboxRepository(
     SqlConnectionFactory factory,
     ITenantContextAccessor tenantAccessor,
-    IDataProtectionProvider dataProtection)
+    MailboxCredentialProtector credentialProtector)
 {
-    private readonly IDataProtector protector =
-        dataProtection.CreateProtector("ECUSA.ConnectedMailboxCredentials.v1");
-    // Compatibility for credentials saved before the integration was made vendor-neutral.
-    private readonly IDataProtector legacyProtector = dataProtection.CreateProtector(
-        string.Concat("ECUSA.", new string(new[] { (char)77, (char)97, (char)105, (char)108, (char)112, (char)111, (char)111, (char)108 }),
-            "MailboxCredentials.v1"));
-
     public async Task<IReadOnlyList<ConnectedMailboxResponse>> GetAllAsync(
         CancellationToken cancellationToken)
     {
@@ -75,7 +67,7 @@ public sealed class ConnectedMailboxRepository(
         command.Parameters.AddWithValue("@imapPort", request.ImapPort);
         command.Parameters.AddWithValue("@imapSecurity", request.ImapSecurity);
         command.Parameters.AddWithValue("@imapUsername", request.ImapUsername.Trim());
-        command.Parameters.AddWithValue("@imapPassword", protector.Protect(request.ImapPassword));
+        command.Parameters.AddWithValue("@imapPassword", credentialProtector.Protect(request.ImapPassword));
         command.Parameters.AddWithValue("@smtpHost", request.SmtpHost.Trim().ToLowerInvariant());
         command.Parameters.AddWithValue("@smtpPort", request.SmtpPort);
         command.Parameters.AddWithValue("@smtpSecurity", request.SmtpSecurity);
@@ -83,7 +75,7 @@ public sealed class ConnectedMailboxRepository(
         command.Parameters.AddWithValue("@smtpUsername", (object?)smtpUsername ?? DBNull.Value);
         command.Parameters.AddWithValue(
             "@smtpPassword",
-            smtpPassword is null ? DBNull.Value : protector.Protect(smtpPassword));
+            smtpPassword is null ? DBNull.Value : credentialProtector.Protect(smtpPassword));
         command.Parameters.AddWithValue("@createdBy", createdBy);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -115,18 +107,12 @@ public sealed class ConnectedMailboxRepository(
         await using var connection=factory.CreateConnection();await connection.OpenAsync(cancellationToken);
         await using var command=new SqlCommand(sql,connection);command.Parameters.AddWithValue("@id",id);AddCompany(command);
         await using var reader=await command.ExecuteReaderAsync(cancellationToken);if(!await reader.ReadAsync(cancellationToken))return null;
-        var imapPassword=Unprotect(reader.GetString(7));var shared=reader.GetBoolean(11);
-        return new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetInt32(4),reader.GetString(5),reader.GetString(6),imapPassword,reader.GetString(8),reader.GetInt32(9),reader.GetString(10),shared?reader.GetString(6):reader.GetString(12),shared?imapPassword:Unprotect(reader.GetString(13)));
+        var imapPassword=credentialProtector.Unprotect(reader.GetString(7));var shared=reader.GetBoolean(11);
+        return new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetInt32(4),reader.GetString(5),reader.GetString(6),imapPassword,reader.GetString(8),reader.GetInt32(9),reader.GetString(10),shared?reader.GetString(6):reader.GetString(12),shared?imapPassword:credentialProtector.Unprotect(reader.GetString(13)));
     }
 
     private void AddCompany(SqlCommand command) => command.Parameters.AddWithValue(
         "@companyId", tenantAccessor.RequireCurrent().CompanyId);
-
-    private string Unprotect(string value)
-    {
-        try { return protector.Unprotect(value); }
-        catch (CryptographicException) { return legacyProtector.Unprotect(value); }
-    }
 
     private static ConnectedMailboxResponse Read(SqlDataReader reader) => new(
         reader.GetGuid(0), reader.GetGuid(1), "imap_smtp", reader.GetString(2), reader.GetString(3),
