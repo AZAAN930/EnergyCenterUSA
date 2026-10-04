@@ -23,8 +23,7 @@ class DailyProspectLimitExceededError(RuntimeError):
         self.requested = requested
         self.remaining = max(0, limit - used - reserved)
         message = (
-            f"Your daily prospect limit of {limit} has been reached. "
-            "Try again after midnight UTC."
+            f"Your daily prospect limit of {limit} has been reached. Try again after midnight UTC."
             if self.remaining == 0
             else f"You have {self.remaining} prospects remaining today. "
             f"Request {self.remaining} or fewer."

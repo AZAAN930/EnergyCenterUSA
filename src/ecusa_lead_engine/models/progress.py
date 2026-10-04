@@ -15,7 +15,7 @@ class JobProgressEvent(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    company_id: UUID = Field(default=UUID(int=0),exclude=True)
+    company_id: UUID = Field(default=UUID(int=0), exclude=True)
     event_id: UUID = Field(serialization_alias="eventId")
     event_type: Literal["lead_search_job_progress"] = Field(
         default="lead_search_job_progress",

@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-
 MIGRATION = Path("Backend/Database/015_administrative_context_audit.sql")
 
 

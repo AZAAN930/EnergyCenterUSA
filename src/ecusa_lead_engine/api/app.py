@@ -547,14 +547,31 @@ def create_app(
 def _configured_intent_parser(settings: Settings) -> IntentParser | None:
     """Select one configured cloud parser without exposing provider secrets."""
     provider = settings.conversation_intent_provider
+
     def build(name: str | None) -> IntentParser | None:
         if name == "groq" and settings.groq_api_key is not None:
-            return GroqIntentParser(settings.groq_model, settings.groq_timeout_seconds, settings.groq_api_key, settings.groq_base_url)
+            return GroqIntentParser(
+                settings.groq_model,
+                settings.groq_timeout_seconds,
+                settings.groq_api_key,
+                settings.groq_base_url,
+            )
         if name == "gemini" and settings.gemini_api_key is not None:
-            return GeminiIntentParser(settings.gemini_model, settings.gemini_timeout_seconds, settings.gemini_api_key, settings.gemini_base_url)
+            return GeminiIntentParser(
+                settings.gemini_model,
+                settings.gemini_timeout_seconds,
+                settings.gemini_api_key,
+                settings.gemini_base_url,
+            )
         if name == "ollama" and settings.ollama_model is not None:
-            return OllamaIntentParser(base_url=settings.ollama_base_url, model=settings.ollama_model, timeout_seconds=settings.ollama_timeout_seconds, api_key=settings.ollama_api_key)
+            return OllamaIntentParser(
+                base_url=settings.ollama_base_url,
+                model=settings.ollama_model,
+                timeout_seconds=settings.ollama_timeout_seconds,
+                api_key=settings.ollama_api_key,
+            )
         return None
+
     if provider != "auto":
         primary = build(provider)
         fallback = build(settings.conversation_fallback_provider)

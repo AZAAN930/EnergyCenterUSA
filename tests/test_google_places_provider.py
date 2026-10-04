@@ -129,15 +129,17 @@ async def test_google_places_rejects_foreign_result_even_with_numeric_postal_cod
         return httpx.Response(
             200,
             json={
-                "places": [{
-                    "id": "foreign-place",
-                    "displayName": {"text": "Foreign HVAC"},
-                    "formattedAddress": "Lahore 54000, Pakistan",
-                    "addressComponents": [
-                        {"longText": "54000", "types": ["postal_code"]},
-                        {"longText": "Pakistan", "shortText": "PK", "types": ["country"]},
-                    ],
-                }]
+                "places": [
+                    {
+                        "id": "foreign-place",
+                        "displayName": {"text": "Foreign HVAC"},
+                        "formattedAddress": "Lahore 54000, Pakistan",
+                        "addressComponents": [
+                            {"longText": "54000", "types": ["postal_code"]},
+                            {"longText": "Pakistan", "shortText": "PK", "types": ["country"]},
+                        ],
+                    }
+                ]
             },
         )
 

@@ -513,7 +513,13 @@ def _validate_cloud_patch_content(content: object, provider: str) -> IntentPatch
 class GroqIntentParser:
     """Groq chat-completions adapter with structured JSON output."""
 
-    def __init__(self, model: str, timeout_seconds: float, api_key: SecretStr, base_url: str = "https://api.groq.com/openai/v1") -> None:
+    def __init__(
+        self,
+        model: str,
+        timeout_seconds: float,
+        api_key: SecretStr,
+        base_url: str = "https://api.groq.com/openai/v1",
+    ) -> None:
         self._model = model
         self._timeout = timeout_seconds
         self._api_key = api_key
@@ -614,7 +620,13 @@ class GroqIntentParser:
 class GeminiIntentParser:
     """Gemini GenerateContent adapter using native JSON-schema output."""
 
-    def __init__(self, model: str, timeout_seconds: float, api_key: SecretStr, base_url: str = "https://generativelanguage.googleapis.com/v1beta") -> None:
+    def __init__(
+        self,
+        model: str,
+        timeout_seconds: float,
+        api_key: SecretStr,
+        base_url: str = "https://generativelanguage.googleapis.com/v1beta",
+    ) -> None:
         self._model = model
         self._timeout = timeout_seconds
         self._api_key = api_key
@@ -632,10 +644,7 @@ class GeminiIntentParser:
                 headers={"x-goog-api-key": self._api_key.get_secret_value()},
             ) as client:
                 response = await client.post(
-                    (
-                        f"{self._base_url}/models/"
-                        f"{self._model}:generateContent"
-                    ),
+                    (f"{self._base_url}/models/{self._model}:generateContent"),
                     json={
                         "systemInstruction": {"parts": [{"text": system_instruction}]},
                         "contents": [{"role": "user", "parts": [{"text": user_content}]}],

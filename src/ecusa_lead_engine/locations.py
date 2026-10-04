@@ -139,9 +139,7 @@ class GeoNamesPostalResolver(LocationResolver):
             matches = [place for place in places if place.state_code == state_code]
         else:
             scoped = [
-                place
-                for place in places
-                if state_code is None or place.state_code == state_code
+                place for place in places if state_code is None or place.state_code == state_code
             ]
             canonical_city = _match_city(city_text, scoped)
             matches = [p for p in scoped if _comparison_key(p.city) == canonical_city]
@@ -165,10 +163,7 @@ class GeoNamesPostalResolver(LocationResolver):
             # Cover the state's numeric ZIP range instead of concentrating all
             # statewide work in its first postal region.
             ordered = (
-                [
-                    ordered[round(index * (len(ordered) - 1) / (limit - 1))]
-                    for index in range(limit)
-                ]
+                [ordered[round(index * (len(ordered) - 1) / (limit - 1))] for index in range(limit)]
                 if limit > 1
                 else [ordered[0]]
             )

@@ -78,7 +78,7 @@ class DotNetProspectClient:
                     headers={
                         "Authorization": f"Bearer {token}",
                         "Idempotency-Key": str(idempotency_key),
-                        **({"X-Company-Id":str(company_id)} if company_id is not None else {}),
+                        **({"X-Company-Id": str(company_id)} if company_id is not None else {}),
                     },
                 )
             except AuthenticationError as exc:

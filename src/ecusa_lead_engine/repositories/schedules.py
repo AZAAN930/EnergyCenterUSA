@@ -51,22 +51,22 @@ class ScheduleRepository:
         await self._session.refresh(schedule)
         return schedule
 
-    async def get(self, schedule_id: UUID,company_id: UUID | None = None) -> Schedule | None:
-        statement=select(Schedule).where(Schedule.id==schedule_id)
+    async def get(self, schedule_id: UUID, company_id: UUID | None = None) -> Schedule | None:
+        statement = select(Schedule).where(Schedule.id == schedule_id)
         if company_id is not None:
-            statement=statement.where(Schedule.company_id==company_id)
+            statement = statement.where(Schedule.company_id == company_id)
         return (await self._session.scalars(statement)).one_or_none()
 
-    async def require(self, schedule_id: UUID,company_id: UUID | None = None) -> Schedule:
-        schedule = await self.get(schedule_id,company_id)
+    async def require(self, schedule_id: UUID, company_id: UUID | None = None) -> Schedule:
+        schedule = await self.get(schedule_id, company_id)
         if schedule is None:
             raise RecordNotFoundError(f"schedule {schedule_id} was not found")
         return schedule
 
-    async def list(self,company_id: UUID | None = None) -> list[Schedule]:
+    async def list(self, company_id: UUID | None = None) -> list[Schedule]:
         statement = select(Schedule).order_by(Schedule.created_at, Schedule.id)
         if company_id is not None:
-            statement=statement.where(Schedule.company_id==company_id)
+            statement = statement.where(Schedule.company_id == company_id)
         return list((await self._session.scalars(statement)).all())
 
     async def update(

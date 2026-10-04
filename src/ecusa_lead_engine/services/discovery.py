@@ -620,9 +620,11 @@ class DiscoveryService:
                 _increment(skip_reasons, "candidate_business_rule_filtered")
                 skipped += 1
                 continue
-            candidate_values.append(values.model_copy(update={
-                "company_id":job.company_id,"owner_user_id":job.owner_user_id
-            }))
+            candidate_values.append(
+                values.model_copy(
+                    update={"company_id": job.company_id, "owner_user_id": job.owner_user_id}
+                )
+            )
             fresh_usable_identities += 1
 
         insert_started = time.perf_counter()

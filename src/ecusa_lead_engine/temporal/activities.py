@@ -42,11 +42,11 @@ class LeadJobActivities:
         self._wait_seconds = wait_seconds
 
     @activity.defn(name="run_lead_job_pass")
-    async def run_lead_job_pass(self, envelope: str | dict[str,str]) -> dict[str, object]:
-        job_id=envelope if isinstance(envelope,str) else envelope["job_id"]
+    async def run_lead_job_pass(self, envelope: str | dict[str, str]) -> dict[str, object]:
+        job_id = envelope if isinstance(envelope, str) else envelope["job_id"]
         parsed = UUID(job_id)
-        company_id=UUID(envelope["company_id"]) if isinstance(envelope,dict) else None
-        owner_user_id=UUID(envelope["owner_user_id"]) if isinstance(envelope,dict) else None
+        company_id = UUID(envelope["company_id"]) if isinstance(envelope, dict) else None
+        owner_user_id = UUID(envelope["owner_user_id"]) if isinstance(envelope, dict) else None
         info = activity.info()
         logger.info(
             "TEMPORAL_ACTIVITY_STARTED",
@@ -137,15 +137,15 @@ class LeadJobActivities:
         return outcome
 
     @activity.defn(name="cancel_lead_job")
-    async def cancel_lead_job(self, envelope: str | dict[str,str]) -> None:
-        job_id=envelope if isinstance(envelope,str) else envelope["job_id"]
+    async def cancel_lead_job(self, envelope: str | dict[str, str]) -> None:
+        job_id = envelope if isinstance(envelope, str) else envelope["job_id"]
         parsed = UUID(job_id)
-        company_id=UUID(envelope["company_id"]) if isinstance(envelope,dict) else None
+        company_id = UUID(envelope["company_id"]) if isinstance(envelope, dict) else None
         async with self._session_factory.begin() as session:
             repository = JobRepository(session)
-            job = await repository.require(parsed,company_id)
+            job = await repository.require(parsed, company_id)
             if JobStatus(job.status) in {JobStatus.PENDING, JobStatus.RUNNING}:
-                await repository.cancel(parsed,company_id)
+                await repository.cancel(parsed, company_id)
         async with self._session_factory.begin() as session:
             await CandidateRepository(session).cancel_pending_deliveries(parsed)
         logger.info(

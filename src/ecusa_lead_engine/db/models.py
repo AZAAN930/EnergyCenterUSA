@@ -4,7 +4,15 @@ from datetime import datetime, time
 from uuid import UUID, uuid4
 
 from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Index, text
-from sqlalchemy.dialects.mssql import BIT, DATETIME2, FLOAT, INTEGER, NVARCHAR, TIME, UNIQUEIDENTIFIER
+from sqlalchemy.dialects.mssql import (
+    BIT,
+    DATETIME2,
+    FLOAT,
+    INTEGER,
+    NVARCHAR,
+    TIME,
+    UNIQUEIDENTIFIER,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ecusa_lead_engine.db.base import SCRAPER_SCHEMA, Base

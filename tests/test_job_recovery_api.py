@@ -112,9 +112,7 @@ class ApiService:
     def __init__(self, result: JobRecoveryResponse | None) -> None:
         self.result = result
 
-    async def get_job(
-        self, job_id: UUID, company_id: UUID | None = None
-    ) -> JobRecoveryResponse:
+    async def get_job(self, job_id: UUID, company_id: UUID | None = None) -> JobRecoveryResponse:
         del company_id
         if self.result is None:
             raise RecordNotFoundError(f"job {job_id} was not found")

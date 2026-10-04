@@ -69,12 +69,15 @@ async def test_publisher_uses_stable_workflow_id_and_small_payload(monkeypatch) 
     company_id = uuid4()
     owner_user_id = uuid4()
 
-    assert await publisher.publish(
-        job_id,
-        company_id=company_id,
-        owner_user_id=owner_user_id,
-        correlation_id="corr",
-    ) is True
+    assert (
+        await publisher.publish(
+            job_id,
+            company_id=company_id,
+            owner_user_id=owner_user_id,
+            correlation_id="corr",
+        )
+        is True
+    )
     assert calls[0][0] == "LeadJobWorkflow"
     assert calls[0][1] == {
         "job_id": str(job_id),

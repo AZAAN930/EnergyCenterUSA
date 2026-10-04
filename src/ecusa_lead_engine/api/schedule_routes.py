@@ -25,7 +25,7 @@ async def create_schedule(
     service: Annotated[ScheduleService, Depends(get_schedule_service)],
 ) -> ScheduleResponse:
     if values.company_id is None or values.user_id is None:
-        raise HTTPException(status_code=422,detail="company_id and user_id are required")
+        raise HTTPException(status_code=422, detail="company_id and user_id are required")
     return await service.create(values)
 
 
@@ -44,7 +44,7 @@ async def get_schedule(
     service: Annotated[ScheduleService, Depends(get_schedule_service)],
 ) -> ScheduleResponse:
     try:
-        return await service.get(schedule_id,company_id)
+        return await service.get(schedule_id, company_id)
     except RecordNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -57,7 +57,7 @@ async def update_schedule(
     service: Annotated[ScheduleService, Depends(get_schedule_service)],
 ) -> ScheduleResponse:
     try:
-        return await service.update(schedule_id, values,company_id)
+        return await service.update(schedule_id, values, company_id)
     except RecordNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValidationError as exc:
@@ -78,6 +78,6 @@ async def run_schedule_now(
     service: Annotated[ScheduleService, Depends(get_schedule_service)],
 ) -> JobResponse:
     try:
-        return await service.run_now(schedule_id,company_id)
+        return await service.run_now(schedule_id, company_id)
     except RecordNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

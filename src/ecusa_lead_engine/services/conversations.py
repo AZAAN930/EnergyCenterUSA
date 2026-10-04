@@ -221,9 +221,8 @@ class ConversationService:
             return await self._expire(conversation, request)
 
         history = list(conversation.messages)
-        if (
-            current_status is ConversationStatus.AWAITING_CONFIRMATION
-            and _unambiguous_confirmation(request.message)
+        if current_status is ConversationStatus.AWAITING_CONFIRMATION and _unambiguous_confirmation(
+            request.message
         ):
             patch = IntentPatch(action=IntentAction.CONFIRM)
         else:

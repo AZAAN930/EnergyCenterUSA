@@ -20,8 +20,8 @@ class LeadJobWorkflow:
     """Continue one SQL-authoritative lead job until target or genuine exhaustion."""
 
     @workflow.run
-    async def run(self, envelope: str | dict[str,str]) -> JobPassOutcome:
-        job_id=envelope if isinstance(envelope,str) else envelope["job_id"]
+    async def run(self, envelope: str | dict[str, str]) -> JobPassOutcome:
+        job_id = envelope if isinstance(envelope, str) else envelope["job_id"]
         workflow.logger.info(
             "Temporal lead workflow started",
             extra={"job_id": job_id, "workflow_id": workflow.info().workflow_id},

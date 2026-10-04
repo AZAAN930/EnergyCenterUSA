@@ -121,7 +121,7 @@ async def get_conversation_read_service(
         )
     async with session_factory() as session:
         yield ConversationReadService(
-            ConversationRepository(session,company_id),
+            ConversationRepository(session, company_id),
             history_limit=request.app.state.settings.conversation_history_limit,
         )
 

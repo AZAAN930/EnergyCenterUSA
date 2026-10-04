@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-
 MIGRATION = Path("Backend/Database/013_core_tenancy.sql")
 
 
@@ -59,4 +58,3 @@ def test_permissions_are_action_based_and_company_roles_receive_defaults() -> No
     ):
         assert permission in sql
     assert "select 'company_admin', code from @permissions" in sql
-

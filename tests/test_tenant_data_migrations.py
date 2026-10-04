@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-
 DOTNET = Path("Backend/Database/014_tenant_scope_existing_data.sql")
 SCRAPER = Path("alembic/versions/20261003_0008_tenant_scope_scraper_data.py")
 

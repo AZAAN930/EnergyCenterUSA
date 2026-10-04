@@ -245,9 +245,8 @@ class BusinessEligibilityPolicy:
             requested_types=business_types,
         )
         business_relevance_ms = (time.perf_counter() - relevance_started) * 1_000
-        if (
-            rel_result.decision is RelevanceDecision.REJECT_FAST
-            and rel_result.detail.startswith("fast_conflict:")
+        if rel_result.decision is RelevanceDecision.REJECT_FAST and rel_result.detail.startswith(
+            "fast_conflict:"
         ):
             return PolicyDecision(
                 RejectionReason.BUSINESS_TYPE_MISMATCH,

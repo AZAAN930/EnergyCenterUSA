@@ -89,9 +89,7 @@ class Client:
         self.results = results
         self.keys: list[UUID] = []
 
-    async def deliver(
-        self, payload: object, key: UUID, company_id: UUID
-    ) -> DeliveryAttemptResult:
+    async def deliver(self, payload: object, key: UUID, company_id: UUID) -> DeliveryAttemptResult:
         assert not self.factory.active
         assert company_id == COMPANY_ID
         self.keys.append(key)

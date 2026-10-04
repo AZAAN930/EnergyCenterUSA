@@ -54,7 +54,7 @@ class DotNetJobProgressClient:
         payload = event.model_dump(mode="json", by_alias=True)
         result = ProgressPostResult(False, failure_category="not_attempted")
         for request_attempt in range(2):
-            result = await self._post_authenticated(event.job_id,event.company_id, payload)
+            result = await self._post_authenticated(event.job_id, event.company_id, payload)
             retryable = result.failure_category in {
                 "authentication_unavailable",
                 "transport_error",
@@ -84,7 +84,7 @@ class DotNetJobProgressClient:
                 response = await self._client.post(
                     PROGRESS_ENDPOINT.format(job_id=job_id),
                     json=payload,
-                    headers={"Authorization": f"Bearer {token}","X-Company-Id":str(company_id)},
+                    headers={"Authorization": f"Bearer {token}", "X-Company-Id": str(company_id)},
                 )
             except httpx.TransportError:
                 return ProgressPostResult(False, failure_category="transport_error")
@@ -165,9 +165,7 @@ class JobProgressEmitter:
     async def _has_notification_owner(self, job_id: UUID) -> bool:
         """Only UI-owned jobs have a matching .NET SignalR notification owner."""
         async with self._session_factory() as session:
-            owner_user_id = await session.scalar(
-                select(Job.owner_user_id).where(Job.id == job_id)
-            )
+            owner_user_id = await session.scalar(select(Job.owner_user_id).where(Job.id == job_id))
         return owner_user_id is not None and owner_user_id != SYSTEM_USER_ID
 
     async def _snapshot(self, job_id: UUID) -> JobRecoveryResponse:

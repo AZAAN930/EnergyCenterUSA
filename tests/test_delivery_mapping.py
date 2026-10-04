@@ -57,9 +57,7 @@ def test_delivery_uses_actual_address_zip_instead_of_requested_zip_provenance() 
 
 
 def test_delivery_includes_candidate_website() -> None:
-    payload = ProspectPayloadMapper().build(
-        candidate(website="https://example.com/contact")
-    )
+    payload = ProspectPayloadMapper().build(candidate(website="https://example.com/contact"))
 
     assert payload["website"] == "https://example.com/contact"
 
