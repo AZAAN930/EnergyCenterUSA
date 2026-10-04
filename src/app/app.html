@@ -833,16 +833,35 @@
                 <p>The saved message is available to every queued prospect.</p>
               </div>
             </div>
-            <button
-              class="modal-close"
-              type="button"
-              (click)="closeOfferComposer()"
-              aria-label="Close email offer"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-            </button>
+            <div class="shared-offer-header-actions">
+              <button class="secondary-button shared-offer-new" type="button" (click)="beginNewOfferTemplate()" [disabled]="offerSaving()">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                New template
+              </button>
+              <button class="modal-close" type="button" (click)="closeOfferComposer()" aria-label="Close email offer">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+              </button>
+            </div>
           </header>
           <form class="shared-offer-form" (ngSubmit)="createOffer()">
+            <div class="shared-offer-template-bar">
+              <label>
+                <span>Selected template</span>
+                <select name="sharedOfferTemplate" [ngModel]="editingOfferId() ?? ''" (ngModelChange)="selectOfferTemplate($event)" [disabled]="offerSaving() || !offers().length">
+                  @if (editingOfferId() === null) { <option value="">New unsaved template</option> }
+                  @for (offer of offers(); track offer.id) {
+                    <option [value]="offer.id">{{ offer.isActive ? 'Active · ' : '' }}{{ offer.name }}</option>
+                  }
+                </select>
+              </label>
+              <span class="shared-offer-active-state" [class.draft]="editingOfferId() === null" [class.inactive]="editingOfferId() !== null && !selectedOfferIsActive()">
+                <i></i>{{ editingOfferId() === null ? 'Creating new' : selectedOfferIsActive() ? 'Used for future emails' : 'Not active' }}
+              </span>
+            </div>
+            <label>
+              <span>Template name</span>
+              <input name="sharedOfferName" maxlength="200" required autofocus [ngModel]="offerName()" (ngModelChange)="offerName.set($event)" placeholder="e.g. Website redesign outreach" />
+            </label>
             <label>
               <span>Subject</span>
               <input
@@ -881,7 +900,7 @@
                   Cancel
                 </button>
                 <button class="apply-button" type="submit" [disabled]="offerSaving()">
-                  {{ offerSaving() ? 'Saving…' : 'Save offer' }}
+                  {{ offerSaving() ? 'Saving…' : editingOfferId() === null ? 'Create template' : 'Save changes' }}
                 </button>
               </div>
             </footer>

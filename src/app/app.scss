@@ -4180,11 +4180,21 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   color: var(--text-soft);
   font-size: 10px;
 }
+.shared-offer-header-actions { display:flex; align-items:center; gap:8px; }
+.shared-offer-new { display:inline-flex; min-height:36px; align-items:center; gap:6px; padding-inline:11px; }
+.shared-offer-new svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
 .shared-offer-form {
   display: grid;
   gap: 16px;
   padding: 20px;
 }
+.shared-offer-template-bar { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:12px; padding:12px; border:1px solid var(--line); border-radius:11px; background:var(--surface-soft); }
+.shared-offer-form .shared-offer-template-bar label { gap:6px; }
+.shared-offer-form select { width:100%; height:40px; padding:0 34px 0 11px; border:1px solid var(--line-strong); border-radius:9px; outline:none; color:var(--text); background:var(--surface); font:inherit; font-size:10px; }
+.shared-offer-active-state { display:inline-flex; min-height:40px; align-items:center; gap:6px; padding:0 10px; border-radius:9px; color:var(--green); background:var(--green-soft); font-size:9px; font-weight:750; white-space:nowrap; }
+.shared-offer-active-state i { width:6px; height:6px; border-radius:50%; background:currentColor; }
+.shared-offer-active-state.draft { color:var(--text-soft); background:var(--surface-hover); }
+.shared-offer-active-state.inactive { color:var(--text-soft); background:var(--surface-hover); }
 .shared-offer-form label {
   display: grid;
   gap: 7px;
@@ -4216,7 +4226,8 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   resize: vertical;
 }
 .shared-offer-form input:focus,
-.shared-offer-form textarea:focus {
+.shared-offer-form textarea:focus,
+.shared-offer-form select:focus {
   border-color: var(--green);
   box-shadow: 0 3px 14px color-mix(in srgb, var(--green) 14%, transparent);
 }
@@ -4245,6 +4256,13 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
 .shared-offer-actions > div {
   display: flex;
   gap: 8px;
+}
+@media (max-width:620px) {
+  .shared-offer-header-actions .shared-offer-new { width:36px; padding:0; justify-content:center; font-size:0; }
+  .shared-offer-template-bar { grid-template-columns:1fr; align-items:stretch; }
+  .shared-offer-active-state { width:fit-content; min-height:30px; }
+  .shared-offer-actions { align-items:stretch; flex-direction:column; }
+  .shared-offer-actions > div { justify-content:flex-end; }
 }
 .modal-header {
   display: flex;

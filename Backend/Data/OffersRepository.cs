@@ -33,45 +33,60 @@ public sealed class OffersRepository(SqlConnectionFactory factory, ITenantContex
     public async Task<OfferResponse> CreateAsync(CreateOfferRequest request, string actor, CancellationToken token)
     {
         const string sql = """
+            UPDATE lead_management.offers SET is_active=0,updated_at=SYSUTCDATETIME()
+            WHERE company_id=@companyId AND is_active=1;
             INSERT INTO lead_management.offers(company_id,name,email_subject,email_body,is_active,approval_status,created_by)
             OUTPUT inserted.id,inserted.name,inserted.email_subject,inserted.email_body,inserted.is_active,inserted.approval_status,inserted.created_by,inserted.created_at,inserted.updated_at,inserted.reviewed_by,inserted.reviewed_at,inserted.review_reason
             VALUES(@companyId,@name,@subject,@body,1,'Approved',@actor);
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
-        await using var command = new SqlCommand(sql, connection);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(token);
+        await using var command = new SqlCommand(sql, connection, transaction);
         AddTenant(command);
         Add(command, "@name", request.Name.Trim());
         Add(command, "@subject", request.EmailSubject.Trim());
         Add(command, "@body", request.EmailBody);
         Add(command, "@actor", actor);
-        await using var reader = await command.ExecuteReaderAsync(token);
-        if (!await reader.ReadAsync(token)) throw new InvalidOperationException("SQL Server did not return the created offer.");
-        return Read(reader);
+        OfferResponse offer;
+        await using (var reader = await command.ExecuteReaderAsync(token))
+        {
+            if (!await reader.ReadAsync(token)) throw new InvalidOperationException("SQL Server did not return the created offer.");
+            offer = Read(reader);
+        }
+        await transaction.CommitAsync(token);
+        return offer;
     }
 
     public async Task<OfferResponse?> SetActiveAsync(long id, bool isActive, CancellationToken token)
     {
         const string sql = """
+            UPDATE lead_management.offers SET is_active=0,updated_at=SYSUTCDATETIME()
+            WHERE company_id=@companyId AND @active=1 AND id<>@id AND is_active=1;
             UPDATE lead_management.offers SET is_active=@active,updated_at=SYSUTCDATETIME()
             OUTPUT inserted.id,inserted.name,inserted.email_subject,inserted.email_body,inserted.is_active,inserted.approval_status,inserted.created_by,inserted.created_at,inserted.updated_at,inserted.reviewed_by,inserted.reviewed_at,inserted.review_reason
             WHERE company_id=@companyId AND id=@id AND (@active=0 OR approval_status='Approved');
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
-        await using var command = new SqlCommand(sql, connection);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(token);
+        await using var command = new SqlCommand(sql, connection, transaction);
         AddTenant(command);
         Add(command, "@id", id);
         Add(command, "@active", isActive);
-        await using var reader = await command.ExecuteReaderAsync(token);
-        return await reader.ReadAsync(token) ? Read(reader) : null;
+        OfferResponse? offer;
+        await using (var reader = await command.ExecuteReaderAsync(token))
+            offer = await reader.ReadAsync(token) ? Read(reader) : null;
+        if (offer is null) await transaction.RollbackAsync(token);
+        else await transaction.CommitAsync(token);
+        return offer;
     }
 
     public async Task<OfferResponse?> UpdateAsync(long id, UpdateOfferRequest request, CancellationToken token)
     {
         const string sql = """
             UPDATE lead_management.offers
-            SET name=@name,email_subject=@subject,email_body=@body,is_active=1,approval_status='Approved',reviewed_by=NULL,reviewed_at=NULL,review_reason=NULL,updated_at=SYSUTCDATETIME()
+            SET name=@name,email_subject=@subject,email_body=@body,approval_status='Approved',reviewed_by=NULL,reviewed_at=NULL,review_reason=NULL,updated_at=SYSUTCDATETIME()
             OUTPUT inserted.id,inserted.name,inserted.email_subject,inserted.email_body,inserted.is_active,inserted.approval_status,inserted.created_by,inserted.created_at,inserted.updated_at,inserted.reviewed_by,inserted.reviewed_at,inserted.review_reason
             WHERE company_id=@companyId AND id=@id;
             """;

@@ -1,4 +1,4 @@
-import { Directive, Input } from '@angular/core';
+import { Directive, Input, isSignal } from '@angular/core';
 
 @Directive()
 export abstract class TabComponentBase {
@@ -19,7 +19,7 @@ export abstract class TabComponentBase {
       get: (target, key, receiver) => {
         if (Reflect.has(target, key)) return Reflect.get(target, key, receiver);
         const value = target.context?.[key];
-        return typeof value === 'function' ? value.bind(target.context) : value;
+        return typeof value === 'function' && !isSignal(value) ? value.bind(target.context) : value;
       },
     });
   }

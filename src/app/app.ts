@@ -646,6 +646,9 @@ export class App {
   protected readonly offerName = signal('');
   protected readonly offerSubject = signal('');
   protected readonly offerBody = signal('');
+  protected readonly selectedOfferIsActive = computed(() =>
+    this.offers().some((offer) => offer.id === this.editingOfferId() && offer.isActive),
+  );
   protected readonly prospectNameToken = '{{name}}';
   protected readonly offerSaving = signal(false);
   protected readonly togglingOfferId = signal<number | null>(null);
@@ -1205,7 +1208,7 @@ export class App {
     }
     if (page === 'dnd-emails') void this.loadDndEmails();
     if (page === 'settings') this.settingsTab.set('general');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (this.activePage() === 'offers') window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   private overviewDateKey(value: Date): string {
@@ -3475,16 +3478,45 @@ export class App {
     }
   }
 
-  protected openOfferComposer(): void {
-    const offer = this.offers()[0];
+  protected async openOfferComposer(): Promise<void> {
+    if (!this.offers().length) await this.loadOffers();
+    const offer = this.offers().find((item) => item.isActive) ?? this.offers()[0];
     this.editingOfferId.set(offer?.id ?? null);
-    this.offerName.set('Workspace email offer');
+    this.offerName.set(offer?.name ?? '');
     this.offerSubject.set(offer?.emailSubject ?? 'A smarter way to manage your energy costs');
     this.offerBody.set(
       offer?.emailBody ?? 'Hi {{name}},\n\nWe would love to help you explore your energy options.',
     );
     this.offersError.set('');
     this.offerComposerOpen.set(true);
+  }
+
+  protected beginNewOfferTemplate(): void {
+    if (this.offerSaving()) return;
+    this.editingOfferId.set(null);
+    this.offerName.set('');
+    this.offerSubject.set('');
+    this.offerBody.set('');
+    this.offersError.set('');
+  }
+
+  protected async selectOfferTemplate(value: string): Promise<void> {
+    const offer = this.offers().find((item) => item.id === Number(value));
+    if (!offer || this.offerSaving()) return;
+    this.editOffer(offer);
+    if (offer.isActive) return;
+    this.offerSaving.set(true);
+    try {
+      const active = await this.offersApi.setActive(offer.id, true);
+      this.offers.update((items) =>
+        items.map((item) => ({ ...item, isActive: item.id === active.id })),
+      );
+      this.showToast(`Using “${active.name}” for future emails`);
+    } catch {
+      this.offersError.set('This template could not be activated. Please try again.');
+    } finally {
+      this.offerSaving.set(false);
+    }
   }
 
   protected closeOfferComposer(): void {
@@ -3510,10 +3542,10 @@ export class App {
   }
 
   protected async createOffer(): Promise<void> {
-    const name = 'Workspace email offer';
+    const name = this.offerName().trim();
     const subject = this.offerSubject().trim();
-    const body = this.offerBody().trim();
-    if (!name || !subject || !body) {
+    const body = this.offerBody();
+    if (!name || !subject || !body.trim()) {
       this.offersError.set('Offer name, email subject, and email body are required.');
       return;
     }
@@ -3527,12 +3559,12 @@ export class App {
           : await this.offersApi.update(editingId, name, subject, body);
       this.offers.update((items) =>
         editingId === null
-          ? [offer, ...items]
+          ? [offer, ...items.map((item) => ({ ...item, isActive: false }))]
           : items.map((item) => (item.id === offer.id ? offer : item)),
       );
-      this.offerComposerOpen.set(false);
-      this.editingOfferId.set(null);
-      this.showToast('Email offer saved for all prospects');
+      this.editingOfferId.set(offer.id);
+      this.offerName.set(offer.name);
+      this.showToast(editingId === null ? 'Template created and selected' : 'Template changes saved');
     } catch {
       this.offersError.set('The offer could not be created. Please try again.');
     } finally {
@@ -3549,7 +3581,11 @@ export class App {
     this.togglingOfferId.set(offer.id);
     try {
       const updated = await this.offersApi.setActive(offer.id, !offer.isActive);
-      this.offers.update((items) => items.map((item) => (item.id === updated.id ? updated : item)));
+      this.offers.update((items) =>
+        items.map((item) =>
+          item.id === updated.id ? updated : updated.isActive ? { ...item, isActive: false } : item,
+        ),
+      );
       this.showToast(`${updated.name} is now ${updated.isActive ? 'active' : 'inactive'}`);
     } catch {
       this.showToast('Offer status could not be updated');

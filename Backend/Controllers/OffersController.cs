@@ -29,7 +29,7 @@ public sealed class OffersController(OffersRepository repository) : ControllerBa
     }
 
     [HttpPatch("{id:long}/status")]
-    [Authorize(Policy = "offers.activate")]
+    [Authorize(Policy = "prospects.update")]
     public async Task<ActionResult<OfferResponse>> SetActive(long id, UpdateOfferStatusRequest request, CancellationToken token)
     {
         if (id < 1) return BadRequest(new { message = "A valid offer ID is required." });
