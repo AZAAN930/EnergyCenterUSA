@@ -2473,6 +2473,9 @@
               <header class="company-inbox-toolbar">
                 <div><span class="eyebrow">Mailbox</span><h1>Inbox</h1></div>
                 <div class="company-inbox-actions">
+                  @if (inboxLoading()) {
+                    <span class="inbox-sync-indicator" role="status" aria-live="polite"><span class="inbox-spinner" aria-hidden="true"></span>Loading messages</span>
+                  }
                   <select [ngModel]="selectedInboxMailboxId()" (ngModelChange)="selectInboxMailbox($event)" aria-label="Mailbox">
                     @for (mailbox of mailboxes(); track mailbox.id) { <option [value]="mailbox.id">{{ mailbox.emailAddress }}</option> }
                   </select>
@@ -2487,7 +2490,13 @@
                 <div class="company-inbox-layout">
                   <aside class="inbox-message-list" aria-label="Messages">
                     <div class="inbox-list-heading"><strong>Inbox</strong><span>{{ unreadInboxCount() }} unread · {{ inboxMessages().length }} messages</span></div>
-                    @if (inboxLoading()) { <div class="inbox-list-state">Loading messages...</div> }
+                    @if (inboxLoading()) {
+                      <div class="inbox-loading-state" role="status" aria-live="polite">
+                        <span class="inbox-spinner inbox-spinner-large" aria-hidden="true"></span>
+                        <strong>Loading your inbox</strong>
+                        <small>Retrieving the latest messages securely…</small>
+                      </div>
+                    }
                     @for (message of inboxMessages(); track message.id) {
                       <button type="button" class="inbox-message-row" [class.unread]="!message.isRead" [class.active]="selectedInboxMessage()?.id === message.id" (click)="openInboxMessage(message)">
                         <span class="inbox-sender">{{ message.from }}</span><strong>{{ message.subject }}</strong><small>{{ message.preview }}</small><time>{{ formatDateTime(message.receivedAt) }}</time>
