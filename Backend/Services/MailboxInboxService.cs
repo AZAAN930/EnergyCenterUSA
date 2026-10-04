@@ -33,7 +33,11 @@ public sealed class MailboxInboxService
         var message=new MimeMessage();message.From.Add(new MailboxAddress(settings.SenderName,settings.EmailAddress));
         foreach(var address in request.To)message.To.Add(MailboxAddress.Parse(address));
         foreach(var address in request.Cc??[])message.Cc.Add(MailboxAddress.Parse(address));
-        message.Subject=request.Subject.Trim();message.Body=new TextPart("plain"){Text=request.Body};
+        message.Subject=request.Subject.Trim();
+        var plain=new TextPart("plain"){Text=request.Body};
+        message.Body=string.IsNullOrWhiteSpace(request.HtmlBody)
+            ? plain
+            : new MultipartAlternative { plain, new TextPart("html") { Text=request.HtmlBody } };
         if(request.ReplyToMessageId is uint replyId)
         {
             using var imap=await ConnectImap(settings,token);await imap.Inbox.OpenAsync(FolderAccess.ReadOnly,token);

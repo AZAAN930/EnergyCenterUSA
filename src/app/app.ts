@@ -882,6 +882,9 @@ export class App {
     this.leadPulse.prospectCreated$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => this.handleProspectCreated(event));
+    this.leadPulse.prospectUpdated$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((event) => this.handleProspectUpdated(event));
     this.leadPulse.liveFeedChanged$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       if (this.hasModule('Live Feed')) void this.loadLiveFeed();
     });
@@ -3259,6 +3262,16 @@ export class App {
     }
   }
 
+  private handleProspectUpdated(event: LeadPulseEvent<ApiProspect>): void {
+    const updated = this.mapProspect(event.record);
+    this.prospectRows.update((rows) =>
+      rows.map((row) => (row.id === event.recordId ? updated : row)),
+    );
+    this.selectedLead.update((lead) => (lead?.id === event.recordId ? updated : lead));
+    this.clearOverviewCache();
+    if (this.activePage() === 'overview') void this.loadOverview(true);
+  }
+
   protected setProspectPageSize(pageSize: number): void {
     if (!this.prospectPageSizeOptions.includes(pageSize as 20 | 50 | 100)) return;
     this.prospectPageSize.set(pageSize);
@@ -3818,16 +3831,28 @@ export class App {
     this.resetEmailDraft(lead);
   }
 
-  protected async sendProspectToWebhook(prospect: ProspectRow): Promise<void> {
+  protected async sendProspect(prospect: ProspectRow): Promise<void> {
     if (prospect.status !== 'Queued' || this.sendingProspectId() !== null) return;
-    const offer = this.offers()[0];
-    this.selectedLead.set({
-      ...prospect,
-      emailSubject: prospect.emailSubject || offer?.emailSubject || '',
-      emailPreview: prospect.emailPreview || offer?.emailBody || '',
-    });
-    this.emailEditMode.set(false);
-    this.resetEmailDraft(this.selectedLead()!);
+    if (!prospect.email) {
+      this.showToast('This prospect does not have an email address');
+      return;
+    }
+    this.sendingProspectId.set(prospect.id);
+    try {
+      const updated = await this.prospectsApi.sendEmail(prospect.id);
+      this.handleProspectUpdated({
+        eventId: `local:${updated.id}:${updated.updatedAt}`,
+        eventType: 'ProspectUpdated',
+        occurredAt: updated.updatedAt,
+        recordId: updated.id,
+        record: updated,
+      });
+      this.showToast(`Email sent to ${prospect.email}`);
+    } catch (error) {
+      this.showToast(error instanceof Error ? error.message : 'The email could not be sent');
+    } finally {
+      this.sendingProspectId.set(null);
+    }
   }
 
   protected startEmailEdit(): void {
@@ -3872,37 +3897,8 @@ export class App {
   protected async sendProspectEmail(): Promise<void> {
     const lead = this.selectedLead();
     if (!lead || this.activePage() !== 'prospects' || this.sendingProspectId() !== null) return;
-    if (!lead.email || !lead.emailSubject || !lead.emailPreview) {
-      this.showToast('Recipient, subject, and email body are required');
-      return;
-    }
-    this.sendingProspectId.set(lead.id);
-    try {
-      const subject = lead.emailSubject.replaceAll('{{name}}', lead.name);
-      const body = lead.emailPreview.replaceAll('{{name}}', lead.name);
-      await this.prospectsApi.updateEmailContent(lead.id, subject, body);
-      await this.backgroundServicesApi.dispatchSendEmail({
-        id: lead.id,
-        displayId: lead.displayId,
-        name: lead.name,
-        email: lead.email,
-        phone: lead.phone,
-        emailSubject: subject,
-        emailBody: body,
-      });
-      const updated = await this.prospectsApi.updateStatus(lead.id, 'Email Sent');
-      this.clearOverviewCache();
-      if (this.activePage() === 'overview') void this.loadOverview(true);
-      this.prospectRows.update((rows) =>
-        rows.map((row) => (row.id === lead.id ? this.mapProspect(updated) : row)),
-      );
-      this.closeEmailDetails();
-      this.showToast(`Email sent to ${lead.email}`);
-    } catch (error) {
-      this.showToast(error instanceof Error ? error.message : 'The email could not be sent');
-    } finally {
-      this.sendingProspectId.set(null);
-    }
+    await this.sendProspect(lead as ProspectRow);
+    if (this.selectedLead()?.status === 'Email Sent') this.closeEmailDetails();
   }
 
   protected closeEmailDetails(): void {

@@ -174,6 +174,14 @@ export class ProspectsService {
     );
   }
 
+  sendEmail(id: number): Promise<ApiProspect> {
+    return firstValueFrom(
+      this.http.post<ApiProspect>(`${this.apiUrl}/${id}/send-email`, null, {
+        headers: this.headers(),
+      }),
+    );
+  }
+
   private headers(): Record<string, string> {
     const token = this.auth.accessToken;
     if (!token) throw new Error('Your session has expired. Please sign in again.');

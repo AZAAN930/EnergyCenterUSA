@@ -169,6 +169,20 @@ public sealed class ConnectedMailboxRepository(
             smtpUsername, smtpPassword);
     }
 
+    public async Task<MailboxConnectionSettings?> GetDefaultConnectionSettingsAsync(
+        CancellationToken cancellationToken)
+    {
+        const string sql = "SELECT TOP (1) id FROM app_config.mailpool_mailboxes WHERE company_id=@companyId AND status='connected' ORDER BY created_at,id;";
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand(sql, connection);
+        AddCompany(command);
+        var id = await command.ExecuteScalarAsync(cancellationToken);
+        return id is Guid mailboxId
+            ? await GetConnectionSettingsAsync(mailboxId, cancellationToken)
+            : null;
+    }
+
     private void AddCompany(SqlCommand command) => command.Parameters.AddWithValue(
         "@companyId", tenantAccessor.RequireCurrent().CompanyId);
 

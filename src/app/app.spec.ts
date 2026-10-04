@@ -78,6 +78,12 @@ const prospectsMock = {
     categories: [],
     cities: [],
   }),
+  sendEmail: async (id: number) => ({
+    ...(await prospectsMock.getPage()).items[0],
+    id,
+    status: 'Email Sent' as const,
+    updatedAt: '2026-08-15T17:00:00Z',
+  }),
 };
 
 const liveFeedMock = {
@@ -194,11 +200,13 @@ const tenantContextMock = {
 };
 
 const prospectCreatedSubject = new Subject<LeadPulseEvent<ApiProspect>>();
+const prospectUpdatedSubject = new Subject<LeadPulseEvent<ApiProspect>>();
 const liveFeedChangedSubject = new Subject<LeadPulseEvent<never>>();
 const leadPulseConnectedSubject = new Subject<void>();
 const leadSearchJobProgressSubject = new Subject<LeadSearchJobProgressEvent>();
 const leadPulseMock = {
   prospectCreated$: prospectCreatedSubject.asObservable(),
+  prospectUpdated$: prospectUpdatedSubject.asObservable(),
   liveFeedChanged$: liveFeedChangedSubject.asObservable(),
   connected$: leadPulseConnectedSubject.asObservable(),
   jobProgress$: leadSearchJobProgressSubject.asObservable(),

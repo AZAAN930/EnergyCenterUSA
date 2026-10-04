@@ -417,6 +417,20 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
         }
     }
 
+    public async Task<ProspectResponse?> PrepareEmailAsync(long id,string subject,string body,Guid trackingToken,CancellationToken token)
+    {
+        var tenant=tenantAccessor.RequireCurrent(); var sql=$"""UPDATE lead_management.prospects SET email_subject=@subject,email_body=@body,email_tracking_token=@trackingToken,updated_at=SYSUTCDATETIME() WHERE company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND id=@id AND status='Queued'; SELECT {Columns} FROM lead_management.prospects WHERE company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND id=@id;""";
+        await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(sql,c); AddTenant(cmd,tenant); Add(cmd,"@id",id); Add(cmd,"@subject",subject); Add(cmd,"@body",body); Add(cmd,"@trackingToken",trackingToken); await using var r=await cmd.ExecuteReaderAsync(token);
+        return await r.ReadAsync(token)?Read(r):null;
+    }
+
+    public async Task<ProspectResponse?> MarkOpenedAsync(Guid trackingToken,CancellationToken token)
+    {
+        var sql=$"""EXEC sys.sp_set_session_context @key=N'app.actor', @value=N'Email tracking'; UPDATE lead_management.prospects SET status='Email Opened',opened_at=COALESCE(opened_at,SYSUTCDATETIME()),updated_at=SYSUTCDATETIME() WHERE email_tracking_token=@trackingToken AND status='Email Sent'; SELECT {Columns} FROM lead_management.prospects WHERE email_tracking_token=@trackingToken;""";
+        await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(sql,c); Add(cmd,"@trackingToken",trackingToken); await using var r=await cmd.ExecuteReaderAsync(token);
+        return await r.ReadAsync(token)?Read(r):null;
+    }
+
     public async Task<(IReadOnlyList<ProspectResponse> Items,long TotalCount)> GetPageAsync(int page,int pageSize,string? status,string? type,string searchField,string? search,DateOnly? createdFrom,DateOnly? createdTo,DateOnly? updatedFrom,DateOnly? updatedTo,Guid? ownerUserId,CancellationToken token)
     {
         const string sql="""

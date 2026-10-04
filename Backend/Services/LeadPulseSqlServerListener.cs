@@ -106,16 +106,18 @@ public sealed class LeadPulseSqlServerListener(
         CancellationToken token)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
-        if (eventType == "ProspectCreated")
+        if (eventType is "ProspectCreated" or "ProspectUpdated")
         {
             var repository = scope.ServiceProvider.GetRequiredService<ProspectsRepository>();
             var record = await repository.GetByIdAsync(companyId, null, recordId, token)
                 ?? throw new InvalidOperationException(
                     $"Prospect {recordId} for real-time event {eventId} was not found.");
-            await hub.Clients
-                .Groups(LeadPulseHub.ProspectsGroup(companyId),LeadPulseHub.UserGroup(companyId,ownerUserId))
-                .ProspectCreated(
-                    new($"sql:{eventId}", eventType, DateTimeOffset.UtcNow, recordId, record, record.SourceJobId));
+            var client = hub.Clients.Groups(
+                LeadPulseHub.ProspectsGroup(companyId), LeadPulseHub.UserGroup(companyId,ownerUserId));
+            var prospectMessage = new LeadPulseEvent<ProspectResponse>(
+                $"sql:{eventId}", eventType, DateTimeOffset.UtcNow, recordId, record, record.SourceJobId);
+            if (eventType == "ProspectCreated") await client.ProspectCreated(prospectMessage);
+            else await client.ProspectUpdated(prospectMessage);
             return;
         }
 

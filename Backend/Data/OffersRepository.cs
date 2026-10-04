@@ -20,6 +20,16 @@ public sealed class OffersRepository(SqlConnectionFactory factory, ITenantContex
         return offers;
     }
 
+    public async Task<OfferResponse?> GetCurrentAsync(CancellationToken token)
+    {
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(token);
+        await using var command = new SqlCommand($"SELECT TOP (1) {Columns} FROM lead_management.offers WHERE company_id=@companyId AND is_active=1 AND approval_status='Approved' ORDER BY updated_at DESC,id DESC", connection);
+        AddTenant(command);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        return await reader.ReadAsync(token) ? Read(reader) : null;
+    }
+
     public async Task<OfferResponse> CreateAsync(CreateOfferRequest request, string actor, CancellationToken token)
     {
         const string sql = """

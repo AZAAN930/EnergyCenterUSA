@@ -48,6 +48,7 @@ export type LeadPulseConnectionState =
 export class LeadPulseService {
   private readonly hubUrl = `${API_BASE_URL.replace(/\/api$/, '')}/hubs/leads`;
   private readonly prospectCreatedSubject = new Subject<LeadPulseEvent<ApiProspect>>();
+  private readonly prospectUpdatedSubject = new Subject<LeadPulseEvent<ApiProspect>>();
   private readonly liveFeedChangedSubject = new Subject<LeadPulseEvent<ApiLiveFeedRecord>>();
   private readonly connectedSubject = new Subject<void>();
   private readonly jobProgressSubject = new Subject<LeadSearchJobProgressEvent>();
@@ -62,6 +63,7 @@ export class LeadPulseService {
 
   readonly connectionState = signal<LeadPulseConnectionState>('disconnected');
   readonly prospectCreated$ = this.prospectCreatedSubject.asObservable();
+  readonly prospectUpdated$ = this.prospectUpdatedSubject.asObservable();
   readonly liveFeedChanged$ = this.liveFeedChangedSubject.asObservable();
   readonly connected$ = this.connectedSubject.asObservable();
   readonly jobProgress$ = this.jobProgressSubject.asObservable();
@@ -107,6 +109,10 @@ export class LeadPulseService {
     connection.on('ProspectCreated', (message: LeadPulseEvent<ApiProspect>) => {
       if (!this.acceptProspectEvent(message)) return;
       this.runInAngular(() => this.prospectCreatedSubject.next(message));
+    });
+    connection.on('ProspectUpdated', (message: LeadPulseEvent<ApiProspect>) => {
+      if (!this.acceptEvent(message.eventId)) return;
+      this.runInAngular(() => this.prospectUpdatedSubject.next(message));
     });
     connection.on('LiveFeedRecordCreated', (message: LeadPulseEvent<ApiLiveFeedRecord>) => {
       if (!this.acceptEvent(message.eventId)) return;
