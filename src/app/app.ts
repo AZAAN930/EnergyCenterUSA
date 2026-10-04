@@ -221,6 +221,72 @@ export class App {
   protected readonly overviewOpened = signal(0);
   protected readonly overviewLoading = signal(false);
   protected readonly overviewError = signal('');
+
+  protected readonly overviewActivity = computed(() => {
+    const period = this.overviewPeriod();
+
+    const points = Array.from({ length: period }, (_, index) => {
+      const date = new Date();
+      date.setHours(0, 0, 0, 0);
+      date.setDate(date.getDate() - (period - 1 - index));
+
+      return {
+        date,
+        key: this.overviewDateKey(date),
+        label: date.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+        }),
+        prospects: 0,
+      };
+    });
+
+    const pointMap = new Map(points.map((point) => [point.key, point]));
+
+    for (const prospect of this.overviewProspects()) {
+      const created = new Date(prospect.createdAt);
+
+      if (Number.isNaN(created.getTime())) continue;
+
+      const point = pointMap.get(this.overviewDateKey(created));
+
+      if (point) {
+        point.prospects += 1;
+      }
+    }
+
+    return points;
+  });
+
+  protected readonly overviewActivityMax = computed(() => {
+    const max = Math.max(
+      1,
+      ...this.overviewActivity().map((point) => point.prospects),
+    );
+
+    return Math.max(5, Math.ceil(max / 5) * 5);
+  });
+
+  protected readonly overviewActivityPolyline = computed(() => {
+    const points = this.overviewActivity();
+    const max = this.overviewActivityMax();
+
+    if (!points.length) return '';
+
+    return points
+      .map((point, index) => {
+        const x =
+          points.length === 1
+            ? 0
+            : (index / (points.length - 1)) * 100;
+
+        const y = 100 - (point.prospects / max) * 88;
+
+        return `${x},${y}`;
+      })
+      .join(' ');
+  });
+
   private overviewLoadSequence = 0;
   protected readonly sidebarCollapsed = signal(false);
   protected readonly mobileMenuOpen = signal(false);
@@ -985,6 +1051,14 @@ export class App {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  private overviewDateKey(value: Date): string {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    const day = String(value.getDate()).padStart(2, '0');
+
+    return `${year}-${month}-${day}`;
+  }
+
   protected setOverviewPeriod(period: 7 | 30 | 90): void {
     if (this.overviewPeriod() === period) return;
     this.overviewPeriod.set(period);
@@ -1010,7 +1084,7 @@ export class App {
     const ownerUserId = this.selectedOwnerUserId() || undefined;
     try {
       const [recent, queued, sent, opened] = await Promise.all([
-        this.prospectsApi.getPage(1, 100, { createdFrom, ownerUserId }),
+        this.prospectsApi.getPage(1, 1000, { createdFrom, ownerUserId }),
         this.prospectsApi.getPage(1, 1, { searchField: 'status', search: 'Queued', ownerUserId }),
         this.prospectsApi.getPage(1, 1, {
           searchField: 'status',

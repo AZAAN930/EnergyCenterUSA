@@ -124,8 +124,8 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
         CancellationToken cancellationToken = default)
     {
         if (page < 1) return BadRequest(new { message = "Page must be at least 1." });
-        if (pageSize is < 1 or > 100)
-            return BadRequest(new { message = "Page size must be between 1 and 100." });
+        if (pageSize is < 1 or > 1000)
+            return BadRequest(new { message = "Page size must be between 1 and 1000." });
         if (createdFrom > createdTo)
             return BadRequest(new { message = "Created date From cannot be after To." });
         if (updatedFrom > updatedTo)

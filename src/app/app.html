@@ -556,60 +556,123 @@
               </div>
 
               <div class="overview-grid">
-                <article class="pipeline-panel">
-                  <header>
+                <!-- Prospecting Activity -->
+                <article class="activity-panel">
+                  <header class="activity-panel-header">
                     <div>
-                      <h2>Prospect lifecycle</h2>
-                      <p>Current distribution across the outreach journey.</p>
+                      <h2>Prospecting Activity</h2>
+                      <p>New prospects, emails sent, and opens over time.</p>
                     </div>
-                    <span>{{ overviewQueued() + overviewSent() + overviewOpened() }} total</span>
+
+                    <span class="activity-period">
+                      Last {{ overviewPeriod() }} days
+                    </span>
                   </header>
 
                   @if (overviewLoading()) {
-                    <div class="overview-skeleton" aria-label="Loading pipeline"></div>
+                    <div class="overview-skeleton activity-skeleton"></div>
                   } @else {
-                    <div
-                      class="pipeline-visual"
-                      aria-label="Prospect lifecycle from queued to email opened"
-                    >
-                      <div class="pipeline-track">
-                        <span class="queued" [style.flex-grow]="overviewQueued() || 0.15"></span>
-                        <span class="sent" [style.flex-grow]="overviewSent() || 0.15"></span>
-                        <span class="opened" [style.flex-grow]="overviewOpened() || 0.15"></span>
+                    <div class="activity-chart">
+
+                      <div class="activity-y-axis">
+                        <span>{{ overviewActivityMax() }}</span>
+                        <span>{{ overviewActivityMax() * 0.75 | number:'1.0-0' }}</span>
+                        <span>{{ overviewActivityMax() * 0.5 | number:'1.0-0' }}</span>
+                        <span>{{ overviewActivityMax() * 0.25 | number:'1.0-0' }}</span>
+                        <span>0</span>
                       </div>
-                      <div class="pipeline-stages">
-                        <button type="button" (click)="openOverviewDetail('prospects')">
-                          <i class="queued"></i><span>Queued</span
-                          ><strong>{{ overviewQueued() }}</strong>
-                        </button>
-                        <svg viewBox="0 0 36 16" aria-hidden="true">
-                          <path d="M1 8h32m-6-6 6 6-6 6" />
+
+                      <div class="activity-plot">
+
+                        <div class="activity-grid">
+                          <span></span>
+                          <span></span>
+                          <span></span>
+                          <span></span>
+                          <span></span>
+                        </div>
+
+                        <svg
+                          class="activity-svg"
+                          viewBox="0 0 100 100"
+                          preserveAspectRatio="none"
+                          aria-label="New prospects over time"
+                        >
+                          <defs>
+                            <linearGradient
+                              id="overviewProspectArea"
+                              x1="0"
+                              y1="0"
+                              x2="0"
+                              y2="1"
+                            >
+                              <stop
+                                offset="0%"
+                                stop-color="#168b46"
+                                stop-opacity=".20"
+                              />
+                              <stop
+                                offset="100%"
+                                stop-color="#168b46"
+                                stop-opacity="0"
+                              />
+                            </linearGradient>
+                          </defs>
+
+                          <polygon
+                            class="activity-area activity-area--prospects"
+                            [attr.points]="
+                              '0,100 ' +
+                              overviewActivityPolyline() +
+                              ' 100,100'
+                            "
+                          />
+
+                          <polyline
+                            class="activity-line activity-line--prospects"
+                            [attr.points]="overviewActivityPolyline()"
+                          />
                         </svg>
-                        <button type="button" (click)="openOverviewDetail('prospects')">
-                          <i class="sent"></i><span>Email sent</span
-                          ><strong>{{ overviewSent() }}</strong>
-                        </button>
-                        <svg viewBox="0 0 36 16" aria-hidden="true">
-                          <path d="M1 8h32m-6-6 6 6-6 6" />
-                        </svg>
-                        <button type="button" (click)="openOverviewDetail('prospects')">
-                          <i class="opened"></i><span>Email opened</span
-                          ><strong>{{ overviewOpened() }}</strong>
-                        </button>
+
+                        <div class="activity-x-axis">
+                          @for (
+                            point of overviewActivity();
+                            track point.key;
+                            let i = $index
+                          ) {
+                            @if (
+                              overviewPeriod() === 7 ||
+                              i === 0 ||
+                              i === overviewActivity().length - 1 ||
+                              i % (overviewPeriod() === 30 ? 4 : 12) === 0
+                            ) {
+                              <span>{{ point.label }}</span>
+                            } @else {
+                              <span class="activity-date-hidden"></span>
+                            }
+                          }
+                        </div>
+
                       </div>
                     </div>
-                  }
 
-                  <footer class="pipeline-insight">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18" /></svg>
-                    <p>
-                      <strong>{{ overviewQueued() }} prospects are ready for outreach.</strong>
-                      Moving this queue is the clearest next action.
-                    </p>
-                    <button type="button" (click)="openOverviewDetail('prospects')">
-                      Open prospects
-                    </button>
-                  </footer>
+                    <footer class="activity-legend">
+                      <span>
+                        <i class="prospects"></i>
+                        New Prospects
+                      </span>
+
+                      <span class="activity-legend--pending">
+                        <i class="sent"></i>
+                        Emails Sent
+                      </span>
+
+                      <span class="activity-legend--pending">
+                        <i class="opened"></i>
+                        Email Opens
+                      </span>
+                    </footer>
+                  }
                 </article>
 
                 <aside class="overview-pulse" [class.single]="!hasModule('Prospect Finder')">
