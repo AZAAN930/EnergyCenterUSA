@@ -17,10 +17,13 @@ import {
   viewChild,
 } from '@angular/core';
 import * as Leaflet from 'leaflet';
-import 'leaflet.markercluster';
 import type { ProspectMapPoint } from '../../prospects.service';
 
 import { TabComponentBase } from '../tab-component-base';
+
+const leafletRuntime = { ...Leaflet } as typeof Leaflet;
+(globalThis as typeof globalThis & { L: typeof Leaflet }).L = leafletRuntime;
+const markerClusterReady = import('leaflet.markercluster');
 
 @Component({
   selector: 'app-overview-tab',
@@ -55,11 +58,11 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly mapElement = viewChild.required<ElementRef<HTMLElement>>('locationMap');
   private readonly expandedMapElement = viewChild<ElementRef<HTMLElement>>('expandedLocationMap');
-  private readonly leaflet = Leaflet;
+  private readonly leaflet = leafletRuntime;
   private map?: Leaflet.Map;
-  private clusters?: Leaflet.MarkerClusterGroup;
+  private clusters?: Leaflet.LayerGroup;
   private expandedMap?: Leaflet.Map;
-  private expandedClusters?: Leaflet.MarkerClusterGroup;
+  private expandedClusters?: Leaflet.LayerGroup;
   private initialBoundsFitted = false;
   private layoutFrame?: number;
 
@@ -95,7 +98,10 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
     return 'center';
   }
 
-  ngAfterViewInit(): void {
+  async ngAfterViewInit(): Promise<void> {
+    await markerClusterReady;
+    if (this.destroyRef.destroyed) return;
+
     const continentalUsBounds = this.continentalUsBounds();
 
     effect(() => {
@@ -136,8 +142,8 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
     if (this.map || element.clientWidth <= 0 || element.clientHeight <= 0) return;
 
     this.map = this.createMap(element);
-    this.clusters = this.createClusters(this.map);
     this.addMapBase(this.map);
+    this.clusters = this.createClusters(this.map);
     this.map.fitBounds(bounds, { padding: [22, 22], animate: false });
     this.initialBoundsFitted = true;
     this.renderPoints(this.overviewMapPoints());
@@ -172,8 +178,8 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
     if (!element || this.expandedMap) return;
 
     this.expandedMap = this.createMap(element);
-    this.expandedClusters = this.createClusters(this.expandedMap);
     this.addMapBase(this.expandedMap);
+    this.expandedClusters = this.createClusters(this.expandedMap);
     this.expandedMap.fitBounds(this.continentalUsBounds(), { padding: [34, 34], animate: false });
     this.renderPoints(this.overviewMapPoints(), this.expandedMap, this.expandedClusters);
   }
@@ -208,8 +214,10 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
     }).addTo(map);
   }
 
-  private createClusters(map: Leaflet.Map): Leaflet.MarkerClusterGroup {
+  private createClusters(map: Leaflet.Map): Leaflet.LayerGroup {
     const L = this.leaflet;
+    if (typeof L.markerClusterGroup !== 'function') return L.layerGroup().addTo(map);
+
     return L.markerClusterGroup({
       showCoverageOnHover: false,
       maxClusterRadius: 58,
