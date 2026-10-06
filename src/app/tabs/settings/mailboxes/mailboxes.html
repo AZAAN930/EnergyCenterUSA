@@ -14,16 +14,16 @@
                         </div>
 
                         <form class="mailbox-form" (submit)="$event.preventDefault(); connectMailbox()">
-                          <fieldset>
-                            <legend><b>1</b><span>Account details<small>Shown to recipients and campaign operators.</small></span></legend>
+                          <section class="mailbox-form-section">
+                            <header class="mailbox-section-heading"><b>1</b><span><strong>Account details</strong><small>Shown to recipients and campaign operators.</small></span></header>
                             <div class="mailbox-grid two-columns">
                               <label><span>Email address</span><input type="email" required autocomplete="off" placeholder="sender@example.com" [ngModel]="mailboxEmail()" (ngModelChange)="mailboxEmail.set($event)" name="mailboxEmail" /></label>
                               <label><span>Sender name</span><input required autocomplete="name" placeholder="Sam Carter" [ngModel]="mailboxSenderName()" (ngModelChange)="mailboxSenderName.set($event)" name="mailboxSenderName" /></label>
                             </div>
-                          </fieldset>
+                          </section>
 
-                          <fieldset>
-                            <legend><b>2</b><span>IMAP settings<small>Used to read replies and keep conversations in sync.</small></span></legend>
+                          <section class="mailbox-form-section">
+                            <header class="mailbox-section-heading"><b>2</b><span><strong>IMAP settings</strong><small>Used to read replies and keep conversations in sync.</small></span></header>
                             <div class="mailbox-grid connection-grid">
                               <label><span>IMAP host</span><input required autocomplete="off" placeholder="imap.example.com" [ngModel]="mailboxImapHost()" (ngModelChange)="mailboxImapHost.set($event)" name="imapHost" /></label>
                               <label><span>Port</span><input type="number" required min="1" max="65535" [ngModel]="mailboxImapPort()" (ngModelChange)="mailboxImapPort.set(+$event)" name="imapPort" /></label>
@@ -31,10 +31,10 @@
                               <label><span>IMAP username</span><input required autocomplete="off" [ngModel]="mailboxImapUsername()" (ngModelChange)="mailboxImapUsername.set($event)" name="imapUsername" /></label>
                               <label><span>IMAP password or app password</span><input type="password" required autocomplete="new-password" [ngModel]="mailboxImapPassword()" (ngModelChange)="mailboxImapPassword.set($event)" name="imapPassword" /></label>
                             </div>
-                          </fieldset>
+                          </section>
 
-                          <fieldset>
-                            <legend><b>3</b><span>SMTP settings<small>Used to send campaign messages.</small></span></legend>
+                          <section class="mailbox-form-section">
+                            <header class="mailbox-section-heading"><b>3</b><span><strong>SMTP settings</strong><small>Used to send campaign messages.</small></span></header>
                             <div class="mailbox-grid connection-grid">
                               <label><span>SMTP host</span><input required autocomplete="off" placeholder="smtp.example.com" [ngModel]="mailboxSmtpHost()" (ngModelChange)="mailboxSmtpHost.set($event)" name="smtpHost" /></label>
                               <label><span>Port</span><input type="number" required min="1" max="65535" [ngModel]="mailboxSmtpPort()" (ngModelChange)="mailboxSmtpPort.set(+$event)" name="smtpPort" /></label>
@@ -47,7 +47,7 @@
                                 <label><span>SMTP password</span><input type="password" required autocomplete="new-password" [ngModel]="mailboxSmtpPassword()" (ngModelChange)="mailboxSmtpPassword.set($event)" name="smtpPassword" /></label>
                               </div>
                             }
-                          </fieldset>
+                          </section>
 
                           @if (mailboxError()) {
                             <div class="mailbox-error" role="alert">
