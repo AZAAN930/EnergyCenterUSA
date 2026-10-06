@@ -7253,7 +7253,7 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   background: var(--surface-soft);
 }
 
-.mailbox-form fieldset {
+.mailbox-form-section {
   display: grid;
   gap: 18px;
   margin: 0;
@@ -7264,16 +7264,18 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   box-shadow: 0 1px 2px color-mix(in srgb, #000 6%, transparent);
 }
 
-.mailbox-form legend {
+.mailbox-section-heading {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: auto;
-  padding: 0 8px 0 0;
+  width: 100%;
+  min-height: 25px;
+  margin: 0;
+  padding: 0;
   color: var(--text);
 }
 
-.mailbox-form legend b {
+.mailbox-section-heading b {
   display: grid;
   width: 25px;
   height: 25px;
@@ -7285,14 +7287,17 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   font-size: 10px;
 }
 
-.mailbox-form legend span {
+.mailbox-section-heading span {
   display: grid;
   gap: 2px;
   font-size: 11px;
-  font-weight: 700;
 }
 
-.mailbox-form legend small,
+.mailbox-section-heading strong {
+  line-height: 1.2;
+}
+
+.mailbox-section-heading small,
 .mailbox-checkbox small {
   color: var(--text-soft);
   font-size: 9px;
@@ -7312,7 +7317,7 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   grid-template-columns: minmax(180px, 1.5fr) 84px 130px minmax(170px, 1.4fr) minmax(190px, 1.6fr);
 }
 
-.mailbox-form fieldset:nth-of-type(3) .connection-grid {
+.mailbox-form-section:nth-of-type(3) .connection-grid {
   grid-template-columns: minmax(220px, 1fr) 100px 160px;
   max-width: 650px;
 }
@@ -8227,7 +8232,7 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
     grid-template-columns: 1fr 1fr;
   }
 
-  .mailbox-form fieldset:nth-of-type(3) .connection-grid {
+  .mailbox-form-section:nth-of-type(3) .connection-grid {
     grid-template-columns: 1fr 1fr;
     max-width: none;
   }
@@ -8293,7 +8298,7 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
     grid-template-columns: 1fr;
   }
 
-  .mailbox-form fieldset:nth-of-type(3) .connection-grid {
+  .mailbox-form-section:nth-of-type(3) .connection-grid {
     grid-template-columns: 1fr;
   }
 
@@ -8319,7 +8324,7 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
     padding: 12px;
   }
 
-  .mailbox-form fieldset {
+  .mailbox-form-section {
     padding: 15px;
   }
 
