@@ -10,9 +10,9 @@ IF COL_LENGTH('lead_management.campaign_messages', 'tracking_token') IS NULL
     ALTER TABLE lead_management.campaign_messages ADD tracking_token uniqueidentifier NULL;
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='UX_campaign_messages_tracking_token')
-    CREATE UNIQUE INDEX UX_campaign_messages_tracking_token
+    EXEC(N'CREATE UNIQUE INDEX UX_campaign_messages_tracking_token
         ON lead_management.campaign_messages(tracking_token)
-        WHERE tracking_token IS NOT NULL;
+        WHERE tracking_token IS NOT NULL;');
 
 IF OBJECT_ID('lead_management.campaign_tracking_events', 'U') IS NULL
 BEGIN
@@ -30,10 +30,10 @@ BEGIN
         CONSTRAINT PK_campaign_tracking_events PRIMARY KEY(id),
         CONSTRAINT CK_campaign_tracking_event_type CHECK(event_type IN ('open','click'))
     );
-    CREATE UNIQUE INDEX UX_campaign_tracking_event
+    EXEC(N'CREATE UNIQUE INDEX UX_campaign_tracking_event
         ON lead_management.campaign_tracking_events(message_id,event_type,target_url);
     CREATE INDEX IX_campaign_tracking_campaign
-        ON lead_management.campaign_tracking_events(company_id,campaign_id,event_type,occurred_at DESC);
+        ON lead_management.campaign_tracking_events(company_id,campaign_id,event_type,occurred_at DESC);');
 END;
 
 COMMIT TRANSACTION;
