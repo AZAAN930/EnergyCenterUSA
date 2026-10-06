@@ -27,6 +27,7 @@ var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "ECUSA.Api";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ECUSA.Frontend";
 
 builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
+builder.Services.AddSingleton<DatabaseMigrationRunner>();
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<ProspectsRepository>();
 builder.Services.AddScoped<CampaignsRepository>();
@@ -186,6 +187,10 @@ var mailboxCredentialProtector = app.Services.GetRequiredService<MailboxCredenti
 if (app.Environment.IsProduction() && !mailboxCredentialProtector.HasDedicatedKey)
     throw new InvalidOperationException(
         "MailboxEncryption:ActiveKeyId and its 256-bit key must be configured in production.");
+
+if (app.Environment.IsProduction())
+    await app.Services.GetRequiredService<DatabaseMigrationRunner>()
+        .ApplyCampaignMigrationsAsync(CancellationToken.None);
 
 app.UseForwardedHeaders();
 app.UseCors("Frontend");

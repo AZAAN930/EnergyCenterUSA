@@ -1,0 +1,58 @@
+using Microsoft.Data.SqlClient;
+
+namespace Backend.Data;
+
+public sealed class DatabaseMigrationRunner(
+    SqlConnectionFactory factory,
+    ILogger<DatabaseMigrationRunner> logger)
+{
+    private static readonly string[] CampaignMigrationFiles =
+    [
+        "023_campaign_automatic_stopping.sql",
+        "024_campaign_delivery_safety.sql",
+        "025_campaign_tracking.sql",
+    ];
+
+    public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        await using (var acquire = new SqlCommand("""
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock
+                @Resource = N'ECUSA.CampaignMigrations',
+                @LockMode = N'Exclusive',
+                @LockOwner = N'Session',
+                @LockTimeout = 60000;
+            SELECT @result;
+            """, connection))
+        {
+            var result = Convert.ToInt32(await acquire.ExecuteScalarAsync(cancellationToken));
+            if (result < 0)
+                throw new InvalidOperationException($"Could not acquire the campaign migration lock (SQL result {result}).");
+        }
+
+        try
+        {
+            foreach (var fileName in CampaignMigrationFiles)
+            {
+                var path = Path.Combine(AppContext.BaseDirectory, "Database", fileName);
+                if (!File.Exists(path))
+                    throw new InvalidOperationException($"Required database migration is missing from the deployment: {fileName}.");
+
+                var sql = await File.ReadAllTextAsync(path, cancellationToken);
+                await using var command = new SqlCommand(sql, connection);
+                await command.ExecuteNonQueryAsync(cancellationToken);
+                logger.LogInformation("Applied idempotent campaign database migration {Migration}.", fileName);
+            }
+        }
+        finally
+        {
+            await using var release = new SqlCommand(
+                "EXEC sys.sp_releaseapplock @Resource=N'ECUSA.CampaignMigrations', @LockOwner=N'Session';",
+                connection);
+            await release.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+    }
+}

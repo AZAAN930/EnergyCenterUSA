@@ -16,4 +16,10 @@
     <PackageReference Include="Scalar.AspNetCore" Version="2.16.19" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="Database\023_campaign_automatic_stopping.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Database\024_campaign_delivery_safety.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Database\025_campaign_tracking.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
