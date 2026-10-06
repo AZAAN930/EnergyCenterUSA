@@ -1,4 +1,5 @@
 using System.Net.Mail;
+using System.Security.Cryptography;
 using Backend.Contracts;
 using Backend.Data;
 using Backend.Security;
@@ -85,6 +86,8 @@ public sealed class CampaignsController(
         {
             return BadRequest(new { message = "The sending timezone is invalid." });
         }
+        var scheduleError = ValidateSchedule(request.SendingDays, request.SendingStartTime, request.SendingEndTime, request.DailySendLimit, request.MinSendIntervalSeconds);
+        if (scheduleError is not null) return BadRequest(new { message = scheduleError });
 
         var validation = NormalizeAudience(request.Audience);
         if (validation.Error is not null) return BadRequest(new { message = validation.Error });
@@ -189,6 +192,17 @@ public sealed class CampaignsController(
     public async Task<ActionResult<CampaignLaunchResponse>> Launch(
         long id, CancellationToken cancellationToken)
     {
+        try
+        {
+            var details = await campaigns.GetAsync(id, cancellationToken);
+            if (details is null) return NotFound(new { message = "The campaign draft was not found." });
+            if (await mailboxes.GetConnectionSettingsAsync(details.MailboxId, cancellationToken) is null)
+                return Conflict(new { message = "Reconnect the sending mailbox before launching." });
+        }
+        catch (CryptographicException)
+        {
+            return Conflict(new { message = "The sending mailbox credentials cannot be decrypted on this server. Reconnect the mailbox before launching." });
+        }
         var result = await campaigns.LaunchAsync(id, cancellationToken);
         if (result.Campaign is not null) return Ok(result.Campaign);
         return result.NotFound
@@ -209,6 +223,11 @@ public sealed class CampaignsController(
         if (string.IsNullOrWhiteSpace(request.SendingTimezone)
             || request.SendingTimezone.Trim().Length > 100)
             return "Choose a valid sending timezone.";
+        try { _ = TimeZoneInfo.FindSystemTimeZoneById(request.SendingTimezone.Trim()); }
+        catch (TimeZoneNotFoundException) { return "The sending timezone was not recognized."; }
+        catch (InvalidTimeZoneException) { return "The sending timezone is invalid."; }
+        var scheduleError = ValidateSchedule(request.SendingDays, request.SendingStartTime, request.SendingEndTime, request.DailySendLimit, request.MinSendIntervalSeconds);
+        if (scheduleError is not null) return scheduleError;
         if (request.Steps.Count is < 1 or > CampaignLimits.MaxSteps) return "Add between one and five emails.";
         if(request.Steps.Sum(step=>(long)step.HtmlBody.Length+step.PlainTextBody.Length)>CampaignLimits.MaxTotalSequenceCharacters)
             return "The complete email sequence is too large.";
@@ -223,6 +242,18 @@ public sealed class CampaignsController(
             if(step.HtmlBody.Length>CampaignLimits.MaxBodyCharacters||step.PlainTextBody.Length>CampaignLimits.MaxBodyCharacters)
                 return "Each email body must be 200,000 characters or fewer.";
         }
+        return null;
+    }
+
+    private static string? ValidateSchedule(byte days, string start, string end, int dailyLimit, int minIntervalSeconds)
+    {
+        if (days is < 1 or > 127) return "Choose at least one sending day.";
+        if (!TimeOnly.TryParseExact(start, "HH:mm", out var startTime)
+            || !TimeOnly.TryParseExact(end, "HH:mm", out var endTime)
+            || startTime >= endTime)
+            return "Choose a valid sending window with a start time before the end time.";
+        if (dailyLimit is < 1 or > 1000) return "Daily send limit must be between 1 and 1,000.";
+        if (minIntervalSeconds is < 0 or > 86400) return "Minimum send interval must be between 0 and 24 hours.";
         return null;
     }
 

@@ -1,15 +1,19 @@
 using Backend.Contracts;
 using Backend.Data;
+using Microsoft.AspNetCore.DataProtection;
+using System.Net;
 
 namespace Backend.Services;
 
 public sealed class CampaignEmailWorker(
     IServiceScopeFactory scopeFactory,
-    ILogger<CampaignEmailWorker> logger) : BackgroundService
+    ILogger<CampaignEmailWorker> logger,
+    IConfiguration configuration,
+    IDataProtectionProvider dataProtection) : BackgroundService
 {
     private static readonly TimeSpan PollInterval=TimeSpan.FromSeconds(5);
     private static readonly TimeSpan LeaseDuration=TimeSpan.FromMinutes(5);
-    private const int BatchSize=10;
+    private const int BatchSize=1;
     private DateTimeOffset nextRetentionRun=DateTimeOffset.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken token)
@@ -79,8 +83,12 @@ public sealed class CampaignEmailWorker(
             var subject=ProspectEmailTemplate.Merge(delivery.Subject,prospect,mailbox.SenderName).Trim();
             var plainText=ProspectEmailTemplate.Merge(delivery.PlainTextBody,prospect,mailbox.SenderName);
             var html=ProspectEmailTemplate.Merge(delivery.HtmlBody,prospect,mailbox.SenderName);
+            var unsubscribeUrl=BuildUnsubscribeUrl(delivery.CompanyId,delivery.Email,false);
+            var oneClickUrl=BuildUnsubscribeUrl(delivery.CompanyId,delivery.Email,true);
+            plainText=AppendUnsubscribeText(plainText,unsubscribeUrl);
+            html=AppendUnsubscribeHtml(html,unsubscribeUrl);
             var sender=scope.ServiceProvider.GetRequiredService<MailboxInboxService>();
-            var providerMessageId=await sender.SendAsync(mailbox,new SendMailboxMessageRequest([delivery.Email],null,subject,plainText,null,html),token);
+            var providerMessageId=await sender.SendAsync(mailbox,new SendMailboxMessageRequest([delivery.Email],null,subject,plainText,null,html,delivery.PreviousProviderMessageId,oneClickUrl),token);
             await repository.MarkSentAsync(claim,providerMessageId,token);
             logger.LogInformation("Campaign message {MessageId} sent for campaign {CampaignId} at step {StepPosition}.",claim.MessageId,delivery.CampaignId,delivery.Position);
         }
@@ -92,4 +100,20 @@ public sealed class CampaignEmailWorker(
             logger.LogWarning("Campaign message {MessageId} {Outcome} after attempt {AttemptCount}; error type {ErrorType}.",claim.MessageId,retry?"scheduled for retry":"failed",delivery.AttemptCount,exception.GetType().Name);
         }
     }
+
+    private string BuildUnsubscribeUrl(Guid companyId, string email, bool oneClick)
+    {
+        var portal=configuration[oneClick ? "Unsubscribe:ServiceBaseUrl" : "Unsubscribe:PublicBaseUrl"]?.TrimEnd('/')
+            ?? throw new InvalidOperationException("Unsubscribe:PublicBaseUrl is not configured.");
+        var tenantToken=dataProtection.CreateProtector("ECUSA.Unsubscribe.Company.v1").Protect(companyId.ToString("D"));
+        return oneClick
+            ? $"{portal}/api/unsubscribe/one-click?tenant={Uri.EscapeDataString(tenantToken)}&email={Uri.EscapeDataString(email)}"
+            : $"{portal}/?tenant={Uri.EscapeDataString(tenantToken)}&email={Uri.EscapeDataString(email)}";
+    }
+
+    private static string AppendUnsubscribeText(string body,string url) =>
+        $"{body.TrimEnd()}\n\n—\nUnsubscribe: {url}";
+
+    private static string AppendUnsubscribeHtml(string body,string url) =>
+        $"{body}<p style=\"margin-top:24px;font-size:12px;color:#66736b\"><a href=\"{WebUtility.HtmlEncode(url)}\">Unsubscribe</a></p>";
 }

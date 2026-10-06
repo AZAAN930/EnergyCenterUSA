@@ -13,6 +13,7 @@ namespace Backend.Services;
 public sealed class MailboxInboxService
 {
     private static readonly Regex MessageIdPattern=new(@"<[^<>\s]+@[^<>\s]+>",RegexOptions.Compiled,TimeSpan.FromSeconds(1));
+    private static readonly Regex EmailPattern=new(@"[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}",RegexOptions.Compiled|RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1));
 
     public async Task<IReadOnlyList<CampaignMailboxSignal>> GetCampaignSignalsAsync(MailboxConnectionSettings settings,uint afterUid,int limit,CancellationToken token)
     {
@@ -27,12 +28,23 @@ public sealed class MailboxInboxService
             var bounce=local is "mailer-daemon" or "postmaster"
                 || message.Subject?.Contains("undeliver",StringComparison.OrdinalIgnoreCase)==true
                 || message.Subject?.Contains("delivery status",StringComparison.OrdinalIgnoreCase)==true;
-            var failed=message.Headers["X-Failed-Recipients"]?.Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).FirstOrDefault()?.ToLowerInvariant();
+            var failed=ExtractFailedRecipient(message);
             var searchable=string.Join('\n',message.InReplyTo,string.Join(' ',message.References),message.Headers.ToString(),message.TextBody);
             var related=MessageIdPattern.Matches(searchable).Select(match=>match.Value).Where(id=>!string.Equals(id,message.MessageId,StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if(bounce||related.Length>0||!string.IsNullOrWhiteSpace(sender))signals.Add(new(uid.Id,sender,failed,related,message.Date,bounce));
         }
         return signals;
+    }
+
+    private static string? ExtractFailedRecipient(MimeMessage message)
+    {
+        foreach (var header in new[] { "X-Failed-Recipients", "Final-Recipient", "Original-Recipient" })
+        {
+            var value=message.Headers[header];
+            var match=EmailPattern.Match(value??string.Empty);
+            if (match.Success) return match.Value.ToLowerInvariant();
+        }
+        return null;
     }
 
     public async Task<IReadOnlyList<MailboxMessageSummaryResponse>> GetInboxAsync(MailboxConnectionSettings settings,int limit,CancellationToken token)
@@ -68,6 +80,16 @@ public sealed class MailboxInboxService
             using var imap=await ConnectImap(settings,token);await imap.Inbox.OpenAsync(FolderAccess.ReadOnly,token);
             var original=await imap.Inbox.GetMessageAsync(new UniqueId(replyId),token);
             if(!string.IsNullOrWhiteSpace(original.MessageId)){message.InReplyTo=original.MessageId;message.References.Add(original.MessageId);}
+        }
+        if (!string.IsNullOrWhiteSpace(request.InReplyToMessageId))
+        {
+            message.InReplyTo = request.InReplyToMessageId;
+            message.References.Add(request.InReplyToMessageId);
+        }
+        if (!string.IsNullOrWhiteSpace(request.ListUnsubscribeUrl))
+        {
+            message.Headers.Add("List-Unsubscribe", $"<{request.ListUnsubscribeUrl}>");
+            message.Headers.Add("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
         }
         using(var smtp=new SmtpClient()){await smtp.ConnectAsync(settings.SmtpHost,settings.SmtpPort,Security(settings.SmtpSecurity),token);await smtp.AuthenticateAsync(settings.SmtpUsername,settings.SmtpPassword,token);await smtp.SendAsync(message,token);await smtp.DisconnectAsync(true,token);}
         try{using var imap=await ConnectImap(settings,token);var sent=imap.GetFolder(SpecialFolder.Sent);if(sent is not null)await sent.AppendAsync(message,MessageFlags.Seen,token);}catch{ /* SMTP delivery succeeded; sent-folder sync is best effort. */ }

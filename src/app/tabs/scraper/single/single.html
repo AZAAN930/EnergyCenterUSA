@@ -3,7 +3,7 @@
                       [class.recents-collapsed]="leadChatRecentsCollapsed()"
                     >
                       <section
-                        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                        class="lead-finder-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
                         aria-label="Prospect Finder"
                       >
                         @if (leadChatRecoveryError()) {
@@ -44,29 +44,55 @@
                             <span>Loading conversation…</span>
                           </div>
                         } @else {
+                          <header class="lead-finder-heading">
+                            <div>
+                              <h1>Prospect Finder</h1>
+                              <p>Describe the businesses you want. ECUSA AI turns the brief into a qualified lead list.</p>
+                            </div>
+                            @if (leadChatHasConversation()) {
+                              <button type="button" class="lead-finder-heading__new" (click)="requestNewLeadSearch()">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                                New search
+                              </button>
+                            }
+                          </header>
+
                           @if (!leadChatHasConversation()) {
-                            <div
-                              class="grid min-h-0 flex-1 content-center justify-items-center overflow-y-auto px-[18px] pt-[34px] pb-[26px] text-center max-[700px]:px-0"
-                            >
-                              <span
-                                class="mb-[18px] grid h-[54px] w-[54px] place-items-center rounded-[15px] bg-[var(--green-soft)] text-[var(--green)] shadow-[0_10px_24px_rgba(22,139,70,.11)]"
-                                aria-hidden="true"
-                              >
-                                <svg class="h-[27px] w-[27px]" viewBox="0 0 24 24">
-                                  <path
-                                    d="M9 4h6M12 4V2M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3Z"
-                                  />
-                                  <path d="M8 12h.01M16 12h.01M9 16h6M4 13H2M22 13h-2" />
-                                </svg>
-                              </span>
-                              <p
-                                class="m-0 max-w-[570px] text-[14px] leading-[1.65] text-[var(--text-soft)]"
-                              >
-                                Include a location, business category, target count, or exclusions
-                                to begin.
-                              </p>
+                            <div class="lead-finder-welcome">
+                              <div class="lead-finder-welcome__intro">
+                                <span class="lead-finder-welcome__mark" aria-hidden="true">
+                                  <svg viewBox="0 0 24 24">
+                                    <path
+                                      d="M9 4h6M12 4V2M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3Z"
+                                    />
+                                    <path d="M8 12h.01M16 12h.01M9 16h6M4 13H2M22 13h-2" />
+                                  </svg>
+                                </span>
+                                <div>
+                                  <h2>Build a focused prospect list.</h2>
+                                  <p>Start naturally. Add a location, business category, target count, or exclusions whenever they matter.</p>
+                                </div>
+                              </div>
+                              <div class="lead-finder-welcome__guide" aria-label="What to include in a search">
+                                <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.1 7-12a7 7 0 1 0-14 0c0 6.9 7 12 7 12Z" /><circle cx="12" cy="9" r="2" /></svg>Location</span>
+                                <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 20V8l6-4 6 4v12M9 11h1m4 0h1m-6 4h1m4 0h1" /></svg>Business type</span>
+                                <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10M7 20h10M8 4v16m8-16v16M4 8h16M4 16h16" /></svg>Target count</span>
+                                <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19" /></svg>Exclusions</span>
+                              </div>
                             </div>
                           } @else {
+                            @if (leadChatStructuredRequest(); as request) {
+                              <section class="lead-search-context" aria-label="Current search brief">
+                                <span class="lead-search-context__label">Current brief</span>
+                                @if (request.location) { <span>{{ request.location }}</span> }
+                                @if (request.businessTypes.length) { <span>{{ request.businessTypes.join(', ') }}</span> }
+                                @if (request.targetLeads !== null) { <span>{{ request.targetLeads }} prospects</span> }
+                                @if (request.exclusions.length) { <span>{{ request.exclusions.length }} exclusion{{ request.exclusions.length === 1 ? '' : 's' }}</span> }
+                                @if (leadChatState() === 'awaiting_confirmation') {
+                                  <button type="button" (click)="editLeadSearchPlan()">Adjust brief</button>
+                                }
+                              </section>
+                            }
                             <div
                               class="grid min-h-0 flex-1 content-start gap-[18px] overflow-y-auto px-[4px] pt-[8px] pb-[22px]"
                               aria-live="polite"

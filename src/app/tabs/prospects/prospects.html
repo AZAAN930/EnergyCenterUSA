@@ -1030,6 +1030,58 @@
           </div>
         </div>
 
+        <section class="campaign-schedule-panel" aria-labelledby="campaign-schedule-title">
+          <div class="campaign-schedule-heading">
+            <div>
+              <h3 id="campaign-schedule-title">Sending window</h3>
+              <p>Messages are paced per mailbox and only sent during these hours.</p>
+            </div>
+            <span class="campaign-schedule-badge">Mailbox guardrails</span>
+          </div>
+          <div class="campaign-schedule-controls">
+            <label class="campaign-schedule-field campaign-timezone-field">
+              <span>Timezone</span>
+              <input type="text" maxlength="100" [ngModel]="campaignSendingTimezone()"
+                (ngModelChange)="campaignSendingTimezone.set($event); campaignFieldChanged()"
+                placeholder="America/New_York" />
+            </label>
+            <div class="campaign-schedule-field campaign-days-field">
+              <span>Days</span>
+              <div class="campaign-day-options" role="group" aria-label="Sending days">
+                @for (day of campaignSendingDayOptions; track day.bit) {
+                <button type="button" class="campaign-day-option" [class.selected]="campaignSendingDaySelected(day.bit)"
+                  [attr.aria-pressed]="campaignSendingDaySelected(day.bit)" (click)="toggleCampaignSendingDay(day.bit)">
+                  {{ day.label }}
+                </button>
+                }
+              </div>
+            </div>
+            <label class="campaign-schedule-field">
+              <span>From</span>
+              <input type="time" [ngModel]="campaignSendingStartTime()"
+                (ngModelChange)="campaignSendingStartTime.set($event); campaignFieldChanged()" />
+            </label>
+            <label class="campaign-schedule-field">
+              <span>To</span>
+              <input type="time" [ngModel]="campaignSendingEndTime()"
+                (ngModelChange)="campaignSendingEndTime.set($event); campaignFieldChanged()" />
+            </label>
+            <label class="campaign-schedule-field campaign-limit-field">
+              <span>Daily cap</span>
+              <input type="number" min="1" max="1000" [ngModel]="campaignDailySendLimit()"
+                (ngModelChange)="campaignDailySendLimit.set(+$event); campaignFieldChanged()" />
+            </label>
+            <label class="campaign-schedule-field campaign-limit-field">
+              <span>Min gap</span>
+              <div class="campaign-gap-input">
+                <input type="number" min="0" max="86400" [ngModel]="campaignMinSendIntervalSeconds()"
+                  (ngModelChange)="campaignMinSendIntervalSeconds.set(+$event); campaignFieldChanged()" />
+                <em>sec</em>
+              </div>
+            </label>
+          </div>
+        </section>
+
         @if (campaignBuilderError()) {
         <div class="campaign-builder-error" role="alert">{{ campaignBuilderError() }}</div>
         }
@@ -1290,7 +1342,7 @@
             </div>
             <div>
               <dt>Schedule</dt>
-              <dd>Starts immediately</dd>
+              <dd>{{ campaignScheduleSummary() }}</dd>
             </div>
             <div>
               <dt>Sending mailbox</dt>
@@ -1306,6 +1358,7 @@
               <li>Unsubscribe or bounce</li>
               <li>Convert or are removed</li>
             </ul>
+            <small class="campaign-compliance-note">Every campaign email includes a visible unsubscribe link and one-click unsubscribe headers.</small>
           </aside>
         </div>
 

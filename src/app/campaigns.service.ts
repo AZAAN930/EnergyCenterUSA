@@ -58,6 +58,11 @@ export interface CampaignDraft {
   status: CampaignStatus;
   mailboxId: string;
   sendingTimezone: string;
+  sendingDays: number;
+  sendingStartTime: string;
+  sendingEndTime: string;
+  dailySendLimit: number;
+  minSendIntervalSeconds: number;
   audienceType: CampaignAudienceType;
   createdAt: string;
   updatedAt: string;
@@ -105,6 +110,11 @@ export interface CreateCampaignRequest {
   mailboxId: string;
   sendingTimezone: string;
   audience: CampaignAudienceRequest;
+  sendingDays?: number;
+  sendingStartTime?: string;
+  sendingEndTime?: string;
+  dailySendLimit?: number;
+  minSendIntervalSeconds?: number;
 }
 
 export interface UpdateCampaignRequest {
@@ -113,6 +123,11 @@ export interface UpdateCampaignRequest {
   sendingTimezone: string;
   steps: CampaignStep[];
   audience?: CampaignAudienceRequest;
+  sendingDays?: number;
+  sendingStartTime?: string;
+  sendingEndTime?: string;
+  dailySendLimit?: number;
+  minSendIntervalSeconds?: number;
 }
 
 @Injectable({ providedIn: 'root' })

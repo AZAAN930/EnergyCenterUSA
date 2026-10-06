@@ -94,20 +94,20 @@ public sealed class CampaignsRepository(
     public async Task<CampaignDraftResponse?> DuplicateAsync(long id,CancellationToken token)
     {
         var tenant=tenantAccessor.RequireCurrent();const string sql="""
-            DECLARE @copy table(id bigint,name nvarchar(200),status varchar(20),mailbox_id uniqueidentifier,sending_timezone nvarchar(100),audience_type varchar(20),created_at datetimeoffset,updated_at datetimeoffset);
-            INSERT lead_management.campaigns(company_id,owner_user_id,mailbox_id,name,status,audience_type,audience_definition,sending_timezone,sending_days,sending_start_time,sending_end_time)
-            OUTPUT inserted.id,inserted.name,inserted.status,inserted.mailbox_id,inserted.sending_timezone,inserted.audience_type,inserted.created_at,inserted.updated_at INTO @copy
-            SELECT source.company_id,@userId,source.mailbox_id,LEFT(CONCAT('Copy of ',source.name),200),'draft',source.audience_type,source.audience_definition,source.sending_timezone,source.sending_days,source.sending_start_time,source.sending_end_time
+            DECLARE @copy table(id bigint,name nvarchar(200),status varchar(20),mailbox_id uniqueidentifier,sending_timezone nvarchar(100),sending_days tinyint,sending_start_time time(0),sending_end_time time(0),daily_send_limit int,min_send_interval_seconds int,audience_type varchar(20),created_at datetimeoffset,updated_at datetimeoffset);
+            INSERT lead_management.campaigns(company_id,owner_user_id,mailbox_id,name,status,audience_type,audience_definition,sending_timezone,sending_days,sending_start_time,sending_end_time,daily_send_limit,min_send_interval_seconds)
+            OUTPUT inserted.id,inserted.name,inserted.status,inserted.mailbox_id,inserted.sending_timezone,inserted.sending_days,inserted.sending_start_time,inserted.sending_end_time,inserted.daily_send_limit,inserted.min_send_interval_seconds,inserted.audience_type,inserted.created_at,inserted.updated_at INTO @copy
+            SELECT source.company_id,@userId,source.mailbox_id,LEFT(CONCAT('Copy of ',source.name),200),'draft',source.audience_type,source.audience_definition,source.sending_timezone,source.sending_days,source.sending_start_time,source.sending_end_time,source.daily_send_limit,source.min_send_interval_seconds
             FROM lead_management.campaigns source
             JOIN app_config.mailpool_mailboxes mailbox ON mailbox.company_id=source.company_id AND mailbox.id=source.mailbox_id AND mailbox.status='connected'
             WHERE source.id=@id AND source.company_id=@companyId AND source.owner_user_id=@userId;
             DECLARE @newId bigint=(SELECT id FROM @copy);
             INSERT lead_management.campaign_steps(company_id,campaign_id,position,delay_minutes,subject,html_body,plain_text_body)
             SELECT company_id,@newId,position,delay_minutes,subject,html_body,plain_text_body FROM lead_management.campaign_steps WHERE company_id=@companyId AND campaign_id=@id AND @newId IS NOT NULL;
-            SELECT id,name,status,mailbox_id,sending_timezone,audience_type,created_at,updated_at FROM @copy;
+            SELECT id,name,status,mailbox_id,sending_timezone,sending_days,sending_start_time,sending_end_time,daily_send_limit,min_send_interval_seconds,audience_type,created_at,updated_at FROM @copy;
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var transaction=(SqlTransaction)await connection.BeginTransactionAsync(token);
-        try{await using var command=new SqlCommand(sql,connection,transaction);command.Parameters.AddWithValue("@id",id);command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@userId",tenant.UserId);await using var reader=await command.ExecuteReaderAsync(token);CampaignDraftResponse? copy=null;if(await reader.ReadAsync(token))copy=new(reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetGuid(3),reader.GetString(4),reader.GetString(5),reader.GetFieldValue<DateTimeOffset>(6),reader.GetFieldValue<DateTimeOffset>(7));await reader.CloseAsync();await transaction.CommitAsync(token);return copy;}
+        try{await using var command=new SqlCommand(sql,connection,transaction);command.Parameters.AddWithValue("@id",id);command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@userId",tenant.UserId);await using var reader=await command.ExecuteReaderAsync(token);CampaignDraftResponse? copy=null;if(await reader.ReadAsync(token))copy=new(reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetGuid(3),reader.GetString(4),reader.GetByte(5),reader.GetTimeSpan(6).ToString(@"hh\:mm"),reader.GetTimeSpan(7).ToString(@"hh\:mm"),reader.GetInt32(8),reader.GetInt32(9),reader.GetString(10),reader.GetFieldValue<DateTimeOffset>(11),reader.GetFieldValue<DateTimeOffset>(12));await reader.CloseAsync();await transaction.CommitAsync(token);return copy;}
         catch{await transaction.RollbackAsync(CancellationToken.None);throw;}
     }
 
@@ -127,12 +127,14 @@ public sealed class CampaignsRepository(
         const string sql = """
             INSERT lead_management.campaigns(
                 company_id,owner_user_id,mailbox_id,name,status,audience_type,
-                audience_definition,sending_timezone)
+                audience_definition,sending_timezone,sending_days,sending_start_time,sending_end_time,daily_send_limit,min_send_interval_seconds)
             OUTPUT inserted.id,inserted.name,inserted.status,inserted.mailbox_id,
-                   inserted.sending_timezone,inserted.audience_type,
-                   inserted.created_at,inserted.updated_at
+                   inserted.sending_timezone,inserted.sending_days,inserted.sending_start_time,
+                   inserted.sending_end_time,inserted.daily_send_limit,inserted.min_send_interval_seconds,
+                   inserted.audience_type,inserted.created_at,inserted.updated_at
             SELECT @companyId,@ownerUserId,mailbox.id,@name,'draft',@audienceType,
-                   @audienceDefinition,@sendingTimezone
+                   @audienceDefinition,@sendingTimezone,@sendingDays,@sendingStartTime,@sendingEndTime,
+                   @dailySendLimit,@minSendIntervalSeconds
             FROM app_config.mailpool_mailboxes mailbox
             WHERE mailbox.company_id=@companyId
               AND mailbox.id=@mailboxId
@@ -149,6 +151,11 @@ public sealed class CampaignsRepository(
         command.Parameters.AddWithValue("@audienceType", request.Audience.AudienceType);
         command.Parameters.Add("@audienceDefinition", SqlDbType.NVarChar, -1).Value = audienceDefinition;
         command.Parameters.AddWithValue("@sendingTimezone", request.SendingTimezone.Trim());
+        command.Parameters.AddWithValue("@sendingDays", request.SendingDays);
+        command.Parameters.AddWithValue("@sendingStartTime", TimeOnly.Parse(request.SendingStartTime).ToTimeSpan());
+        command.Parameters.AddWithValue("@sendingEndTime", TimeOnly.Parse(request.SendingEndTime).ToTimeSpan());
+        command.Parameters.AddWithValue("@dailySendLimit", request.DailySendLimit);
+        command.Parameters.AddWithValue("@minSendIntervalSeconds", request.MinSendIntervalSeconds);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return null;
@@ -158,16 +165,21 @@ public sealed class CampaignsRepository(
             reader.GetString(2),
             reader.GetGuid(3),
             reader.GetString(4),
-            reader.GetString(5),
-            reader.GetFieldValue<DateTimeOffset>(6),
-            reader.GetFieldValue<DateTimeOffset>(7));
+            reader.GetByte(5),
+            reader.GetTimeSpan(6).ToString(@"hh\:mm"),
+            reader.GetTimeSpan(7).ToString(@"hh\:mm"),
+            reader.GetInt32(8),
+            reader.GetInt32(9),
+            reader.GetString(10),
+            reader.GetFieldValue<DateTimeOffset>(11),
+            reader.GetFieldValue<DateTimeOffset>(12));
     }
 
     public async Task<CampaignDetailsResponse?> GetAsync(long id, CancellationToken token)
     {
         var tenant = tenantAccessor.RequireCurrent();
         const string sql = """
-            SELECT id,name,status,mailbox_id,sending_timezone,audience_type,created_at,updated_at,audience_definition
+            SELECT id,name,status,mailbox_id,sending_timezone,sending_days,sending_start_time,sending_end_time,daily_send_limit,min_send_interval_seconds,audience_type,created_at,updated_at,audience_definition
             FROM lead_management.campaigns
             WHERE id=@id AND company_id=@companyId AND owner_user_id=@userId;
 
@@ -184,11 +196,13 @@ public sealed class CampaignsRepository(
         command.Parameters.AddWithValue("@userId", tenant.UserId);
         await using var reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) return null;
-        var storedAudience=JsonSerializer.Deserialize<StoredAudience>(reader.GetString(8),new JsonSerializerOptions(JsonSerializerDefaults.Web))??new(reader.GetString(5),null,null,null);
+        var storedAudience=JsonSerializer.Deserialize<StoredAudience>(reader.GetString(13),new JsonSerializerOptions(JsonSerializerDefaults.Web))??new(reader.GetString(10),null,null,null);
         var details = new CampaignDetailsResponse(
             reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetGuid(3),
-            reader.GetString(4), reader.GetString(5), reader.GetFieldValue<DateTimeOffset>(6),
-            reader.GetFieldValue<DateTimeOffset>(7),new(storedAudience.AudienceType,storedAudience.Category,storedAudience.Filters,storedAudience.Categories), []);
+            reader.GetString(4), reader.GetByte(5), reader.GetTimeSpan(6).ToString(@"hh\:mm"),
+            reader.GetTimeSpan(7).ToString(@"hh\:mm"), reader.GetInt32(8), reader.GetInt32(9), reader.GetString(10),
+            reader.GetFieldValue<DateTimeOffset>(11), reader.GetFieldValue<DateTimeOffset>(12),
+            new(storedAudience.AudienceType,storedAudience.Category,storedAudience.Filters,storedAudience.Categories), []);
         if (!await reader.NextResultAsync(token)) return details;
         var steps = new List<CampaignStepResponse>();
         while (await reader.ReadAsync(token))
@@ -206,6 +220,8 @@ public sealed class CampaignsRepository(
         await using var transaction = await connection.BeginTransactionAsync(token);
         const string updateSql = """
             UPDATE campaign SET name=@name,mailbox_id=mailbox.id,sending_timezone=@timezone,
+                sending_days=@sendingDays,sending_start_time=@sendingStartTime,sending_end_time=@sendingEndTime,
+                daily_send_limit=@dailySendLimit,min_send_interval_seconds=@minSendIntervalSeconds,
                 audience_type=COALESCE(@audienceType,campaign.audience_type),
                 audience_definition=COALESCE(@audienceDefinition,campaign.audience_definition),
                 updated_at=SYSUTCDATETIME()
@@ -224,6 +240,11 @@ public sealed class CampaignsRepository(
             update.Parameters.AddWithValue("@name", request.Name.Trim());
             update.Parameters.AddWithValue("@mailboxId", request.MailboxId);
             update.Parameters.AddWithValue("@timezone", request.SendingTimezone.Trim());
+            update.Parameters.AddWithValue("@sendingDays", request.SendingDays);
+            update.Parameters.AddWithValue("@sendingStartTime", TimeOnly.Parse(request.SendingStartTime).ToTimeSpan());
+            update.Parameters.AddWithValue("@sendingEndTime", TimeOnly.Parse(request.SendingEndTime).ToTimeSpan());
+            update.Parameters.AddWithValue("@dailySendLimit", request.DailySendLimit);
+            update.Parameters.AddWithValue("@minSendIntervalSeconds", request.MinSendIntervalSeconds);
             update.Parameters.AddWithValue("@audienceType",(object?)request.Audience?.AudienceType??DBNull.Value);
             update.Parameters.Add("@audienceDefinition",SqlDbType.NVarChar,-1).Value=request.Audience is null?DBNull.Value:JsonSerializer.Serialize(new{audienceType=request.Audience.AudienceType,category=request.Audience.Category,categories=request.Audience.Categories,filters=effectiveFilters},new JsonSerializerOptions(JsonSerializerDefaults.Web));
             if (await update.ExecuteNonQueryAsync(token) != 1)

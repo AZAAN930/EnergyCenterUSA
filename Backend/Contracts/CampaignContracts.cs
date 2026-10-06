@@ -50,7 +50,12 @@ public sealed record CreateCampaignRequest(
     string Name,
     Guid MailboxId,
     string SendingTimezone,
-    CampaignAudienceRequest Audience);
+    CampaignAudienceRequest Audience,
+    byte SendingDays = 31,
+    string SendingStartTime = "09:00",
+    string SendingEndTime = "17:00",
+    int DailySendLimit = 50,
+    int MinSendIntervalSeconds = 60);
 
 public sealed record CampaignDraftResponse(
     long Id,
@@ -58,6 +63,11 @@ public sealed record CampaignDraftResponse(
     string Status,
     Guid MailboxId,
     string SendingTimezone,
+    byte SendingDays,
+    string SendingStartTime,
+    string SendingEndTime,
+    int DailySendLimit,
+    int MinSendIntervalSeconds,
     string AudienceType,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
@@ -75,7 +85,12 @@ public sealed record UpdateCampaignRequest(
     Guid MailboxId,
     string SendingTimezone,
     IReadOnlyList<CampaignStepRequest> Steps,
-    CampaignAudienceRequest? Audience = null);
+    CampaignAudienceRequest? Audience = null,
+    byte SendingDays = 31,
+    string SendingStartTime = "09:00",
+    string SendingEndTime = "17:00",
+    int DailySendLimit = 50,
+    int MinSendIntervalSeconds = 60);
 
 public sealed record CampaignStepResponse(
     long Id,
@@ -91,6 +106,11 @@ public sealed record CampaignDetailsResponse(
     string Status,
     Guid MailboxId,
     string SendingTimezone,
+    byte SendingDays,
+    string SendingStartTime,
+    string SendingEndTime,
+    int DailySendLimit,
+    int MinSendIntervalSeconds,
     string AudienceType,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,

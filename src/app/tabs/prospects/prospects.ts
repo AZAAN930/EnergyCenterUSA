@@ -126,6 +126,15 @@ export class ProspectsTab extends TabComponentBase {
   protected readonly campaignSendingTimezone = signal(
     Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   );
+  protected readonly campaignSendingDays = signal(31);
+  protected readonly campaignSendingStartTime = signal('09:00');
+  protected readonly campaignSendingEndTime = signal('17:00');
+  protected readonly campaignDailySendLimit = signal(50);
+  protected readonly campaignMinSendIntervalSeconds = signal(60);
+  protected readonly campaignSendingDayOptions = [
+    { label: 'Mon', bit: 1 }, { label: 'Tue', bit: 2 }, { label: 'Wed', bit: 4 },
+    { label: 'Thu', bit: 8 }, { label: 'Fri', bit: 16 }, { label: 'Sat', bit: 32 }, { label: 'Sun', bit: 64 },
+  ];
   protected readonly campaignSteps = signal<CampaignEditorStep[]>([]);
   protected readonly selectedCampaignStepIndex = signal(0);
   protected readonly campaignPreviewMode = signal<CampaignPreviewMode>('edit');
@@ -162,7 +171,6 @@ export class ProspectsTab extends TabComponentBase {
   protected readonly campaignDelayUnits = [
     { label: 'Hours', value: 'hours' },
     { label: 'Days', value: 'days' },
-    { label: 'Business days', value: 'business_days' },
   ];
   protected readonly campaignAudienceDirty = computed(
     () => this.selectedCampaignAudience() !== null || this.campaignWizardStage() !== 'audience',
@@ -247,6 +255,11 @@ export class ProspectsTab extends TabComponentBase {
     return total?`${((value/total)*100).toFixed(1)}%`:'0%';
   }
 
+  protected campaignScheduleSummary(): string {
+    const days=this.campaignSendingDayOptions.filter(day=>this.campaignSendingDaySelected(day.bit)).map(day=>day.label).join(', ');
+    return `${days || 'No days'} · ${this.campaignSendingStartTime()}–${this.campaignSendingEndTime()} ${this.campaignSendingTimezone()} · ${this.campaignDailySendLimit()}/day`;
+  }
+
   protected async createCampaignFromHub(_trigger:EventTarget|null): Promise<void> {
     this.campaignManagerOpen.set(false);
     await this.openCampaignWizard(this.campaignManagerTrigger);
@@ -263,6 +276,11 @@ export class ProspectsTab extends TabComponentBase {
       this.editingExistingCampaign.set(true);
       this.campaignId.set(details.id);this.campaignName.set(details.name);
       this.campaignMailboxId.set(details.mailboxId);this.campaignSendingTimezone.set(details.sendingTimezone);
+      this.campaignSendingDays.set(details.sendingDays ?? 31);
+      this.campaignSendingStartTime.set(details.sendingStartTime ?? '09:00');
+      this.campaignSendingEndTime.set(details.sendingEndTime ?? '17:00');
+      this.campaignDailySendLimit.set(details.dailySendLimit ?? 50);
+      this.campaignMinSendIntervalSeconds.set(details.minSendIntervalSeconds ?? 60);
       this.campaignMailboxes.set(mailboxes);
       this.campaignAudienceOptions.set(options);
       const audience=details.audience??{audienceType:details.audienceType};
@@ -328,6 +346,15 @@ export class ProspectsTab extends TabComponentBase {
         this.expandedAudienceSection.set(null);
       }
     }
+  }
+
+  protected toggleCampaignSendingDay(bit: number): void {
+    this.campaignSendingDays.update(days => days & bit ? days & ~bit : days | bit);
+    this.campaignFieldChanged();
+  }
+
+  protected campaignSendingDaySelected(bit: number): boolean {
+    return (this.campaignSendingDays() & bit) !== 0;
   }
 
   protected toggleAudienceExpand(type: 'category' | 'custom', event: Event): void {
@@ -550,6 +577,11 @@ export class ProspectsTab extends TabComponentBase {
           name,
           mailboxId,
           sendingTimezone: this.campaignSendingTimezone(),
+          sendingDays: this.campaignSendingDays(),
+          sendingStartTime: this.campaignSendingStartTime(),
+          sendingEndTime: this.campaignSendingEndTime(),
+          dailySendLimit: this.campaignDailySendLimit(),
+          minSendIntervalSeconds: this.campaignMinSendIntervalSeconds(),
           audience: this.campaignAudienceRequest(),
         });
         id = created.id;
@@ -559,6 +591,11 @@ export class ProspectsTab extends TabComponentBase {
         name,
         mailboxId,
         sendingTimezone: this.campaignSendingTimezone(),
+        sendingDays: this.campaignSendingDays(),
+        sendingStartTime: this.campaignSendingStartTime(),
+        sendingEndTime: this.campaignSendingEndTime(),
+        dailySendLimit: this.campaignDailySendLimit(),
+        minSendIntervalSeconds: this.campaignMinSendIntervalSeconds(),
         audience: this.campaignAudienceRequest(),
         steps: this.campaignSteps().map((step) => ({
           delayMinutes: this.campaignDelayMinutes(step),
@@ -794,6 +831,11 @@ export class ProspectsTab extends TabComponentBase {
     this.campaignName.set('');
     this.campaignMailboxes.set([]);
     this.campaignMailboxId.set('');
+    this.campaignSendingDays.set(31);
+    this.campaignSendingStartTime.set('09:00');
+    this.campaignSendingEndTime.set('17:00');
+    this.campaignDailySendLimit.set(50);
+    this.campaignMinSendIntervalSeconds.set(60);
     this.campaignSteps.set([]);
     this.selectedCampaignStepIndex.set(0);
     this.campaignPreviewMode.set('edit');

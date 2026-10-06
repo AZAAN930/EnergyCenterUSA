@@ -4,6 +4,9 @@ const reason = document.querySelector('#reason');
 const submit = document.querySelector('#submit');
 const copy = document.querySelector('#copy');
 
+const emailFromLink = new URLSearchParams(location.search).get('email');
+if (emailFromLink) email.value = emailFromLink;
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   submit.disabled = true;

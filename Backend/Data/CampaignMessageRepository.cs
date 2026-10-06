@@ -111,6 +111,26 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                 WHERE message.scheduled_at<=@now AND message.attempt_count<20
                   AND (message.status='pending' OR (message.status='processing' AND message.lease_until<@now))
                   AND enrollment.status='active' AND campaign.status='running'
+                  AND campaign.daily_send_limit > (
+                    SELECT COUNT_BIG(*)
+                    FROM lead_management.campaign_messages sent
+                    JOIN lead_management.campaigns sent_campaign
+                      ON sent_campaign.company_id=sent.company_id AND sent_campaign.id=sent.campaign_id
+                    WHERE sent.company_id=message.company_id
+                      AND sent_campaign.mailbox_id=campaign.mailbox_id
+                      AND sent.status='sent'
+                      AND sent.sent_at>=DATEADD(day,-1,@now)
+                  )
+                  AND (campaign.min_send_interval_seconds=0 OR NOT EXISTS(
+                    SELECT 1
+                    FROM lead_management.campaign_messages recent
+                    JOIN lead_management.campaigns recent_campaign
+                      ON recent_campaign.company_id=recent.company_id AND recent_campaign.id=recent.campaign_id
+                    WHERE recent.company_id=message.company_id
+                      AND recent_campaign.mailbox_id=campaign.mailbox_id
+                      AND recent.status='sent'
+                      AND recent.sent_at>=DATEADD(second,-campaign.min_send_interval_seconds,@now)
+                  ))
                 ORDER BY message.scheduled_at,message.id
             )
             UPDATE message SET status='processing',lease_token=@leaseToken,
@@ -145,7 +165,16 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                          AND suppression.email=prospect.normalized_email COLLATE DATABASE_DEFAULT
                          AND suppression.resubscribed_at IS NULL) THEN 1 ELSE 0 END),
                    campaign.sending_timezone,campaign.sending_days,campaign.sending_start_time,
-                   campaign.sending_end_time,message.attempt_count
+                   campaign.sending_end_time,message.attempt_count,
+                   (SELECT TOP (1) previous.provider_message_id
+                    FROM lead_management.campaign_messages previous
+                    JOIN lead_management.campaign_steps previous_step
+                      ON previous_step.company_id=previous.company_id AND previous_step.id=previous.step_id
+                    WHERE previous.enrollment_id=message.enrollment_id
+                      AND previous.status='sent'
+                      AND previous.provider_message_id IS NOT NULL
+                      AND previous_step.position<step.position
+                    ORDER BY previous_step.position DESC)
             FROM lead_management.campaign_messages message
             JOIN lead_management.campaigns campaign ON campaign.company_id=message.company_id AND campaign.id=message.campaign_id
             JOIN lead_management.campaign_enrollments enrollment ON enrollment.company_id=message.company_id AND enrollment.id=message.enrollment_id
@@ -157,7 +186,7 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);
         await using var command=new SqlCommand(sql,connection);AddClaim(command,claim);
         await using var reader=await command.ExecuteReaderAsync(token);if(!await reader.ReadAsync(token))return null;
-        return new(reader.GetInt64(0),reader.GetGuid(1),reader.GetInt64(2),reader.GetInt64(3),reader.GetGuid(4),reader.GetString(5),reader.GetString(6),reader.GetInt64(7),reader.GetString(8),reader.GetString(9),reader.GetString(10),reader.IsDBNull(11)?null:reader.GetString(11),reader.IsDBNull(12)?null:reader.GetString(12),reader.IsDBNull(13)?null:reader.GetString(13),reader.IsDBNull(14)?null:reader.GetString(14),reader.IsDBNull(15)?null:reader.GetString(15),reader.GetString(16),reader.GetFieldValue<DateTimeOffset>(17),reader.GetFieldValue<DateTimeOffset>(18),reader.GetBoolean(19),reader.GetInt64(20),reader.GetByte(21),reader.GetString(22),reader.GetString(23),reader.GetString(24),reader.GetBoolean(25),reader.GetString(26),reader.GetByte(27),TimeOnly.FromTimeSpan(reader.GetTimeSpan(28)),TimeOnly.FromTimeSpan(reader.GetTimeSpan(29)),reader.GetInt16(30));
+        return new(reader.GetInt64(0),reader.GetGuid(1),reader.GetInt64(2),reader.GetInt64(3),reader.GetGuid(4),reader.GetString(5),reader.GetString(6),reader.GetInt64(7),reader.GetString(8),reader.GetString(9),reader.GetString(10),reader.IsDBNull(11)?null:reader.GetString(11),reader.IsDBNull(12)?null:reader.GetString(12),reader.IsDBNull(13)?null:reader.GetString(13),reader.IsDBNull(14)?null:reader.GetString(14),reader.IsDBNull(15)?null:reader.GetString(15),reader.GetString(16),reader.GetFieldValue<DateTimeOffset>(17),reader.GetFieldValue<DateTimeOffset>(18),reader.GetBoolean(19),reader.GetInt64(20),reader.GetByte(21),reader.GetString(22),reader.GetString(23),reader.GetString(24),reader.GetBoolean(25),reader.GetString(26),reader.GetByte(27),TimeOnly.FromTimeSpan(reader.GetTimeSpan(28)),TimeOnly.FromTimeSpan(reader.GetTimeSpan(29)),reader.GetInt16(30),reader.IsDBNull(31)?null:reader.GetString(31));
     }
 
     public Task MarkSentAsync(CampaignMessageClaim claim,string providerMessageId,CancellationToken token)=>InTransactionAsync("""
@@ -249,5 +278,5 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
 
 public sealed record CampaignMessageClaim(long MessageId,Guid LeaseToken);
 public sealed record CampaignMailboxScan(Guid CompanyId,Guid MailboxId,uint LastUid);
-public sealed record CampaignMessageDelivery(long MessageId,Guid CompanyId,long EnrollmentId,long CampaignId,Guid MailboxId,string CampaignStatus,string EnrollmentStatus,long ProspectId,string DisplayId,string ProspectName,string ProspectType,string? Phone,string? Email,string? Address,string? Website,string? Zipcode,string ProspectStatus,DateTimeOffset ProspectCreatedAt,DateTimeOffset ProspectUpdatedAt,bool EmailOptedOut,long StepId,byte Position,string Subject,string HtmlBody,string PlainTextBody,bool IsSuppressed,string SendingTimezone,byte SendingDays,TimeOnly SendingStartTime,TimeOnly SendingEndTime,short AttemptCount);
+public sealed record CampaignMessageDelivery(long MessageId,Guid CompanyId,long EnrollmentId,long CampaignId,Guid MailboxId,string CampaignStatus,string EnrollmentStatus,long ProspectId,string DisplayId,string ProspectName,string ProspectType,string? Phone,string? Email,string? Address,string? Website,string? Zipcode,string ProspectStatus,DateTimeOffset ProspectCreatedAt,DateTimeOffset ProspectUpdatedAt,bool EmailOptedOut,long StepId,byte Position,string Subject,string HtmlBody,string PlainTextBody,bool IsSuppressed,string SendingTimezone,byte SendingDays,TimeOnly SendingStartTime,TimeOnly SendingEndTime,short AttemptCount,string? PreviousProviderMessageId);
 public sealed record CampaignMessageMetrics(long Pending,long Sent,long Failed,long Overdue);
