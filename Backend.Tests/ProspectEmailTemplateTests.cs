@@ -33,6 +33,18 @@ public sealed class ProspectEmailTemplateTests
     }
 
     [Fact]
+    public void Merge_replaces_mailbox_sender_variables()
+    {
+        var prospect = new ProspectResponse(
+            123, "EC-123", "Ada Energy", "Solar", null, "ada@example.com",
+            null, null, null, "Queued", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+            null, null, null, null, null);
+
+        Assert.Equal("Best, Azaan Adams / Azaan Adams",
+            ProspectEmailTemplate.Merge("Best, {{senderName}} / {{sender}}",prospect,"Azaan Adams"));
+    }
+
+    [Fact]
     public void RenderHtml_preserves_every_line_and_blank_line_exactly()
     {
         const string body = "Hi Madni,\n\nFirst paragraph.\n\n\nSecond <paragraph>.\n\nBest,\nAzaan";

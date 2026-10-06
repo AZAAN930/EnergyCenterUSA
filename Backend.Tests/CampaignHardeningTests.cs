@@ -20,6 +20,12 @@ public sealed class CampaignHardeningTests
     }
 
     [Fact]
+    public void Html_sanitizer_preserves_editor_line_breaks()
+    {
+        Assert.Equal("Hi {{name}},<br><br>Best,<br>{{senderName}}",CampaignEmailHtml.Sanitize("Hi {{name}},\n\nBest,\n{{senderName}}"));
+    }
+
+    [Fact]
     public void Sending_window_returns_due_time_when_already_allowed()
     {
         var due=new DateTimeOffset(2026,10,5,14,0,0,TimeSpan.Zero); // Monday

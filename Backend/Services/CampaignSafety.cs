@@ -18,10 +18,11 @@ public static partial class CampaignEmailHtml
     private static partial Regex AllowedTagPattern();
 
     public static string Sanitize(string value)=>AllowedTagPattern().Replace(
-        WebUtility.HtmlEncode(value),
+        WebUtility.HtmlEncode(value.Replace("\r\n","\n").Replace('\r','\n')),
         match=>match.Groups["tag"].Value.Equals("br",StringComparison.OrdinalIgnoreCase)
             ? "<br>"
-            : $"<{(match.Groups["close"].Success?"/":"")}{match.Groups["tag"].Value.ToLowerInvariant()}>");
+            : $"<{(match.Groups["close"].Success?"/":"")}{match.Groups["tag"].Value.ToLowerInvariant()}>")
+        .Replace("\n","<br>");
 }
 
 public static class CampaignSchedule

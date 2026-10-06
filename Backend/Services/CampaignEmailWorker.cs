@@ -76,9 +76,9 @@ public sealed class CampaignEmailWorker(
             if(string.IsNullOrWhiteSpace(refreshed.Email)){await repository.MarkFailedAsync(claim,"Recipient email is no longer available.",token);return;}
             delivery=refreshed;
             var prospect=new ProspectResponse(delivery.ProspectId,delivery.DisplayId,delivery.ProspectName,delivery.ProspectType,delivery.Phone,delivery.Email,delivery.Address,delivery.Website,delivery.Zipcode,delivery.ProspectStatus,delivery.ProspectCreatedAt,delivery.ProspectUpdatedAt,null,null,null,null,null);
-            var subject=ProspectEmailTemplate.Merge(delivery.Subject,prospect).Trim();
-            var plainText=ProspectEmailTemplate.Merge(delivery.PlainTextBody,prospect);
-            var html=ProspectEmailTemplate.Merge(delivery.HtmlBody,prospect);
+            var subject=ProspectEmailTemplate.Merge(delivery.Subject,prospect,mailbox.SenderName).Trim();
+            var plainText=ProspectEmailTemplate.Merge(delivery.PlainTextBody,prospect,mailbox.SenderName);
+            var html=ProspectEmailTemplate.Merge(delivery.HtmlBody,prospect,mailbox.SenderName);
             var sender=scope.ServiceProvider.GetRequiredService<MailboxInboxService>();
             var providerMessageId=await sender.SendAsync(mailbox,new SendMailboxMessageRequest([delivery.Email],null,subject,plainText,null,html),token);
             await repository.MarkSentAsync(claim,providerMessageId,token);

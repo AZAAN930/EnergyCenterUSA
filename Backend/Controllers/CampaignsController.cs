@@ -171,9 +171,9 @@ public sealed class CampaignsController(
         var mailbox = await mailboxes.GetConnectionSettingsAsync(message.MailboxId, cancellationToken);
         if (mailbox is null) return Conflict(new { message = "Reconnect the sending mailbox first." });
         const string sampleName = "Sample Prospect";
-        var subject = ReplaceTokens(message.Subject, sampleName);
-        var html = ReplaceTokens(message.HtmlBody, sampleName);
-        var plain = ReplaceTokens(message.PlainTextBody, sampleName);
+        var subject = ReplaceTokens(message.Subject, sampleName, mailbox.SenderName);
+        var html = ReplaceTokens(message.HtmlBody, sampleName, mailbox.SenderName);
+        var plain = ReplaceTokens(message.PlainTextBody, sampleName, mailbox.SenderName);
         await mailboxService.SendAsync(
             mailbox,
             new([recipient.Address], null, $"[Test] {subject}", plain, null, html),
@@ -226,10 +226,12 @@ public sealed class CampaignsController(
         return null;
     }
 
-    private static string ReplaceTokens(string value, string name) => value
+    private static string ReplaceTokens(string value, string name, string senderName) => value
         .Replace("{{name}}", name, StringComparison.OrdinalIgnoreCase)
         .Replace("{{company}}", "Sample Company", StringComparison.OrdinalIgnoreCase)
-        .Replace("{{email}}", "prospect@example.com", StringComparison.OrdinalIgnoreCase);
+        .Replace("{{email}}", "prospect@example.com", StringComparison.OrdinalIgnoreCase)
+        .Replace("{{senderName}}", senderName, StringComparison.OrdinalIgnoreCase)
+        .Replace("{{sender}}", senderName, StringComparison.OrdinalIgnoreCase);
 
     private AudienceValidation NormalizeAudience(CampaignAudienceRequest? request)
     {

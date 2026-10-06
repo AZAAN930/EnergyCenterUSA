@@ -7,7 +7,7 @@ namespace Backend.Services;
 
 public static class ProspectEmailTemplate
 {
-    public static string Merge(string template, ProspectResponse prospect)
+    public static string Merge(string template, ProspectResponse prospect, string? senderName=null)
     {
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -25,7 +25,9 @@ public static class ProspectEmailTemplate
             ["location"] = prospect.Address,
             ["website"] = prospect.Website,
             ["zipcode"] = prospect.Zipcode,
-            ["status"] = prospect.Status
+            ["status"] = prospect.Status,
+            ["sender"] = senderName,
+            ["senderName"] = senderName
         };
 
         return Regex.Replace(
