@@ -9,9 +9,6 @@
                         <div class="background-services-heading">
                           <div>
                             <h2>Background Services</h2>
-                            <p>
-                              Manage provider routing for workspace automation.
-                            </p>
                           </div>
                           <span class="service-security-badge">Restricted access</span>
                         </div>
@@ -23,10 +20,6 @@
                             <header class="provider-settings-heading">
                               <div>
                                 <h3>Scraper providers</h3>
-                                <p>
-                                  Configure discovery and AI routing. Saved keys remain masked and
-                                  are never returned by the API.
-                                </p>
                               </div>
                             </header>
 
@@ -37,7 +30,6 @@
                               <div class="provider-group-heading">
                                 <div>
                                   <h4 id="discovery-provider-heading">Discovery</h4>
-                                  <p>Select where new business records are discovered.</p>
                                 </div>
                               </div>
                               <div class="scraper-settings-grid">
@@ -60,11 +52,6 @@
                                     ><input
                                       type="password"
                                       autocomplete="new-password"
-                                      [placeholder]="
-                                        scraperGoogleKeyConfigured()
-                                          ? 'Saved - paste a new key to replace'
-                                          : 'Paste Google Places API key'
-                                      "
                                       [value]="scraperGoogleKey()"
                                       (input)="
                                         scraperGoogleKey.set($any($event.target).value);
@@ -101,11 +88,6 @@
                                       role="status"
                                     >
                                       {{ result.message }}
-                                    </p>
-                                  } @else {
-                                    <p>
-                                      Tests the pasted key directly with Google. The key is not saved
-                                      by this test.
                                     </p>
                                   }
                                 </div>
@@ -144,7 +126,6 @@
                               <div class="provider-group-heading">
                                 <div>
                                   <h4 id="primary-provider-heading">Primary AI</h4>
-                                  <p>Choose the main provider and model used for qualification.</p>
                                 </div>
                               </div>
                               <div class="scraper-settings-grid">
@@ -200,10 +181,6 @@
                               <div class="provider-group-heading">
                                 <div>
                                   <h4 id="fallback-provider-heading">Fallback AI</h4>
-                                  <p>
-                                    Optionally route requests to another provider when the primary
-                                    is unavailable.
-                                  </p>
                                 </div>
                               </div>
                               <div class="scraper-settings-grid">
@@ -253,10 +230,6 @@
                                       (input)="scraperFallbackUrl.set($any($event.target).value)"
                                   /></label>
                                 </details>
-                              } @else {
-                                <p class="provider-disabled-note">
-                                  No fallback provider will be used.
-                                </p>
                               }
                             </section>
                           </article>
@@ -268,10 +241,6 @@
                           }
 
                           <div class="background-services-actions">
-                            <p>
-                              Changes apply to future scraper discovery, AI qualification, and email
-                              workflow requests.
-                            </p>
                             <button
                               class="apply-button"
                               (click)="saveBackgroundServices()"

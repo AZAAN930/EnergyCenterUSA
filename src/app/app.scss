@@ -8204,6 +8204,7 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   position: sticky;
   bottom: 0;
   z-index: 3;
+  justify-content: flex-end;
   margin-top: auto;
   padding: 14px 20px;
   background: color-mix(in srgb, var(--surface-soft) 96%, transparent);
