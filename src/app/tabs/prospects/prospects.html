@@ -1345,9 +1345,16 @@
                 <span><strong>Open tracking</strong></span>
               </button>
               <button type="button" class="campaign-setting-toggle" [class.on]="campaignTrackLinks()" role="switch"
-                [attr.aria-checked]="campaignTrackLinks()" (click)="toggleCampaignTracking('links')">
+                [disabled]="!campaignHasTrackableLinks()" [attr.aria-checked]="campaignTrackLinks()"
+                [attr.aria-label]="campaignHasTrackableLinks() ? 'Toggle link tracking' : 'Add a link to enable tracking'"
+                (click)="toggleCampaignTracking('links')">
                 <span class="campaign-toggle-control" aria-hidden="true"><i></i></span>
-                <span><strong>Link tracking</strong></span>
+                <span>
+                  <strong>Link tracking</strong>
+                  @if (!campaignHasTrackableLinks()) {
+                  <small>Add a link in the sequence to enable tracking.</small>
+                  }
+                </span>
               </button>
             </div>
           </section>

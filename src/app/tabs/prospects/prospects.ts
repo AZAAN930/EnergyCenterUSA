@@ -31,6 +31,8 @@ type CampaignEditorStep = CampaignStep & {
   delayUnit: CampaignDelayUnit;
 };
 
+const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
+
 @Component({
   selector: 'app-prospects-tab',
   imports: [CommonModule, FormsModule, DatePickerModule, SelectModule, MultiSelectModule, CdkTrapFocus],
@@ -133,6 +135,9 @@ export class ProspectsTab extends TabComponentBase {
   protected readonly campaignMinSendIntervalSeconds = signal(60);
   protected readonly campaignTrackOpens = signal(false);
   protected readonly campaignTrackLinks = signal(false);
+  protected readonly campaignHasTrackableLinks = computed(() =>
+    this.campaignSteps().some((step) => trackableLinkPattern.test(step.htmlBody)),
+  );
   protected readonly campaignSendingDayOptions = [
     { label: 'Mon', bit: 1 }, { label: 'Tue', bit: 2 }, { label: 'Wed', bit: 4 },
     { label: 'Thu', bit: 8 }, { label: 'Fri', bit: 16 }, { label: 'Sat', bit: 32 }, { label: 'Sun', bit: 64 },
@@ -295,6 +300,7 @@ export class ProspectsTab extends TabComponentBase {
       this.campaignCustomCreatedFrom.set(audience.filters?.createdFrom??'');
       this.campaignCustomCreatedTo.set(audience.filters?.createdTo??'');
       this.campaignSteps.set((details.steps??[]).map((step)=>this.campaignEditorStep(step)));
+      this.syncCampaignLinkTracking();
       this.campaignSaveState.set('saved');this.campaignWizardStage.set('audience');
       this.campaignManagerOpen.set(false);this.campaignWizardOpen.set(true);
     } catch(error) { this.campaignManagerError.set(error instanceof Error?error.message:'The draft could not be opened.'); }
@@ -362,7 +368,7 @@ export class ProspectsTab extends TabComponentBase {
 
   protected toggleCampaignTracking(kind: 'opens' | 'links'): void {
     if (kind === 'opens') this.campaignTrackOpens.update(value => !value);
-    else this.campaignTrackLinks.update(value => !value);
+    else if (this.campaignHasTrackableLinks()) this.campaignTrackLinks.update(value => !value);
     this.campaignFieldChanged();
   }
 
@@ -519,6 +525,7 @@ export class ProspectsTab extends TabComponentBase {
     const index = this.selectedCampaignStepIndex();
     this.campaignSteps.update((steps) => steps.filter((_, stepIndex) => stepIndex !== index));
     this.selectedCampaignStepIndex.set(Math.min(index, this.campaignSteps().length - 1));
+    this.syncCampaignLinkTracking();
     this.scheduleCampaignSave();
   }
 
@@ -527,6 +534,7 @@ export class ProspectsTab extends TabComponentBase {
     this.campaignSteps.update((steps) =>
       steps.map((step, stepIndex) => (stepIndex === index ? { ...step, ...patch } : step)),
     );
+    if (patch.htmlBody !== undefined) this.syncCampaignLinkTracking();
     this.scheduleCampaignSave();
   }
 
@@ -808,6 +816,11 @@ export class ProspectsTab extends TabComponentBase {
     return this.campaignSteps().every(
       (step) => step.subject.trim() && step.htmlBody.trim() && step.plainTextBody.trim(),
     );
+  }
+
+  private syncCampaignLinkTracking(): void {
+    const hasLinks = this.campaignHasTrackableLinks();
+    if (this.campaignTrackLinks() !== hasLinks) this.campaignTrackLinks.set(hasLinks);
   }
 
   private htmlToPlainText(value: string): string {

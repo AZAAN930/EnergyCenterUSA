@@ -87,11 +87,12 @@ public sealed class CampaignEmailWorker(
             var oneClickUrl=BuildUnsubscribeUrl(delivery.CompanyId,delivery.Email!,true);
             plainText=AppendUnsubscribeText(plainText,unsubscribeUrl);
             html=AppendUnsubscribeHtml(html,unsubscribeUrl);
-            Guid? trackingToken=delivery.TrackOpens||delivery.TrackLinks
+            var trackLinks=delivery.TrackLinks&&CampaignTracking.HasTrackableLinks(html);
+            Guid? trackingToken=delivery.TrackOpens||trackLinks
                 ? delivery.TrackingToken??Guid.NewGuid()
                 : null;
-            if(trackingToken is Guid trackingId && (delivery.TrackOpens||delivery.TrackLinks))
-                html=CampaignTracking.Apply(html,trackingId,TrackingBaseUrl(),delivery.TrackOpens,delivery.TrackLinks);
+            if(trackingToken is Guid trackingId && (delivery.TrackOpens||trackLinks))
+                html=CampaignTracking.Apply(html,trackingId,TrackingBaseUrl(),delivery.TrackOpens,trackLinks);
             var sender=scope.ServiceProvider.GetRequiredService<MailboxInboxService>();
             var providerMessageId=await sender.SendAsync(mailbox,new SendMailboxMessageRequest([delivery.Email],null,subject,plainText,null,html,delivery.PreviousProviderMessageId,oneClickUrl),token);
             await repository.MarkSentAsync(claim,providerMessageId,trackingToken,token);

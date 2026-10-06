@@ -2479,6 +2479,23 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
   transition: border-color 140ms ease, background 140ms ease;
 }
 
+.campaign-setting-toggle small {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-soft);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.campaign-setting-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.campaign-setting-toggle:disabled .campaign-toggle-control {
+  background: var(--line);
+}
+
 .campaign-setting-toggle:hover,
 .campaign-setting-toggle:focus-visible {
   border-color: var(--line);
