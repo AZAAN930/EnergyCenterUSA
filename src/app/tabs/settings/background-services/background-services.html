@@ -10,8 +10,7 @@
                           <div>
                             <h2>Background Services</h2>
                             <p>
-                              Manage webhook destinations and provider routing for workspace
-                              automation.
+                              Manage provider routing for workspace automation.
                             </p>
                           </div>
                           <span class="service-security-badge">Restricted access</span>
@@ -20,62 +19,6 @@
                         @if (backgroundServicesLoading()) {
                           <div class="settings-loading">Loading background services...</div>
                         } @else {
-                          <div class="background-service-list">
-                            <article class="background-service-item">
-                              <div class="service-identity">
-                                <span class="service-icon">SC</span>
-                                <div>
-                                  <h3>{{ scraperServiceName() }}</h3>
-                                  <p>Receives single ZIP and bulk-import scraper jobs.</p>
-                                </div>
-                              </div>
-                              <label>
-                                <span>Webhook URL</span>
-                                <input
-                                  type="url"
-                                  autocomplete="off"
-                                  spellcheck="false"
-                                  placeholder="https://automation.example.com/webhook/scraper"
-                                  [value]="scraperWebhookDraft()"
-                                  (input)="scraperWebhookDraft.set($any($event.target).value)"
-                                />
-                              </label>
-                              @if (scraperWebhookUpdatedAt()) {
-                                <small
-                                  >Last updated
-                                  {{ formatDateTime(scraperWebhookUpdatedAt()) }}</small
-                                >
-                              }
-                            </article>
-
-                            <article class="background-service-item">
-                              <div class="service-identity">
-                                <span class="service-icon email">EM</span>
-                                <div>
-                                  <h3>{{ sendEmailServiceName() }}</h3>
-                                  <p>Receives queued prospect data for the email workflow.</p>
-                                </div>
-                              </div>
-                              <label>
-                                <span>Webhook URL</span>
-                                <input
-                                  type="url"
-                                  autocomplete="off"
-                                  spellcheck="false"
-                                  placeholder="https://automation.example.com/webhook/send-email"
-                                  [value]="sendEmailWebhookDraft()"
-                                  (input)="sendEmailWebhookDraft.set($any($event.target).value)"
-                                />
-                              </label>
-                              @if (sendEmailWebhookUpdatedAt()) {
-                                <small
-                                  >Last updated
-                                  {{ formatDateTime(sendEmailWebhookUpdatedAt()) }}</small
-                                >
-                              }
-                            </article>
-                          </div>
-
                           <article class="provider-settings">
                             <header class="provider-settings-heading">
                               <div>
