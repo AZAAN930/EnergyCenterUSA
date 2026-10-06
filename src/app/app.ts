@@ -49,6 +49,7 @@ import {
   ProspectsPage,
   ProspectsService,
 } from './prospects.service';
+import { CampaignSummary, CampaignsService } from './campaigns.service';
 import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
 import { CompanySummary, TenantContextService } from './tenant-context.service';
 import {
@@ -246,6 +247,7 @@ export class App {
   private readonly activityLogsApi = inject(ActivityLogsService);
   private readonly workspaceUsersApi = inject(WorkspaceUsersService);
   protected readonly tenantContext = inject(TenantContextService);
+  private readonly campaignsApi = inject(CampaignsService);
   private readonly backgroundServicesApi = inject(BackgroundServicesService);
   private readonly mailboxesApi = inject(ConnectedMailboxesService);
   protected readonly leadPulse = inject(LeadPulseService);
@@ -287,6 +289,25 @@ export class App {
   protected readonly overviewQueued = signal(0);
   protected readonly overviewSent = signal(0);
   protected readonly overviewOpened = signal(0);
+  protected readonly overviewCampaigns = signal<CampaignSummary[]>([]);
+  protected readonly overviewCampaignsLoading = signal(true);
+  private overviewCampaignsLoadedAt = 0;
+  private overviewCampaignsInFlight?: Promise<void>;
+  protected readonly overviewCampaignSummary = computed(() => {
+    const campaigns = this.overviewCampaigns();
+    const active = campaigns.filter((campaign) => ['scheduled', 'running', 'paused'].includes(campaign.status));
+    const nextSendAt = campaigns
+      .filter((campaign) => campaign.status === 'running' || campaign.status === 'scheduled')
+      .map((campaign) => campaign.nextSendAt)
+      .filter((value): value is string => !!value)
+      .sort((left, right) => Date.parse(left) - Date.parse(right))[0] ?? null;
+    return {
+      activeCount: active.length,
+      sentCount: campaigns.reduce((total, campaign) => total + campaign.sentCount, 0),
+      replyCount: campaigns.reduce((total, campaign) => total + campaign.replyCount, 0),
+      nextSendAt,
+    };
+  });
   // Keep the first Overview render covered while workspace data starts loading
   // after session restoration. Subsequent loads set this signal synchronously
   // on page entry as well.
@@ -340,6 +361,15 @@ export class App {
     const step = (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
     return Math.max(4, step * 4);
   });
+
+  protected overviewCampaignNextSend(): string {
+    const value = this.overviewCampaignSummary().nextSendAt;
+    if (!value) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? '—'
+      : date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  }
 
   protected readonly overviewActivityPaths = computed(() => ({
     prospects: this.overviewChartPath('prospects'),
@@ -999,6 +1029,9 @@ export class App {
     this.auth.logout();
     this.tenantContext.clear();
     this.resetOverviewCache();
+    this.overviewCampaigns.set([]);
+    this.overviewCampaignsLoadedAt = 0;
+    this.overviewCampaignsLoading.set(true);
     this.overviewLoading.set(true);
     this.loginPassword.set('');
     this.loginPasswordVisible.set(false);
@@ -1165,7 +1198,10 @@ export class App {
 
   private async loadAuthorizedWorkspaceData(): Promise<void> {
     const requests: Promise<void>[] = [];
-    if (this.hasModule('Prospects')) requests.push(this.loadOverview());
+    if (this.hasModule('Prospects')) {
+      requests.push(this.loadOverview());
+      requests.push(this.loadCampaignSummary());
+    }
     if (this.hasModule('Prospects')) requests.push(this.loadProspects());
     if (this.hasModule('Prospects')) requests.push(this.loadOffers());
     if (this.hasModule('Prospect Finder')) {
@@ -1185,7 +1221,10 @@ export class App {
   private refreshRealtimeData(): void {
     if (!this.auth.user()) return;
     if (this.hasModule('Prospects')) void this.loadProspects();
-    if (this.activePage() === 'overview') void this.loadOverview(true);
+    if (this.activePage() === 'overview') {
+      void this.loadOverview(true);
+      void this.loadCampaignSummary(true);
+    }
   }
 
   protected navigateTo(page: Page): void {
@@ -1196,7 +1235,10 @@ export class App {
     window.sessionStorage.setItem(this.activePageStorageKey, page);
     this.mobileMenuOpen.set(false);
     this.notificationPanelOpen.set(false);
-    if (page === 'overview') void this.loadOverview();
+    if (page === 'overview') {
+      void this.loadOverview();
+      void this.loadCampaignSummary();
+    }
     if (page === 'prospects') {
       void this.loadProspects().then(() => this.acknowledgeNewProspects());
     }
@@ -1394,6 +1436,7 @@ export class App {
 
   protected refreshOverview(): void {
     if (!this.overviewLoading()) void this.loadOverview(true);
+    void this.loadCampaignSummary(true);
   }
 
   protected openOverviewDetail(page: 'prospects' | 'dnd-emails' | 'scraper'): void {
@@ -1478,6 +1521,34 @@ export class App {
       });
 
     this.overviewInFlight.set(key, request);
+    return request;
+  }
+
+  private loadCampaignSummary(force = false): Promise<void> {
+    if (!this.auth.user() || !this.hasModule('Prospects')) {
+      this.overviewCampaignsLoading.set(false);
+      return Promise.resolve();
+    }
+    if (typeof this.campaignsApi.list !== 'function') {
+      this.overviewCampaignsLoading.set(false);
+      return Promise.resolve();
+    }
+    if (this.overviewCampaignsInFlight) return this.overviewCampaignsInFlight;
+    if (!force && this.overviewCampaignsLoadedAt && Date.now() - this.overviewCampaignsLoadedAt < this.overviewCacheTtlMs)
+      return Promise.resolve();
+
+    this.overviewCampaignsLoading.set(true);
+    const request = this.campaignsApi.list()
+      .then((campaigns) => {
+        this.overviewCampaigns.set(campaigns);
+        this.overviewCampaignsLoadedAt = Date.now();
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        this.overviewCampaignsLoading.set(false);
+        this.overviewCampaignsInFlight = undefined;
+      });
+    this.overviewCampaignsInFlight = request;
     return request;
   }
 

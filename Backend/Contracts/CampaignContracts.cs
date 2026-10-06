@@ -162,7 +162,8 @@ public sealed record CampaignSummaryResponse(
     long CompletedCount,
     DateTimeOffset? LaunchedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset? NextSendAt);
 
 public sealed record CampaignResultsResponse(
     long CampaignId,

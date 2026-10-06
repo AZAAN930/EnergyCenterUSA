@@ -104,9 +104,10 @@ export interface CampaignSummary {
   launchedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  nextSendAt: string | null;
 }
 
-export interface CampaignResults extends Omit<CampaignSummary, 'id' | 'mailboxId' | 'audienceType' | 'createdAt' | 'updatedAt'> {
+export interface CampaignResults extends Omit<CampaignSummary, 'id' | 'mailboxId' | 'audienceType' | 'createdAt' | 'updatedAt' | 'nextSendAt'> {
   campaignId: number;
 }
 

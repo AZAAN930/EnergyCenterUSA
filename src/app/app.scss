@@ -8779,6 +8779,14 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   padding: 10px 0 14px;
 }
 
+.lead-finder-surface > .lead-examples {
+  margin-top: auto;
+}
+
+.lead-finder-surface > .lead-composer {
+  margin-top: 0;
+}
+
 .lead-finder-heading {
   align-items: center;
   padding: 4px 2px 18px;
@@ -8936,9 +8944,9 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
 }
 
 .lead-chat-recents {
-  align-self: start;
-  min-height: 302px;
-  max-height: min(520px, calc(100vh - 210px));
+  align-self: stretch;
+  min-height: 0;
+  max-height: none;
   border-color: var(--line);
   border-radius: 12px;
   background: color-mix(in srgb, var(--surface-soft) 80%, transparent);

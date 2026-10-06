@@ -833,6 +833,127 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
 
 
 /* =========================================================
+   CAMPAIGN SUMMARY
+   ========================================================= */
+
+.overview-campaign-strip {
+  display: grid;
+
+  min-width: 0;
+  min-height: 72px;
+
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: center;
+
+  gap: 0;
+
+  padding: 8px 11px;
+
+  border: 1px solid var(--line);
+  border-radius: 13px;
+
+  background: var(--surface);
+
+  box-shadow:
+    0 1px 2px rgb(11 50 29 / 2%),
+    0 8px 24px rgb(11 50 29 / 5%);
+}
+
+
+.overview-campaign-metric {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 18px;
+  border-right: 1px solid var(--line);
+}
+
+
+.overview-campaign-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--green-dark);
+  background: var(--green-soft);
+}
+
+
+.overview-campaign-icon svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+
+.overview-campaign-metric > span:last-child {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+
+.overview-campaign-metric small {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 9px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+.overview-campaign-metric strong {
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+
+.overview-campaign-link {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-left: 13px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  color: var(--green-dark);
+  background: transparent;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+
+.overview-campaign-link:hover {
+  border-color: var(--green);
+  color: var(--green);
+  background: var(--green-soft);
+}
+
+
+.overview-campaign-link:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+
+/* =========================================================
    PRIMARY LAYOUT
    ========================================================= */
 
@@ -2123,6 +2244,27 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
       repeat(2, minmax(0, 1fr));
   }
 
+  .overview-campaign-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 0;
+  }
+
+  .overview-campaign-metric:nth-child(2) {
+    border-right: 0;
+  }
+
+  .overview-campaign-metric:nth-child(3),
+  .overview-campaign-metric:nth-child(4) {
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+  }
+
+  .overview-campaign-link {
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin-top: 4px;
+  }
+
 }
 
 
@@ -2190,6 +2332,25 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
   .overview-primary-grid,
   .overview-bottom-grid {
     gap: 10px;
+  }
+
+  .overview-campaign-strip {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .overview-campaign-metric {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .overview-campaign-metric--next {
+    display: none;
+  }
+
+  .overview-campaign-link {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin-left: 0;
   }
 
 
