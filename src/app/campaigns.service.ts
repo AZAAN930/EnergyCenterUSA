@@ -1,0 +1,249 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Injectable } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { API_BASE_URL } from './api.config';
+import { AuthService } from './auth.service';
+
+export type CampaignAudienceType = 'all_eligible' | 'category' | 'custom';
+
+export interface CampaignAudienceFilters {
+  status?: string;
+  type?: string;
+  searchField?: 'all' | 'id' | 'name' | 'zipcode' | 'email';
+  search?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  updatedFrom?: string;
+  updatedTo?: string;
+  ownerUserId?: string;
+}
+
+export interface CampaignAudienceRequest {
+  audienceType: CampaignAudienceType;
+  category?: string;
+  categories?: string[];
+  filters?: CampaignAudienceFilters;
+}
+
+export interface CampaignAudienceExclusions {
+  invalidEmailCount: number;
+  unsubscribedCount: number;
+  alreadyEnrolledCount: number;
+}
+
+export interface CampaignAudienceOptions {
+  totalEligibleCount: number;
+  exclusions: CampaignAudienceExclusions;
+  categories: { name: string; eligibleCount: number }[];
+}
+
+export interface CampaignAudiencePreview {
+  eligibleCount: number;
+  exclusions: CampaignAudienceExclusions;
+  prospects: { id: number; displayId: string; name: string; type: string; email: string }[];
+}
+
+export interface CampaignStep {
+  id?: number;
+  position?: number;
+  delayMinutes: number;
+  subject: string;
+  htmlBody: string;
+  plainTextBody: string;
+}
+
+export interface CampaignDraft {
+  id: number;
+  name: string;
+  status: CampaignStatus;
+  mailboxId: string;
+  sendingTimezone: string;
+  sendingDays: number;
+  sendingStartTime: string;
+  sendingEndTime: string;
+  dailySendLimit: number;
+  minSendIntervalSeconds: number;
+  trackOpens: boolean;
+  trackLinks: boolean;
+  audienceType: CampaignAudienceType;
+  createdAt: string;
+  updatedAt: string;
+  audience?: CampaignAudienceRequest;
+  steps?: CampaignStep[];
+}
+
+export interface CampaignLaunchResult {
+  campaignId: number;
+  status: string;
+  eligibleCount: number;
+  exclusions: CampaignAudienceExclusions;
+  launchedAt: string;
+}
+
+export type CampaignStatus = 'draft' | 'scheduled' | 'running' | 'paused' | 'completed' | 'cancelled';
+
+export interface CampaignSummary {
+  id: number;
+  name: string;
+  status: CampaignStatus;
+  mailboxId: string;
+  mailboxEmail: string;
+  audienceType: CampaignAudienceType;
+  trackOpens: boolean;
+  trackLinks: boolean;
+  emailCount: number;
+  audienceSize: number;
+  sentCount: number;
+  deliveredCount: number | null;
+  openCount: number | null;
+  replyCount: number;
+  clickCount: number | null;
+  bounceCount: number;
+  unsubscribeCount: number;
+  completedCount: number;
+  launchedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  nextSendAt: string | null;
+}
+
+export interface CampaignResults extends Omit<CampaignSummary, 'id' | 'mailboxId' | 'audienceType' | 'createdAt' | 'updatedAt' | 'nextSendAt'> {
+  campaignId: number;
+}
+
+export interface CreateCampaignRequest {
+  name: string;
+  mailboxId: string;
+  sendingTimezone: string;
+  audience: CampaignAudienceRequest;
+  sendingDays?: number;
+  sendingStartTime?: string;
+  sendingEndTime?: string;
+  dailySendLimit?: number;
+  minSendIntervalSeconds?: number;
+  trackOpens?: boolean;
+  trackLinks?: boolean;
+}
+
+export interface UpdateCampaignRequest {
+  name: string;
+  mailboxId: string;
+  sendingTimezone: string;
+  steps: CampaignStep[];
+  audience?: CampaignAudienceRequest;
+  sendingDays?: number;
+  sendingStartTime?: string;
+  sendingEndTime?: string;
+  dailySendLimit?: number;
+  minSendIntervalSeconds?: number;
+  trackOpens?: boolean;
+  trackLinks?: boolean;
+}
+
+@Injectable({ providedIn: 'root' })
+export class CampaignsService {
+  private readonly apiUrl = `${API_BASE_URL}/campaigns`;
+
+  constructor(
+    private readonly http: HttpClient,
+    private readonly auth: AuthService,
+  ) {}
+
+  getAudienceOptions(): Promise<CampaignAudienceOptions> {
+    return firstValueFrom(
+      this.http.get<CampaignAudienceOptions>(`${this.apiUrl}/audience-options`, {
+        headers: this.headers(),
+      }),
+    );
+  }
+
+  list(status?: CampaignStatus): Promise<CampaignSummary[]> {
+    return this.send(
+      this.http.get<CampaignSummary[]>(this.apiUrl, {
+        headers: this.headers(),
+        params: status ? { status } : {},
+      }),
+    );
+  }
+
+  results(id: number): Promise<CampaignResults> {
+    return this.send(this.http.get<CampaignResults>(`${this.apiUrl}/${id}/results`, { headers: this.headers() }));
+  }
+
+  pause(id: number): Promise<void> { return this.action(id, 'pause'); }
+  resume(id: number): Promise<void> { return this.action(id, 'resume'); }
+  stop(id: number): Promise<void> { return this.action(id, 'stop'); }
+  duplicate(id: number): Promise<CampaignDraft> {
+    return this.send(this.http.post<CampaignDraft>(`${this.apiUrl}/${id}/duplicate`, null, { headers: this.headers() }));
+  }
+
+  previewAudience(request: CampaignAudienceRequest): Promise<CampaignAudiencePreview> {
+    return firstValueFrom(
+      this.http.post<CampaignAudiencePreview>(`${this.apiUrl}/audience-preview`, request, {
+        headers: this.headers(),
+      }),
+    );
+  }
+
+  create(request: CreateCampaignRequest): Promise<CampaignDraft> {
+    return this.send(
+      this.http.post<CampaignDraft>(this.apiUrl, request, { headers: this.headers() }),
+    );
+  }
+
+  get(id: number): Promise<CampaignDraft> {
+    return this.send(
+      this.http.get<CampaignDraft>(`${this.apiUrl}/${id}`, { headers: this.headers() }),
+    );
+  }
+
+  update(id: number, request: UpdateCampaignRequest): Promise<CampaignDraft> {
+    return this.send(
+      this.http.put<CampaignDraft>(`${this.apiUrl}/${id}`, request, { headers: this.headers() }),
+    );
+  }
+
+  sendTest(id: number, email: string, stepPosition: number): Promise<void> {
+    return this.send(
+      this.http.post<void>(
+        `${this.apiUrl}/${id}/test`,
+        { email, stepPosition },
+        { headers: this.headers() },
+      ),
+    );
+  }
+
+  launch(id: number): Promise<CampaignLaunchResult> {
+    return this.send(
+      this.http.post<CampaignLaunchResult>(`${this.apiUrl}/${id}/launch`, null, {
+        headers: this.headers(),
+      }),
+    );
+  }
+
+  delete(id: number): Promise<void> {
+    return this.send(this.http.delete<void>(`${this.apiUrl}/${id}`, { headers: this.headers() }));
+  }
+
+  private headers(): Record<string, string> {
+    const token = this.auth.accessToken;
+    if (!token) throw new Error('Your session has expired. Please sign in again.');
+    return { Authorization: `Bearer ${token}` };
+  }
+
+  private action(id: number, action: 'pause' | 'resume' | 'stop'): Promise<void> {
+    return this.send(this.http.post<void>(`${this.apiUrl}/${id}/${action}`, null, { headers: this.headers() }));
+  }
+
+  private async send<T>(request: import('rxjs').Observable<T>): Promise<T> {
+    try {
+      return await firstValueFrom(request);
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && typeof error.error?.message === 'string')
+        throw new Error(error.error.message);
+      if (error instanceof HttpErrorResponse && error.status === 0)
+        throw new Error('The campaign API could not be reached.');
+      throw new Error('The campaign request failed.');
+    }
+  }
+}

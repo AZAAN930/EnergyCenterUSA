@@ -143,7 +143,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
 
     public async Task<ProspectResponse?> UpdateStatusAsync(long id,string status,string actor,CancellationToken token)
     {
-        var tenant=tenantAccessor.RequireCurrent(); var sql=$"""EXEC sys.sp_set_session_context @key=N'app.actor', @value=@actor; UPDATE lead_management.prospects SET status=@status,updated_at=SYSUTCDATETIME() WHERE company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND id=@id AND (status=@status OR (status='Queued' AND @status='Email Sent') OR (status='Email Sent' AND @status='Email Opened')); SELECT {Columns} FROM lead_management.prospects WHERE company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND id=@id;""";
+        var tenant=tenantAccessor.RequireCurrent(); var sql=$"""EXEC sys.sp_set_session_context @key=N'app.actor', @value=@actor; UPDATE lead_management.prospects SET status=@status,updated_at=SYSUTCDATETIME() WHERE company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND id=@id AND (status=@status OR @status IN('Converted','Removed') OR (status='Queued' AND @status='Email Sent') OR (status='Email Sent' AND @status='Email Opened')); SELECT {Columns} FROM lead_management.prospects WHERE company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND id=@id;""";
         await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(sql,c); AddTenant(cmd,tenant); Add(cmd,"@id",id); Add(cmd,"@status",status.Trim()); Add(cmd,"@actor",actor);
         await using var r=await cmd.ExecuteReaderAsync(token); return await r.ReadAsync(token)?Read(r):null;
     }
@@ -437,6 +437,166 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
         return await r.ReadAsync(token)?Read(r):null;
     }
 
+    public async Task<CampaignAudienceOptionsResponse> GetCampaignAudienceOptionsAsync(
+        CancellationToken token)
+    {
+        var tenant = tenantAccessor.RequireCurrent();
+        const string sql = """
+            WITH classified AS (
+                SELECT p.type,
+                    CASE
+                        WHEN p.normalized_email IS NULL OR LTRIM(RTRIM(p.normalized_email))='' THEN 'invalid'
+                        WHEN p.email_opted_out=1 OR EXISTS (
+                            SELECT 1 FROM lead_management.unsubscribe_emails suppression
+                            WHERE suppression.company_id=p.company_id
+                              AND suppression.email=p.normalized_email COLLATE DATABASE_DEFAULT
+                              AND suppression.resubscribed_at IS NULL
+                        ) THEN 'unsubscribed'
+                        WHEN EXISTS (
+                            SELECT 1 FROM lead_management.campaign_enrollments enrollment
+                            WHERE enrollment.company_id=p.company_id
+                              AND enrollment.prospect_id=p.id
+                              AND enrollment.status='active'
+                        ) THEN 'already_enrolled'
+                        ELSE 'eligible'
+                    END AS eligibility
+                FROM lead_management.prospects p
+                WHERE p.company_id=@companyId
+                  AND (@ownerUserId IS NULL OR p.owner_user_id=@ownerUserId)
+            )
+            SELECT
+                COUNT_BIG(CASE WHEN eligibility='eligible' THEN 1 END),
+                COUNT_BIG(CASE WHEN eligibility='invalid' THEN 1 END),
+                COUNT_BIG(CASE WHEN eligibility='unsubscribed' THEN 1 END),
+                COUNT_BIG(CASE WHEN eligibility='already_enrolled' THEN 1 END)
+            FROM classified;
+
+            WITH eligible AS (
+                SELECT p.type
+                FROM lead_management.prospects p
+                WHERE p.company_id=@companyId
+                  AND (@ownerUserId IS NULL OR p.owner_user_id=@ownerUserId)
+                  AND p.normalized_email IS NOT NULL
+                  AND LTRIM(RTRIM(p.normalized_email))<>''
+                  AND p.email_opted_out=0
+                  AND NOT EXISTS (
+                      SELECT 1 FROM lead_management.unsubscribe_emails suppression
+                      WHERE suppression.company_id=p.company_id
+                        AND suppression.email=p.normalized_email COLLATE DATABASE_DEFAULT
+                        AND suppression.resubscribed_at IS NULL
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM lead_management.campaign_enrollments enrollment
+                      WHERE enrollment.company_id=p.company_id
+                        AND enrollment.prospect_id=p.id
+                        AND enrollment.status='active'
+                  )
+            )
+            SELECT type,COUNT_BIG(*)
+            FROM eligible
+            GROUP BY type
+            ORDER BY type;
+            """;
+
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(token);
+        await using var command = new SqlCommand(sql, connection);
+        Add(command, "@companyId", tenant.CompanyId);
+        Add(command, "@ownerUserId", tenant.OwnerUserIdFilter);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        if (!await reader.ReadAsync(token))
+            throw new InvalidOperationException("SQL Server did not return campaign audience options.");
+
+        var eligible = reader.GetInt64(0);
+        var exclusions = new CampaignAudienceExclusionsResponse(
+            reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
+        if (!await reader.NextResultAsync(token))
+            throw new InvalidOperationException("SQL Server did not return campaign audience categories.");
+        var categories = new List<CampaignAudienceCategoryResponse>();
+        while (await reader.ReadAsync(token))
+            categories.Add(new(reader.GetString(0), reader.GetInt64(1)));
+        return new(eligible, exclusions, categories);
+    }
+
+    public async Task<CampaignAudiencePreviewResponse> PreviewCampaignAudienceAsync(
+        CampaignAudienceFilters filters,
+        CancellationToken token)
+    {
+        var tenant = tenantAccessor.RequireCurrent();
+        const string sql = """
+            SELECT p.id,p.display_id,p.name,p.type,p.normalized_email,p.created_at,
+                    CASE
+                        WHEN p.normalized_email IS NULL OR LTRIM(RTRIM(p.normalized_email))='' THEN 'invalid'
+                        WHEN p.email_opted_out=1 OR EXISTS (
+                            SELECT 1 FROM lead_management.unsubscribe_emails suppression
+                            WHERE suppression.company_id=p.company_id
+                              AND suppression.email=p.normalized_email COLLATE DATABASE_DEFAULT
+                              AND suppression.resubscribed_at IS NULL
+                        ) THEN 'unsubscribed'
+                        WHEN EXISTS (
+                            SELECT 1 FROM lead_management.campaign_enrollments enrollment
+                            WHERE enrollment.company_id=p.company_id
+                              AND enrollment.prospect_id=p.id
+                              AND enrollment.status='active'
+                        ) THEN 'already_enrolled'
+                        ELSE 'eligible'
+                    END AS eligibility
+            INTO #campaign_audience
+                FROM lead_management.prospects p
+                WHERE p.company_id=@companyId
+                  AND (@ownerUserId IS NULL OR p.owner_user_id=@ownerUserId)
+                  AND (@status IS NULL OR p.status=@status)
+                  AND ((@types IS NULL AND (@type IS NULL OR p.type=@type))
+                    OR (@types IS NOT NULL AND p.type IN (SELECT [value] FROM OPENJSON(@types))))
+                  AND (@search IS NULL
+                    OR (@field='all' AND (
+                        p.name LIKE @search OR p.normalized_email LIKE @search
+                        OR p.phone LIKE @search OR p.type LIKE @search
+                        OR p.address LIKE @search OR p.zipcode LIKE @search))
+                    OR (@field='id' AND (
+                        p.display_id LIKE @search OR CONVERT(varchar(30),p.id) LIKE @search))
+                    OR (@field='name' AND p.name LIKE @search)
+                    OR (@field='zipcode' AND p.zipcode LIKE @search)
+                    OR (@field='email' AND p.normalized_email=@search))
+                  AND (@createdFrom IS NULL OR p.created_at>=@createdFrom)
+                  AND (@createdTo IS NULL OR p.created_at<DATEADD(day,1,@createdTo))
+                  AND (@updatedFrom IS NULL OR p.updated_at>=@updatedFrom)
+                  AND (@updatedTo IS NULL OR p.updated_at<DATEADD(day,1,@updatedTo));
+
+            SELECT
+                COUNT_BIG(CASE WHEN eligibility='eligible' THEN 1 END),
+                COUNT_BIG(CASE WHEN eligibility='invalid' THEN 1 END),
+                COUNT_BIG(CASE WHEN eligibility='unsubscribed' THEN 1 END),
+                COUNT_BIG(CASE WHEN eligibility='already_enrolled' THEN 1 END)
+            FROM #campaign_audience;
+
+            SELECT id,display_id,name,type,normalized_email
+            FROM #campaign_audience
+            WHERE eligibility='eligible'
+            ORDER BY created_at DESC,id DESC;
+            """;
+
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(token);
+        await using var command = new SqlCommand(sql, connection);
+        AddCampaignAudienceParameters(command, tenant, filters);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        if (!await reader.ReadAsync(token))
+            throw new InvalidOperationException("SQL Server did not return a campaign audience preview.");
+
+        var eligible = reader.GetInt64(0);
+        var exclusions = new CampaignAudienceExclusionsResponse(
+            reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
+        if (!await reader.NextResultAsync(token))
+            throw new InvalidOperationException("SQL Server did not return campaign audience prospects.");
+        var prospects = new List<CampaignAudienceProspectResponse>();
+        while (await reader.ReadAsync(token))
+            prospects.Add(new(
+                reader.GetInt64(0), reader.GetString(1), reader.GetString(2),
+                reader.GetString(3), reader.GetString(4)));
+        return new(eligible, exclusions, prospects);
+    }
+
     public async Task<(IReadOnlyList<ProspectResponse> Items,long TotalCount)> GetPageAsync(int page,int pageSize,string? status,string? type,string searchField,string? search,DateOnly? createdFrom,DateOnly? createdTo,DateOnly? updatedFrom,DateOnly? updatedTo,Guid? ownerUserId,CancellationToken token)
     {
         const string sql="""
@@ -449,6 +609,28 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             """;
         var tenant=tenantAccessor.RequireCurrent(); try { return await Page(sql); } catch(SqlException ex) when(ex.IsTransient && !token.IsCancellationRequested) { logger.LogWarning(ex,"SQL Server connection interrupted; retrying once."); await Task.Delay(150,token); return await Page(sql); }
         async Task<(IReadOnlyList<ProspectResponse>,long)> Page(string query){ await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(query,c); Add(cmd,"@companyId",tenant.CompanyId);Add(cmd,"@ownerUserId",tenant.ResolveOwnerUserId(ownerUserId));Add(cmd,"@page",page);Add(cmd,"@size",pageSize);Add(cmd,"@status",status);Add(cmd,"@type",type);Add(cmd,"@field",searchField);Add(cmd,"@search",string.IsNullOrWhiteSpace(search)?null:searchField=="email"?search:$"%{search}%");Add(cmd,"@cf",createdFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ct",createdTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@uf",updatedFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ut",updatedTo?.ToDateTime(TimeOnly.MinValue)); var items=new List<ProspectResponse>();long total=0;await using var r=await cmd.ExecuteReaderAsync(token);while(await r.ReadAsync(token)){total=r.GetInt64(17);items.Add(Read(r));}return(items,total);}
+    }
+
+    private static void AddCampaignAudienceParameters(
+        SqlCommand command,
+        TenantContext tenant,
+        CampaignAudienceFilters filters)
+    {
+        Add(command, "@companyId", tenant.CompanyId);
+        Add(command, "@ownerUserId", filters.OwnerUserId);
+        Add(command, "@status", filters.Status);
+        Add(command, "@type", filters.Type);
+        Add(command, "@types", filters.Types is { Count: > 0 }
+            ? JsonSerializer.Serialize(filters.Types)
+            : null);
+        Add(command, "@field", filters.SearchField ?? "all");
+        Add(command, "@search", string.IsNullOrWhiteSpace(filters.Search)
+            ? null
+            : filters.SearchField == "email" ? filters.Search : $"%{filters.Search}%");
+        Add(command, "@createdFrom", filters.CreatedFrom?.ToDateTime(TimeOnly.MinValue));
+        Add(command, "@createdTo", filters.CreatedTo?.ToDateTime(TimeOnly.MinValue));
+        Add(command, "@updatedFrom", filters.UpdatedFrom?.ToDateTime(TimeOnly.MinValue));
+        Add(command, "@updatedTo", filters.UpdatedTo?.ToDateTime(TimeOnly.MinValue));
     }
 
     private static void Add(SqlCommand c,string n,object? v)=>c.Parameters.AddWithValue(n,v??DBNull.Value);

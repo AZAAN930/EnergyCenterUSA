@@ -22,6 +22,10 @@ export interface MailboxMessageSummary { id:number; from:string; subject:string;
 export interface MailboxMessage { id:number; from:string; to:string[]; cc:string[]; subject:string; body:string; htmlBody:string|null; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
 export interface SendMailboxMessageRequest { to:string[]; cc:string[]; subject:string; body:string; replyToMessageId:number|null; }
 
+export class MailboxRequestError extends Error {
+  constructor(message:string,readonly status:number){super(message);this.name='MailboxRequestError';}
+}
+
 @Injectable({ providedIn: 'root' })
 export class ConnectedMailboxesService {
   private readonly apiUrl = `${API_BASE_URL}/mailboxes`;
@@ -48,10 +52,10 @@ export class ConnectedMailboxesService {
     try { return await firstValueFrom(request); }
     catch (error) {
       if (error instanceof HttpErrorResponse && typeof error.error?.message === 'string')
-        throw new Error(error.error.message);
+        throw new MailboxRequestError(error.error.message,error.status);
       if (error instanceof HttpErrorResponse && error.status === 0)
         throw new Error('The mailbox API could not be reached.');
-      throw new Error('The mailbox request failed.');
+      throw new MailboxRequestError('The mailbox request failed.',error instanceof HttpErrorResponse?error.status:0);
     }
   }
 }

@@ -9,7 +9,7 @@ namespace Backend.Controllers;
 
 [ApiController]
 [Route("api/unsubscribe")]
-public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory,IDataProtectionProvider dataProtection) : ControllerBase
+public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory,IDataProtectionProvider dataProtection,CampaignMessageRepository campaigns) : ControllerBase
 {
     [HttpPost("direct")]
     [EnableRateLimiting("public-unsubscribe")]
@@ -20,10 +20,32 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
         var email = request.Email?.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(email) || email.Length > 320 || !IsEmail(email))
             return BadRequest(new { message = "Enter a valid email address." });
+        return await UnsubscribeAsync(email, request.TenantToken, request.Reason, cancellationToken);
+    }
+
+    [HttpPost("one-click")]
+    [EnableRateLimiting("public-unsubscribe")]
+    public async Task<IActionResult> OneClick(
+        [FromQuery] string? email,
+        [FromQuery] string? tenant,
+        CancellationToken cancellationToken)
+    {
+        var normalized = email?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalized) || normalized.Length > 320 || !IsEmail(normalized))
+            return BadRequest(new { message = "The unsubscribe address is invalid." });
+        return await UnsubscribeAsync(normalized, tenant, "One-click unsubscribe", cancellationToken);
+    }
+
+    private async Task<IActionResult> UnsubscribeAsync(
+        string email,
+        string? tenantToken,
+        string? reason,
+        CancellationToken cancellationToken)
+    {
         Guid companyId;
         try
         {
-            companyId=Guid.Parse(dataProtection.CreateProtector("ECUSA.Unsubscribe.Company.v1").Unprotect(request.TenantToken??string.Empty));
+            companyId=Guid.Parse(dataProtection.CreateProtector("ECUSA.Unsubscribe.Company.v1").Unprotect(tenantToken??string.Empty));
         }
         catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
         {
@@ -63,7 +85,7 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
         command.Parameters.AddWithValue("@companyId",companyId);
         command.Parameters.AddWithValue("@email", email);
         command.Parameters.AddWithValue("@reason",
-            string.IsNullOrWhiteSpace(request.Reason) ? DBNull.Value : request.Reason.Trim());
+            string.IsNullOrWhiteSpace(reason) ? DBNull.Value : reason.Trim());
         command.Parameters.AddWithValue("@ip",
             (object?)HttpContext.Connection.RemoteIpAddress?.ToString() ?? DBNull.Value);
         var userAgent = Request.Headers.UserAgent.ToString();
@@ -71,6 +93,7 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
 
         await command.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await campaigns.StopByEmailAsync(companyId,email,"unsubscribed","Recipient unsubscribed from marketing email.",cancellationToken);
 
         return Ok(new { message = "This email address has been unsubscribed successfully." });
     }

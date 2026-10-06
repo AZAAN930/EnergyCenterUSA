@@ -1,16 +1,888 @@
 import { CommonModule } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, ViewEncapsulation } from '@angular/core';
+import { Component, computed, inject, signal, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePickerModule } from 'primeng/datepicker';
+import { MultiSelectModule } from 'primeng/multiselect';
 import { SelectModule } from 'primeng/select';
+import {
+  CampaignAudienceOptions,
+  CampaignAudiencePreview,
+  CampaignAudienceRequest,
+  CampaignAudienceType,
+  CampaignDraft,
+  CampaignLaunchResult,
+  CampaignResults,
+  CampaignStatus,
+  CampaignStep,
+  CampaignSummary,
+  CampaignsService,
+} from '../../campaigns.service';
+import { ConnectedMailbox, ConnectedMailboxesService } from '../../mailboxes.service';
+import { TenantContextService } from '../../tenant-context.service';
 import { TabComponentBase } from '../tab-component-base';
+
+type CampaignDelayUnit = 'hours' | 'days' | 'business_days';
+type CampaignPreviewMode = 'edit' | 'desktop' | 'mobile' | 'plain';
+type CampaignManagerFilter = 'all' | 'active' | 'draft' | 'completed';
+type CampaignEditorStep = CampaignStep & {
+  clientId: number;
+  delayValue: number;
+  delayUnit: CampaignDelayUnit;
+};
+
+const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
 
 @Component({
   selector: 'app-prospects-tab',
-  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule, CdkTrapFocus],
+  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule, MultiSelectModule, CdkTrapFocus],
   templateUrl: './prospects.html',
   styleUrl: './prospects.scss',
   encapsulation: ViewEncapsulation.None,
 })
-export class ProspectsTab extends TabComponentBase {}
+export class ProspectsTab extends TabComponentBase {
+  private readonly campaignsApi = inject(CampaignsService);
+  private readonly mailboxesApi = inject(ConnectedMailboxesService);
+  private readonly tenantContext = inject(TenantContextService);
+  private campaignTrigger: HTMLElement | null = null;
+  private audienceLoadSequence = 0;
+  private campaignStepSequence = 1;
+  private campaignSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private campaignManagerTrigger: HTMLElement | null = null;
+
+  protected readonly campaignManagerOpen = signal(false);
+  protected readonly canManageCampaigns = computed(() => {
+    const tenant=this.tenantContext.current();
+    return !!tenant&&(tenant.isSuperAdmin||tenant.permissions.includes('prospects.update'));
+  });
+  protected readonly campaignManagerLoading = signal(false);
+  protected readonly campaignManagerError = signal('');
+  protected readonly managedCampaigns = signal<CampaignSummary[]>([]);
+  protected readonly managedCampaignFilter = signal<CampaignManagerFilter>('all');
+  protected readonly selectedManagedCampaignId = signal<number | null>(null);
+  protected readonly managedCampaignResults = signal<CampaignResults | null>(null);
+  protected readonly managedCampaignDetails = signal<CampaignDraft | null>(null);
+  protected readonly campaignDetailsLoading = signal(false);
+  protected readonly managedCampaignAction = signal('');
+  protected readonly managedCampaignFilters: { label: string; value: CampaignManagerFilter }[] = [
+    { label: 'All', value: 'all' },
+    { label: 'Active', value: 'active' },
+    { label: 'Drafts', value: 'draft' },
+    { label: 'Completed', value: 'completed' },
+  ];
+  protected readonly visibleManagedCampaigns = computed(() => {
+    const status=this.managedCampaignFilter();
+    if(status==='all')return this.managedCampaigns();
+    if(status==='active')return this.managedCampaigns().filter(campaign=>['scheduled','running','paused'].includes(campaign.status));
+    return this.managedCampaigns().filter(campaign=>status==='completed'?campaign.status==='completed'||campaign.status==='cancelled':campaign.status===status);
+  });
+  protected readonly selectedManagedCampaign = computed(() =>
+    this.managedCampaigns().find(campaign=>campaign.id===this.selectedManagedCampaignId())??null,
+  );
+
+  protected readonly campaignWizardOpen = signal(false);
+  protected readonly editingExistingCampaign = signal(false);
+  protected readonly campaignWizardStage = signal<'audience' | 'preview' | 'confirmed' | 'settings' | 'launch'>(
+    'audience',
+  );
+  protected readonly campaignDiscardOpen = signal(false);
+  protected readonly campaignAudienceLoading = signal(false);
+  protected readonly campaignAudienceError = signal('');
+  protected readonly campaignAudienceOptions = signal<CampaignAudienceOptions | null>(null);
+  protected readonly campaignAudiencePreview = signal<CampaignAudiencePreview | null>(null);
+  protected readonly selectedCampaignAudience = signal<CampaignAudienceType | null>(null);
+  protected readonly expandedAudienceSection = signal<'category' | 'custom' | null>(null);
+  protected readonly selectedCampaignCategories = signal<string[]>([]);
+  protected readonly campaignCustomStatus = signal('');
+  protected readonly campaignCustomSearchField = signal<
+    'all' | 'id' | 'name' | 'zipcode' | 'email'
+  >('all');
+  protected readonly campaignCustomSearch = signal('');
+  protected readonly campaignCustomCreatedFrom = signal('');
+  protected readonly campaignCustomCreatedTo = signal('');
+  protected readonly campaignCustomCreatedFromDate = computed(() =>
+    this.parseCampaignDateKey(this.campaignCustomCreatedFrom()),
+  );
+  protected readonly campaignCustomCreatedToDate = computed(() =>
+    this.parseCampaignDateKey(this.campaignCustomCreatedTo()),
+  );
+  protected readonly campaignStatusOptions = [
+    { label: 'Any status', value: '' },
+    { label: 'Queued', value: 'Queued' },
+    { label: 'Email sent', value: 'Email Sent' },
+    { label: 'Email opened', value: 'Email Opened' },
+  ];
+  protected readonly campaignSearchFieldOptions = [
+    { label: 'Any detail', value: 'all' },
+    { label: 'Name', value: 'name' },
+    { label: 'Email', value: 'email' },
+    { label: 'ZIP code', value: 'zipcode' },
+    { label: 'Prospect ID', value: 'id' },
+  ];
+  protected readonly campaignPreviewLoading = signal(false);
+  protected readonly campaignPreviewError = signal('');
+  protected readonly campaignId = signal<number | null>(null);
+  protected readonly campaignName = signal('');
+  protected readonly campaignMailboxes = signal<ConnectedMailbox[]>([]);
+  protected readonly campaignMailboxId = signal('');
+  protected readonly campaignSendingTimezone = signal(
+    Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  );
+  protected readonly campaignSendingDays = signal(31);
+  protected readonly campaignSendingStartTime = signal('09:00');
+  protected readonly campaignSendingEndTime = signal('17:00');
+  protected readonly campaignDailySendLimit = signal(50);
+  protected readonly campaignMinSendIntervalSeconds = signal(60);
+  protected readonly campaignTrackOpens = signal(false);
+  protected readonly campaignTrackLinks = signal(false);
+  protected readonly campaignHasTrackableLinks = computed(() =>
+    this.campaignSteps().some((step) => trackableLinkPattern.test(step.htmlBody)),
+  );
+  protected readonly campaignSendingDayOptions = [
+    { label: 'Mon', bit: 1 }, { label: 'Tue', bit: 2 }, { label: 'Wed', bit: 4 },
+    { label: 'Thu', bit: 8 }, { label: 'Fri', bit: 16 }, { label: 'Sat', bit: 32 }, { label: 'Sun', bit: 64 },
+  ];
+  protected readonly campaignSteps = signal<CampaignEditorStep[]>([]);
+  protected readonly selectedCampaignStepIndex = signal(0);
+  protected readonly campaignPreviewMode = signal<CampaignPreviewMode>('edit');
+  protected readonly campaignSaveState = signal<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  protected readonly campaignTestEmail = signal('');
+  protected readonly campaignTestSending = signal(false);
+  protected readonly campaignTestMessage = signal('');
+  protected readonly campaignLaunchLoading = signal(false);
+  protected readonly campaignLaunchError = signal('');
+  protected readonly campaignLaunchResult = signal<CampaignLaunchResult | null>(null);
+  protected readonly selectedCampaignStep = computed(
+    () => this.campaignSteps()[this.selectedCampaignStepIndex()] ?? null,
+  );
+  protected readonly campaignMailboxAddress = computed(
+    () =>
+      this.campaignMailboxes().find((mailbox) => mailbox.id === this.campaignMailboxId())
+        ?.emailAddress ?? 'No mailbox selected',
+  );
+  protected readonly campaignAudienceSummary = computed(() => {
+    if (this.selectedCampaignAudience() === 'all_eligible') return 'Everyone eligible';
+    if (this.selectedCampaignAudience() === 'custom') return 'Custom audience';
+    const categories = this.selectedCampaignCategories();
+    return categories.length <= 2 ? categories.join(', ') : `${categories.length} categories`;
+  });
+  protected readonly campaignExcludedCount = computed(() => {
+    const exclusions = this.campaignAudiencePreview()?.exclusions;
+    return exclusions
+      ? exclusions.invalidEmailCount +
+          exclusions.unsubscribedCount +
+          exclusions.alreadyEnrolledCount
+      : 0;
+  });
+  protected readonly campaignDelayUnits = [
+    { label: 'Hours', value: 'hours' },
+    { label: 'Days', value: 'days' },
+  ];
+  protected readonly campaignAudienceDirty = computed(
+    () => this.selectedCampaignAudience() !== null || this.campaignWizardStage() !== 'audience',
+  );
+  protected readonly canReviewCampaignAudience = computed(() => {
+    const selection = this.selectedCampaignAudience();
+    return (
+      selection === 'all_eligible' ||
+      selection === 'custom' ||
+      (selection === 'category' && this.selectedCampaignCategories().length > 0)
+    );
+  });
+
+  protected async openCampaignManager(trigger: EventTarget|null): Promise<void> {
+    this.campaignManagerTrigger=trigger instanceof HTMLElement?trigger:null;
+    this.campaignManagerOpen.set(true);this.campaignManagerError.set('');
+    await this.loadManagedCampaigns();
+  }
+
+  protected closeCampaignManager(): void {
+    this.campaignManagerOpen.set(false);this.managedCampaignResults.set(null);this.managedCampaignDetails.set(null);this.selectedManagedCampaignId.set(null);
+    queueMicrotask(()=>this.campaignManagerTrigger?.focus());
+  }
+
+  protected async loadManagedCampaigns(selectId?:number): Promise<void> {
+    this.campaignManagerLoading.set(true);this.campaignManagerError.set('');
+    try {
+      const campaigns=await this.campaignsApi.list();this.managedCampaigns.set(campaigns);
+      this.campaignManagerLoading.set(false);
+      const visible=this.visibleManagedCampaigns();
+      const id:number|null=(visible.some(item=>item.id===selectId)?selectId:(visible.some(item=>item.id===this.selectedManagedCampaignId())?this.selectedManagedCampaignId():visible[0]?.id))??null;
+      if(id!==null)await this.selectManagedCampaign(id);else{this.selectedManagedCampaignId.set(null);this.managedCampaignResults.set(null);}
+    } catch(error) { this.campaignManagerError.set(error instanceof Error?error.message:'Campaigns could not be loaded.'); }
+    finally { this.campaignManagerLoading.set(false); }
+  }
+
+  protected async filterManagedCampaigns(status:CampaignManagerFilter): Promise<void> {
+    this.managedCampaignFilter.set(status);this.managedCampaignResults.set(null);this.managedCampaignDetails.set(null);
+    const first=this.visibleManagedCampaigns()[0];
+    if(first)await this.selectManagedCampaign(first.id);else this.selectedManagedCampaignId.set(null);
+  }
+
+  protected async selectManagedCampaign(id:number): Promise<void> {
+    this.selectedManagedCampaignId.set(id);this.managedCampaignResults.set(null);this.managedCampaignDetails.set(null);this.campaignManagerError.set('');
+    this.campaignDetailsLoading.set(true);
+    const campaign=this.managedCampaigns().find(item=>item.id===id);
+    if(campaign)this.managedCampaignResults.set({...campaign,campaignId:campaign.id});
+    try {
+      this.managedCampaignDetails.set(await this.campaignsApi.get(id));
+    }
+    catch(error) { this.campaignManagerError.set(error instanceof Error?error.message:'Campaign details could not be loaded.'); }
+    finally { this.campaignDetailsLoading.set(false); }
+  }
+
+  protected async runManagedCampaignAction(action:'pause'|'resume'|'stop'|'duplicate'): Promise<void> {
+    const campaign=this.selectedManagedCampaign();if(!campaign||this.managedCampaignAction())return;
+    if(action==='stop'&&!window.confirm(`Stop “${campaign.name}”? No further emails will be sent.`))return;
+    this.managedCampaignAction.set(action);this.campaignManagerError.set('');
+    try {
+      if(action==='duplicate'){
+        const copy=await this.campaignsApi.duplicate(campaign.id);this.managedCampaignFilter.set('draft');await this.loadManagedCampaigns(copy.id);
+      } else {
+        await this.campaignsApi[action](campaign.id);
+        this.managedCampaignFilter.set(action==='stop'?'completed':'active');
+        await this.loadManagedCampaigns(campaign.id);
+      }
+    } catch(error) { this.campaignManagerError.set(error instanceof Error?error.message:'The campaign could not be updated.'); }
+    finally { this.managedCampaignAction.set(''); }
+  }
+
+  protected managedCampaignStatusLabel(status:CampaignStatus): string {
+    return status==='cancelled'?'Stopped':status[0].toUpperCase()+status.slice(1);
+  }
+
+  protected managedCampaignCount(status:CampaignManagerFilter): number {
+    if(status==='all')return this.managedCampaigns().length;
+    if(status==='active')return this.managedCampaigns().filter(campaign=>['scheduled','running','paused'].includes(campaign.status)).length;
+    return this.managedCampaigns().filter(campaign=>status==='completed'?campaign.status==='completed'||campaign.status==='cancelled':campaign.status===status).length;
+  }
+
+  protected managedCampaignRate(value:number,total:number): string {
+    return total?`${((value/total)*100).toFixed(1)}%`:'0%';
+  }
+
+  protected campaignScheduleSummary(): string {
+    const days=this.campaignSendingDayOptions.filter(day=>this.campaignSendingDaySelected(day.bit)).map(day=>day.label).join(', ');
+    return `${days || 'No days'} · ${this.campaignSendingStartTime()}–${this.campaignSendingEndTime()} ${this.campaignSendingTimezone()} · ${this.campaignDailySendLimit()}/day`;
+  }
+
+  protected async createCampaignFromHub(_trigger:EventTarget|null): Promise<void> {
+    this.campaignManagerOpen.set(false);
+    await this.openCampaignWizard(this.campaignManagerTrigger);
+  }
+
+  protected async editManagedCampaign(trigger:EventTarget|null): Promise<void> {
+    const campaign=this.selectedManagedCampaign();
+    if(!campaign||campaign.status!=='draft')return;
+    this.campaignTrigger=trigger instanceof HTMLElement?trigger:this.campaignManagerTrigger;
+    this.campaignManagerError.set('');this.managedCampaignAction.set('edit');
+    try {
+      const [details,mailboxes,options]=await Promise.all([this.campaignsApi.get(campaign.id),this.mailboxesApi.list(),this.campaignsApi.getAudienceOptions()]);
+      this.resetCampaignWizard();
+      this.editingExistingCampaign.set(true);
+      this.campaignId.set(details.id);this.campaignName.set(details.name);
+      this.campaignMailboxId.set(details.mailboxId);this.campaignSendingTimezone.set(details.sendingTimezone);
+      this.campaignSendingDays.set(details.sendingDays ?? 31);
+      this.campaignSendingStartTime.set(details.sendingStartTime ?? '09:00');
+      this.campaignSendingEndTime.set(details.sendingEndTime ?? '17:00');
+      this.campaignDailySendLimit.set(details.dailySendLimit ?? 50);
+      this.campaignMinSendIntervalSeconds.set(details.minSendIntervalSeconds ?? 60);
+      this.campaignTrackOpens.set(details.trackOpens ?? false);
+      this.campaignTrackLinks.set(details.trackLinks ?? false);
+      this.campaignMailboxes.set(mailboxes);
+      this.campaignAudienceOptions.set(options);
+      const audience=details.audience??{audienceType:details.audienceType};
+      this.selectedCampaignAudience.set(audience.audienceType);
+      this.selectedCampaignCategories.set(audience.categories??(audience.category?[audience.category]:[]));
+      this.campaignCustomStatus.set(audience.filters?.status??'');
+      this.campaignCustomSearchField.set(audience.filters?.searchField??'all');
+      this.campaignCustomSearch.set(audience.filters?.search??'');
+      this.campaignCustomCreatedFrom.set(audience.filters?.createdFrom??'');
+      this.campaignCustomCreatedTo.set(audience.filters?.createdTo??'');
+      this.campaignSteps.set((details.steps??[]).map((step)=>this.campaignEditorStep(step)));
+      this.syncCampaignLinkTracking();
+      this.campaignSaveState.set('saved');this.campaignWizardStage.set('audience');
+      this.campaignManagerOpen.set(false);this.campaignWizardOpen.set(true);
+    } catch(error) { this.campaignManagerError.set(error instanceof Error?error.message:'The draft could not be opened.'); }
+    finally { this.managedCampaignAction.set(''); }
+  }
+
+  protected handleCampaignEscape(): void {
+    if(this.campaignDiscardOpen()){this.campaignDiscardOpen.set(false);return;}
+    if(this.campaignManagerOpen()){this.closeCampaignManager();return;}
+    if(this.campaignWizardOpen())this.requestCloseCampaignWizard();
+  }
+
+  protected async openCampaignWizard(trigger: EventTarget | null): Promise<void> {
+    this.campaignTrigger = trigger instanceof HTMLElement ? trigger : null;
+    this.resetCampaignWizard();
+    this.campaignWizardOpen.set(true);
+    await this.loadCampaignAudienceOptions();
+  }
+
+  protected async loadCampaignAudienceOptions(): Promise<void> {
+    const sequence = ++this.audienceLoadSequence;
+    this.campaignAudienceLoading.set(true);
+    this.campaignAudienceError.set('');
+    try {
+      const options = await this.campaignsApi.getAudienceOptions();
+      if (sequence === this.audienceLoadSequence) {
+        this.campaignAudienceOptions.set(options);
+        if (options.totalEligibleCount && !this.selectedCampaignAudience()) {
+          this.selectedCampaignAudience.set('all_eligible');
+        }
+      }
+    } catch (error) {
+      if (sequence === this.audienceLoadSequence) {
+        this.campaignAudienceError.set(
+          error instanceof Error
+            ? error.message
+            : 'Audience options could not be loaded. Check your connection and try again.',
+        );
+      }
+    } finally {
+      if (sequence === this.audienceLoadSequence) this.campaignAudienceLoading.set(false);
+    }
+  }
+
+  protected chooseCampaignAudience(type: CampaignAudienceType): void {
+    if (this.selectedCampaignAudience() !== type) {
+      this.selectedCampaignAudience.set(type);
+      this.campaignAudiencePreview.set(null);
+      this.campaignPreviewError.set('');
+      if (type === 'all_eligible') {
+        this.selectedCampaignCategories.set([]);
+        this.expandedAudienceSection.set(null);
+      }
+    }
+  }
+
+  protected toggleCampaignSendingDay(bit: number): void {
+    this.campaignSendingDays.update(days => days & bit ? days & ~bit : days | bit);
+    this.campaignFieldChanged();
+  }
+
+  protected campaignSendingDaySelected(bit: number): boolean {
+    return (this.campaignSendingDays() & bit) !== 0;
+  }
+
+  protected toggleCampaignTracking(kind: 'opens' | 'links'): void {
+    if (kind === 'opens') this.campaignTrackOpens.update(value => !value);
+    else if (this.campaignHasTrackableLinks()) this.campaignTrackLinks.update(value => !value);
+    this.campaignFieldChanged();
+  }
+
+  protected toggleAudienceExpand(type: 'category' | 'custom', event: Event): void {
+    event.stopPropagation();
+    if (this.expandedAudienceSection() === type) {
+      this.expandedAudienceSection.set(null);
+    } else {
+      this.expandedAudienceSection.set(type);
+      this.selectedCampaignAudience.set(type);
+      this.campaignAudiencePreview.set(null);
+      this.campaignPreviewError.set('');
+    }
+  }
+
+  protected chooseCampaignCategories(categories: string[]): void {
+    this.selectedCampaignAudience.set('category');
+    this.selectedCampaignCategories.set(categories);
+    this.campaignAudiencePreview.set(null);
+    this.campaignPreviewError.set('');
+  }
+
+  protected toggleCampaignCategory(category: string): void {
+    const selected = this.selectedCampaignCategories();
+    this.chooseCampaignCategories(
+      selected.includes(category)
+        ? selected.filter((value) => value !== category)
+        : [...selected, category],
+    );
+  }
+
+  protected formatCategoryLabel(name: string): string {
+    if (!name) return '';
+    return name
+      .replace(/_/g, ' ')
+      .replace(/\b[a-z]/g, (char) => char.toUpperCase());
+  }
+
+  protected selectAllCategories(categories: { name: string }[]): void {
+    const all = categories.map((c) => c.name);
+    this.chooseCampaignCategories(all);
+  }
+
+  protected async reviewCampaignAudience(): Promise<void> {
+    if (!this.canReviewCampaignAudience() || this.campaignPreviewLoading()) return;
+    this.campaignPreviewLoading.set(true);
+    this.campaignPreviewError.set('');
+    try {
+      const preview = await this.campaignsApi.previewAudience(this.campaignAudienceRequest());
+      this.campaignAudiencePreview.set(preview);
+      this.campaignWizardStage.set('preview');
+    } catch (error) {
+      this.campaignPreviewError.set(
+        error instanceof Error
+          ? error.message
+          : 'The audience preview could not be created. Review your choices and try again.',
+      );
+    } finally {
+      this.campaignPreviewLoading.set(false);
+    }
+  }
+
+  protected async editCampaignAudience(): Promise<void> {
+    if(this.editingExistingCampaign()){
+      this.campaignWizardStage.set('audience');
+      this.campaignPreviewError.set('');
+      return;
+    }
+    const id = this.campaignId();
+    if (id !== null) {
+      try {
+        await this.campaignsApi.delete(id);
+        this.campaignId.set(null);
+      } catch {
+        this.showToast('The draft could not be reset. Try again.');
+        return;
+      }
+    }
+    this.campaignWizardStage.set('audience');
+    this.campaignPreviewError.set('');
+  }
+
+  protected async confirmCampaignAudience(): Promise<void> {
+    if (!this.campaignAudiencePreview()?.eligibleCount) return;
+    this.campaignWizardStage.set('confirmed');
+    if(this.editingExistingCampaign()){
+      await this.saveCampaignDraft();
+      return;
+    }
+    this.campaignName.set(`Email campaign · ${new Date().toLocaleDateString()}`);
+    this.campaignSteps.set([this.newCampaignStep(1)]);
+    this.selectedCampaignStepIndex.set(0);
+    try {
+      const mailboxes = (await this.mailboxesApi.list()).filter(
+        (mailbox) => mailbox.status === 'connected',
+      );
+      this.campaignMailboxes.set(mailboxes);
+      this.campaignMailboxId.set(mailboxes[0]?.id ?? '');
+      if (mailboxes.length) await this.saveCampaignDraft();
+      else this.showToast('Connect a sending mailbox before saving this campaign.');
+    } catch (error) {
+      this.showToast(
+        error instanceof Error ? error.message : 'Connected mailboxes could not be loaded.',
+      );
+    }
+  }
+
+  protected selectCampaignStep(index: number): void {
+    this.selectedCampaignStepIndex.set(index);
+    this.campaignTestMessage.set('');
+  }
+
+  protected addCampaignStep(): void {
+    if (this.campaignSteps().length >= 5) return;
+    this.campaignSteps.update((steps) => [...steps, this.newCampaignStep(steps.length + 1)]);
+    this.selectedCampaignStepIndex.set(this.campaignSteps().length - 1);
+    this.scheduleCampaignSave();
+  }
+
+  protected duplicateCampaignStep(): void {
+    const selected = this.selectedCampaignStep();
+    if (!selected || this.campaignSteps().length >= 5) return;
+    const copy: CampaignEditorStep = {
+      ...selected,
+      id: undefined,
+      position: undefined,
+      clientId: this.campaignStepSequence++,
+      subject: `${selected.subject} (copy)`,
+    };
+    this.campaignSteps.update((steps) => {
+      const next = [...steps];
+      next.splice(this.selectedCampaignStepIndex() + 1, 0, copy);
+      return next;
+    });
+    this.selectedCampaignStepIndex.update((index) => index + 1);
+    this.scheduleCampaignSave();
+  }
+
+  protected moveCampaignStep(direction: -1 | 1): void {
+    const index = this.selectedCampaignStepIndex();
+    const target = index + direction;
+    if (target < 0 || target >= this.campaignSteps().length) return;
+    this.campaignSteps.update((steps) => {
+      const next = [...steps];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+    this.selectedCampaignStepIndex.set(target);
+    this.scheduleCampaignSave();
+  }
+
+  protected removeCampaignStep(): void {
+    if (this.campaignSteps().length === 1) return;
+    const index = this.selectedCampaignStepIndex();
+    this.campaignSteps.update((steps) => steps.filter((_, stepIndex) => stepIndex !== index));
+    this.selectedCampaignStepIndex.set(Math.min(index, this.campaignSteps().length - 1));
+    this.syncCampaignLinkTracking();
+    this.scheduleCampaignSave();
+  }
+
+  protected updateCampaignStep(patch: Partial<CampaignEditorStep>): void {
+    const index = this.selectedCampaignStepIndex();
+    this.campaignSteps.update((steps) =>
+      steps.map((step, stepIndex) => (stepIndex === index ? { ...step, ...patch } : step)),
+    );
+    if (patch.htmlBody !== undefined) this.syncCampaignLinkTracking();
+    this.scheduleCampaignSave();
+  }
+
+  protected updateCampaignBody(value: string): void {
+    this.updateCampaignStep({ htmlBody: value, plainTextBody: this.htmlToPlainText(value) });
+  }
+
+  protected setCampaignPreviewMode(mode: CampaignPreviewMode): void {
+    if (this.campaignPreviewMode() === mode && mode !== 'edit') {
+      this.campaignPreviewMode.set('edit');
+    } else {
+      this.campaignPreviewMode.set(mode);
+    }
+  }
+
+  protected formatCampaignBody(editor: HTMLTextAreaElement | undefined, tag: 'strong' | 'em' | 'u'): void {
+    const value=editor?.value??this.selectedCampaignStep()?.htmlBody??'';
+    const start=editor?.selectionStart??value.length;
+    const end=editor?.selectionEnd??start;
+    const prefix=`<${tag}>`;const suffix=`</${tag}>`;
+    this.updateCampaignBody(`${value.slice(0,start)}${prefix}${value.slice(start,end)}${suffix}${value.slice(end)}`);
+    this.restoreCampaignEditor(editor,start+prefix.length,end+prefix.length);
+  }
+
+  protected insertCampaignToken(editor: HTMLTextAreaElement | undefined, token: string): void {
+    const value=editor?.value??this.selectedCampaignStep()?.htmlBody??'';
+    const start=editor?.selectionStart??value.length;
+    const end=editor?.selectionEnd??start;
+    this.updateCampaignBody(`${value.slice(0,start)}${token}${value.slice(end)}`);
+    this.restoreCampaignEditor(editor,start+token.length,start+token.length);
+  }
+
+  private restoreCampaignEditor(editor:HTMLTextAreaElement|undefined,start:number,end:number):void {
+    this.campaignPreviewMode.set('edit');
+    queueMicrotask(()=>{
+      const target=editor?.isConnected?editor:document.querySelector<HTMLTextAreaElement>('.campaign-studio-textarea');
+      target?.focus();target?.setSelectionRange(start,end);
+    });
+  }
+
+  protected campaignFieldChanged(): void {
+    this.scheduleCampaignSave();
+  }
+
+  protected async saveCampaignDraft(): Promise<void> {
+    const mailboxId = this.campaignMailboxId();
+    const name = this.campaignName().trim();
+    if (!mailboxId || !name || !this.campaignStepsReady()) return;
+    if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
+    this.campaignSaveState.set('saving');
+    try {
+      let id = this.campaignId();
+      if (id === null) {
+        const created = await this.campaignsApi.create({
+          name,
+          mailboxId,
+          sendingTimezone: this.campaignSendingTimezone(),
+          sendingDays: this.campaignSendingDays(),
+          sendingStartTime: this.campaignSendingStartTime(),
+          sendingEndTime: this.campaignSendingEndTime(),
+          dailySendLimit: this.campaignDailySendLimit(),
+          minSendIntervalSeconds: this.campaignMinSendIntervalSeconds(),
+          trackOpens: this.campaignTrackOpens(),
+          trackLinks: this.campaignTrackLinks(),
+          audience: this.campaignAudienceRequest(),
+        });
+        id = created.id;
+        this.campaignId.set(id);
+      }
+      await this.campaignsApi.update(id, {
+        name,
+        mailboxId,
+        sendingTimezone: this.campaignSendingTimezone(),
+        sendingDays: this.campaignSendingDays(),
+        sendingStartTime: this.campaignSendingStartTime(),
+        sendingEndTime: this.campaignSendingEndTime(),
+        dailySendLimit: this.campaignDailySendLimit(),
+        minSendIntervalSeconds: this.campaignMinSendIntervalSeconds(),
+        trackOpens: this.campaignTrackOpens(),
+        trackLinks: this.campaignTrackLinks(),
+        audience: this.campaignAudienceRequest(),
+        steps: this.campaignSteps().map((step) => ({
+          delayMinutes: this.campaignDelayMinutes(step),
+          subject: step.subject.trim(),
+          htmlBody: step.htmlBody,
+          plainTextBody: step.plainTextBody,
+        })),
+      });
+      this.campaignSaveState.set('saved');
+    } catch (error) {
+      this.campaignSaveState.set('error');
+      this.showToast(
+        error instanceof Error ? error.message : 'The campaign draft could not be saved.',
+      );
+    }
+  }
+
+  protected async sendCampaignTest(): Promise<void> {
+    if (this.campaignTestSending()) return;
+    this.campaignTestSending.set(true);
+    this.campaignTestMessage.set('');
+    try {
+      await this.saveCampaignDraft();
+      const id = this.campaignId();
+      if (!id || this.campaignSaveState() === 'error') return;
+      await this.campaignsApi.sendTest(
+        id,
+        this.campaignTestEmail().trim(),
+        this.selectedCampaignStepIndex() + 1,
+      );
+      this.campaignTestMessage.set('Test email sent.');
+    } catch (error) {
+      this.campaignTestMessage.set(
+        error instanceof Error ? error.message : 'The test email could not be sent.',
+      );
+    } finally {
+      this.campaignTestSending.set(false);
+    }
+  }
+
+  protected async reviewCampaignLaunch(): Promise<void> {
+    await this.saveCampaignDraft();
+    if (this.campaignSaveState() !== 'saved' || this.campaignId() === null) return;
+    this.campaignLaunchError.set('');
+    this.campaignWizardStage.set('settings');
+  }
+
+  protected async reviewCampaignSettings(): Promise<void> {
+    await this.saveCampaignDraft();
+    if (this.campaignSaveState() !== 'saved' || this.campaignId() === null) return;
+    this.campaignLaunchError.set('');
+    this.campaignWizardStage.set('launch');
+  }
+
+  protected async launchCampaign(): Promise<void> {
+    const id = this.campaignId();
+    if (id === null || this.campaignLaunchLoading()) return;
+    this.campaignLaunchLoading.set(true);
+    this.campaignLaunchError.set('');
+    try {
+      this.campaignLaunchResult.set(await this.campaignsApi.launch(id));
+    } catch (error) {
+      this.campaignLaunchError.set(
+        error instanceof Error ? error.message : 'The campaign could not be launched.',
+      );
+    } finally {
+      this.campaignLaunchLoading.set(false);
+    }
+  }
+
+  protected backToCampaignSequence(): void {
+    this.campaignLaunchError.set('');
+    this.campaignWizardStage.set('confirmed');
+  }
+
+  protected backToCampaignSettings(): void {
+    this.campaignLaunchError.set('');
+    this.campaignWizardStage.set('settings');
+  }
+
+  protected finishCampaignLaunch(): void {
+    this.closeCampaignWizard();
+  }
+
+  protected setCampaignCustomCreatedFrom(value: Date | null): void {
+    this.campaignCustomCreatedFrom.set(value ? this.campaignDateKey(value) : '');
+  }
+
+  protected setCampaignCustomCreatedTo(value: Date | null): void {
+    this.campaignCustomCreatedTo.set(value ? this.campaignDateKey(value) : '');
+  }
+
+  protected requestCloseCampaignWizard(): void {
+    if (!this.campaignWizardOpen()) return;
+    if (this.campaignLaunchResult()) {
+      this.closeCampaignWizard();
+      return;
+    }
+    if (this.campaignAudienceDirty()) {
+      this.campaignDiscardOpen.set(true);
+      return;
+    }
+    this.closeCampaignWizard();
+  }
+
+  protected keepCampaignDraft(): void {
+    this.campaignDiscardOpen.set(false);
+    void this.saveCampaignDraft().finally(() => this.closeCampaignWizard());
+  }
+
+  protected continueEditingCampaign(): void {
+    this.campaignDiscardOpen.set(false);
+  }
+
+  protected async discardCampaignDraft(): Promise<void> {
+    this.campaignDiscardOpen.set(false);
+    if(this.editingExistingCampaign()){
+      this.closeCampaignWizard();
+      return;
+    }
+    const id = this.campaignId();
+    if (id !== null) {
+      try {
+        await this.campaignsApi.delete(id);
+      } catch {
+        this.showToast('The saved draft could not be discarded.');
+        return;
+      }
+    }
+    this.closeCampaignWizard();
+  }
+
+  private campaignAudienceRequest(): CampaignAudienceRequest {
+    const audienceType = this.selectedCampaignAudience()!;
+    if (audienceType === 'category') {
+      return { audienceType, categories: this.selectedCampaignCategories() };
+    }
+    if (audienceType === 'custom') {
+      return {
+        audienceType,
+        filters: {
+          status: this.campaignCustomStatus() || undefined,
+          searchField: this.campaignCustomSearchField(),
+          search: this.campaignCustomSearch().trim() || undefined,
+          createdFrom: this.campaignCustomCreatedFrom() || undefined,
+          createdTo: this.campaignCustomCreatedTo() || undefined,
+        },
+      };
+    }
+    return { audienceType };
+  }
+
+  private campaignDateKey(value: Date): string {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    const day = String(value.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  private parseCampaignDateKey(value: string): Date | null {
+    const [year, month, day] = value.split('-').map(Number);
+    if (!year || !month || !day) return null;
+    const date = new Date(year, month - 1, day);
+    date.setHours(0, 0, 0, 0);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+      ? date
+      : null;
+  }
+
+  private newCampaignStep(position: number): CampaignEditorStep {
+    return {
+      clientId: this.campaignStepSequence++,
+      delayValue: position === 1 ? 0 : 2,
+      delayUnit: position === 1 ? 'hours' : 'days',
+      delayMinutes: position === 1 ? 0 : 2880,
+      subject: position === 1 ? 'A quick idea for {{company}}' : `Following up · Email ${position}`,
+      htmlBody:
+        position === 1
+          ? 'Hi {{name}},\n\nI wanted to share an idea that may help {{company}}.'
+          : 'Hi {{name}},\n\nI wanted to follow up on my previous email.',
+      plainTextBody:
+        position === 1
+          ? 'Hi {{name}},\n\nI wanted to share an idea that may help {{company}}.'
+          : 'Hi {{name}},\n\nI wanted to follow up on my previous email.',
+    };
+  }
+
+  private campaignEditorStep(step:CampaignStep): CampaignEditorStep {
+    const useDays=step.delayMinutes>=1440&&step.delayMinutes%1440===0;
+    return {...step,clientId:this.campaignStepSequence++,delayValue:useDays?step.delayMinutes/1440:step.delayMinutes/60,delayUnit:useDays?'days':'hours'};
+  }
+
+  private campaignDelayMinutes(step: CampaignEditorStep): number {
+    const multiplier = step.delayUnit === 'hours' ? 60 : 1440;
+    return Math.max(0, Math.round(step.delayValue * multiplier));
+  }
+
+  private campaignStepsReady(): boolean {
+    return this.campaignSteps().every(
+      (step) => step.subject.trim() && step.htmlBody.trim() && step.plainTextBody.trim(),
+    );
+  }
+
+  private syncCampaignLinkTracking(): void {
+    const hasLinks = this.campaignHasTrackableLinks();
+    if (this.campaignTrackLinks() !== hasLinks) this.campaignTrackLinks.set(hasLinks);
+  }
+
+  private htmlToPlainText(value: string): string {
+    return value
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/p>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .trim();
+  }
+
+  private scheduleCampaignSave(): void {
+    this.campaignSaveState.set('idle');
+    if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
+    this.campaignSaveTimer = setTimeout(() => void this.saveCampaignDraft(), 700);
+  }
+
+  private closeCampaignWizard(): void {
+    ++this.audienceLoadSequence;
+    if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
+    this.campaignWizardOpen.set(false);
+    this.resetCampaignWizard();
+    queueMicrotask(() => this.campaignTrigger?.focus());
+  }
+
+  private resetCampaignWizard(): void {
+    this.campaignWizardStage.set('audience');
+    this.editingExistingCampaign.set(false);
+    this.campaignDiscardOpen.set(false);
+    this.campaignAudienceOptions.set(null);
+    this.campaignAudienceError.set('');
+    this.selectedCampaignAudience.set(null);
+    this.expandedAudienceSection.set(null);
+    this.selectedCampaignCategories.set([]);
+    this.campaignCustomStatus.set('');
+    this.campaignCustomSearchField.set('all');
+    this.campaignCustomSearch.set('');
+    this.campaignCustomCreatedFrom.set('');
+    this.campaignCustomCreatedTo.set('');
+    this.campaignAudiencePreview.set(null);
+    this.campaignPreviewError.set('');
+    this.campaignPreviewLoading.set(false);
+    this.campaignId.set(null);
+    this.campaignName.set('');
+    this.campaignMailboxes.set([]);
+    this.campaignMailboxId.set('');
+    this.campaignSendingDays.set(31);
+    this.campaignSendingStartTime.set('09:00');
+    this.campaignSendingEndTime.set('17:00');
+    this.campaignDailySendLimit.set(50);
+    this.campaignMinSendIntervalSeconds.set(60);
+    this.campaignTrackOpens.set(false);
+    this.campaignTrackLinks.set(false);
+    this.campaignSteps.set([]);
+    this.selectedCampaignStepIndex.set(0);
+    this.campaignPreviewMode.set('edit');
+    this.campaignSaveState.set('idle');
+    this.campaignTestEmail.set('');
+    this.campaignTestMessage.set('');
+    this.campaignTestSending.set(false);
+    this.campaignLaunchLoading.set(false);
+    this.campaignLaunchError.set('');
+    this.campaignLaunchResult.set(null);
+  }
+}

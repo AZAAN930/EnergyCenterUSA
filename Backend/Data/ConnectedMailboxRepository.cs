@@ -98,6 +98,13 @@ public sealed class ConnectedMailboxRepository(
     public async Task<MailboxConnectionSettings?> GetConnectionSettingsAsync(
         Guid id,
         CancellationToken cancellationToken)
+        => await GetConnectionSettingsAsync(
+            tenantAccessor.RequireCurrent().CompanyId, id, cancellationToken);
+
+    public async Task<MailboxConnectionSettings?> GetConnectionSettingsAsync(
+        Guid companyId,
+        Guid id,
+        CancellationToken cancellationToken)
     {
         const string sql="""
             SELECT id,email_address,sender_name,imap_host,imap_port,imap_security,
@@ -110,7 +117,7 @@ public sealed class ConnectedMailboxRepository(
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand(sql, connection);
         command.Parameters.AddWithValue("@id", id);
-        AddCompany(command);
+        command.Parameters.AddWithValue("@companyId", companyId);
 
         Guid mailboxId;
         string emailAddress, senderName, imapHost, imapSecurity, imapUsername;
@@ -155,7 +162,7 @@ public sealed class ConnectedMailboxRepository(
                 """;
             await using var rotate = new SqlCommand(rotateSql, connection);
             rotate.Parameters.AddWithValue("@id", mailboxId);
-            AddCompany(rotate);
+            rotate.Parameters.AddWithValue("@companyId", companyId);
             rotate.Parameters.AddWithValue("@imapPassword", credentialProtector.Protect(imapPassword));
             rotate.Parameters.AddWithValue(
                 "@smtpPassword",

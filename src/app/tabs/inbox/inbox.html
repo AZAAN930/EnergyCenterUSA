@@ -13,9 +13,17 @@
       <label class="inbox-v2-mailbox-select">
         <span class="sr-only">Active mailbox</span>
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z"/><path d="m5 7 5.35 4.28a2.65 2.65 0 0 0 3.3 0L19 7"/></svg>
-        <select [ngModel]="selectedInboxMailboxId()" (ngModelChange)="selectInboxMailbox($event)" aria-label="Active mailbox">
-          @for (mailbox of mailboxes(); track mailbox.id) { <option [value]="mailbox.id">{{ mailbox.emailAddress }}</option> }
-        </select>
+        <p-select
+          class="settings-select inbox-v2-mailbox-control"
+          panelStyleClass="!mt-1.5 !min-w-[220px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:!text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+          [appendTo]="'body'"
+          [options]="mailboxes()"
+          optionLabel="emailAddress"
+          optionValue="id"
+          [ngModel]="selectedInboxMailboxId()"
+          (ngModelChange)="selectInboxMailbox($event)"
+          ariaLabel="Active mailbox"
+        />
       </label>
       <button type="button" class="inbox-v2-icon-button" (click)="loadInboxWorkspace()" [disabled]="inboxLoading()" aria-label="Refresh inbox" title="Refresh inbox">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 5v6h-6"/></svg>
@@ -115,14 +123,27 @@
 </section>
 
 @if (composeOpen()) {
-  <dialog #composeDialog class="compose-window inbox-compose-v2" aria-labelledby="compose-title" (cancel)="cancelCompose($event)" (click)="dismissComposeBackdrop($event)">
-    <header><div><strong id="compose-title">{{ composeReplyToId() ? 'Reply to conversation' : 'New message' }}</strong><span>From {{ activeMailboxEmail() }}</span></div><button type="button" (click)="closeCompose()" aria-label="Close composer">×</button></header>
-    <div class="inbox-compose-fields">
-      <label><span>To</span><input data-compose-initial type="email" placeholder="recipient@company.com" [ngModel]="composeTo()" (ngModelChange)="composeTo.set($event)" /></label>
-      <label><span>Subject</span><input placeholder="Add a subject" [ngModel]="composeSubject()" (ngModelChange)="composeSubject.set($event)" /></label>
-    </div>
-    @if (inboxError()) { <div class="inbox-compose-error" role="alert"><strong>Message not sent.</strong><span>{{ inboxError() }}</span></div> }
-    <textarea placeholder="Write your message…" aria-label="Message body" [ngModel]="composeBody()" (ngModelChange)="composeBody.set($event)"></textarea>
-    <footer><span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2"/><rect x="5" y="10" width="14" height="10" rx="2"/></svg>Sent through your connected mailbox</span><button class="apply-button" type="button" (click)="sendInboxMessage()" [disabled]="composeSending() || !composeTo().trim() || !composeSubject().trim() || !composeBody().trim()">{{ composeSending() ? 'Sending…' : 'Send message' }}</button></footer>
-  </dialog>
+  <div class="modal-backdrop inbox-compose-backdrop" (click)="dismissComposeBackdrop($event)" (document:keydown.escape)="closeCompose()">
+    <section #composeDialog class="email-modal inbox-compose-v2" role="dialog" aria-modal="true" aria-labelledby="compose-title" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (click)="$event.stopPropagation()">
+      <header class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z"/><path d="m5 7 5.35 4.28a2.65 2.65 0 0 0 3.3 0L19 7"/></svg></span>
+          <div><h2 id="compose-title">{{ composeReplyToId() ? 'Reply to conversation' : 'New message' }}</h2><p>Send securely from {{ activeMailboxEmail() }}</p></div>
+        </div>
+        <button class="modal-close" type="button" (click)="closeCompose()" aria-label="Close composer"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </header>
+      <form class="inbox-compose-form" (ngSubmit)="sendInboxMessage()">
+        <div class="inbox-compose-fields">
+          <label><span>To</span><input data-compose-initial name="composeTo" type="email" autocomplete="email" required placeholder="recipient@company.com" [ngModel]="composeTo()" (ngModelChange)="composeTo.set($event)" /></label>
+          <label><span>Subject</span><input name="composeSubject" required placeholder="Add a clear subject" [ngModel]="composeSubject()" (ngModelChange)="composeSubject.set($event)" /></label>
+        </div>
+        @if (inboxError()) { <div class="inbox-compose-error" role="alert"><strong>Message not sent</strong><span>{{ inboxError() }} Check the details and try again.</span></div> }
+        <label class="inbox-compose-message"><span class="sr-only">Message</span><textarea name="composeBody" required placeholder="Write your message…" [ngModel]="composeBody()" (ngModelChange)="composeBody.set($event)"></textarea></label>
+        <footer class="modal-footer">
+          <span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2"/><rect x="5" y="10" width="14" height="10" rx="2"/></svg>Sent through your connected mailbox</span>
+          <button class="apply-button inbox-compose-send" type="submit" [disabled]="composeSending() || !composeTo().trim() || !composeSubject().trim() || !composeBody().trim()"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></svg>{{ composeSending() ? 'Sending…' : 'Send message' }}</button>
+        </footer>
+      </form>
+    </section>
+  </div>
 }

@@ -49,6 +49,7 @@ import {
   ProspectsPage,
   ProspectsService,
 } from './prospects.service';
+import { CampaignSummary, CampaignsService } from './campaigns.service';
 import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
 import { CompanySummary, TenantContextService } from './tenant-context.service';
 import {
@@ -56,6 +57,7 @@ import {
   ConnectedMailboxesService,
   MailboxMessage,
   MailboxMessageSummary,
+  MailboxRequestError,
 } from './mailboxes.service';
 import { InboxTab } from './tabs/inbox/inbox';
 import { OverviewTab } from './tabs/overview/overview';
@@ -245,6 +247,7 @@ export class App {
   private readonly activityLogsApi = inject(ActivityLogsService);
   private readonly workspaceUsersApi = inject(WorkspaceUsersService);
   protected readonly tenantContext = inject(TenantContextService);
+  private readonly campaignsApi = inject(CampaignsService);
   private readonly backgroundServicesApi = inject(BackgroundServicesService);
   private readonly mailboxesApi = inject(ConnectedMailboxesService);
   protected readonly leadPulse = inject(LeadPulseService);
@@ -252,6 +255,7 @@ export class App {
   private readonly destroyRef = inject(DestroyRef);
   private readonly ngZone = inject(NgZone);
   private inboxPollTimer?: number;
+  private campaignSummaryPollTimer?: number;
   private inboxPollInFlight = false;
   private inboxMessageRequestId = 0;
   private lastPolledMailboxId = '';
@@ -286,6 +290,29 @@ export class App {
   protected readonly overviewQueued = signal(0);
   protected readonly overviewSent = signal(0);
   protected readonly overviewOpened = signal(0);
+  protected readonly overviewCampaigns = signal<CampaignSummary[]>([]);
+  protected readonly overviewCampaignsLoading = signal(true);
+  private overviewCampaignsLoadedAt = 0;
+  private overviewCampaignsInFlight?: Promise<void>;
+  protected readonly overviewCampaignSummary = computed(() => {
+    const campaigns = this.overviewCampaigns();
+    const active = campaigns.filter((campaign) => ['scheduled', 'running', 'paused'].includes(campaign.status));
+    const sentCount = campaigns.reduce((total, campaign) => total + campaign.sentCount, 0);
+    const openCount = campaigns.reduce((total, campaign) => total + (campaign.openCount ?? 0), 0);
+    const nextSendAt = campaigns
+      .filter((campaign) => campaign.status === 'running' || campaign.status === 'scheduled')
+      .map((campaign) => campaign.nextSendAt)
+      .filter((value): value is string => !!value)
+      .sort((left, right) => Date.parse(left) - Date.parse(right))[0] ?? null;
+    return {
+      activeCount: active.length,
+      sentCount,
+      openCount,
+      openRate: sentCount ? Math.min(100, Math.round((openCount / sentCount) * 100)) : 0,
+      replyCount: campaigns.reduce((total, campaign) => total + campaign.replyCount, 0),
+      nextSendAt,
+    };
+  });
   // Keep the first Overview render covered while workspace data starts loading
   // after session restoration. Subsequent loads set this signal synchronously
   // on page entry as well.
@@ -339,6 +366,15 @@ export class App {
     const step = (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
     return Math.max(4, step * 4);
   });
+
+  protected overviewCampaignNextSend(): string {
+    const value = this.overviewCampaignSummary().nextSendAt;
+    if (!value) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? '—'
+      : date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  }
 
   protected readonly overviewActivityPaths = computed(() => ({
     prospects: this.overviewChartPath('prospects'),
@@ -719,7 +755,7 @@ export class App {
   protected readonly overviewRecentProspects = computed(() =>
     [...this.overviewProspects()]
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-      .slice(0, 5),
+      .slice(0, 8),
   );
   protected readonly overviewCategories = computed(() =>
     this.toOverviewRankingRows(this.overviewCategoryRows()),
@@ -881,6 +917,7 @@ export class App {
     this.destroyRef.onDestroy(() => {
       this.stopLeadChatJobPolling();
       this.stopInboxPolling();
+      this.stopCampaignSummaryPolling();
       if (this.leadSearchActivityTimer) clearTimeout(this.leadSearchActivityTimer);
       if (this.prospectHighlightTimer) clearTimeout(this.prospectHighlightTimer);
       document.documentElement.classList.remove('scraper-viewport-locked');
@@ -995,9 +1032,13 @@ export class App {
   protected logout(): void {
     void this.leadPulse.stop();
     this.stopInboxPolling();
+    this.stopCampaignSummaryPolling();
     this.auth.logout();
     this.tenantContext.clear();
     this.resetOverviewCache();
+    this.overviewCampaigns.set([]);
+    this.overviewCampaignsLoadedAt = 0;
+    this.overviewCampaignsLoading.set(true);
     this.overviewLoading.set(true);
     this.loginPassword.set('');
     this.loginPasswordVisible.set(false);
@@ -1164,13 +1205,17 @@ export class App {
 
   private async loadAuthorizedWorkspaceData(): Promise<void> {
     const requests: Promise<void>[] = [];
-    if (this.hasModule('Prospects')) requests.push(this.loadOverview());
+    if (this.hasModule('Prospects')) {
+      requests.push(this.loadOverview());
+      requests.push(this.loadCampaignSummary());
+    }
     if (this.hasModule('Prospects')) requests.push(this.loadProspects());
     if (this.hasModule('Prospects')) requests.push(this.loadOffers());
     if (this.hasModule('Prospect Finder')) {
       requests.push(this.loadLeadChatQuota());
       requests.push(this.startInboxPolling());
     }
+    if (this.hasModule('Prospects')) this.startCampaignSummaryPolling();
     if (this.canManageUsers() && !this.workspaceUsers().length)
       requests.push(this.loadWorkspaceUsers());
     if (!this.canAccessPage(this.activePage())) {
@@ -1184,7 +1229,10 @@ export class App {
   private refreshRealtimeData(): void {
     if (!this.auth.user()) return;
     if (this.hasModule('Prospects')) void this.loadProspects();
-    if (this.activePage() === 'overview') void this.loadOverview(true);
+    if (this.activePage() === 'overview') {
+      void this.loadOverview(true);
+      void this.loadCampaignSummary(true);
+    }
   }
 
   protected navigateTo(page: Page): void {
@@ -1195,7 +1243,10 @@ export class App {
     window.sessionStorage.setItem(this.activePageStorageKey, page);
     this.mobileMenuOpen.set(false);
     this.notificationPanelOpen.set(false);
-    if (page === 'overview') void this.loadOverview();
+    if (page === 'overview') {
+      void this.loadOverview();
+      void this.loadCampaignSummary();
+    }
     if (page === 'prospects') {
       void this.loadProspects().then(() => this.acknowledgeNewProspects());
     }
@@ -1393,6 +1444,7 @@ export class App {
 
   protected refreshOverview(): void {
     if (!this.overviewLoading()) void this.loadOverview(true);
+    void this.loadCampaignSummary(true);
   }
 
   protected openOverviewDetail(page: 'prospects' | 'dnd-emails' | 'scraper'): void {
@@ -1477,6 +1529,34 @@ export class App {
       });
 
     this.overviewInFlight.set(key, request);
+    return request;
+  }
+
+  private loadCampaignSummary(force = false): Promise<void> {
+    if (!this.auth.user() || !this.hasModule('Prospects')) {
+      this.overviewCampaignsLoading.set(false);
+      return Promise.resolve();
+    }
+    if (typeof this.campaignsApi.list !== 'function') {
+      this.overviewCampaignsLoading.set(false);
+      return Promise.resolve();
+    }
+    if (this.overviewCampaignsInFlight) return this.overviewCampaignsInFlight;
+    if (!force && this.overviewCampaignsLoadedAt && Date.now() - this.overviewCampaignsLoadedAt < this.overviewCacheTtlMs)
+      return Promise.resolve();
+
+    if (!this.overviewCampaigns().length) this.overviewCampaignsLoading.set(true);
+    const request = this.campaignsApi.list()
+      .then((campaigns) => {
+        this.overviewCampaigns.set(campaigns);
+        this.overviewCampaignsLoadedAt = Date.now();
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        this.overviewCampaignsLoading.set(false);
+        this.overviewCampaignsInFlight = undefined;
+      });
+    this.overviewCampaignsInFlight = request;
     return request;
   }
 
@@ -2669,6 +2749,19 @@ export class App {
     this.knownInboxMessageIds.clear();
   }
 
+  private startCampaignSummaryPolling(): void {
+    if (this.campaignSummaryPollTimer) return;
+    this.campaignSummaryPollTimer = window.setInterval(() => {
+      if (this.activePage() === 'overview' && this.auth.user())
+        void this.loadCampaignSummary(true);
+    }, 30_000);
+  }
+
+  private stopCampaignSummaryPolling(): void {
+    if (this.campaignSummaryPollTimer) window.clearInterval(this.campaignSummaryPollTimer);
+    this.campaignSummaryPollTimer = undefined;
+  }
+
   private async refreshInbox(notifyNew: boolean, showLoading: boolean): Promise<void> {
     if (this.inboxPollInFlight || !this.auth.user()) return;
     this.inboxPollInFlight = true;
@@ -2699,6 +2792,7 @@ export class App {
         this.selectedInboxMessage.set(null);
       if (newUnread.length) this.notifyNewInboxMessages(newUnread);
     } catch (error) {
+      if (error instanceof MailboxRequestError && error.status === 409) this.stopInboxPolling();
       if (showLoading || this.activePage() === 'inbox-placement')
         this.inboxError.set(error instanceof Error ? error.message : 'Inbox could not be loaded.');
     } finally {

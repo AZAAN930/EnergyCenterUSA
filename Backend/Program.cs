@@ -27,8 +27,11 @@ var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "ECUSA.Api";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ECUSA.Frontend";
 
 builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
+builder.Services.AddSingleton<DatabaseMigrationRunner>();
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<ProspectsRepository>();
+builder.Services.AddScoped<CampaignsRepository>();
+builder.Services.AddScoped<CampaignMessageRepository>();
 builder.Services.AddScoped<OffersRepository>();
 builder.Services.AddScoped<DndEmailsRepository>();
 builder.Services.AddScoped<LiveFeedRepository>();
@@ -55,6 +58,8 @@ builder.Services.AddHttpClient("lead-engine", client =>
         builder.Configuration.GetValue<int?>("LeadEngine:RequestTimeoutSeconds") ?? 45));
 builder.Services.AddSignalR();
 builder.Services.AddHostedService<LeadPulseSqlServerListener>();
+builder.Services.AddHostedService<CampaignEmailWorker>();
+builder.Services.AddHostedService<CampaignMailboxStopWorker>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -182,6 +187,10 @@ var mailboxCredentialProtector = app.Services.GetRequiredService<MailboxCredenti
 if (app.Environment.IsProduction() && !mailboxCredentialProtector.HasDedicatedKey)
     throw new InvalidOperationException(
         "MailboxEncryption:ActiveKeyId and its 256-bit key must be configured in production.");
+
+if (app.Environment.IsProduction())
+    await app.Services.GetRequiredService<DatabaseMigrationRunner>()
+        .ApplyCampaignMigrationsAsync(CancellationToken.None);
 
 app.UseForwardedHeaders();
 app.UseCors("Frontend");

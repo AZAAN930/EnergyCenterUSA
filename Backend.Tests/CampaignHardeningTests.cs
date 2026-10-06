@@ -1,0 +1,91 @@
+using Backend.Contracts;
+using Backend.Controllers;
+using Backend.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Backend.Tests;
+
+public sealed class CampaignHardeningTests
+{
+    [Fact]
+    public void Html_sanitizer_keeps_basic_formatting_and_neutralizes_active_content()
+    {
+        var result=CampaignEmailHtml.Sanitize("<p onclick=\"steal()\">Hello <strong>there</strong><script>alert(1)</script><img src=x onerror=steal()></p>");
+
+        Assert.Contains("<p>Hello <strong>there</strong>",result);
+        Assert.DoesNotContain("<script>",result,StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<img",result,StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<p onclick",result,StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Html_sanitizer_preserves_editor_line_breaks()
+    {
+        Assert.Equal("Hi {{name}},<br><br>Best,<br>{{senderName}}",CampaignEmailHtml.Sanitize("Hi {{name}},\n\nBest,\n{{senderName}}"));
+    }
+
+    [Fact]
+    public void Sending_window_returns_due_time_when_already_allowed()
+    {
+        var due=new DateTimeOffset(2026,10,5,14,0,0,TimeSpan.Zero); // Monday
+
+        Assert.Equal(due,CampaignSchedule.NextAllowed(due,"UTC",0b0000001,new(9,0),new(17,0)));
+    }
+
+    [Theory]
+    [InlineData(7,0,9,0)]
+    [InlineData(18,0,9,0)]
+    public void Sending_window_moves_outside_times_to_the_next_opening(int hour,int minute,int expectedHour,int expectedMinute)
+    {
+        var due=new DateTimeOffset(2026,10,5,hour,minute,0,TimeSpan.Zero); // Monday
+        var result=CampaignSchedule.NextAllowed(due,"UTC",0b0011111,new(9,0),new(17,0));
+
+        var expectedDay=hour<9?5:6;
+        Assert.Equal(new DateTimeOffset(2026,10,expectedDay,expectedHour,expectedMinute,0,TimeSpan.Zero),result);
+    }
+
+    [Fact]
+    public void Sending_window_skips_weekends()
+    {
+        var fridayAfterClose=new DateTimeOffset(2026,10,9,18,0,0,TimeSpan.Zero);
+
+        Assert.Equal(
+            new DateTimeOffset(2026,10,12,9,0,0,TimeSpan.Zero),
+            CampaignSchedule.NextAllowed(fridayAfterClose,"UTC",0b0011111,new(9,0),new(17,0)));
+    }
+
+    [Fact]
+    public void Campaign_limits_are_intentionally_bounded()
+    {
+        Assert.Equal(10_000,CampaignLimits.MaxAudienceSize);
+        Assert.Equal(5,CampaignLimits.MaxSteps);
+        Assert.Equal(3,CampaignLimits.MaxDeliveryAttempts);
+    }
+
+    [Theory]
+    [InlineData(nameof(CampaignsController.Create))]
+    [InlineData(nameof(CampaignsController.Update))]
+    [InlineData(nameof(CampaignsController.Launch))]
+    [InlineData(nameof(CampaignsController.Pause))]
+    [InlineData(nameof(CampaignsController.Resume))]
+    [InlineData(nameof(CampaignsController.Stop))]
+    [InlineData(nameof(CampaignsController.Duplicate))]
+    [InlineData(nameof(CampaignsController.Delete))]
+    public void Campaign_mutations_require_update_permission(string action)
+    {
+        var attribute=Assert.Single(typeof(CampaignsController).GetMethod(action)!
+            .GetCustomAttributes(typeof(AuthorizeAttribute),true).Cast<AuthorizeAttribute>());
+
+        Assert.Equal("prospects.update",attribute.Policy);
+    }
+
+    [Fact]
+    public void Campaign_reads_require_prospect_module_access()
+    {
+        var attribute=Assert.Single(typeof(CampaignsController)
+            .GetCustomAttributes(typeof(AuthorizeAttribute),true).Cast<AuthorizeAttribute>());
+
+        Assert.Equal("module:prospects",attribute.Policy);
+    }
+}

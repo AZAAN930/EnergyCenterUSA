@@ -1,0 +1,135 @@
+using Backend.Contracts;
+using Backend.Data;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.DataProtection;
+using System.Net;
+
+namespace Backend.Services;
+
+public sealed class CampaignEmailWorker(
+    IServiceScopeFactory scopeFactory,
+    ILogger<CampaignEmailWorker> logger,
+    IConfiguration configuration,
+    IDataProtectionProvider dataProtection) : BackgroundService
+{
+    private static readonly TimeSpan PollInterval=TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LeaseDuration=TimeSpan.FromMinutes(5);
+    private const int BatchSize=1;
+    private DateTimeOffset nextRetentionRun=DateTimeOffset.MinValue;
+
+    protected override async Task ExecuteAsync(CancellationToken token)
+    {
+        while(!token.IsCancellationRequested)
+        {
+            try{await ProcessBatchAsync(token);}
+            catch(OperationCanceledException) when(token.IsCancellationRequested){break;}
+            catch(Exception exception){logger.LogError("Campaign email worker poll failed with {ErrorType}; due messages remain retryable.",exception.GetType().Name);}
+            await Task.Delay(PollInterval,token);
+        }
+    }
+
+    private async Task ProcessBatchAsync(CancellationToken token)
+    {
+        await using var scope=scopeFactory.CreateAsyncScope();
+        var repository=scope.ServiceProvider.GetRequiredService<CampaignMessageRepository>();
+        if(DateTimeOffset.UtcNow>=nextRetentionRun){await repository.ClearExpiredErrorsAsync(token);nextRetentionRun=DateTimeOffset.UtcNow.AddDays(1);}
+        var claims=await repository.ClaimDueAsync(BatchSize,LeaseDuration,token);
+        await Task.WhenAll(claims.Select(claim=>ProcessAsync(claim,token)));
+    }
+
+    private async Task ProcessAsync(CampaignMessageClaim claim,CancellationToken token)
+    {
+        await using var scope=scopeFactory.CreateAsyncScope();
+        var repository=scope.ServiceProvider.GetRequiredService<CampaignMessageRepository>();
+        var delivery=await repository.GetDeliveryAsync(claim,token);
+        if(delivery is null)return;
+
+        if(!string.Equals(delivery.CampaignStatus,"running",StringComparison.OrdinalIgnoreCase))
+        {
+            if(string.Equals(delivery.CampaignStatus,"paused",StringComparison.OrdinalIgnoreCase))await repository.ReleaseAsync(claim,token);
+            else await repository.CancelAsync(claim,"cancelled","Campaign is no longer running.",token);
+            return;
+        }
+        if(!string.Equals(delivery.EnrollmentStatus,"active",StringComparison.OrdinalIgnoreCase))
+        {
+            await repository.CancelAsync(claim,null,"Enrollment has already stopped.",token);
+            return;
+        }
+        if(delivery.EmailOptedOut||delivery.IsSuppressed)
+        {
+            await repository.CancelAsync(claim,"unsubscribed","Recipient unsubscribed before sending.",token);
+            return;
+        }
+        if(string.IsNullOrWhiteSpace(delivery.Email))
+        {
+            await repository.MarkFailedAsync(claim,"Recipient email is no longer available.",token);
+            return;
+        }
+
+        try
+        {
+            var now=DateTimeOffset.UtcNow;
+            var allowedAt=CampaignSchedule.NextAllowed(now,delivery.SendingTimezone,delivery.SendingDays,delivery.SendingStartTime,delivery.SendingEndTime);
+            if(allowedAt>now.AddSeconds(1)){await repository.RescheduleAsync(claim,allowedAt,token);return;}
+            var mailboxes=scope.ServiceProvider.GetRequiredService<ConnectedMailboxRepository>();
+            var mailbox=await mailboxes.GetConnectionSettingsAsync(delivery.CompanyId,delivery.MailboxId,token);
+            if(mailbox is null){await repository.PauseForDeliveryErrorAsync(claim,"Sending mailbox is not connected. Reconnect the mailbox before resuming.",token);return;}
+            var refreshed=await repository.GetDeliveryAsync(claim,token);
+            if(refreshed is null)return;
+            if(refreshed.EmailOptedOut||refreshed.IsSuppressed){await repository.CancelAsync(claim,"unsubscribed","Recipient unsubscribed before sending.",token);return;}
+            if(refreshed.EnrollmentStatus!="active"||refreshed.CampaignStatus!="running"){await repository.CancelAsync(claim,null,"Campaign enrollment stopped before sending.",token);return;}
+            if(string.IsNullOrWhiteSpace(refreshed.Email)){await repository.MarkFailedAsync(claim,"Recipient email is no longer available.",token);return;}
+            delivery=refreshed;
+            var prospect=new ProspectResponse(delivery.ProspectId,delivery.DisplayId,delivery.ProspectName,delivery.ProspectType,delivery.Phone,delivery.Email,delivery.Address,delivery.Website,delivery.Zipcode,delivery.ProspectStatus,delivery.ProspectCreatedAt,delivery.ProspectUpdatedAt,null,null,null,null,null);
+            var subject=ProspectEmailTemplate.Merge(delivery.Subject,prospect,mailbox.SenderName).Trim();
+            var plainText=ProspectEmailTemplate.Merge(delivery.PlainTextBody,prospect,mailbox.SenderName);
+            var html=ProspectEmailTemplate.Merge(delivery.HtmlBody,prospect,mailbox.SenderName);
+            var unsubscribeUrl=BuildUnsubscribeUrl(delivery.CompanyId,delivery.Email!,false);
+            var oneClickUrl=BuildUnsubscribeUrl(delivery.CompanyId,delivery.Email!,true);
+            plainText=AppendUnsubscribeText(plainText,unsubscribeUrl);
+            html=AppendUnsubscribeHtml(html,unsubscribeUrl);
+            var trackLinks=delivery.TrackLinks&&CampaignTracking.HasTrackableLinks(html);
+            Guid? trackingToken=delivery.TrackOpens||trackLinks
+                ? delivery.TrackingToken??Guid.NewGuid()
+                : null;
+            if(trackingToken is Guid trackingId && (delivery.TrackOpens||trackLinks))
+                html=CampaignTracking.Apply(html,trackingId,TrackingBaseUrl(),delivery.TrackOpens,trackLinks);
+            var sender=scope.ServiceProvider.GetRequiredService<MailboxInboxService>();
+            var providerMessageId=await sender.SendAsync(mailbox,new SendMailboxMessageRequest([delivery.Email],null,subject,plainText,null,html,delivery.PreviousProviderMessageId,oneClickUrl),token);
+            await repository.MarkSentAsync(claim,providerMessageId,trackingToken,token);
+            logger.LogInformation("Campaign message {MessageId} sent for campaign {CampaignId} at step {StepPosition}.",claim.MessageId,delivery.CampaignId,delivery.Position);
+        }
+        catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
+        catch(CryptographicException exception)
+        {
+            const string error="Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.";
+            await repository.PauseForDeliveryErrorAsync(claim,error,token);
+            logger.LogError(exception,"Campaign {CampaignId} paused because mailbox credentials could not be decrypted.",delivery.CampaignId);
+        }
+        catch(Exception exception)
+        {
+            var error=$"Email delivery failed ({exception.GetType().Name}).";
+            var retry=await repository.RetryOrFailAsync(claim,error,token);
+            logger.LogWarning("Campaign message {MessageId} {Outcome} after attempt {AttemptCount}; error type {ErrorType}.",claim.MessageId,retry?"scheduled for retry":"campaign paused for recovery",delivery.AttemptCount,exception.GetType().Name);
+        }
+    }
+
+    private string BuildUnsubscribeUrl(Guid companyId, string email, bool oneClick)
+    {
+        var portal=configuration[oneClick ? "Unsubscribe:ServiceBaseUrl" : "Unsubscribe:PublicBaseUrl"]?.TrimEnd('/')
+            ?? throw new InvalidOperationException("Unsubscribe:PublicBaseUrl is not configured.");
+        var tenantToken=dataProtection.CreateProtector("ECUSA.Unsubscribe.Company.v1").Protect(companyId.ToString("D"));
+        return oneClick
+            ? $"{portal}/api/unsubscribe/one-click?tenant={Uri.EscapeDataString(tenantToken)}&email={Uri.EscapeDataString(email)}"
+            : $"{portal}/?tenant={Uri.EscapeDataString(tenantToken)}&email={Uri.EscapeDataString(email)}";
+    }
+
+    private string TrackingBaseUrl()=>
+        (configuration["CampaignTracking:PublicBaseUrl"]??configuration["Unsubscribe:ServiceBaseUrl"]??string.Empty).TrimEnd('/');
+
+    private static string AppendUnsubscribeText(string body,string url) =>
+        $"{body.TrimEnd()}\n\n—\nUnsubscribe: {url}";
+
+    private static string AppendUnsubscribeHtml(string body,string url) =>
+        $"{body}<p style=\"margin-top:24px;font-size:12px;color:#66736b\"><a href=\"{WebUtility.HtmlEncode(url)}\">Unsubscribe</a></p>";
+}
