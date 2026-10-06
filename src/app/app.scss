@@ -6671,6 +6671,26 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   overflow: hidden;
 }
 
+.content.settings-content>app-settings-tab {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.settings-panel>app-general-settings-tab,
+.settings-panel>app-notifications-settings-tab,
+.settings-panel>app-account-settings-tab,
+.settings-panel>app-companies-settings-tab,
+.settings-panel>app-users-settings-tab,
+.settings-panel>app-mailboxes-settings-tab,
+.settings-panel>app-background-services-settings-tab {
+  display: block;
+  min-width: 0;
+}
+
 .settings-heading,
 .settings-workspace {
   flex: none;
@@ -7155,26 +7175,14 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
 
 .background-services-card {
   display: flex;
-  height: 100%;
-  min-height: 0;
+  min-height: 100%;
   flex-direction: column;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: var(--line-strong) transparent;
-  scrollbar-width: thin;
 }
 
 .mailbox-card {
-  height: 100%;
-  min-height: 0;
   width: min(1120px, 100%);
   margin: 0 auto;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: var(--line-strong) transparent;
-  scrollbar-width: thin;
+  overflow: hidden;
   box-shadow: none;
 }
 
