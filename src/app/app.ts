@@ -111,7 +111,7 @@ type OverviewRange =
 type OverviewActivityBucket = 'day' | 'week' | 'month';
 type OffersTab = 'library' | 'pending-approvals';
 type SettingsTab =
-  | 'general' | 'notifications' | 'account' | 'companies' | 'users' | 'mailboxes'
+  | 'general' | 'account' | 'companies' | 'users' | 'mailboxes'
   | 'background-services';
 
 interface LeadFeedRow {
@@ -1576,7 +1576,7 @@ export class App {
   }
 
   protected moveSettingsTab(event: KeyboardEvent, currentTab: SettingsTab): void {
-    const tabs: SettingsTab[] = ['general', 'notifications', 'account'];
+    const tabs: SettingsTab[] = ['general', 'account'];
     if (this.currentUserRole() === 'Super Admin') tabs.push('companies');
     if (this.canManageUsers()) tabs.push('users');
     if (this.currentUserRole() === 'Super Admin') tabs.push('mailboxes');
