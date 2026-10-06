@@ -148,17 +148,17 @@
       </span>
 
       <span class="overview-kpi-copy">
-        <span class="overview-kpi-label">Emails sent</span>
+        <span class="overview-kpi-label">Campaign emails sent</span>
 
         <strong>
           {{
-          overviewLoading()
+          overviewCampaignsLoading()
           ? '—'
-          : overviewSent() + overviewOpened()
+          : overviewCampaignSummary().sentCount
           }}
         </strong>
 
-        <small>Across active pipeline</small>
+        <small>Across all campaigns</small>
       </span>
 
       <span class="overview-kpi-art" aria-hidden="true"></span>
@@ -174,17 +174,17 @@
       </span>
 
       <span class="overview-kpi-copy">
-        <span class="overview-kpi-label">Open rate</span>
+        <span class="overview-kpi-label">Campaign open rate</span>
 
         <strong>
           {{
-          overviewLoading()
+          overviewCampaignsLoading()
           ? '—'
-          : overviewOpenRate() + '%'
+          : overviewCampaignSummary().openRate + '%'
           }}
         </strong>
 
-        <small>{{ overviewOpened() }} unique opens</small>
+        <small>Across all campaigns</small>
       </span>
 
       <span class="overview-kpi-art" aria-hidden="true"></span>

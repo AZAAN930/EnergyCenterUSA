@@ -1030,10 +1030,11 @@
 
   main.overview-main .content.overview-content {
     box-sizing: border-box;
-    height: calc(100dvh - 68px);
+    height: calc(100dvh - 54px);
     min-height: 0;
     overflow: hidden;
-    padding-bottom: 10px;
+    padding-top: 14px !important;
+    padding-bottom: 18px !important;
   }
 }
 

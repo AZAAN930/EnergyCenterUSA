@@ -1,5 +1,6 @@
 using Backend.Contracts;
 using Backend.Data;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using System.Net;
 
@@ -72,7 +73,7 @@ public sealed class CampaignEmailWorker(
             if(allowedAt>now.AddSeconds(1)){await repository.RescheduleAsync(claim,allowedAt,token);return;}
             var mailboxes=scope.ServiceProvider.GetRequiredService<ConnectedMailboxRepository>();
             var mailbox=await mailboxes.GetConnectionSettingsAsync(delivery.CompanyId,delivery.MailboxId,token);
-            if(mailbox is null){await repository.MarkFailedAsync(claim,"Sending mailbox is not connected.",token);return;}
+            if(mailbox is null){await repository.PauseForDeliveryErrorAsync(claim,"Sending mailbox is not connected. Reconnect the mailbox before resuming.",token);return;}
             var refreshed=await repository.GetDeliveryAsync(claim,token);
             if(refreshed is null)return;
             if(refreshed.EmailOptedOut||refreshed.IsSuppressed){await repository.CancelAsync(claim,"unsubscribed","Recipient unsubscribed before sending.",token);return;}
@@ -99,11 +100,17 @@ public sealed class CampaignEmailWorker(
             logger.LogInformation("Campaign message {MessageId} sent for campaign {CampaignId} at step {StepPosition}.",claim.MessageId,delivery.CampaignId,delivery.Position);
         }
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
+        catch(CryptographicException exception)
+        {
+            const string error="Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.";
+            await repository.PauseForDeliveryErrorAsync(claim,error,token);
+            logger.LogError(exception,"Campaign {CampaignId} paused because mailbox credentials could not be decrypted.",delivery.CampaignId);
+        }
         catch(Exception exception)
         {
             var error=$"Email delivery failed ({exception.GetType().Name}).";
             var retry=await repository.RetryOrFailAsync(claim,error,token);
-            logger.LogWarning("Campaign message {MessageId} {Outcome} after attempt {AttemptCount}; error type {ErrorType}.",claim.MessageId,retry?"scheduled for retry":"failed",delivery.AttemptCount,exception.GetType().Name);
+            logger.LogWarning("Campaign message {MessageId} {Outcome} after attempt {AttemptCount}; error type {ErrorType}.",claim.MessageId,retry?"scheduled for retry":"campaign paused for recovery",delivery.AttemptCount,exception.GetType().Name);
         }
     }
 

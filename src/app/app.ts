@@ -255,6 +255,7 @@ export class App {
   private readonly destroyRef = inject(DestroyRef);
   private readonly ngZone = inject(NgZone);
   private inboxPollTimer?: number;
+  private campaignSummaryPollTimer?: number;
   private inboxPollInFlight = false;
   private inboxMessageRequestId = 0;
   private lastPolledMailboxId = '';
@@ -296,6 +297,8 @@ export class App {
   protected readonly overviewCampaignSummary = computed(() => {
     const campaigns = this.overviewCampaigns();
     const active = campaigns.filter((campaign) => ['scheduled', 'running', 'paused'].includes(campaign.status));
+    const sentCount = campaigns.reduce((total, campaign) => total + campaign.sentCount, 0);
+    const openCount = campaigns.reduce((total, campaign) => total + (campaign.openCount ?? 0), 0);
     const nextSendAt = campaigns
       .filter((campaign) => campaign.status === 'running' || campaign.status === 'scheduled')
       .map((campaign) => campaign.nextSendAt)
@@ -303,7 +306,9 @@ export class App {
       .sort((left, right) => Date.parse(left) - Date.parse(right))[0] ?? null;
     return {
       activeCount: active.length,
-      sentCount: campaigns.reduce((total, campaign) => total + campaign.sentCount, 0),
+      sentCount,
+      openCount,
+      openRate: sentCount ? Math.min(100, Math.round((openCount / sentCount) * 100)) : 0,
       replyCount: campaigns.reduce((total, campaign) => total + campaign.replyCount, 0),
       nextSendAt,
     };
@@ -750,7 +755,7 @@ export class App {
   protected readonly overviewRecentProspects = computed(() =>
     [...this.overviewProspects()]
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-      .slice(0, 5),
+      .slice(0, 8),
   );
   protected readonly overviewCategories = computed(() =>
     this.toOverviewRankingRows(this.overviewCategoryRows()),
@@ -912,6 +917,7 @@ export class App {
     this.destroyRef.onDestroy(() => {
       this.stopLeadChatJobPolling();
       this.stopInboxPolling();
+      this.stopCampaignSummaryPolling();
       if (this.leadSearchActivityTimer) clearTimeout(this.leadSearchActivityTimer);
       if (this.prospectHighlightTimer) clearTimeout(this.prospectHighlightTimer);
       document.documentElement.classList.remove('scraper-viewport-locked');
@@ -1026,6 +1032,7 @@ export class App {
   protected logout(): void {
     void this.leadPulse.stop();
     this.stopInboxPolling();
+    this.stopCampaignSummaryPolling();
     this.auth.logout();
     this.tenantContext.clear();
     this.resetOverviewCache();
@@ -1208,6 +1215,7 @@ export class App {
       requests.push(this.loadLeadChatQuota());
       requests.push(this.startInboxPolling());
     }
+    if (this.hasModule('Prospects')) this.startCampaignSummaryPolling();
     if (this.canManageUsers() && !this.workspaceUsers().length)
       requests.push(this.loadWorkspaceUsers());
     if (!this.canAccessPage(this.activePage())) {
@@ -1537,7 +1545,7 @@ export class App {
     if (!force && this.overviewCampaignsLoadedAt && Date.now() - this.overviewCampaignsLoadedAt < this.overviewCacheTtlMs)
       return Promise.resolve();
 
-    this.overviewCampaignsLoading.set(true);
+    if (!this.overviewCampaigns().length) this.overviewCampaignsLoading.set(true);
     const request = this.campaignsApi.list()
       .then((campaigns) => {
         this.overviewCampaigns.set(campaigns);
@@ -2739,6 +2747,19 @@ export class App {
     this.inboxPollInFlight = false;
     this.lastPolledMailboxId = '';
     this.knownInboxMessageIds.clear();
+  }
+
+  private startCampaignSummaryPolling(): void {
+    if (this.campaignSummaryPollTimer) return;
+    this.campaignSummaryPollTimer = window.setInterval(() => {
+      if (this.activePage() === 'overview' && this.auth.user())
+        void this.loadCampaignSummary(true);
+    }, 30_000);
+  }
+
+  private stopCampaignSummaryPolling(): void {
+    if (this.campaignSummaryPollTimer) window.clearInterval(this.campaignSummaryPollTimer);
+    this.campaignSummaryPollTimer = undefined;
   }
 
   private async refreshInbox(notifyNew: boolean, showLoading: boolean): Promise<void> {

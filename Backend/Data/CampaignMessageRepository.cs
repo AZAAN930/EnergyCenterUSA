@@ -210,6 +210,21 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
 
     public Task ReleaseAsync(CampaignMessageClaim claim,CancellationToken token)=>ExecuteAsync("UPDATE lead_management.campaign_messages SET status='pending',lease_token=NULL,lease_until=NULL,updated_at=SYSUTCDATETIME() WHERE id=@id AND status='processing' AND lease_token=@leaseToken;",claim,null,token);
 
+    public Task PauseForDeliveryErrorAsync(CampaignMessageClaim claim,string error,CancellationToken token)=>InTransactionAsync("""
+        DECLARE @now datetimeoffset=SYSUTCDATETIME(),@companyId uniqueidentifier,@campaignId bigint;
+        SELECT @companyId=company_id,@campaignId=campaign_id
+        FROM lead_management.campaign_messages WITH(UPDLOCK,ROWLOCK)
+        WHERE id=@id AND status='processing' AND lease_token=@leaseToken;
+        IF @campaignId IS NULL RETURN;
+        UPDATE lead_management.campaign_messages
+        SET status='pending',scheduled_at=@now,error_message=@error,
+            lease_token=NULL,lease_until=NULL,updated_at=@now
+        WHERE id=@id AND status='processing' AND lease_token=@leaseToken;
+        UPDATE lead_management.campaigns
+        SET status='paused',updated_at=@now
+        WHERE company_id=@companyId AND id=@campaignId AND status='running';
+        """,claim,c=>c.Parameters.Add("@error",SqlDbType.NVarChar,1000).Value=error[..Math.Min(error.Length,1000)],token);
+
     public Task RescheduleAsync(CampaignMessageClaim claim,DateTimeOffset scheduledAt,CancellationToken token)=>ExecuteAsync("UPDATE lead_management.campaign_messages SET status='pending',scheduled_at=@scheduledAt,lease_token=NULL,lease_until=NULL,updated_at=SYSUTCDATETIME() WHERE id=@id AND status='processing' AND lease_token=@leaseToken; UPDATE enrollment SET next_send_at=@scheduledAt FROM lead_management.campaign_enrollments enrollment JOIN lead_management.campaign_messages message ON message.enrollment_id=enrollment.id WHERE message.id=@id;",claim,c=>c.Parameters.AddWithValue("@scheduledAt",scheduledAt),token);
 
     public Task CancelAsync(CampaignMessageClaim claim,string? enrollmentStatus,string reason,CancellationToken token)=>InTransactionAsync("""
@@ -246,7 +261,7 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             SELECT CAST(0 AS bit);
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var transaction=(SqlTransaction)await connection.BeginTransactionAsync(token);
-        try{await using var command=new SqlCommand(sql,connection,transaction);AddClaim(command,claim);command.Parameters.AddWithValue("@maxAttempts",Backend.Services.CampaignLimits.MaxDeliveryAttempts);command.Parameters.Add("@error",SqlDbType.NVarChar,1000).Value=error[..Math.Min(error.Length,1000)];var retry=(bool)(await command.ExecuteScalarAsync(token)??false);await transaction.CommitAsync(token);if(!retry)await MarkFailedAsync(claim,error,token);return retry;}
+        try{await using var command=new SqlCommand(sql,connection,transaction);AddClaim(command,claim);command.Parameters.AddWithValue("@maxAttempts",Backend.Services.CampaignLimits.MaxDeliveryAttempts);command.Parameters.Add("@error",SqlDbType.NVarChar,1000).Value=error[..Math.Min(error.Length,1000)];var retry=(bool)(await command.ExecuteScalarAsync(token)??false);await transaction.CommitAsync(token);if(!retry)await PauseForDeliveryErrorAsync(claim,error,token);return retry;}
         catch{await transaction.RollbackAsync(CancellationToken.None);throw;}
     }
 
