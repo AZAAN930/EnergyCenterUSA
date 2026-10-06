@@ -2330,14 +2330,13 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
   overflow: auto;
-  padding: 4px 2px 8px;
+  padding: 0 2px 6px;
 }
 
 .campaign-settings-hero,
 .campaign-settings-card-heading,
-.campaign-settings-summary,
 .campaign-setting-toggle,
 .campaign-protection-list li {
   display: flex;
@@ -2347,65 +2346,26 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 .campaign-settings-hero {
   justify-content: space-between;
   gap: 20px;
-  padding: 6px 2px 0;
-}
-
-.campaign-settings-kicker {
-  color: var(--green);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  padding: 0 2px;
 }
 
 .campaign-settings-hero h3 {
-  margin: 5px 0 5px;
+  margin: 0;
   color: var(--text);
-  font-size: clamp(20px, 2vw, 28px);
+  font-size: clamp(20px, 2vw, 24px);
   font-weight: 780;
   letter-spacing: -0.04em;
-}
-
-.campaign-settings-hero p {
-  max-width: 54ch;
-  margin: 0;
-  color: var(--text-soft);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.campaign-settings-summary {
-  flex-shrink: 0;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 5px;
-  padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--green) 25%, var(--line));
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--green) 8%, var(--surface-soft));
-  text-align: right;
-}
-
-.campaign-settings-summary strong {
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 750;
-}
-
-.campaign-settings-summary span {
-  color: var(--text-soft);
-  font-size: 11px;
 }
 
 .campaign-settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .campaign-settings-card {
   min-width: 0;
-  padding: 16px;
+  padding: 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: color-mix(in srgb, var(--surface-soft) 74%, transparent);
@@ -2418,7 +2378,7 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 .campaign-settings-card-heading {
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 
 .campaign-settings-mailbox-row {
@@ -2426,8 +2386,8 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  margin: -2px 0 14px;
-  padding: 10px 12px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--green) 22%, var(--line));
   border-radius: 11px;
   background: color-mix(in srgb, var(--green) 5%, var(--surface));
@@ -2440,13 +2400,6 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
   font-weight: 750;
 }
 
-.campaign-settings-mailbox-row p {
-  margin: 3px 0 0;
-  color: var(--text-soft);
-  font-size: 10px;
-  line-height: 1.4;
-}
-
 .campaign-settings-mailbox-row .campaign-mailbox-pill {
   flex: 0 1 360px;
 }
@@ -2457,13 +2410,6 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
   font-size: 13px;
   font-weight: 780;
   letter-spacing: -0.02em;
-}
-
-.campaign-settings-card-heading p {
-  margin: 4px 0 0;
-  color: var(--text-soft);
-  font-size: 11px;
-  line-height: 1.45;
 }
 
 .campaign-settings-lock,
@@ -2482,7 +2428,7 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 
 .campaign-protection-list {
   display: grid;
-  gap: 12px;
+  gap: 9px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2495,9 +2441,9 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 
 .campaign-protection-check {
   display: inline-grid;
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
   place-items: center;
   border-radius: 50%;
   background: color-mix(in srgb, var(--green) 18%, transparent);
@@ -2514,25 +2460,16 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
   font-weight: 720;
 }
 
-.campaign-protection-list small,
-.campaign-setting-toggle small {
-  display: block;
-  margin-top: 3px;
-  color: var(--text-soft);
-  font-size: 10px;
-  line-height: 1.4;
-}
-
 .campaign-setting-toggles {
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 
 .campaign-setting-toggle {
   width: 100%;
   align-items: flex-start;
   gap: 10px;
-  padding: 10px;
+  padding: 8px 9px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
@@ -2585,25 +2522,10 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
   transform: translateX(14px);
 }
 
-.campaign-settings-footnote {
-  margin: 13px 0 0;
-  padding-top: 11px;
-  border-top: 1px solid var(--line);
-  color: var(--text-soft);
-  font-size: 10px;
-  line-height: 1.45;
-}
-
 @media (max-width: 760px) {
   .campaign-settings-hero {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .campaign-settings-summary {
-    width: 100%;
-    align-items: flex-start;
-    text-align: left;
   }
 
   .campaign-settings-grid {

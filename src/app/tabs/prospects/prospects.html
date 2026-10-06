@@ -1229,13 +1229,7 @@
       <section class="campaign-settings-stage" aria-labelledby="campaign-settings-title">
         <header class="campaign-settings-hero">
           <div>
-            <span class="campaign-settings-kicker">Step 4 · Delivery control</span>
-            <h3 id="campaign-settings-title">Make every send intentional.</h3>
-            <p>Set the rhythm, safety rules, and engagement signals before this campaign reaches a mailbox.</p>
-          </div>
-          <div class="campaign-settings-summary">
-            <strong>{{ campaignScheduleSummary() }}</strong>
-            <span>{{ campaignMailboxAddress() }}</span>
+            <h3 id="campaign-settings-title">Delivery settings</h3>
           </div>
         </header>
 
@@ -1244,14 +1238,12 @@
             <div class="campaign-settings-card-heading">
               <div>
                 <h4 id="campaign-timing-title">Sending window</h4>
-                <p>Messages are paced per mailbox and only sent during these hours.</p>
               </div>
               <span class="campaign-schedule-badge">Mailbox guardrails</span>
             </div>
             <div class="campaign-settings-mailbox-row">
               <div>
-                <strong>Sending mailbox</strong>
-                <p>Choose the connected identity this campaign will send from.</p>
+                <strong>From mailbox</strong>
               </div>
               <div class="campaign-mailbox-pill">
                 <span class="mailbox-pill-label">From:</span>
@@ -1329,22 +1321,20 @@
             <div class="campaign-settings-card-heading">
               <div>
                 <h4 id="campaign-safety-title">Safety rules</h4>
-                <p>These protections are always active for campaign sends.</p>
               </div>
               <span class="campaign-settings-lock" aria-hidden="true">Protected</span>
             </div>
             <ul class="campaign-protection-list">
-              <li><span class="campaign-protection-check">✓</span><span><strong>Stop on reply</strong><small>Future steps pause when a prospect responds.</small></span></li>
-              <li><span class="campaign-protection-check">✓</span><span><strong>Stop on bounce or unsubscribe</strong><small>Suppressed addresses are never retried.</small></span></li>
-              <li><span class="campaign-protection-check">✓</span><span><strong>Stop on conversion or removal</strong><small>Lifecycle changes take priority over the sequence.</small></span></li>
+              <li><span class="campaign-protection-check">✓</span><strong>Replies stop the sequence</strong></li>
+              <li><span class="campaign-protection-check">✓</span><strong>Bounces and unsubscribes stop the sequence</strong></li>
+              <li><span class="campaign-protection-check">✓</span><strong>Conversions and removals stop the sequence</strong></li>
             </ul>
           </section>
 
           <section class="campaign-settings-card" aria-labelledby="campaign-tracking-title">
             <div class="campaign-settings-card-heading">
               <div>
-                <h4 id="campaign-tracking-title">Engagement signals</h4>
-                <p>Optional signals are never used to continue a sequence.</p>
+                <h4 id="campaign-tracking-title">Tracking</h4>
               </div>
               <span class="campaign-settings-optional">Optional</span>
             </div>
@@ -1352,15 +1342,14 @@
               <button type="button" class="campaign-setting-toggle" [class.on]="campaignTrackOpens()" role="switch"
                 [attr.aria-checked]="campaignTrackOpens()" (click)="toggleCampaignTracking('opens')">
                 <span class="campaign-toggle-control" aria-hidden="true"><i></i></span>
-                <span><strong>Estimated open tracking</strong><small>Open data can be inflated by privacy prefetching.</small></span>
+                <span><strong>Open tracking</strong></span>
               </button>
               <button type="button" class="campaign-setting-toggle" [class.on]="campaignTrackLinks()" role="switch"
                 [attr.aria-checked]="campaignTrackLinks()" (click)="toggleCampaignTracking('links')">
                 <span class="campaign-toggle-control" aria-hidden="true"><i></i></span>
-                <span><strong>Link tracking</strong><small>Links are signed and redirected through ECUSA.</small></span>
+                <span><strong>Link tracking</strong></span>
               </button>
             </div>
-            <p class="campaign-settings-footnote">Unsubscribe headers and the visible unsubscribe link are always included.</p>
           </section>
         </div>
       </section>
