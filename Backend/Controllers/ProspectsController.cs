@@ -9,7 +9,7 @@ namespace Backend.Controllers;
 [ApiController]
 [Authorize(Policy = "module:prospects")]
 [Route("api/prospects")]
-public sealed class ProspectsController(ProspectsRepository repository) : ControllerBase
+public sealed class ProspectsController(ProspectsRepository repository,CampaignMessageRepository? campaigns=null,Backend.Security.ITenantContextAccessor? tenantAccessor=null) : ControllerBase
 {
     [HttpPost]
     [Authorize(Policy = "prospects.create")]
@@ -231,10 +231,12 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
         var status = request.Status?.Trim();
         if (string.IsNullOrEmpty(status))
             return BadRequest(new { message = "Status cannot be empty." });
-        if (status is not ("Queued" or "Email Sent" or "Email Opened"))
-            return BadRequest(new { message = "Status must be Queued, Email Sent, or Email Opened." });
+        if (status is not ("Queued" or "Email Sent" or "Email Opened" or "Converted" or "Removed"))
+            return BadRequest(new { message = "Status must be Queued, Email Sent, Email Opened, Converted, or Removed." });
 
         var prospect = await repository.UpdateStatusAsync(id, status, CurrentActor(), cancellationToken);
+        if(prospect is not null&&status is ("Converted" or "Removed")&&campaigns is not null&&tenantAccessor is not null)
+            await campaigns.StopAsync(tenantAccessor.RequireCurrent().CompanyId,id,status.ToLowerInvariant(),$"Prospect was {status.ToLowerInvariant()}.",cancellationToken);
         return prospect is null
             ? NotFound(new { message = $"Prospect with ID {id} was not found." })
             : Ok(prospect);
@@ -266,6 +268,17 @@ public sealed class ProspectsController(ProspectsRepository repository) : Contro
         return content is null
             ? NotFound(new { message = $"Prospect with ID {id} was not found." })
             : Ok(content);
+    }
+
+    [HttpDelete("{id:long}")]
+    [Authorize(Policy = "prospects.update")]
+    public async Task<IActionResult> Remove(long id,CancellationToken cancellationToken)
+    {
+        if(id<1)return BadRequest(new{message="A valid numeric prospect ID is required."});
+        var prospect=await repository.UpdateStatusAsync(id,"Removed",CurrentActor(),cancellationToken);
+        if(prospect is null)return NotFound(new{message=$"Prospect with ID {id} was not found."});
+        if(campaigns is not null&&tenantAccessor is not null)await campaigns.StopAsync(tenantAccessor.RequireCurrent().CompanyId,id,"removed","Prospect was removed.",cancellationToken);
+        return NoContent();
     }
 
     private string CurrentActor() => User.FindFirstValue("name")

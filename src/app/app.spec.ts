@@ -6,6 +6,7 @@ import { ActivityLogsService } from './activity-logs.service';
 import { App } from './app';
 import { AuthService, AuthUser } from './auth.service';
 import { BackgroundServicesService } from './background-services.service';
+import { CampaignsService } from './campaigns.service';
 import { DndEmailsService } from './dnd-emails.service';
 import { LiveFeedService } from './live-feed.service';
 import { LeadPulseEvent, LeadPulseService, LeadSearchJobProgressEvent } from './lead-pulse.service';
@@ -160,6 +161,30 @@ const backgroundServicesMock = {
   dispatchSendEmail: async () => undefined,
 };
 
+const campaignsMock = {
+  getAudienceOptions: async () => ({
+    totalEligibleCount: 12,
+    exclusions: { invalidEmailCount: 2, unsubscribedCount: 1, alreadyEnrolledCount: 3 },
+    categories: [
+      { name: 'Solar', eligibleCount: 7 },
+      { name: 'Commercial', eligibleCount: 5 },
+    ],
+  }),
+  previewAudience: async (_request?: unknown) => ({
+    eligibleCount: 12,
+    exclusions: { invalidEmailCount: 2, unsubscribedCount: 1, alreadyEnrolledCount: 3 },
+    prospects: [
+      {
+        id: 123,
+        displayId: 'EC-123',
+        name: 'ScaleCarepros.com',
+        type: 'Solar',
+        email: 'ajbhatti331@gmail.com',
+      },
+    ],
+  }),
+};
+
 const tenantContextMock = {
   current: signal<ActiveTenantContext>({
     companyId: '00000000-0000-0000-0000-000000000100',
@@ -294,6 +319,7 @@ describe('App', () => {
         { provide: WorkspaceUsersService, useValue: workspaceUsersMock },
         { provide: TenantContextService, useValue: tenantContextMock },
         { provide: BackgroundServicesService, useValue: backgroundServicesMock },
+        { provide: CampaignsService, useValue: campaignsMock },
         { provide: LeadPulseService, useValue: leadPulseMock },
         { provide: LeadChatService, useValue: leadChatMock },
       ],
@@ -324,16 +350,18 @@ describe('App', () => {
       queuedCount: 0,
       sentCount: 1,
       openedCount: 0,
-      mapPoints: [{
-        id: 7,
-        name: 'Filtered prospect',
-        type: 'Plumber',
-        address: null,
-        zipcode: '43215',
-        status: 'Email Sent',
-        latitude: 39.96,
-        longitude: -82.99,
-      }],
+      mapPoints: [
+        {
+          id: 7,
+          name: 'Filtered prospect',
+          type: 'Plumber',
+          address: null,
+          zipcode: '43215',
+          status: 'Email Sent',
+          latitude: 39.96,
+          longitude: -82.99,
+        },
+      ],
       omittedCount: 0,
       categories: [{ label: 'Plumber', value: 1 }],
       cities: [{ label: 'Columbus, OH', value: 1 }],
@@ -1285,6 +1313,40 @@ describe('App', () => {
     expect(row?.textContent).toContain('Queued');
     expect(compiled.querySelector('.prospects-table .prospect-send-button')).toBeTruthy();
     expect(compiled.querySelector('.pagination')?.textContent).toContain('of 1');
+  });
+
+  it('opens the campaign wizard and previews an audience without preselecting table rows', async () => {
+    const previewAudience = spyOn(campaignsMock, 'previewAudience').and.callThrough();
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('button[title="Prospects"]')?.click();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('.campaign-hub-trigger')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('.campaign-manager-new')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const wizard = compiled.querySelector('.campaign-wizard');
+    expect(wizard?.textContent).toContain('Who should receive this campaign?');
+    expect(wizard?.textContent).toContain('12 eligible prospects');
+    expect(wizard?.textContent).toContain('Solar');
+
+    wizard?.querySelector<HTMLButtonElement>('.campaign-audience-nav button')?.click();
+    fixture.detectChanges();
+    wizard?.querySelector<HTMLButtonElement>('.campaign-primary-action')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(previewAudience).toHaveBeenCalledWith({ audienceType: 'all_eligible' });
+    expect(compiled.querySelector('.campaign-wizard')?.textContent).toContain(
+      'Review your audience',
+    );
+    expect(compiled.querySelector('.campaign-wizard')?.textContent).toContain('ScaleCarepros.com');
   });
 
   it('should show Created and Updated date ranges for Prospect filtering', () => {

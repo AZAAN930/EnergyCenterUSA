@@ -1,0 +1,152 @@
+using System.Text.Json.Serialization;
+
+namespace Backend.Contracts;
+
+public sealed record CampaignAudienceFilters(
+    string? Status = null,
+    string? Type = null,
+    string? SearchField = null,
+    string? Search = null,
+    DateOnly? CreatedFrom = null,
+    DateOnly? CreatedTo = null,
+    DateOnly? UpdatedFrom = null,
+    DateOnly? UpdatedTo = null,
+    Guid? OwnerUserId = null,
+    IReadOnlyList<string>? Types = null);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CampaignAudienceRequest(
+    string AudienceType,
+    string? Category = null,
+    CampaignAudienceFilters? Filters = null,
+    IReadOnlyList<string>? Categories = null);
+
+public sealed record CampaignAudienceCategoryResponse(string Name, long EligibleCount);
+
+public sealed record CampaignAudienceExclusionsResponse(
+    long InvalidEmailCount,
+    long UnsubscribedCount,
+    long AlreadyEnrolledCount);
+
+public sealed record CampaignAudienceOptionsResponse(
+    long TotalEligibleCount,
+    CampaignAudienceExclusionsResponse Exclusions,
+    IReadOnlyList<CampaignAudienceCategoryResponse> Categories);
+
+public sealed record CampaignAudienceProspectResponse(
+    long Id,
+    string DisplayId,
+    string Name,
+    string Type,
+    string Email);
+
+public sealed record CampaignAudiencePreviewResponse(
+    long EligibleCount,
+    CampaignAudienceExclusionsResponse Exclusions,
+    IReadOnlyList<CampaignAudienceProspectResponse> Prospects);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CreateCampaignRequest(
+    string Name,
+    Guid MailboxId,
+    string SendingTimezone,
+    CampaignAudienceRequest Audience);
+
+public sealed record CampaignDraftResponse(
+    long Id,
+    string Name,
+    string Status,
+    Guid MailboxId,
+    string SendingTimezone,
+    string AudienceType,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CampaignStepRequest(
+    int DelayMinutes,
+    string Subject,
+    string HtmlBody,
+    string PlainTextBody);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record UpdateCampaignRequest(
+    string Name,
+    Guid MailboxId,
+    string SendingTimezone,
+    IReadOnlyList<CampaignStepRequest> Steps,
+    CampaignAudienceRequest? Audience = null);
+
+public sealed record CampaignStepResponse(
+    long Id,
+    int Position,
+    int DelayMinutes,
+    string Subject,
+    string HtmlBody,
+    string PlainTextBody);
+
+public sealed record CampaignDetailsResponse(
+    long Id,
+    string Name,
+    string Status,
+    Guid MailboxId,
+    string SendingTimezone,
+    string AudienceType,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    CampaignAudienceRequest Audience,
+    IReadOnlyList<CampaignStepResponse> Steps);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TestCampaignRequest(string Email, int StepPosition);
+
+public sealed record CampaignTestMessage(
+    Guid MailboxId,
+    string Subject,
+    string HtmlBody,
+    string PlainTextBody);
+
+public sealed record CampaignLaunchResponse(
+    long CampaignId,
+    string Status,
+    long EligibleCount,
+    CampaignAudienceExclusionsResponse Exclusions,
+    DateTimeOffset LaunchedAt);
+
+public sealed record CampaignSummaryResponse(
+    long Id,
+    string Name,
+    string Status,
+    Guid MailboxId,
+    string MailboxEmail,
+    string AudienceType,
+    int EmailCount,
+    long AudienceSize,
+    long SentCount,
+    long? DeliveredCount,
+    long ReplyCount,
+    long? ClickCount,
+    long BounceCount,
+    long UnsubscribeCount,
+    long CompletedCount,
+    DateTimeOffset? LaunchedAt,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+public sealed record CampaignResultsResponse(
+    long CampaignId,
+    string Name,
+    string Status,
+    string MailboxEmail,
+    int EmailCount,
+    long AudienceSize,
+    long SentCount,
+    long? DeliveredCount,
+    long ReplyCount,
+    long? ClickCount,
+    long BounceCount,
+    long UnsubscribeCount,
+    long CompletedCount,
+    DateTimeOffset? LaunchedAt);
+
+public sealed record CampaignMessageMetricsResponse(long Pending,long Sent,long Failed,long Overdue);

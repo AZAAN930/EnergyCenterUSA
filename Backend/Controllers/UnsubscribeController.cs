@@ -9,7 +9,7 @@ namespace Backend.Controllers;
 
 [ApiController]
 [Route("api/unsubscribe")]
-public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory,IDataProtectionProvider dataProtection) : ControllerBase
+public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory,IDataProtectionProvider dataProtection,CampaignMessageRepository campaigns) : ControllerBase
 {
     [HttpPost("direct")]
     [EnableRateLimiting("public-unsubscribe")]
@@ -71,6 +71,7 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
 
         await command.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await campaigns.StopByEmailAsync(companyId,email,"unsubscribed","Recipient unsubscribed from marketing email.",cancellationToken);
 
         return Ok(new { message = "This email address has been unsubscribed successfully." });
     }

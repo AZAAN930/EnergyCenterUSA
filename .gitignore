@@ -59,6 +59,7 @@ Thumbs.db
 # Keep repository-local Markdown out of new commits.
 # Markdown already tracked on the remote branch remains unchanged.
 *.md
+!docs/email-campaign-phase-0-spec.md
 !docs/
 !docs/dotnet_duplicate_contract.md
 !docs/tenancy-phase-1-inventory.md

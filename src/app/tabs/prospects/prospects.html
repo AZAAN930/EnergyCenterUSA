@@ -1,608 +1,1431 @@
-            <section class="data-card prospects-table-card">
-              <div class="data-card-title">
-                <div>
-                  <h2>All Prospects</h2>
-                  <p>View and manage every prospect in your workspace.</p>
-                </div>
-                <div class="data-card-actions">
-                  <button
-                    class="secondary-button prospect-offer-button"
-                    type="button"
-                    (click)="openOfferComposer()"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
-                    </svg>
-                    Email offer
-                  </button>
-                  <button
-                    class="refresh-button"
-                    (click)="refreshProspects()"
-                    [disabled]="prospectsLoading()"
-                    aria-label="Refresh Prospects"
-                    title="Refresh Prospects"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
-                    </svg>
-                  </button>
-                  <button class="export-button" (click)="exportProspects()">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
-                      <path d="M5 19h14" />
-                    </svg>
-                    Export Excel
-                  </button>
-                </div>
-              </div>
+<section class="data-card prospects-table-card">
+  <div class="data-card-title">
+    <div>
+      <h2>All Prospects</h2>
+      <p>View and manage every prospect in your workspace.</p>
+    </div>
+    <div class="data-card-actions">
+      <button class="secondary-button campaign-hub-trigger" type="button" (click)="openCampaignManager($event.currentTarget)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
+        </svg>
+        Campaigns
+      </button>
+      <button class="refresh-button" (click)="refreshProspects()" [disabled]="prospectsLoading()"
+        aria-label="Refresh Prospects" title="Refresh Prospects">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+        </svg>
+      </button>
+      <button class="export-button" (click)="exportProspects()">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
+          <path d="M5 19h14" />
+        </svg>
+        Export Excel
+      </button>
+    </div>
+  </div>
 
-              <div class="table-toolbar prospects-toolbar !top-[5px] gap-3">
-                <div class="filter-wrap">
-                  <button
-                    class="filter-button min-h-11 rounded-xl border border-[#d7e2db] bg-white px-3.5 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46] [.dark_&]:border-[#31463a] [.dark_&]:bg-[#14221a]"
-                    [class.active]="prospectFilterOpen() || activeProspectFilterCount()"
-                    (click)="toggleProspectFilterPanel()"
-                    [attr.aria-expanded]="prospectFilterOpen()"
-                    aria-controls="prospect-date-filter"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z" />
-                    </svg>
-                    Date filters
-                    @if (activeProspectFilterCount()) {
-                      <span class="filter-count">{{ activeProspectFilterCount() }}</span>
-                    }
-                    <svg class="filter-chevron" viewBox="0 0 24 24" aria-hidden="true">
-                      <path [attr.d]="prospectFilterOpen() ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'" />
-                    </svg>
-                  </button>
-                  @if (prospectFilterOpen()) {
-                    <div
-                      id="prospect-date-filter"
-                      class="date-filter-panel !w-[min(440px,calc(100vw-24px))]"
-                      role="dialog"
-                      aria-label="Prospect date filters"
-                    >
-                      <section class="date-filter-section">
-                        <h3>CREATED DATE</h3>
-                        <div class="date-filter-range">
-                          <label
-                            ><span>FROM</span
-                            ><p-datepicker
-                              inputId="prospect-created-from"
-                              ariaLabel="Prospect created date from"
-                              placeholder="Select date"
-                              dateFormat="yy-mm-dd"
-                              dataType="string"
-                              [showIcon]="true"
-                              iconDisplay="input"
-                              [fluid]="true"
-                              appendTo="body"
-                              [baseZIndex]="1000"
-                              [ngModel]="prospectCreatedFrom()"
-                              (ngModelChange)="prospectCreatedFrom.set($event || '')"
-                          /></label>
-                          <label
-                            ><span>TO</span
-                            ><p-datepicker
-                              inputId="prospect-created-to"
-                              ariaLabel="Prospect created date to"
-                              placeholder="Select date"
-                              dateFormat="yy-mm-dd"
-                              dataType="string"
-                              [showIcon]="true"
-                              iconDisplay="input"
-                              [fluid]="true"
-                              appendTo="body"
-                              [baseZIndex]="1000"
-                              [ngModel]="prospectCreatedTo()"
-                              (ngModelChange)="prospectCreatedTo.set($event || '')"
-                          /></label>
-                        </div>
-                      </section>
-                      <section class="date-filter-section">
-                        <h3>UPDATED DATE</h3>
-                        <div class="date-filter-range">
-                          <label
-                            ><span>FROM</span
-                            ><p-datepicker
-                              inputId="prospect-updated-from"
-                              ariaLabel="Prospect updated date from"
-                              placeholder="Select date"
-                              dateFormat="yy-mm-dd"
-                              dataType="string"
-                              [showIcon]="true"
-                              iconDisplay="input"
-                              [fluid]="true"
-                              appendTo="body"
-                              [baseZIndex]="1000"
-                              [ngModel]="prospectUpdatedFrom()"
-                              (ngModelChange)="prospectUpdatedFrom.set($event || '')"
-                          /></label>
-                          <label
-                            ><span>TO</span
-                            ><p-datepicker
-                              inputId="prospect-updated-to"
-                              ariaLabel="Prospect updated date to"
-                              placeholder="Select date"
-                              dateFormat="yy-mm-dd"
-                              dataType="string"
-                              [showIcon]="true"
-                              iconDisplay="input"
-                              [fluid]="true"
-                              appendTo="body"
-                              [baseZIndex]="1000"
-                              [ngModel]="prospectUpdatedTo()"
-                              (ngModelChange)="prospectUpdatedTo.set($event || '')"
-                          /></label>
-                        </div>
-                      </section>
-                      <div class="date-filter-footer">
-                        <small>Select dates, then choose Apply.</small>
-                        <div>
-                          <button
-                            type="button"
-                            class="text-button"
-                            (click)="resetProspectFilters()"
-                          >
-                            Clear
-                          </button>
-                          <button
-                            type="button"
-                            class="apply-button"
-                            (click)="applyProspectFilters()"
-                          >
-                            Apply
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+  <div class="table-toolbar prospects-toolbar !top-[5px] gap-3">
+    <div class="filter-wrap">
+      <button
+        class="filter-button min-h-11 rounded-xl border border-[#d7e2db] bg-white px-3.5 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46] [.dark_&]:border-[#31463a] [.dark_&]:bg-[#14221a]"
+        [class.active]="prospectFilterOpen() || activeProspectFilterCount()" (click)="toggleProspectFilterPanel()"
+        [attr.aria-expanded]="prospectFilterOpen()" aria-controls="prospect-date-filter">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z" />
+        </svg>
+        Date filters
+        @if (activeProspectFilterCount()) {
+        <span class="filter-count">{{ activeProspectFilterCount() }}</span>
+        }
+        <svg class="filter-chevron" viewBox="0 0 24 24" aria-hidden="true">
+          <path [attr.d]="prospectFilterOpen() ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'" />
+        </svg>
+      </button>
+      @if (prospectFilterOpen()) {
+      <div id="prospect-date-filter" class="date-filter-panel !w-[min(440px,calc(100vw-24px))]" role="dialog"
+        aria-label="Prospect date filters">
+        <section class="date-filter-section">
+          <h3>CREATED DATE</h3>
+          <div class="date-filter-range">
+            <label><span>FROM</span><p-datepicker inputId="prospect-created-from" ariaLabel="Prospect created date from"
+                placeholder="Select date" dateFormat="yy-mm-dd" dataType="string" [showIcon]="true" iconDisplay="input"
+                [fluid]="true" appendTo="body" [baseZIndex]="1000" [ngModel]="prospectCreatedFrom()"
+                (ngModelChange)="prospectCreatedFrom.set($event || '')" /></label>
+            <label><span>TO</span><p-datepicker inputId="prospect-created-to" ariaLabel="Prospect created date to"
+                placeholder="Select date" dateFormat="yy-mm-dd" dataType="string" [showIcon]="true" iconDisplay="input"
+                [fluid]="true" appendTo="body" [baseZIndex]="1000" [ngModel]="prospectCreatedTo()"
+                (ngModelChange)="prospectCreatedTo.set($event || '')" /></label>
+          </div>
+        </section>
+        <section class="date-filter-section">
+          <h3>UPDATED DATE</h3>
+          <div class="date-filter-range">
+            <label><span>FROM</span><p-datepicker inputId="prospect-updated-from" ariaLabel="Prospect updated date from"
+                placeholder="Select date" dateFormat="yy-mm-dd" dataType="string" [showIcon]="true" iconDisplay="input"
+                [fluid]="true" appendTo="body" [baseZIndex]="1000" [ngModel]="prospectUpdatedFrom()"
+                (ngModelChange)="prospectUpdatedFrom.set($event || '')" /></label>
+            <label><span>TO</span><p-datepicker inputId="prospect-updated-to" ariaLabel="Prospect updated date to"
+                placeholder="Select date" dateFormat="yy-mm-dd" dataType="string" [showIcon]="true" iconDisplay="input"
+                [fluid]="true" appendTo="body" [baseZIndex]="1000" [ngModel]="prospectUpdatedTo()"
+                (ngModelChange)="prospectUpdatedTo.set($event || '')" /></label>
+          </div>
+        </section>
+        <div class="date-filter-footer">
+          <small>Select dates, then choose Apply.</small>
+          <div>
+            <button type="button" class="text-button" (click)="resetProspectFilters()">
+              Clear
+            </button>
+            <button type="button" class="apply-button" (click)="applyProspectFilters()">
+              Apply
+            </button>
+          </div>
+        </div>
+      </div>
+      }
+    </div>
+    <div class="lead-search !hidden !h-9 !w-[clamp(260px,28vw,400px)] rounded-lg border border-[#b9c9be] bg-white"
+      role="search" aria-label="Search Prospects">
+      <p-select
+        class="ml-1 !flex !h-8 !min-h-8 w-[104px] shrink-0 self-center !items-center !rounded-lg !border-0 !bg-[#f1f5f2] !shadow-none [&_.p-select-dropdown]:!w-7 [&_.p-select-label]:!py-0 [&_.p-select-label]:!pl-2.5 [&_.p-select-label]:text-[10px] [&_.p-select-label]:font-semibold [.dark_&]:!bg-[#0d1812]"
+        panelStyleClass="!mt-2 !w-[142px] !overflow-hidden !rounded-[10px] !border !border-[#aebfb3] !bg-white !p-1.5 !shadow-[0_18px_36px_rgba(8,24,15,.24),0_3px_8px_rgba(8,24,15,.12)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!p-0 [&_.p-select-option:hover]:!bg-[#edf3ef] [&_.p-select-option-selected]:!bg-[#dfeee3] [&_.p-select-option-selected]:!text-[#0d6430] [.dark_&]:!border-[#4b6253] [.dark_&]:!bg-[#101b15] [.dark_&]:!shadow-[0_20px_40px_rgba(0,0,0,.48),0_3px_8px_rgba(0,0,0,.28)] [.dark_&_.p-select-option:hover]:!bg-[#1b2d22] [.dark_&_.p-select-option-selected]:!bg-[#203d2a] [.dark_&_.p-select-option-selected]:!text-[#7acb4b]"
+        ariaLabel="Search Prospects by" [options]="prospectSearchFields" optionLabel="label" optionValue="value"
+        [ngModel]="prospectSearchField()" (ngModelChange)="selectProspectSearchField($event)">
+        <ng-template #item let-option>
+          <div class="flex min-h-7 w-full items-center px-2.5 text-[10px] font-medium">
+            {{ option.label }}
+          </div>
+        </ng-template>
+      </p-select>
+      <svg class="ml-3 size-4 shrink-0 self-center text-[#7a8b81] [.dark_&]:text-[#819389]" viewBox="0 0 24 24"
+        aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m16 16 5 5" />
+      </svg>
+      <input class="lead-search-input !h-full !w-full flex-1 bg-transparent !px-2.5 text-xs outline-none" type="text"
+        name="prospectSearch" autocomplete="off" spellcheck="false"
+        [attr.aria-label]="searchPlaceholder(prospectSearchField())"
+        [placeholder]="searchPlaceholder(prospectSearchField())" [ngModel]="prospectSearchTerm()"
+        (ngModelChange)="updateProspectSearchTerm($event)" (keydown.enter)="applyProspectSearch()" />
+      @if (prospectSearchTerm()) {
+      <button
+        class="mr-1 grid size-8 shrink-0 self-center place-items-center rounded-lg border-0 bg-transparent text-[#7a8b81] transition-colors hover:bg-[#edf4ef] hover:text-[#17231d] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#168b46] [.dark_&]:hover:bg-[#26372d] [.dark_&]:hover:text-white"
+        type="button" aria-label="Clear Prospects search" (click)="prospectSearchTerm.set(''); applyProspectSearch()">
+        <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m6 6 12 12M18 6 6 18" />
+        </svg>
+      </button>
+      }
+    </div>
+  </div>
+
+  @if (prospectSearchOpen()) {
+  <div class="fixed inset-0 z-[100] flex items-start justify-center bg-[#07100b]/55 px-4 pt-[10vh] backdrop-blur-[2px]"
+    role="presentation" (keydown.escape)="closeProspectSearch()">
+    <section
+      class="w-full max-w-[680px] overflow-hidden rounded-2xl border border-[#afbeb4] bg-[#f9fbf9] shadow-[0_28px_80px_rgba(4,16,9,.38),0_4px_14px_rgba(4,16,9,.18)] [.dark_&]:border-[#465a4c] [.dark_&]:bg-[#0f1913] [.dark_&]:shadow-[0_32px_90px_rgba(0,0,0,.7)]"
+      role="dialog" aria-modal="true" aria-labelledby="prospect-search-title" cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true" (click)="$event.stopPropagation()">
+      <h2 id="prospect-search-title" class="sr-only">Search prospects</h2>
+      <div
+        class="flex items-center gap-3 border-b border-[#d2dcd5] bg-white p-3 [.dark_&]:border-[#2c3e32] [.dark_&]:bg-[#111d16]">
+        <svg class="ml-1 size-5 shrink-0 text-[#607268] [.dark_&]:text-[#91a299]" viewBox="0 0 24 24"
+          aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m16 16 5 5" />
+        </svg>
+        <input
+          class="h-10 min-w-0 flex-1 border-0 bg-transparent px-1 text-[14px] font-medium text-[#18251d] outline-none placeholder:text-[#88988e] [.dark_&]:text-[#edf5ef] [.dark_&]:placeholder:text-[#6f8276]"
+          type="search" autocomplete="off" spellcheck="false" autofocus
+          [placeholder]="searchPlaceholder(prospectSearchField())" [ngModel]="prospectCommandSearchTerm()"
+          (ngModelChange)="updateProspectCommandSearchTerm($event)" (keydown.enter)="searchProspectCommand()" />
+        <button
+          class="rounded-lg border-0 bg-transparent p-2 text-[#68796f] hover:bg-[#edf2ee] [.dark_&]:text-[#9aaba1] [.dark_&]:hover:bg-[#1b2a20]"
+          type="button" aria-label="Close search" (click)="closeProspectSearch()">
+          <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <div class="max-h-[430px] overflow-y-auto p-2">
+        @if (prospectCommandSearchTerm().trim()) {
+        <div
+          class="flex items-center justify-between px-3 py-2 text-[9px] font-bold uppercase tracking-[.08em] text-[#75867b] [.dark_&]:text-[#84968b]">
+          <span>Prospects</span>
+          <span>{{ prospectCommandSearchCount() }} results</span>
+        </div>
+        }
+        @if (!prospectCommandSearchTerm().trim()) {
+        <div class="px-4 py-14 text-center">
+          <strong class="block text-[13px] font-semibold text-[#25342b] [.dark_&]:text-[#e3ece6]">Find any
+            prospect</strong>
+          <span
+            class="mx-auto mt-1.5 block max-w-[360px] text-[10px] leading-5 text-[#74857a] [.dark_&]:text-[#8a9b91]">Search
+            by company name, email, phone number, business type, address, or ZIP
+            code.</span>
+        </div>
+        } @else if (prospectCommandSearchLoading()) {
+        <div class="px-3 py-10 text-center text-[11px] text-[#75867b]">
+          Searching prospects…
+        </div>
+        } @else if (prospectCommandSearchError()) {
+        <div class="px-3 py-10 text-center text-[11px] text-[#9b4b42]">
+          {{ prospectCommandSearchError() }}
+        </div>
+        } @else if (!prospectCommandSearchRows().length) {
+        <div class="px-3 py-10 text-center">
+          <strong class="block text-[13px] text-[#25342b] [.dark_&]:text-[#e3ece6]">No prospects found</strong>
+          <span class="mt-1 block text-[10px] text-[#7b8b81]">Check the spelling or try a broader term.</span>
+        </div>
+        } @else {
+        @for (prospect of prospectCommandSearchRows(); track prospect.id) {
+        <button type="button"
+          class="group grid w-full grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border-0 bg-transparent px-3 py-2.5 text-left hover:bg-[#eaf1ec] focus-visible:bg-[#eaf1ec] focus-visible:outline-none [.dark_&]:hover:bg-[#18281e] [.dark_&]:focus-visible:bg-[#18281e]"
+          (click)="selectProspectSearchResult(prospect)">
+          <span
+            class="grid size-9 place-items-center rounded-lg border border-[#cfdbd3] bg-white text-[#168b46] [.dark_&]:border-[#34483a] [.dark_&]:bg-[#111d16]">
+            <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 20h16M6 20V8l6-4 6 4v12M9 11h1m4 0h1m-6 4h1m4 0h1" />
+            </svg>
+          </span>
+          <span class="min-w-0">
+            <strong class="block truncate text-[12px] text-[#1c2c22] [.dark_&]:text-[#edf5ef]">{{ prospect.name
+              }}</strong>
+            <span class="mt-0.5 block truncate text-[10px] text-[#728278] [.dark_&]:text-[#8b9c92]">{{ prospect.email ||
+              prospect.phone || prospect.address }}</span>
+          </span>
+          <span
+            class="rounded-md border border-[#d2ddd5] bg-[#f3f6f4] px-2 py-1 text-[9px] font-semibold capitalize text-[#66776c] [.dark_&]:border-[#35493b] [.dark_&]:bg-[#111d16] [.dark_&]:text-[#96a79d]">{{
+            prospect.status }}</span>
+        </button>
+        }
+        }
+      </div>
+      <footer
+        class="flex items-center gap-4 border-t border-[#d5dfd8] bg-[#f1f5f2] px-4 py-2.5 text-[9px] text-[#74857a] [.dark_&]:border-[#2b3d31] [.dark_&]:bg-[#0c1610] [.dark_&]:text-[#82948a]">
+        <span><kbd class="font-semibold">Enter</kbd> search</span>
+        <span><kbd class="font-semibold">Esc</kbd> close</span>
+        <span class="ml-auto">Results update as you type</span>
+      </footer>
+    </section>
+  </div>
+  }
+
+  <div class="table-scroll">
+    <table class="activity-table prospects-table" (mouseover)="showTableTooltip($event)"
+      (mouseleave)="hideTableTooltip()">
+      <thead>
+        <tr>
+          <th>Prospect</th>
+          <th>Type</th>
+          <th>Email</th>
+          <th>Phone #</th>
+          <th>Website</th>
+          <th>Location</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (prospectsLoading()) {
+        <tr>
+          <td colspan="8" class="empty-table">
+            <div role="status" aria-live="polite">
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" fill="none" stroke="#c5e5d1" stroke-width="2.5" />
+                <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="#168b46" stroke-width="2.5" stroke-linecap="round">
+                  <animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s"
+                    repeatCount="indefinite" />
+                </path>
+              </svg>
+              <span>Loading prospects...</span>
+            </div>
+          </td>
+        </tr>
+        } @else {
+        @for (prospect of paginatedProspectRows(); track prospect.id) {
+        <tr [attr.data-prospect-id]="prospect.id" [class.new-prospect-row]="isNewProspect(prospect.id)"
+          [class.selected-search-result]="selectedProspectHighlightId() === prospect.id">
+          <td data-label="Prospect" [attr.data-tooltip]="prospect.name">
+            <span class="prospect-primary"><strong>{{ prospect.name }}</strong></span>
+          </td>
+          <td data-label="Type" [attr.data-tooltip]="prospect.type">
+            <span class="prospect-type">{{ prospect.type }}</span>
+          </td>
+          <td data-label="Email" [attr.data-tooltip]="prospect.email">
+            @if (prospect.email) {
+            <a class="contact-link email-link" [href]="'mailto:' + prospect.email">{{
+              prospect.email
+              }}</a>
+            } @else {
+            <span>—</span>
+            }
+          </td>
+          <td data-label="Phone #" [attr.data-tooltip]="prospect.phone">
+            @if (prospect.phone) {
+            <a class="contact-link" [href]="'tel:' + prospect.phone">{{ prospect.phone }}</a>
+            } @else {
+            <span>—</span>
+            }
+          </td>
+          <td data-label="Website" [attr.data-tooltip]="prospect.website">
+            @if (prospect.website) {
+            <a class="contact-link website-link" [href]="prospect.website" target="_blank"
+              rel="noopener noreferrer">Visit website</a>
+            } @else {
+            <span>—</span>
+            }
+          </td>
+          <td data-label="Location" class="address-cell" [attr.data-tooltip]="prospect.address">
+            {{ prospect.address || '—' }}
+          </td>
+          <td data-label="Status" class="prospect-status-cell" [attr.data-tooltip]="prospect.status">
+            <span class="status-pill prospect-status" [class.ready]="prospect.status === 'Queued'"
+              [class.processing]="prospect.status === 'Email Sent'"
+              [class.opened]="prospect.status === 'Email Opened'"><i></i>{{
+              prospect.status === 'Email Sent'
+              ? 'Sent'
+              : prospect.status === 'Email Opened'
+              ? 'Opened'
+              : prospect.status
+              }}</span>
+          </td>
+          <td data-label="Action" class="prospect-action-cell">
+            @if (prospect.status === 'Queued') {
+            <button class="prospect-send-button" (click)="sendProspect(prospect)"
+              [disabled]="sendingProspectId() !== null" [attr.aria-label]="'Send email for ' + prospect.name"
+              title="Send email">
+              @if (sendingProspectId() === prospect.id) {
+              <span class="button-spinner"></span>
+              Sending
+              } @else {
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m22 2-7 20-4-9-9-4Z" />
+                <path d="M22 2 11 13" />
+              </svg>
+              Send
+              }
+            </button>
+            } @else if (prospect.status === 'Email Opened' && prospect.phone) {
+            <a class="prospect-send-button call-now-button" [href]="'tel:' + prospect.phone"
+              [attr.aria-label]="'Call ' + prospect.name + ' now'">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z" />
+              </svg>
+              Call now
+            </a>
+            } @else {
+            <button class="secondary-button view-sent-email" type="button" (click)="openEmailDetails(prospect)">
+              View email
+            </button>
+            }
+          </td>
+        </tr>
+        } @empty {
+        <tr>
+          <td colspan="8" class="empty-table prospect-table-state-cell">
+            @if (prospectsError()) {
+            <div class="prospect-table-state is-error" role="alert">
+              <strong>Prospects could not be loaded</strong>
+              <span>{{ prospectsError() }}</span>
+              <button type="button" class="secondary-button" (click)="refreshProspects()">
+                Try again
+              </button>
+            </div>
+            } @else if (prospectSearchTerm() || activeProspectFilterCount()) {
+            <div class="prospect-table-state">
+              <strong>No matching prospects</strong>
+              <span>Adjust your search or clear the active filters.</span>
+            </div>
+            } @else {
+            <div class="prospect-table-state">
+              <strong>No prospects yet</strong>
+              <span>New prospects will appear here when they become available.</span>
+            </div>
+            }
+          </td>
+        </tr>
+        }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <div class="prospect-pagination-summary">
+      <p>
+        Showing <strong>{{ prospectDisplayedStart() }}</strong>–<strong>{{ prospectDisplayedEnd() }}</strong> of
+        <strong>{{ prospectTotalCount() }}</strong>
+      </p>
+      <label class="prospect-page-size">
+        <span>Rows per page</span>
+        <p-select class="prospect-page-size-select" panelStyleClass="prospect-page-size-panel"
+          [options]="prospectPageSizeOptions" [ngModel]="prospectPageSize()"
+          (ngModelChange)="setProspectPageSize($event)" [disabled]="prospectsLoading()" appendTo="body"
+          ariaLabel="Prospects per page">
+          <ng-template #item let-size>
+            <div class="flex min-h-7 w-full items-center px-2.5 text-[10px] font-medium">
+              {{ size }}
+            </div>
+          </ng-template>
+        </p-select>
+      </label>
+    </div>
+    <div class="prospect-pagination-pages">
+      <button (click)="goToProspectPage(prospectCurrentPage() - 1)"
+        [disabled]="prospectsLoading() || prospectCurrentPage() === 1" aria-label="Previous prospects page">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m15 18-6-6 6-6" />
+        </svg>
+      </button>
+      @for (page of prospectPageNumbers(); track page) {
+      <button [class.current]="page === prospectCurrentPage()"
+        [attr.aria-current]="page === prospectCurrentPage() ? 'page' : null"
+        [attr.aria-label]="'Go to prospects page ' + page" (click)="goToProspectPage(page)"
+        [disabled]="prospectsLoading()">
+        {{ page }}
+      </button>
+      }
+      <button (click)="goToProspectPage(prospectCurrentPage() + 1)"
+        [disabled]="prospectsLoading() || prospectCurrentPage() === prospectTotalPages()"
+        aria-label="Next prospects page">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      </button>
+    </div>
+  </div>
+</section>
+
+@if (campaignManagerOpen()) {
+<div class="campaign-manager-backdrop" (mousedown)="$event.target === $event.currentTarget && closeCampaignManager()">
+  <section class="campaign-manager" role="dialog" aria-modal="true" aria-labelledby="campaign-manager-title"
+    cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown.escape)="handleCampaignEscape()">
+    <header class="campaign-manager-header">
+      <div>
+        <h2 id="campaign-manager-title">Campaigns</h2>
+        <p>Manage drafts, active campaigns, and results.</p>
+      </div>
+      <div class="campaign-manager-header-actions">
+        @if (canManageCampaigns()) {
+        <button type="button" class="apply-button campaign-manager-new" (click)="createCampaignFromHub($event.currentTarget)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          New campaign
+        </button>
+        }
+        <button type="button" class="campaign-wizard-close" aria-label="Close campaigns" (click)="closeCampaignManager()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="campaign-manager-tabs" aria-label="Campaign status">
+      @for (filter of managedCampaignFilters; track filter.value) {
+      <button type="button" [class.active]="managedCampaignFilter() === filter.value"
+        (click)="filterManagedCampaigns(filter.value)">
+        {{ filter.label }}
+        <span>{{ managedCampaignCount(filter.value) }}</span>
+      </button>
+      }
+    </nav>
+
+    @if (campaignManagerError() && managedCampaigns().length) {
+    <div class="campaign-manager-alert" role="alert">{{ campaignManagerError() }} <button type="button"
+        (click)="loadManagedCampaigns()">Retry</button></div>
+    }
+
+    <div class="campaign-manager-body">
+      @if (campaignManagerLoading() && !managedCampaigns().length) {
+      <div class="campaign-manager-loading" role="status" aria-live="polite">
+        <span class="campaign-manager-loading-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 7l8 6 8-6" /></svg>
+        </span>
+        <span class="campaign-spinner" aria-hidden="true"></span>
+        <h3>Loading your campaigns</h3>
+        <p>Bringing drafts, activity, and results into one view.</p>
+      </div>
+      } @else if (campaignManagerError() && !managedCampaigns().length) {
+      <div class="campaign-manager-empty is-error" role="alert">
+        <span class="campaign-manager-empty-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 8v5M12 17h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+        </span>
+        <h3>Campaigns couldn’t load</h3>
+        <p>{{ campaignManagerError() }}</p>
+        <button type="button" class="secondary-button" (click)="loadManagedCampaigns()">Try again</button>
+      </div>
+      } @else if (!managedCampaigns().length) {
+      <div class="campaign-manager-empty">
+        <span class="campaign-manager-empty-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 7l8 6 8-6M8 17h5" /></svg>
+        </span>
+        <h3>No campaigns yet</h3>
+        <p>Create your first sequence, choose its audience, and track delivery from this workspace.</p>
+        @if (canManageCampaigns()) {
+        <button type="button" class="apply-button" (click)="createCampaignFromHub($event.currentTarget)">Create campaign</button>
+        }
+      </div>
+      } @else {
+      <aside class="campaign-manager-list" aria-label="Campaign list">
+        @if (!visibleManagedCampaigns().length) {
+        <div class="campaign-manager-state">
+          <h3>Nothing in {{ managedCampaignFilter() }}</h3>
+          <p>Try another status to see your campaigns.</p>
+        </div>
+        } @else {
+        @for (campaign of visibleManagedCampaigns(); track campaign.id) {
+        <button type="button" class="campaign-manager-row" [class.active]="selectedManagedCampaignId() === campaign.id"
+          (click)="selectManagedCampaign(campaign.id)">
+          <span>
+            <strong>{{ campaign.name }}</strong>
+            <small>{{ campaign.emailCount }} {{ campaign.emailCount === 1 ? 'email' : 'emails' }} · {{
+              campaign.mailboxEmail }}</small>
+          </span>
+          <span class="campaign-manager-row-meta"><b>{{ managedCampaignStatusLabel(campaign.status) }}</b><small>{{
+              campaign.updatedAt | date: 'MMM d' }}</small></span>
+        </button>
+        }
+        }
+      </aside>
+
+      <section class="campaign-manager-detail">
+        @if (selectedManagedCampaign(); as campaign) {
+        <header>
+          <div>
+            <h3>{{ campaign.name }}</h3>
+            <p>{{ campaign.mailboxEmail }} · Updated {{ campaign.updatedAt | date: 'medium' }}</p>
+          </div>
+          <span class="campaign-manager-status" [attr.data-status]="campaign.status">{{
+            managedCampaignStatusLabel(campaign.status) }}</span>
+        </header>
+
+        @if (managedCampaignResults(); as results) {
+        <dl class="campaign-manager-metrics">
+          <div>
+            <dt>Audience</dt>
+            <dd>{{ results.audienceSize }}</dd>
+          </div>
+          <div>
+            <dt>Sent</dt>
+            <dd>{{ results.sentCount }}</dd>
+          </div>
+          <div>
+            <dt>Delivery rate</dt>
+            <dd>{{ results.deliveredCount === null ? '—' : managedCampaignRate(results.deliveredCount, results.sentCount) }}</dd>
+          </div>
+          <div>
+            <dt>Reply rate</dt>
+            <dd>{{ managedCampaignRate(results.replyCount, results.sentCount) }}</dd>
+          </div>
+          <div>
+            <dt>Clicks</dt>
+            <dd>{{ results.clickCount ?? 'Not tracked' }}</dd>
+          </div>
+          <div>
+            <dt>Bounces</dt>
+            <dd>{{ results.bounceCount }}</dd>
+          </div>
+          <div>
+            <dt>Unsubscribed</dt>
+            <dd>{{ results.unsubscribeCount }}</dd>
+          </div>
+          <div>
+            <dt>Completed</dt>
+            <dd>{{ results.completedCount }}</dd>
+          </div>
+        </dl>
+        @if (campaignDetailsLoading()) {
+        <section class="campaign-manager-sequence-loading" role="status" aria-live="polite">
+          <span class="campaign-spinner" aria-hidden="true"></span>
+          <span>Loading sequence…</span>
+        </section>
+        } @else if (managedCampaignDetails(); as details) {
+        <section class="campaign-manager-sequence" aria-labelledby="campaign-sequence-title">
+          <div>
+            <h4 id="campaign-sequence-title">Sequence</h4>
+            <span>{{ details.steps?.length || 0 }} {{ details.steps?.length === 1 ? 'step' : 'steps' }}</span>
+          </div>
+          <ol>
+            @for (step of details.steps ?? []; track step.id; let index = $index) {
+            <li>
+              <b>{{ index + 1 }}</b>
+              <span><strong>{{ step.subject }}</strong><small>@if (index === 0) { Sends immediately } @else { Wait {{ step.delayMinutes / 1440 | number: '1.0-1' }} days }</small></span>
+            </li>
+            }
+          </ol>
+        </section>
+        }
+        } @else {
+        <div class="campaign-manager-state" role="status"><span class="campaign-spinner"></span>
+          <p>Loading results…</p>
+        </div>
+        }
+
+        <footer class="campaign-manager-actions" aria-live="polite">
+          @if (canManageCampaigns()) {
+          @if (campaign.status === 'draft') {
+          <button type="button" class="apply-button" [disabled]="!!managedCampaignAction()" (click)="editManagedCampaign($event.currentTarget)">Edit campaign</button>
+          }
+          @if (campaign.status === 'running') {
+          <button type="button" class="secondary-button" [disabled]="!!managedCampaignAction()"
+            (click)="runManagedCampaignAction('pause')">Pause</button>
+          }
+          @if (campaign.status === 'paused') {
+          <button type="button" class="apply-button" [disabled]="!!managedCampaignAction()"
+            (click)="runManagedCampaignAction('resume')">Resume</button>
+          }
+          @if (campaign.status === 'running' || campaign.status === 'paused' || campaign.status === 'scheduled') {
+          <button type="button" class="text-button danger" [disabled]="!!managedCampaignAction()"
+            (click)="runManagedCampaignAction('stop')">Stop</button>
+          }
+          <button type="button" class="secondary-button" [disabled]="!!managedCampaignAction()"
+            (click)="runManagedCampaignAction('duplicate')">Duplicate</button>
+          } @else {
+          <span class="campaign-manager-readonly">You have view-only access.</span>
+          }
+        </footer>
+        } @else if (!campaignManagerLoading()) {
+        <div class="campaign-manager-state">
+          <h3>Select a campaign</h3>
+          <p>Choose a campaign to view its results and available actions.</p>
+        </div>
+        }
+      </section>
+      }
+    </div>
+  </section>
+</div>
+}
+
+@if (campaignWizardOpen()) {
+<div class="campaign-wizard-backdrop" role="presentation" (click)="requestCloseCampaignWizard()">
+  <section class="campaign-wizard" role="dialog" aria-modal="true" aria-labelledby="campaign-wizard-title"
+    aria-describedby="campaign-wizard-description" cdkTrapFocus [cdkTrapFocusAutoCapture]="true"
+    (click)="$event.stopPropagation()" (keydown.escape)="handleCampaignEscape()">
+    <header class="campaign-wizard-header">
+      <div class="campaign-wizard-heading">
+        <span class="campaign-wizard-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
+          </svg>
+        </span>
+        <div>
+          <h2 id="campaign-wizard-title">Create email campaign</h2>
+          <p id="campaign-wizard-description">
+            @switch (campaignWizardStage()) {
+            @case ('audience') {
+            Choose who should receive this campaign.
+            }
+            @case ('preview') {
+            Review the audience before building your sequence.
+            }
+            @default {
+            @if (campaignWizardStage() === 'launch') {
+            Check the campaign details before sending.
+            } @else {
+            Build, preview, and test every email in one workspace.
+            }
+            }
+            }
+          </p>
+        </div>
+      </div>
+      <button class="campaign-wizard-close" type="button" aria-label="Close campaign setup"
+        (click)="requestCloseCampaignWizard()">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m6 6 12 12M18 6 6 18" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="campaign-wizard-progress" aria-label="Campaign setup progress">
+      <div class="progress-step" [class.active]="campaignWizardStage() === 'audience'"
+        [class.completed]="campaignWizardStage() !== 'audience'">
+        <span class="step-num">
+          @if (campaignWizardStage() !== 'audience') {
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m5 12 4 4L19 6" />
+          </svg>
+          } @else {
+          1
+          }
+        </span>
+        <span class="step-label">Audience</span>
+      </div>
+      <i class="progress-line" [class.filled]="campaignWizardStage() !== 'audience'" aria-hidden="true"></i>
+      <div class="progress-step" [class.active]="campaignWizardStage() === 'preview'" [class.completed]="
+            campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'launch'
+          ">
+        <span class="step-num">
+          @if (campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'launch') {
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m5 12 4 4L19 6" />
+          </svg>
+          } @else {
+          2
+          }
+        </span>
+        <span class="step-label">Review</span>
+      </div>
+      <i class="progress-line"
+        [class.filled]="campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'launch'"
+        aria-hidden="true"></i>
+      <div class="progress-step" [class.active]="campaignWizardStage() === 'confirmed'"
+        [class.completed]="campaignWizardStage() === 'launch'">
+        <span class="step-num">
+          @if (campaignWizardStage() === 'launch') {
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m5 12 4 4L19 6" />
+          </svg>
+          } @else {
+          3
+          }
+        </span>
+        <span class="step-label">Sequence</span>
+      </div>
+      <i class="progress-line" [class.filled]="campaignWizardStage() === 'launch'" aria-hidden="true"></i>
+      <div class="progress-step" [class.active]="campaignWizardStage() === 'launch'">
+        <span class="step-num">4</span>
+        <span class="step-label">Launch</span>
+      </div>
+    </div>
+
+    <div class="campaign-wizard-body" [class.is-audience-stage]="campaignWizardStage() === 'audience'"
+      aria-live="polite">
+      @if (campaignWizardStage() === 'audience') {
+      @if (campaignAudienceLoading()) {
+      <div class="campaign-loading-state" role="status">
+        <span class="campaign-spinner" aria-hidden="true"></span>
+        <strong>Checking your prospects</strong>
+        <p>We’re finding eligible email addresses and applying safety rules.</p>
+      </div>
+      } @else if (campaignAudienceError()) {
+      <div class="campaign-message-state is-error" role="alert">
+        <span aria-hidden="true">!</span>
+        <div>
+          <strong>Audience options could not be loaded</strong>
+          <p>{{ campaignAudienceError() }}</p>
+        </div>
+        <button type="button" class="secondary-button" (click)="loadCampaignAudienceOptions()">
+          Try again
+        </button>
+      </div>
+      } @else if (campaignAudienceOptions(); as options) {
+      @if (!options.totalEligibleCount) {
+      <div class="campaign-message-state is-empty">
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
+          </svg>
+        </span>
+        <div>
+          <strong>No prospects are ready to email</strong>
+          <p>Add valid email addresses or wait until active campaigns finish.</p>
+        </div>
+      </div>
+      } @else {
+      <div class="campaign-audience-workspace">
+        <div class="campaign-audience-cards-col">
+          <div class="campaign-audience-col-header">
+            <span class="audience-col-eyebrow">Select audience</span>
+          </div>
+
+          <div class="campaign-audience-card" [class.is-selected]="selectedCampaignAudience() === 'all_eligible'"
+            (click)="chooseCampaignAudience('all_eligible')" role="button" tabindex="0"
+            (keydown.enter)="chooseCampaignAudience('all_eligible')"
+            (keydown.space)="chooseCampaignAudience('all_eligible')">
+            <div class="campaign-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path
+                  d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm14 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+            </div>
+            <div class="campaign-card-content">
+              <div class="campaign-card-header-row">
+                <strong>Everyone eligible</strong>
+              </div>
+              <p>Send to all prospects who pass automated safety, bounce, and opt-out checks.</p>
+            </div>
+            <div class="campaign-card-meta">
+              <strong>{{ options.totalEligibleCount }}</strong>
+              <small>prospects</small>
+            </div>
+          </div>
+
+          <div class="campaign-audience-card is-expandable"
+            [class.is-selected]="selectedCampaignAudience() === 'category'"
+            [class.is-expanded]="expandedAudienceSection() === 'category'">
+            <div class="campaign-card-clickable-header" role="button" tabindex="0"
+              (click)="chooseCampaignAudience('category')" (keydown.enter)="chooseCampaignAudience('category')"
+              (keydown.space)="chooseCampaignAudience('category')">
+              <div class="campaign-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path
+                    d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2zM12 11h4M12 15h4" />
+                </svg>
+              </div>
+              <div class="campaign-card-content">
+                <div class="campaign-card-header-row">
+                  <strong>People in specific categories</strong>
+                  @if (selectedCampaignCategories().length) {
+                  <span class="campaign-count-pill">{{ selectedCampaignCategories().length }} selected</span>
                   }
                 </div>
-                <div
-                  class="lead-search !hidden !h-9 !w-[clamp(260px,28vw,400px)] rounded-lg border border-[#b9c9be] bg-white"
-                  role="search"
-                  aria-label="Search Prospects"
-                >
-                  <p-select
-                    class="ml-1 !flex !h-8 !min-h-8 w-[104px] shrink-0 self-center !items-center !rounded-lg !border-0 !bg-[#f1f5f2] !shadow-none [&_.p-select-dropdown]:!w-7 [&_.p-select-label]:!py-0 [&_.p-select-label]:!pl-2.5 [&_.p-select-label]:text-[10px] [&_.p-select-label]:font-semibold [.dark_&]:!bg-[#0d1812]"
-                    panelStyleClass="!mt-2 !w-[142px] !overflow-hidden !rounded-[10px] !border !border-[#aebfb3] !bg-white !p-1.5 !shadow-[0_18px_36px_rgba(8,24,15,.24),0_3px_8px_rgba(8,24,15,.12)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!p-0 [&_.p-select-option:hover]:!bg-[#edf3ef] [&_.p-select-option-selected]:!bg-[#dfeee3] [&_.p-select-option-selected]:!text-[#0d6430] [.dark_&]:!border-[#4b6253] [.dark_&]:!bg-[#101b15] [.dark_&]:!shadow-[0_20px_40px_rgba(0,0,0,.48),0_3px_8px_rgba(0,0,0,.28)] [.dark_&_.p-select-option:hover]:!bg-[#1b2d22] [.dark_&_.p-select-option-selected]:!bg-[#203d2a] [.dark_&_.p-select-option-selected]:!text-[#7acb4b]"
-                    ariaLabel="Search Prospects by"
-                    [options]="prospectSearchFields"
-                    optionLabel="label"
-                    optionValue="value"
-                    [ngModel]="prospectSearchField()"
-                    (ngModelChange)="selectProspectSearchField($event)"
-                  >
+                <p>Target focused niches, business sectors, or customer classification categories.</p>
+              </div>
+              <button type="button" class="campaign-card-chevron-btn"
+                [class.is-open]="expandedAudienceSection() === 'category'"
+                (click)="toggleAudienceExpand('category', $event)" aria-label="Toggle category selection">
+                <svg class="campaign-card-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
+              </button>
+            </div>
+
+            @if (expandedAudienceSection() === 'category') {
+            <div id="campaign-category-choice" class="campaign-card-expanded-body" (click)="$event.stopPropagation()">
+              <div class="campaign-category-dropdown-wrap">
+                <label class="campaign-field-label" for="campaign-category-multiselect">
+                  Target categories
+                </label>
+                <p-multiselect inputId="campaign-category-multiselect" class="campaign-category-multiselect"
+                  panelStyleClass="campaign-category-multiselect-panel" [appendTo]="'body'" [scrollHeight]="'220px'"
+                  [options]="options.categories" optionLabel="name" optionValue="name"
+                  placeholder="Choose one or more categories" [filter]="true" filterPlaceholder="Search categories..."
+                  [showToggleAll]="true" [showClear]="true" [maxSelectedLabels]="3"
+                  selectedItemsLabel="{0} categories selected" [ngModel]="selectedCampaignCategories()"
+                  (ngModelChange)="chooseCampaignCategories($event || [])">
+                  <ng-template #item let-category>
+                    <div class="campaign-multiselect-item">
+                      <span class="category-item-name">{{ formatCategoryLabel(category.name) }}</span>
+                      <span class="category-item-count">{{ category.eligibleCount }}</span>
+                    </div>
+                  </ng-template>
+                </p-multiselect>
+              </div>
+            </div>
+            }
+          </div>
+
+          <div class="campaign-audience-card is-expandable"
+            [class.is-selected]="selectedCampaignAudience() === 'custom'"
+            [class.is-expanded]="expandedAudienceSection() === 'custom'">
+            <div class="campaign-card-clickable-header" role="button" tabindex="0"
+              (click)="chooseCampaignAudience('custom')" (keydown.enter)="chooseCampaignAudience('custom')"
+              (keydown.space)="chooseCampaignAudience('custom')">
+              <div class="campaign-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+                </svg>
+              </div>
+              <div class="campaign-card-content">
+                <div class="campaign-card-header-row">
+                  <strong>Build a custom audience</strong>
+                </div>
+                <p>Filter prospects by status, keyword search, or account creation date range.</p>
+              </div>
+              <button type="button" class="campaign-card-chevron-btn"
+                [class.is-open]="expandedAudienceSection() === 'custom'"
+                (click)="toggleAudienceExpand('custom', $event)" aria-label="Toggle custom filters">
+                <svg class="campaign-card-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
+              </button>
+            </div>
+
+            @if (expandedAudienceSection() === 'custom') {
+            <div id="campaign-custom-choice" class="campaign-card-expanded-body">
+              <div class="campaign-custom-filters">
+                <label>
+                  <span>Status</span>
+                  <p-select class="campaign-field-select" panelStyleClass="campaign-field-select-panel"
+                    [appendTo]="'body'" [options]="campaignStatusOptions" optionLabel="label" optionValue="value"
+                    ariaLabel="Filter campaign audience by status" [ngModel]="campaignCustomStatus()"
+                    (ngModelChange)="campaignCustomStatus.set($event)">
                     <ng-template #item let-option>
-                      <div class="flex min-h-7 w-full items-center px-2.5 text-[10px] font-medium">
-                        {{ option.label }}
+                      <div class="campaign-select-option">{{ option.label }}</div>
+                    </ng-template>
+                  </p-select>
+                </label>
+                <label>
+                  <span>Search field</span>
+                  <p-select class="campaign-field-select" panelStyleClass="campaign-field-select-panel"
+                    [appendTo]="'body'" [options]="campaignSearchFieldOptions" optionLabel="label" optionValue="value"
+                    ariaLabel="Choose search field" [ngModel]="campaignCustomSearchField()"
+                    (ngModelChange)="campaignCustomSearchField.set($event)">
+                    <ng-template #item let-option>
+                      <div class="campaign-select-option">{{ option.label }}</div>
+                    </ng-template>
+                  </p-select>
+                </label>
+                <label class="campaign-custom-search">
+                  <span>Search term</span>
+                  <input type="search" placeholder="Name, email, location, or ID" [ngModel]="campaignCustomSearch()"
+                    (ngModelChange)="campaignCustomSearch.set($event)" />
+                </label>
+                <label>
+                  <span>Created from</span>
+                  <p-datepicker class="campaign-date-picker" inputId="campaign-created-from"
+                    ariaLabel="Campaign audience created from date" dateFormat="mm/dd/yy" [showIcon]="true"
+                    iconDisplay="input" [fluid]="true" appendTo="body" [baseZIndex]="1001"
+                    panelStyleClass="overview-date-panel" [ngModel]="campaignCustomCreatedFromDate()"
+                    (ngModelChange)="setCampaignCustomCreatedFrom($event)" />
+                </label>
+                <label>
+                  <span>Created to</span>
+                  <p-datepicker class="campaign-date-picker" inputId="campaign-created-to"
+                    ariaLabel="Campaign audience created to date" dateFormat="mm/dd/yy" [showIcon]="true"
+                    iconDisplay="input" [fluid]="true" appendTo="body" [baseZIndex]="1001"
+                    panelStyleClass="overview-date-panel" [ngModel]="campaignCustomCreatedToDate()"
+                    (ngModelChange)="setCampaignCustomCreatedTo($event)" />
+                </label>
+              </div>
+            </div>
+            }
+          </div>
+        </div>
+
+        <div class="campaign-audience-intel-col">
+          <div class="campaign-summary-card">
+            <div class="campaign-summary-header">
+              <span class="summary-eyebrow">Audience summary</span>
+            </div>
+
+            <div class="campaign-summary-target">
+              <span class="summary-target-label">Selected segment</span>
+              <strong class="summary-target-name">
+                @switch (selectedCampaignAudience()) {
+                @case ('all_eligible') { Everyone eligible }
+                @case ('category') {
+                @if (selectedCampaignCategories().length) {
+                {{ selectedCampaignCategories().length }} categories
+                } @else {
+                All categories
+                }
+                }
+                @case ('custom') { Custom filters }
+                }
+              </strong>
+            </div>
+
+            <div class="campaign-summary-metrics">
+              <div class="summary-metric-row">
+                <span>Total eligible</span>
+                <strong>{{ options.totalEligibleCount }}</strong>
+              </div>
+              <div class="summary-divider"></div>
+              <div class="summary-submetric-row">
+                <span>Invalid emails</span>
+                <b>{{ options.exclusions.invalidEmailCount }}</b>
+              </div>
+              <div class="summary-submetric-row">
+                <span>Unsubscribed</span>
+                <b>{{ options.exclusions.unsubscribedCount }}</b>
+              </div>
+              <div class="summary-submetric-row">
+                <span>Already active</span>
+                <b>{{ options.exclusions.alreadyEnrolledCount }}</b>
+              </div>
+            </div>
+
+            <div class="campaign-summary-footnote">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              <span>Automated suppression protects sender deliverability.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      }
+      }
+      } @else if (campaignWizardStage() === 'preview') {
+      @if (campaignAudiencePreview(); as preview) {
+
+      @if (!preview.eligibleCount) {
+      <div class="campaign-message-state is-empty">
+        <span aria-hidden="true">0</span>
+        <div>
+          <strong>No eligible prospects match</strong>
+          <p>Go back and broaden the category or custom filters.</p>
+        </div>
+      </div>
+      } @else {
+      <div class="campaign-preview-list" tabindex="0" aria-label="All eligible prospects in this audience">
+        @for (prospect of preview.prospects; track prospect.id) {
+        <div>
+          <span class="campaign-prospect-avatar" aria-hidden="true">{{
+            prospect.name.charAt(0).toUpperCase()
+            }}</span>
+          <span>
+            <strong>{{ formatCategoryLabel(prospect.name) }}</strong>
+            <small>{{ prospect.email }}</small>
+          </span>
+          <em>{{ formatCategoryLabel(prospect.type) }}</em>
+        </div>
+        }
+      </div>
+      }
+
+      <div class="campaign-exclusion-summary">
+        <span><b>{{ preview.exclusions.invalidEmailCount }}</b> invalid email</span>
+        <span><b>{{ preview.exclusions.unsubscribedCount }}</b> unsubscribed</span>
+        <span><b>{{ preview.exclusions.alreadyEnrolledCount }}</b> already active</span>
+      </div>
+      }
+      } @else if (campaignWizardStage() === 'confirmed') {
+      @if (campaignAudiencePreview(); as preview) {
+      <div class="campaign-sequence-builder">
+        <!-- Slim Executive Meta Strip -->
+        <div class="campaign-sequence-settings">
+          <div class="campaign-name-field">
+            <span class="campaign-name-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+              </svg>
+            </span>
+            <input class="campaign-name-input" maxlength="200" placeholder="Campaign name" aria-label="Campaign name"
+              [ngModel]="campaignName()" (ngModelChange)="campaignName.set($event); campaignFieldChanged()" />
+          </div>
+          <div class="campaign-settings-meta-group">
+            <div class="campaign-mailbox-pill">
+              <span class="mailbox-pill-label">From:</span>
+              <p-select class="campaign-mailbox-select" panelStyleClass="campaign-mailbox-select-panel"
+                [appendTo]="'body'" [options]="campaignMailboxes()" optionLabel="emailAddress" optionValue="id"
+                placeholder="Choose mailbox" ariaLabel="Campaign sending mailbox" [ngModel]="campaignMailboxId()"
+                (ngModelChange)="campaignMailboxId.set($event); campaignFieldChanged()">
+                <ng-template #selectedItem let-selectedOption>
+                  <span class="campaign-mailbox-selected-label">{{ selectedOption?.emailAddress || 'Choose mailbox'
+                    }}</span>
+                </ng-template>
+                <ng-template #item let-mailbox>
+                  <div class="campaign-mailbox-item-row">
+                    <div class="mailbox-item-details">
+                      <span class="mailbox-item-email">{{ mailbox.emailAddress }}</span>
+                      @if (mailbox.senderName) {
+                      <small class="mailbox-item-sender">{{ mailbox.senderName }}</small>
+                      }
+                    </div>
+                    @if (mailbox.id === campaignMailboxId()) {
+                    <svg class="mailbox-item-check" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                    }
+                  </div>
+                </ng-template>
+              </p-select>
+            </div>
+            <span class="campaign-save-status" [attr.data-state]="campaignSaveState()">
+              <i class="status-indicator-dot" aria-hidden="true"></i>
+              @switch (campaignSaveState()) {
+              @case ('saving') { Saving… }
+              @case ('saved') { Saved }
+              @case ('error') { Save failed }
+              @default { {{ preview.eligibleCount }} recipients }
+              }
+            </span>
+          </div>
+        </div>
+
+        @if (campaignBuilderError()) {
+        <div class="campaign-builder-error" role="alert">{{ campaignBuilderError() }}</div>
+        }
+
+        <!-- Workspace: Slender Rail + Studio Canvas -->
+        <div class="campaign-sequence-workspace">
+          <aside class="campaign-step-list" aria-label="Email sequence">
+            <div class="campaign-step-list-heading">
+              <span class="sequence-rail-title">Sequence</span>
+              <span class="sequence-step-counter">{{ campaignSteps().length }}/5</span>
+            </div>
+
+            <div class="campaign-step-rail-scroll">
+              @for (step of campaignSteps(); track step.clientId; let index = $index) {
+              @if (index > 0) {
+              <div class="campaign-step-connector">
+                <span class="connector-line"></span>
+                <span class="connector-badge">
+                  Wait {{ step.delayValue }} {{ step.delayUnit === 'business_days' ? 'biz days' : step.delayUnit }}
+                </span>
+              </div>
+              }
+              <button type="button" class="campaign-step-card" [class.selected]="selectedCampaignStepIndex() === index"
+                (click)="selectCampaignStep(index)">
+                <span class="step-card-num">{{ index + 1 }}</span>
+                <div class="step-card-text">
+                  <strong>Email {{ index + 1 }}</strong>
+                  <small>{{ step.subject || 'Untitled subject' }}</small>
+                </div>
+              </button>
+              }
+            </div>
+
+            <button type="button" class="campaign-add-step" [disabled]="campaignSteps().length >= 5"
+              (click)="addCampaignStep()">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              <span>Add email</span>
+            </button>
+          </aside>
+
+          @if (selectedCampaignStep(); as step) {
+          <section class="campaign-step-editor">
+            <!-- Canvas Header with Integrated Delay & Actions -->
+            <div class="campaign-editor-topbar">
+              <div class="editor-topbar-left">
+                <span class="editor-step-badge">Email {{ selectedCampaignStepIndex() + 1 }}</span>
+                @if (selectedCampaignStepIndex() > 0) {
+                <div class="campaign-inline-delay-fields">
+                  <span class="delay-prefix">Wait</span>
+                  <input type="number" min="1" max="90" class="inline-delay-input" [ngModel]="step.delayValue"
+                    (ngModelChange)="updateCampaignStep({ delayValue: +$event })" />
+                  <p-select class="inline-delay-select" panelStyleClass="campaign-delay-select-panel"
+                    [appendTo]="'body'" [options]="campaignDelayUnits" optionLabel="label" optionValue="value"
+                    [ngModel]="step.delayUnit" (ngModelChange)="updateCampaignStep({ delayUnit: $event })">
+                    <ng-template #item let-unit>
+                      <div class="campaign-delay-option" [class.is-selected]="unit.value === step.delayUnit">
+                        <span>{{ unit.label }}</span>
+                        @if (unit.value === step.delayUnit) {
+                        <svg class="delay-option-check" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
+                        }
                       </div>
                     </ng-template>
                   </p-select>
-                  <svg
-                    class="ml-3 size-4 shrink-0 self-center text-[#7a8b81] [.dark_&]:text-[#819389]"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                  >
-                    <circle cx="11" cy="11" r="7" />
-                    <path d="m16 16 5 5" />
+                </div>
+                }
+              </div>
+
+              <div class="campaign-step-actions">
+                <button type="button" (click)="moveCampaignStep(-1)" [disabled]="selectedCampaignStepIndex() === 0"
+                  title="Move email earlier" aria-label="Move email earlier">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 15 6-6 6 6" />
                   </svg>
-                  <input
-                    class="lead-search-input !h-full !w-full flex-1 bg-transparent !px-2.5 text-xs outline-none"
-                    type="text"
-                    name="prospectSearch"
-                    autocomplete="off"
-                    spellcheck="false"
-                    [attr.aria-label]="searchPlaceholder(prospectSearchField())"
-                    [placeholder]="searchPlaceholder(prospectSearchField())"
-                    [ngModel]="prospectSearchTerm()"
-                    (ngModelChange)="updateProspectSearchTerm($event)"
-                    (keydown.enter)="applyProspectSearch()"
-                  />
-                  @if (prospectSearchTerm()) {
-                    <button
-                      class="mr-1 grid size-8 shrink-0 self-center place-items-center rounded-lg border-0 bg-transparent text-[#7a8b81] transition-colors hover:bg-[#edf4ef] hover:text-[#17231d] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#168b46] [.dark_&]:hover:bg-[#26372d] [.dark_&]:hover:text-white"
-                      type="button"
-                      aria-label="Clear Prospects search"
-                      (click)="prospectSearchTerm.set(''); applyProspectSearch()"
-                    >
-                      <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="m6 6 12 12M18 6 6 18" />
-                      </svg>
+                </button>
+                <button type="button" (click)="moveCampaignStep(1)"
+                  [disabled]="selectedCampaignStepIndex() === campaignSteps().length - 1" title="Move email later"
+                  aria-label="Move email later">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                <button type="button" (click)="duplicateCampaignStep()" [disabled]="campaignSteps().length >= 5"
+                  title="Duplicate email">
+                  Duplicate
+                </button>
+                <button type="button" class="danger" (click)="removeCampaignStep()"
+                  [disabled]="campaignSteps().length === 1" title="Delete email">
+                  Remove
+                </button>
+              </div>
+            </div>
+
+            <!-- Canvas Body: Clean Subject, Toolbar, Writing Slate -->
+            <div class="campaign-canvas-body">
+              <!-- Subject Bar -->
+              <div class="campaign-canvas-subject-row">
+                <span class="subject-row-label">Subject</span>
+                <input class="campaign-canvas-subject-input" maxlength="500"
+                  placeholder="Write an engaging subject line..." [ngModel]="step.subject"
+                  (ngModelChange)="updateCampaignStep({ subject: $event })" />
+              </div>
+
+              <!-- Studio Toolbar -->
+              <div class="campaign-format-toolbar" aria-label="Email formatting and preview">
+                <div class="campaign-toolbar-actions">
+                  <div class="campaign-toolbar-group" role="group" aria-label="Text formatting">
+                    <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()" (click)="formatCampaignBody(bodyEditor, 'strong')"
+                      title="Bold" aria-label="Bold">
+                      <b>B</b>
                     </button>
+                    <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()" (click)="formatCampaignBody(bodyEditor, 'em')"
+                      title="Italic" aria-label="Italic">
+                      <i>I</i>
+                    </button>
+                    <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()" (click)="formatCampaignBody(bodyEditor, 'u')"
+                      title="Underline" aria-label="Underline">
+                      <u>U</u>
+                    </button>
+                  </div>
+
+                  <span class="campaign-toolbar-divider" aria-hidden="true"></span>
+
+                  <div class="campaign-toolbar-group" role="group" aria-label="Personalization tokens">
+                    <button type="button" class="campaign-token-btn"
+                      (mousedown)="$event.preventDefault()" (click)="insertCampaignToken(bodyEditor, '{{name}}')" title="Insert recipient first name token">
+                      <span>+ Name</span>
+                    </button>
+                    <button type="button" class="campaign-token-btn"
+                      (mousedown)="$event.preventDefault()" (click)="insertCampaignToken(bodyEditor, '{{company}}')" title="Insert company name token">
+                      <span>+ Company</span>
+                    </button>
+                    <button type="button" class="campaign-token-btn"
+                      (mousedown)="$event.preventDefault()" (click)="insertCampaignToken(bodyEditor, '{{email}}')" title="Insert email token">
+                      <span>+ Email</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="campaign-preview-tabs" role="tablist" aria-label="Preview and view modes">
+                  @if (campaignPreviewMode() !== 'edit') {
+                  <button type="button" class="campaign-tab-edit" (click)="setCampaignPreviewMode('edit')"
+                    title="Back to editor">
+                    &larr; Editor
+                  </button>
                   }
+                  <button type="button" role="tab" [class.active]="campaignPreviewMode() === 'desktop'"
+                    [attr.aria-selected]="campaignPreviewMode() === 'desktop'"
+                    (click)="setCampaignPreviewMode('desktop')" title="Preview on desktop">
+                    Desktop
+                  </button>
+                  <button type="button" role="tab" [class.active]="campaignPreviewMode() === 'mobile'"
+                    [attr.aria-selected]="campaignPreviewMode() === 'mobile'" (click)="setCampaignPreviewMode('mobile')"
+                    title="Preview on mobile">
+                    Mobile
+                  </button>
+                  <button type="button" role="tab" [class.active]="campaignPreviewMode() === 'plain'"
+                    [attr.aria-selected]="campaignPreviewMode() === 'plain'" (click)="setCampaignPreviewMode('plain')"
+                    title="View plain text">
+                    Plain
+                  </button>
                 </div>
               </div>
 
-              @if (prospectSearchOpen()) {
-                <div
-                  class="fixed inset-0 z-[100] flex items-start justify-center bg-[#07100b]/55 px-4 pt-[10vh] backdrop-blur-[2px]"
-                  role="presentation"
-                  (keydown.escape)="closeProspectSearch()"
-                >
-                  <section
-                    class="w-full max-w-[680px] overflow-hidden rounded-2xl border border-[#afbeb4] bg-[#f9fbf9] shadow-[0_28px_80px_rgba(4,16,9,.38),0_4px_14px_rgba(4,16,9,.18)] [.dark_&]:border-[#465a4c] [.dark_&]:bg-[#0f1913] [.dark_&]:shadow-[0_32px_90px_rgba(0,0,0,.7)]"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="prospect-search-title"
-                    cdkTrapFocus
-                    [cdkTrapFocusAutoCapture]="true"
-                    (click)="$event.stopPropagation()"
-                  >
-                    <h2 id="prospect-search-title" class="sr-only">Search prospects</h2>
-                    <div
-                      class="flex items-center gap-3 border-b border-[#d2dcd5] bg-white p-3 [.dark_&]:border-[#2c3e32] [.dark_&]:bg-[#111d16]"
-                    >
-                      <svg
-                        class="ml-1 size-5 shrink-0 text-[#607268] [.dark_&]:text-[#91a299]"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <circle cx="11" cy="11" r="7" />
-                        <path d="m16 16 5 5" />
-                      </svg>
-                      <input
-                        class="h-10 min-w-0 flex-1 border-0 bg-transparent px-1 text-[14px] font-medium text-[#18251d] outline-none placeholder:text-[#88988e] [.dark_&]:text-[#edf5ef] [.dark_&]:placeholder:text-[#6f8276]"
-                        type="search"
-                        autocomplete="off"
-                        spellcheck="false"
-                        autofocus
-                        [placeholder]="searchPlaceholder(prospectSearchField())"
-                        [ngModel]="prospectCommandSearchTerm()"
-                        (ngModelChange)="updateProspectCommandSearchTerm($event)"
-                        (keydown.enter)="searchProspectCommand()"
-                      />
-                      <button
-                        class="rounded-lg border-0 bg-transparent p-2 text-[#68796f] hover:bg-[#edf2ee] [.dark_&]:text-[#9aaba1] [.dark_&]:hover:bg-[#1b2a20]"
-                        type="button"
-                        aria-label="Close search"
-                        (click)="closeProspectSearch()"
-                      >
-                        <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="m6 6 12 12M18 6 6 18" />
-                        </svg>
-                      </button>
+              <!-- Hero Writing Slate or Rendered Preview -->
+              @if (campaignPreviewMode() === 'edit') {
+              <div class="campaign-paper-canvas">
+                <textarea #bodyEditor class="campaign-studio-textarea" [ngModel]="step.htmlBody"
+                  (ngModelChange)="updateCampaignBody($event)"
+                  placeholder="Write your email copy here... (use {{name}}, {{company}}, or {{email}} to personalize)"></textarea>
+              </div>
+              } @else {
+              <div class="campaign-inline-preview-wrap" [class.is-mobile]="campaignPreviewMode() === 'mobile'">
+                <div class="campaign-preview-canvas" [class.mobile]="campaignPreviewMode() === 'mobile'">
+                  <div class="campaign-preview-meta-bar">
+                    <div>
+                      <span class="preview-meta-tag">From</span>
+                      <strong>{{ campaignMailboxAddress() }}</strong>
                     </div>
-                    <div class="max-h-[430px] overflow-y-auto p-2">
-                      @if (prospectCommandSearchTerm().trim()) {
-                        <div
-                          class="flex items-center justify-between px-3 py-2 text-[9px] font-bold uppercase tracking-[.08em] text-[#75867b] [.dark_&]:text-[#84968b]"
-                        >
-                          <span>Prospects</span>
-                          <span>{{ prospectCommandSearchCount() }} results</span>
-                        </div>
-                      }
-                      @if (!prospectCommandSearchTerm().trim()) {
-                        <div class="px-4 py-14 text-center">
-                          <strong
-                            class="block text-[13px] font-semibold text-[#25342b] [.dark_&]:text-[#e3ece6]"
-                            >Find any prospect</strong
-                          >
-                          <span
-                            class="mx-auto mt-1.5 block max-w-[360px] text-[10px] leading-5 text-[#74857a] [.dark_&]:text-[#8a9b91]"
-                            >Search by company name, email, phone number, business type, address, or
-                            ZIP code.</span
-                          >
-                        </div>
-                      } @else if (prospectCommandSearchLoading()) {
-                        <div class="px-3 py-10 text-center text-[11px] text-[#75867b]">
-                          Searching prospects…
-                        </div>
-                      } @else if (prospectCommandSearchError()) {
-                        <div class="px-3 py-10 text-center text-[11px] text-[#9b4b42]">
-                          {{ prospectCommandSearchError() }}
-                        </div>
-                      } @else if (!prospectCommandSearchRows().length) {
-                        <div class="px-3 py-10 text-center">
-                          <strong class="block text-[13px] text-[#25342b] [.dark_&]:text-[#e3ece6]"
-                            >No prospects found</strong
-                          >
-                          <span class="mt-1 block text-[10px] text-[#7b8b81]"
-                            >Check the spelling or try a broader term.</span
-                          >
-                        </div>
-                      } @else {
-                        @for (prospect of prospectCommandSearchRows(); track prospect.id) {
-                          <button
-                            type="button"
-                            class="group grid w-full grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border-0 bg-transparent px-3 py-2.5 text-left hover:bg-[#eaf1ec] focus-visible:bg-[#eaf1ec] focus-visible:outline-none [.dark_&]:hover:bg-[#18281e] [.dark_&]:focus-visible:bg-[#18281e]"
-                            (click)="selectProspectSearchResult(prospect)"
-                          >
-                            <span
-                              class="grid size-9 place-items-center rounded-lg border border-[#cfdbd3] bg-white text-[#168b46] [.dark_&]:border-[#34483a] [.dark_&]:bg-[#111d16]"
-                            >
-                              <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M4 20h16M6 20V8l6-4 6 4v12M9 11h1m4 0h1m-6 4h1m4 0h1" />
-                              </svg>
-                            </span>
-                            <span class="min-w-0">
-                              <strong
-                                class="block truncate text-[12px] text-[#1c2c22] [.dark_&]:text-[#edf5ef]"
-                                >{{ prospect.name }}</strong
-                              >
-                              <span
-                                class="mt-0.5 block truncate text-[10px] text-[#728278] [.dark_&]:text-[#8b9c92]"
-                                >{{ prospect.email || prospect.phone || prospect.address }}</span
-                              >
-                            </span>
-                            <span
-                              class="rounded-md border border-[#d2ddd5] bg-[#f3f6f4] px-2 py-1 text-[9px] font-semibold capitalize text-[#66776c] [.dark_&]:border-[#35493b] [.dark_&]:bg-[#111d16] [.dark_&]:text-[#96a79d]"
-                              >{{ prospect.status }}</span
-                            >
-                          </button>
-                        }
-                      }
+                    <div>
+                      <span class="preview-meta-tag">Subject</span>
+                      <strong>{{ step.subject || '(No subject)' }}</strong>
                     </div>
-                    <footer
-                      class="flex items-center gap-4 border-t border-[#d5dfd8] bg-[#f1f5f2] px-4 py-2.5 text-[9px] text-[#74857a] [.dark_&]:border-[#2b3d31] [.dark_&]:bg-[#0c1610] [.dark_&]:text-[#82948a]"
-                    >
-                      <span><kbd class="font-semibold">Enter</kbd> search</span>
-                      <span><kbd class="font-semibold">Esc</kbd> close</span>
-                      <span class="ml-auto">Results update as you type</span>
-                    </footer>
-                  </section>
-                </div>
-              }
-
-              <div class="table-scroll">
-                <table
-                  class="activity-table prospects-table"
-                  (mouseover)="showTableTooltip($event)"
-                  (mouseleave)="hideTableTooltip()"
-                >
-                  <thead>
-                    <tr>
-                      <th>Prospect</th>
-                      <th>Type</th>
-                      <th>Email</th>
-                      <th>Phone #</th>
-                      <th>Website</th>
-                      <th>Location</th>
-                      <th>Status</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @if (prospectsLoading()) {
-                      <tr>
-                        <td colspan="8" class="empty-table">
-                          <div role="status" aria-live="polite">
-                            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-                              <circle
-                                cx="12"
-                                cy="12"
-                                r="9"
-                                fill="none"
-                                stroke="#c5e5d1"
-                                stroke-width="2.5"
-                              />
-                              <path
-                                d="M12 3a9 9 0 0 1 9 9"
-                                fill="none"
-                                stroke="#168b46"
-                                stroke-width="2.5"
-                                stroke-linecap="round"
-                              >
-                                <animateTransform
-                                  attributeName="transform"
-                                  type="rotate"
-                                  from="0 12 12"
-                                  to="360 12 12"
-                                  dur="0.8s"
-                                  repeatCount="indefinite"
-                                />
-                              </path>
-                            </svg>
-                            <span>Loading prospects...</span>
-                          </div>
-                        </td>
-                      </tr>
+                  </div>
+                  <div class="campaign-preview-rendered">
+                    @if (campaignPreviewMode() === 'plain') {
+                    <pre>{{ step.plainTextBody || '(No message content)' }}</pre>
                     } @else {
-                      @for (prospect of paginatedProspectRows(); track prospect.id) {
-                        <tr
-                          [attr.data-prospect-id]="prospect.id"
-                          [class.new-prospect-row]="isNewProspect(prospect.id)"
-                          [class.selected-search-result]="
-                            selectedProspectHighlightId() === prospect.id
-                          "
-                        >
-                          <td data-label="Prospect" [attr.data-tooltip]="prospect.name">
-                            <span class="prospect-primary"
-                              ><strong>{{ prospect.name }}</strong></span
-                            >
-                          </td>
-                          <td data-label="Type" [attr.data-tooltip]="prospect.type">
-                            <span class="prospect-type">{{ prospect.type }}</span>
-                          </td>
-                          <td data-label="Email" [attr.data-tooltip]="prospect.email">
-                            @if (prospect.email) {
-                              <a
-                                class="contact-link email-link"
-                                [href]="'mailto:' + prospect.email"
-                                >{{ prospect.email }}</a
-                              >
-                            } @else {
-                              <span>—</span>
-                            }
-                          </td>
-                          <td data-label="Phone #" [attr.data-tooltip]="prospect.phone">
-                            @if (prospect.phone) {
-                              <a class="contact-link" [href]="'tel:' + prospect.phone">{{
-                                prospect.phone
-                              }}</a>
-                            } @else {
-                              <span>—</span>
-                            }
-                          </td>
-                          <td data-label="Website" [attr.data-tooltip]="prospect.website">
-                            @if (prospect.website) {
-                              <a
-                                class="contact-link website-link"
-                                [href]="prospect.website"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                >Visit website</a
-                              >
-                            } @else {
-                              <span>—</span>
-                            }
-                          </td>
-                          <td
-                            data-label="Location"
-                            class="address-cell"
-                            [attr.data-tooltip]="prospect.address"
-                          >
-                            {{ prospect.address || '—' }}
-                          </td>
-                          <td
-                            data-label="Status"
-                            class="prospect-status-cell"
-                            [attr.data-tooltip]="prospect.status"
-                          >
-                            <span
-                              class="status-pill prospect-status"
-                              [class.ready]="prospect.status === 'Queued'"
-                              [class.processing]="prospect.status === 'Email Sent'"
-                              [class.opened]="prospect.status === 'Email Opened'"
-                              ><i></i>{{ prospect.status === 'Email Sent' ? 'Sent' : prospect.status === 'Email Opened' ? 'Opened' : prospect.status }}</span
-                            >
-                          </td>
-                          <td data-label="Action" class="prospect-action-cell">
-                            @if (prospect.status === 'Queued') {
-                              <button
-                                class="prospect-send-button"
-                                (click)="sendProspect(prospect)"
-                                [disabled]="sendingProspectId() !== null"
-                                [attr.aria-label]="'Send email for ' + prospect.name"
-                                title="Send email"
-                              >
-                                @if (sendingProspectId() === prospect.id) {
-                                  <span class="button-spinner"></span>
-                                  Sending
-                                } @else {
-                                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="m22 2-7 20-4-9-9-4Z" />
-                                    <path d="M22 2 11 13" />
-                                  </svg>
-                                  Send
-                                }
-                              </button>
-                            } @else if (prospect.status === 'Email Opened' && prospect.phone) {
-                              <a
-                                class="prospect-send-button call-now-button"
-                                [href]="'tel:' + prospect.phone"
-                                [attr.aria-label]="'Call ' + prospect.name + ' now'"
-                              >
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                  <path
-                                    d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"
-                                  />
-                                </svg>
-                                Call now
-                              </a>
-                            } @else {
-                              <button
-                                class="secondary-button view-sent-email"
-                                type="button"
-                                (click)="openEmailDetails(prospect)"
-                              >
-                                View email
-                              </button>
-                            }
-                          </td>
-                        </tr>
-                      } @empty {
-                        <tr>
-                          <td colspan="8" class="empty-table prospect-table-state-cell">
-                            @if (prospectsError()) {
-                              <div class="prospect-table-state is-error" role="alert">
-                                <strong>Prospects could not be loaded</strong>
-                                <span>{{ prospectsError() }}</span>
-                                <button
-                                  type="button"
-                                  class="secondary-button"
-                                  (click)="refreshProspects()"
-                                >
-                                  Try again
-                                </button>
-                              </div>
-                            } @else if (prospectSearchTerm() || activeProspectFilterCount()) {
-                              <div class="prospect-table-state">
-                                <strong>No matching prospects</strong>
-                                <span>Adjust your search or clear the active filters.</span>
-                              </div>
-                            } @else {
-                              <div class="prospect-table-state">
-                                <strong>No prospects yet</strong>
-                                <span
-                                  >New prospects will appear here when they become available.</span
-                                >
-                              </div>
-                            }
-                          </td>
-                        </tr>
-                      }
+                    <div [innerHTML]="step.htmlBody || '<p class=\'campaign-preview-empty\'>No message content</p>'">
+                    </div>
                     }
-                  </tbody>
-                </table>
+                  </div>
+                  <button type="button" class="campaign-preview-edit-cta" (click)="setCampaignPreviewMode('edit')">
+                    Click to return to editor
+                  </button>
+                </div>
               </div>
+              }
+            </div>
+          </section>
+          }
+        </div>
+      </div>
+      }
+      } @else if (campaignAudiencePreview(); as preview) {
+      @if (campaignLaunchResult(); as launched) {
+      <section class="campaign-launch-success" role="status">
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="m5 12 4 4L19 6" />
+          </svg>
+        </span>
+        <h3>Campaign launched</h3>
+        <p>{{ launched.eligibleCount }} prospects are now enrolled in this campaign.</p>
+        <dl>
+          <div>
+            <dt>Status</dt>
+            <dd>Running</dd>
+          </div>
+          <div>
+            <dt>First email</dt>
+            <dd>Queued now</dd>
+          </div>
+        </dl>
+      </section>
+      } @else {
+      <section class="campaign-launch-review">
+        <header>
+          <div>
+            <h3>Ready to launch?</h3>
+            <p>Review the final details. The audience is recalculated when you launch.</p>
+          </div>
+          <span>{{ preview.eligibleCount }} eligible</span>
+        </header>
 
-              <div class="pagination">
-                <div class="prospect-pagination-summary">
-                  <p>
-                    Showing <strong>{{ prospectDisplayedStart() }}</strong
-                    >–<strong>{{ prospectDisplayedEnd() }}</strong> of
-                    <strong>{{ prospectTotalCount() }}</strong>
-                  </p>
-                  <label class="prospect-page-size">
-                    <span>Rows per page</span>
-                    <p-select
-                      class="prospect-page-size-select"
-                      panelStyleClass="prospect-page-size-panel"
-                      [options]="prospectPageSizeOptions"
-                      [ngModel]="prospectPageSize()"
-                      (ngModelChange)="setProspectPageSize($event)"
-                      [disabled]="prospectsLoading()"
-                      appendTo="body"
-                      ariaLabel="Prospects per page"
-                    >
-                      <ng-template #item let-size>
-                        <div class="flex min-h-7 w-full items-center px-2.5 text-[10px] font-medium">
-                          {{ size }}
-                        </div>
-                      </ng-template>
-                    </p-select>
-                  </label>
-                </div>
-                <div class="prospect-pagination-pages">
-                  <button
-                    (click)="goToProspectPage(prospectCurrentPage() - 1)"
-                    [disabled]="prospectsLoading() || prospectCurrentPage() === 1"
-                    aria-label="Previous prospects page"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-                  </button>
-                  @for (page of prospectPageNumbers(); track page) {
-                    <button
-                      [class.current]="page === prospectCurrentPage()"
-                      [attr.aria-current]="page === prospectCurrentPage() ? 'page' : null"
-                      [attr.aria-label]="'Go to prospects page ' + page"
-                      (click)="goToProspectPage(page)"
-                      [disabled]="prospectsLoading()"
-                    >
-                      {{ page }}
-                    </button>
-                  }
-                  <button
-                    (click)="goToProspectPage(prospectCurrentPage() + 1)"
-                    [disabled]="
-                      prospectsLoading() || prospectCurrentPage() === prospectTotalPages()
-                    "
-                    aria-label="Next prospects page"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-                  </button>
-                </div>
-              </div>
-            </section>
+        <div class="campaign-launch-sheet">
+          <dl class="campaign-launch-details">
+            <div>
+              <dt>Campaign</dt>
+              <dd>{{ campaignName() }}</dd>
+            </div>
+            <div>
+              <dt>Audience</dt>
+              <dd>{{ campaignAudienceSummary() }}</dd>
+            </div>
+            <div>
+              <dt>Recipients</dt>
+              <dd>
+                {{ preview.eligibleCount }} eligible · {{ campaignExcludedCount() }} excluded
+              </dd>
+            </div>
+            <div>
+              <dt>Sequence</dt>
+              <dd>{{ campaignSteps().length }} emails</dd>
+            </div>
+            <div>
+              <dt>Schedule</dt>
+              <dd>Starts immediately</dd>
+            </div>
+            <div>
+              <dt>Sending mailbox</dt>
+              <dd>{{ campaignMailboxAddress() }}</dd>
+            </div>
+          </dl>
+
+          <aside class="campaign-stop-rules">
+            <h4>Automatic stopping rules</h4>
+            <p>Future emails stop for a prospect when they:</p>
+            <ul>
+              <li>Reply to the campaign</li>
+              <li>Unsubscribe or bounce</li>
+              <li>Convert or are removed</li>
+            </ul>
+          </aside>
+        </div>
+
+        <p class="campaign-launch-note">
+          Launching freezes this audience. New matching prospects will not be added later.
+        </p>
+        @if (campaignLaunchError()) {
+        <p class="campaign-builder-error" role="alert">{{ campaignLaunchError() }}</p>
+        }
+      </section>
+      }
+      }
+
+      @if (campaignPreviewError()) {
+      <div class="campaign-inline-error" role="alert">{{ campaignPreviewError() }}</div>
+      }
+    </div>
+
+    <footer class="campaign-wizard-footer" [class.has-quick-test]="campaignWizardStage() === 'confirmed'">
+      @if (campaignWizardStage() === 'confirmed') {
+      <div class="campaign-footer-quick-test">
+        <span class="quick-test-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="m22 2-7 20-4-9-9-4Z" />
+            <path d="M22 2 11 13" />
+          </svg>
+        </span>
+        <input type="email" placeholder="Send test to you@company.com..." [ngModel]="campaignTestEmail()"
+          (ngModelChange)="campaignTestEmail.set($event)" />
+        <button type="button" class="campaign-quick-test-btn"
+          [disabled]="campaignTestSending() || !campaignTestEmail().trim()" (click)="sendCampaignTest()">
+          {{ campaignTestSending() ? 'Sending…' : 'Send test' }}
+        </button>
+        @if (campaignTestMessage()) {
+        <small class="campaign-quick-test-msg">{{ campaignTestMessage() }}</small>
+        }
+      </div>
+      }
+      <div class="campaign-footer-actions">
+        @if (campaignWizardStage() === 'preview') {
+        <button type="button" class="text-button" (click)="editCampaignAudience()">Back</button>
+        } @else if (campaignWizardStage() === 'launch' && !campaignLaunchResult()) {
+        <button type="button" class="text-button" (click)="backToCampaignSequence()">
+          Back to sequence
+        </button>
+        } @else if (campaignWizardStage() === 'confirmed') {
+        <button type="button" class="text-button" (click)="editCampaignAudience()">
+          Back to audience
+        </button>
+        } @else {
+        <button type="button" class="text-button" (click)="requestCloseCampaignWizard()">
+          Cancel
+        </button>
+        }
+
+        @if (campaignWizardStage() === 'audience') {
+        <button type="button" class="apply-button campaign-primary-action" [disabled]="
+                !canReviewCampaignAudience() ||
+                campaignPreviewLoading() ||
+                !campaignAudienceOptions()?.totalEligibleCount
+              " (click)="reviewCampaignAudience()">
+          @if (campaignPreviewLoading()) {
+          Reviewing…
+          } @else {
+          Review audience
+          }
+        </button>
+        } @else if (campaignWizardStage() === 'preview') {
+        <button type="button" class="apply-button campaign-primary-action"
+          [disabled]="!campaignAudiencePreview()?.eligibleCount" (click)="confirmCampaignAudience()">
+          Confirm and continue
+        </button>
+        } @else if (campaignWizardStage() === 'confirmed') {
+        <button type="button" class="secondary-button" (click)="saveCampaignDraft()">
+          Save draft
+        </button>
+        <button type="button" class="apply-button campaign-primary-action" [disabled]="campaignSaveState() === 'saving'"
+          (click)="reviewCampaignLaunch()">
+          Review campaign
+        </button>
+        } @else if (campaignWizardStage() === 'launch') {
+        @if (campaignLaunchResult()) {
+        <button type="button" class="apply-button campaign-primary-action" (click)="finishCampaignLaunch()">
+          Done
+        </button>
+        } @else {
+        <button type="button" class="apply-button campaign-primary-action" [disabled]="campaignLaunchLoading()"
+          (click)="launchCampaign()">
+          {{ campaignLaunchLoading() ? 'Launching…' : 'Launch campaign' }}
+        </button>
+        }
+        }
+      </div>
+    </footer>
+
+    @if (campaignDiscardOpen()) {
+    <div class="campaign-discard-backdrop" role="presentation">
+      <section class="campaign-discard-dialog" role="alertdialog" aria-modal="true"
+        aria-labelledby="campaign-discard-title" aria-describedby="campaign-discard-description">
+        <span class="campaign-discard-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 8v5M12 17h.01M10.3 3.7 2.4 18a2 2 0 0 0 1.8 3h15.6a2 2 0 0 0 1.8-3L13.7 3.7a2 2 0 0 0-3.4 0Z" /></svg>
+        </span>
+        <div class="campaign-discard-copy">
+          <h3 id="campaign-discard-title">{{ editingExistingCampaign() ? 'Discard unsaved changes?' : 'Close this campaign draft?' }}</h3>
+          <p id="campaign-discard-description">
+            {{ editingExistingCampaign() ? 'Your saved draft will remain unchanged.' : 'Keep the draft for later or permanently remove it.' }}
+          </p>
+        </div>
+        <div class="campaign-discard-actions">
+          <button type="button" class="secondary-button" (click)="continueEditingCampaign()">Continue editing</button>
+          @if (!editingExistingCampaign()) {
+          <button type="button" class="secondary-button" (click)="keepCampaignDraft()">Keep draft</button>
+          }
+          <button type="button" class="campaign-discard-button" (click)="discardCampaignDraft()">
+            {{ editingExistingCampaign() ? 'Discard changes' : 'Delete draft' }}
+          </button>
+        </div>
+      </section>
+    </div>
+    }
+  </section>
+</div>
+}

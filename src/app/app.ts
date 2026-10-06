@@ -56,6 +56,7 @@ import {
   ConnectedMailboxesService,
   MailboxMessage,
   MailboxMessageSummary,
+  MailboxRequestError,
 } from './mailboxes.service';
 import { InboxTab } from './tabs/inbox/inbox';
 import { OverviewTab } from './tabs/overview/overview';
@@ -2699,6 +2700,7 @@ export class App {
         this.selectedInboxMessage.set(null);
       if (newUnread.length) this.notifyNewInboxMessages(newUnread);
     } catch (error) {
+      if (error instanceof MailboxRequestError && error.status === 409) this.stopInboxPolling();
       if (showLoading || this.activePage() === 'inbox-placement')
         this.inboxError.set(error instanceof Error ? error.message : 'Inbox could not be loaded.');
     } finally {
