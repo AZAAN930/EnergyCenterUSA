@@ -434,9 +434,14 @@ public sealed class CampaignsRepository(
                 COUNT_BIG(CASE WHEN eligibility='unsubscribed' THEN 1 END),
                 COUNT_BIG(CASE WHEN eligibility='already_enrolled' THEN 1 END)
             FROM #launch_audience;
+
+            SELECT id
+            FROM #launch_audience
+            WHERE eligibility='eligible';
             """;
 
         long eligibleCount;
+        var eligibleProspectIds=new List<long>();
         CampaignAudienceExclusionsResponse exclusions;
         await using (var command = new SqlCommand(audienceSql, connection, transaction))
         {
@@ -445,6 +450,8 @@ public sealed class CampaignsRepository(
             await reader.ReadAsync(token);
             eligibleCount = reader.GetInt64(0);
             exclusions = new(reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
+            await reader.NextResultAsync(token);
+            while(await reader.ReadAsync(token))eligibleProspectIds.Add(reader.GetInt64(0));
         }
         if (eligibleCount == 0)
         {
@@ -472,8 +479,7 @@ public sealed class CampaignsRepository(
             OUTPUT inserted.id,inserted.prospect_id INTO @enrolled(id,prospect_id)
             SELECT @companyId,@campaignId,audience.id,'active',0,
                    DATEADD(minute,@firstDelay,@launchedAt)
-            FROM #launch_audience audience
-            WHERE audience.eligibility='eligible';
+            FROM OPENJSON(@prospectIds) WITH(id bigint '$') audience;
 
             INSERT lead_management.campaign_messages(
                 company_id,campaign_id,enrollment_id,step_id,status,scheduled_at)
@@ -501,6 +507,7 @@ public sealed class CampaignsRepository(
             command.Parameters.AddWithValue("@firstStepId", firstStepId);
             command.Parameters.AddWithValue("@firstDelay", firstDelayMinutes);
             command.Parameters.AddWithValue("@launchedAt", launchedAt);
+            command.Parameters.Add("@prospectIds",SqlDbType.NVarChar,-1).Value=JsonSerializer.Serialize(eligibleProspectIds);
             command.Parameters.AddWithValue("@message", $"Campaign {name} launched for {eligibleCount} prospects.");
             command.Parameters.AddWithValue("@actor", tenant.UserId.ToString());
             command.Parameters.Add("@metadata", SqlDbType.NVarChar, -1).Value = metadata;
