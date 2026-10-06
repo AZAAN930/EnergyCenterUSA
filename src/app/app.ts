@@ -111,7 +111,7 @@ type OverviewRange =
 type OverviewActivityBucket = 'day' | 'week' | 'month';
 type OffersTab = 'library' | 'pending-approvals';
 type SettingsTab =
-  | 'general' | 'account' | 'companies' | 'users' | 'mailboxes'
+  | 'account' | 'companies' | 'users' | 'mailboxes'
   | 'background-services';
 
 interface LeadFeedRow {
@@ -535,7 +535,7 @@ export class App {
     'Find 30 local HVAC companies around Columbus and exclude large chains',
   ];
   protected readonly currentUserRole = signal<UserRole>('Super Admin');
-  protected readonly settingsTab = signal<SettingsTab>('general');
+  protected readonly settingsTab = signal<SettingsTab>('account');
   protected readonly companyAdminLoading = signal(false);
   protected readonly companyAdminError = signal('');
   protected readonly newCompanyName = signal('');
@@ -1058,7 +1058,7 @@ export class App {
     this.workspaceUsers.set([]);
     this.selectedOwnerUserId.set('');
     this.workspaceUsersError.set('');
-    this.settingsTab.set('general');
+    this.settingsTab.set('account');
     this.scraperWebhookDraft.set('');
     this.sendEmailWebhookDraft.set('');
     this.backgroundServicesError.set('');
@@ -1258,7 +1258,7 @@ export class App {
       void this.loadInboxWorkspace();
     }
     if (page === 'dnd-emails') void this.loadDndEmails();
-    if (page === 'settings') this.settingsTab.set('general');
+    if (page === 'settings') this.settingsTab.set('account');
     if (this.activePage() === 'offers') window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -1576,7 +1576,7 @@ export class App {
   }
 
   protected moveSettingsTab(event: KeyboardEvent, currentTab: SettingsTab): void {
-    const tabs: SettingsTab[] = ['general', 'account'];
+    const tabs: SettingsTab[] = ['account'];
     if (this.currentUserRole() === 'Super Admin') tabs.push('companies');
     if (this.canManageUsers()) tabs.push('users');
     if (this.currentUserRole() === 'Super Admin') tabs.push('mailboxes');

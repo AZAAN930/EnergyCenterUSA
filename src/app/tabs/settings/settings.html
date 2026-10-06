@@ -6,18 +6,6 @@
                 aria-orientation="vertical"
               >
                 <button
-                  id="settings-general-tab"
-                  role="tab"
-                  [class.active]="settingsTab() === 'general'"
-                  [attr.aria-selected]="settingsTab() === 'general'"
-                  [attr.tabindex]="settingsTab() === 'general' ? 0 : -1"
-                  aria-controls="settings-general-panel"
-                  (click)="setSettingsTab('general')"
-                  (keydown)="moveSettingsTab($event, 'general')"
-                >
-                  Appearance
-                </button>
-                <button
                   id="settings-account-tab"
                   role="tab"
                   [class.active]="settingsTab() === 'account'"
@@ -87,9 +75,6 @@
 
               <div class="settings-panel">
                 @switch (settingsTab()) {
-                  @case ('general') {
-                    <app-general-settings-tab [app]="source" />
-                  }
                   @case ('account') {
                     <app-account-settings-tab [app]="source" />
                   }
