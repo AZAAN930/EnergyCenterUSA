@@ -63,6 +63,8 @@ export interface CampaignDraft {
   sendingEndTime: string;
   dailySendLimit: number;
   minSendIntervalSeconds: number;
+  trackOpens: boolean;
+  trackLinks: boolean;
   audienceType: CampaignAudienceType;
   createdAt: string;
   updatedAt: string;
@@ -87,10 +89,13 @@ export interface CampaignSummary {
   mailboxId: string;
   mailboxEmail: string;
   audienceType: CampaignAudienceType;
+  trackOpens: boolean;
+  trackLinks: boolean;
   emailCount: number;
   audienceSize: number;
   sentCount: number;
   deliveredCount: number | null;
+  openCount: number | null;
   replyCount: number;
   clickCount: number | null;
   bounceCount: number;
@@ -115,6 +120,8 @@ export interface CreateCampaignRequest {
   sendingEndTime?: string;
   dailySendLimit?: number;
   minSendIntervalSeconds?: number;
+  trackOpens?: boolean;
+  trackLinks?: boolean;
 }
 
 export interface UpdateCampaignRequest {
@@ -128,6 +135,8 @@ export interface UpdateCampaignRequest {
   sendingEndTime?: string;
   dailySendLimit?: number;
   minSendIntervalSeconds?: number;
+  trackOpens?: boolean;
+  trackLinks?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })

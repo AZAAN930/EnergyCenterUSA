@@ -80,7 +80,7 @@ export class ProspectsTab extends TabComponentBase {
 
   protected readonly campaignWizardOpen = signal(false);
   protected readonly editingExistingCampaign = signal(false);
-  protected readonly campaignWizardStage = signal<'audience' | 'preview' | 'confirmed' | 'launch'>(
+  protected readonly campaignWizardStage = signal<'audience' | 'preview' | 'confirmed' | 'settings' | 'launch'>(
     'audience',
   );
   protected readonly campaignDiscardOpen = signal(false);
@@ -131,6 +131,8 @@ export class ProspectsTab extends TabComponentBase {
   protected readonly campaignSendingEndTime = signal('17:00');
   protected readonly campaignDailySendLimit = signal(50);
   protected readonly campaignMinSendIntervalSeconds = signal(60);
+  protected readonly campaignTrackOpens = signal(false);
+  protected readonly campaignTrackLinks = signal(false);
   protected readonly campaignSendingDayOptions = [
     { label: 'Mon', bit: 1 }, { label: 'Tue', bit: 2 }, { label: 'Wed', bit: 4 },
     { label: 'Thu', bit: 8 }, { label: 'Fri', bit: 16 }, { label: 'Sat', bit: 32 }, { label: 'Sun', bit: 64 },
@@ -139,7 +141,6 @@ export class ProspectsTab extends TabComponentBase {
   protected readonly selectedCampaignStepIndex = signal(0);
   protected readonly campaignPreviewMode = signal<CampaignPreviewMode>('edit');
   protected readonly campaignSaveState = signal<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  protected readonly campaignBuilderError = signal('');
   protected readonly campaignTestEmail = signal('');
   protected readonly campaignTestSending = signal(false);
   protected readonly campaignTestMessage = signal('');
@@ -281,6 +282,8 @@ export class ProspectsTab extends TabComponentBase {
       this.campaignSendingEndTime.set(details.sendingEndTime ?? '17:00');
       this.campaignDailySendLimit.set(details.dailySendLimit ?? 50);
       this.campaignMinSendIntervalSeconds.set(details.minSendIntervalSeconds ?? 60);
+      this.campaignTrackOpens.set(details.trackOpens ?? false);
+      this.campaignTrackLinks.set(details.trackLinks ?? false);
       this.campaignMailboxes.set(mailboxes);
       this.campaignAudienceOptions.set(options);
       const audience=details.audience??{audienceType:details.audienceType};
@@ -357,6 +360,12 @@ export class ProspectsTab extends TabComponentBase {
     return (this.campaignSendingDays() & bit) !== 0;
   }
 
+  protected toggleCampaignTracking(kind: 'opens' | 'links'): void {
+    if (kind === 'opens') this.campaignTrackOpens.update(value => !value);
+    else this.campaignTrackLinks.update(value => !value);
+    this.campaignFieldChanged();
+  }
+
   protected toggleAudienceExpand(type: 'category' | 'custom', event: Event): void {
     event.stopPropagation();
     if (this.expandedAudienceSection() === type) {
@@ -428,7 +437,7 @@ export class ProspectsTab extends TabComponentBase {
         await this.campaignsApi.delete(id);
         this.campaignId.set(null);
       } catch {
-        this.campaignBuilderError.set('The draft could not be reset. Try again.');
+        this.showToast('The draft could not be reset. Try again.');
         return;
       }
     }
@@ -446,7 +455,6 @@ export class ProspectsTab extends TabComponentBase {
     this.campaignName.set(`Email campaign · ${new Date().toLocaleDateString()}`);
     this.campaignSteps.set([this.newCampaignStep(1)]);
     this.selectedCampaignStepIndex.set(0);
-    this.campaignBuilderError.set('');
     try {
       const mailboxes = (await this.mailboxesApi.list()).filter(
         (mailbox) => mailbox.status === 'connected',
@@ -454,9 +462,9 @@ export class ProspectsTab extends TabComponentBase {
       this.campaignMailboxes.set(mailboxes);
       this.campaignMailboxId.set(mailboxes[0]?.id ?? '');
       if (mailboxes.length) await this.saveCampaignDraft();
-      else this.campaignBuilderError.set('Connect a sending mailbox before saving this campaign.');
+      else this.showToast('Connect a sending mailbox before saving this campaign.');
     } catch (error) {
-      this.campaignBuilderError.set(
+      this.showToast(
         error instanceof Error ? error.message : 'Connected mailboxes could not be loaded.',
       );
     }
@@ -569,7 +577,6 @@ export class ProspectsTab extends TabComponentBase {
     if (!mailboxId || !name || !this.campaignStepsReady()) return;
     if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
     this.campaignSaveState.set('saving');
-    this.campaignBuilderError.set('');
     try {
       let id = this.campaignId();
       if (id === null) {
@@ -582,6 +589,8 @@ export class ProspectsTab extends TabComponentBase {
           sendingEndTime: this.campaignSendingEndTime(),
           dailySendLimit: this.campaignDailySendLimit(),
           minSendIntervalSeconds: this.campaignMinSendIntervalSeconds(),
+          trackOpens: this.campaignTrackOpens(),
+          trackLinks: this.campaignTrackLinks(),
           audience: this.campaignAudienceRequest(),
         });
         id = created.id;
@@ -596,6 +605,8 @@ export class ProspectsTab extends TabComponentBase {
         sendingEndTime: this.campaignSendingEndTime(),
         dailySendLimit: this.campaignDailySendLimit(),
         minSendIntervalSeconds: this.campaignMinSendIntervalSeconds(),
+        trackOpens: this.campaignTrackOpens(),
+        trackLinks: this.campaignTrackLinks(),
         audience: this.campaignAudienceRequest(),
         steps: this.campaignSteps().map((step) => ({
           delayMinutes: this.campaignDelayMinutes(step),
@@ -607,7 +618,7 @@ export class ProspectsTab extends TabComponentBase {
       this.campaignSaveState.set('saved');
     } catch (error) {
       this.campaignSaveState.set('error');
-      this.campaignBuilderError.set(
+      this.showToast(
         error instanceof Error ? error.message : 'The campaign draft could not be saved.',
       );
     }
@@ -640,6 +651,13 @@ export class ProspectsTab extends TabComponentBase {
     await this.saveCampaignDraft();
     if (this.campaignSaveState() !== 'saved' || this.campaignId() === null) return;
     this.campaignLaunchError.set('');
+    this.campaignWizardStage.set('settings');
+  }
+
+  protected async reviewCampaignSettings(): Promise<void> {
+    await this.saveCampaignDraft();
+    if (this.campaignSaveState() !== 'saved' || this.campaignId() === null) return;
+    this.campaignLaunchError.set('');
     this.campaignWizardStage.set('launch');
   }
 
@@ -662,6 +680,11 @@ export class ProspectsTab extends TabComponentBase {
   protected backToCampaignSequence(): void {
     this.campaignLaunchError.set('');
     this.campaignWizardStage.set('confirmed');
+  }
+
+  protected backToCampaignSettings(): void {
+    this.campaignLaunchError.set('');
+    this.campaignWizardStage.set('settings');
   }
 
   protected finishCampaignLaunch(): void {
@@ -709,7 +732,7 @@ export class ProspectsTab extends TabComponentBase {
       try {
         await this.campaignsApi.delete(id);
       } catch {
-        this.campaignBuilderError.set('The saved draft could not be discarded.');
+        this.showToast('The saved draft could not be discarded.');
         return;
       }
     }
@@ -836,11 +859,12 @@ export class ProspectsTab extends TabComponentBase {
     this.campaignSendingEndTime.set('17:00');
     this.campaignDailySendLimit.set(50);
     this.campaignMinSendIntervalSeconds.set(60);
+    this.campaignTrackOpens.set(false);
+    this.campaignTrackLinks.set(false);
     this.campaignSteps.set([]);
     this.selectedCampaignStepIndex.set(0);
     this.campaignPreviewMode.set('edit');
     this.campaignSaveState.set('idle');
-    this.campaignBuilderError.set('');
     this.campaignTestEmail.set('');
     this.campaignTestMessage.set('');
     this.campaignTestSending.set(false);

@@ -517,6 +517,10 @@
             <dd>{{ results.deliveredCount === null ? '—' : managedCampaignRate(results.deliveredCount, results.sentCount) }}</dd>
           </div>
           <div>
+            <dt>Open rate</dt>
+            <dd>{{ results.openCount === null ? 'Not tracked' : managedCampaignRate(results.openCount, results.sentCount) }}</dd>
+          </div>
+          <div>
             <dt>Reply rate</dt>
             <dd>{{ managedCampaignRate(results.replyCount, results.sentCount) }}</dd>
           </div>
@@ -604,6 +608,7 @@
 <div class="campaign-wizard-backdrop" role="presentation" (click)="requestCloseCampaignWizard()">
   <section class="campaign-wizard" role="dialog" aria-modal="true" aria-labelledby="campaign-wizard-title"
     aria-describedby="campaign-wizard-description" cdkTrapFocus [cdkTrapFocusAutoCapture]="true"
+    [class.is-sequence-stage]="campaignWizardStage() === 'confirmed'"
     (click)="$event.stopPropagation()" (keydown.escape)="handleCampaignEscape()">
     <header class="campaign-wizard-header">
       <div class="campaign-wizard-heading">
@@ -621,6 +626,9 @@
             }
             @case ('preview') {
             Review the audience before building your sequence.
+            }
+            @case ('settings') {
+            Tune delivery, safety, and tracking before launch.
             }
             @default {
             @if (campaignWizardStage() === 'launch') {
@@ -657,10 +665,10 @@
       </div>
       <i class="progress-line" [class.filled]="campaignWizardStage() !== 'audience'" aria-hidden="true"></i>
       <div class="progress-step" [class.active]="campaignWizardStage() === 'preview'" [class.completed]="
-            campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'launch'
+            campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'
           ">
         <span class="step-num">
-          @if (campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'launch') {
+          @if (campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch') {
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="m5 12 4 4L19 6" />
           </svg>
@@ -671,12 +679,12 @@
         <span class="step-label">Review</span>
       </div>
       <i class="progress-line"
-        [class.filled]="campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'launch'"
+        [class.filled]="campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'"
         aria-hidden="true"></i>
       <div class="progress-step" [class.active]="campaignWizardStage() === 'confirmed'"
-        [class.completed]="campaignWizardStage() === 'launch'">
+        [class.completed]="campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'">
         <span class="step-num">
-          @if (campaignWizardStage() === 'launch') {
+          @if (campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch') {
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="m5 12 4 4L19 6" />
           </svg>
@@ -686,14 +694,25 @@
         </span>
         <span class="step-label">Sequence</span>
       </div>
+      <i class="progress-line" [class.filled]="campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'" aria-hidden="true"></i>
+      <div class="progress-step" [class.active]="campaignWizardStage() === 'settings'"
+        [class.completed]="campaignWizardStage() === 'launch'">
+        <span class="step-num">
+          @if (campaignWizardStage() === 'launch') {
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
+          } @else { 4 }
+        </span>
+        <span class="step-label">Settings</span>
+      </div>
       <i class="progress-line" [class.filled]="campaignWizardStage() === 'launch'" aria-hidden="true"></i>
       <div class="progress-step" [class.active]="campaignWizardStage() === 'launch'">
-        <span class="step-num">4</span>
+        <span class="step-num">5</span>
         <span class="step-label">Launch</span>
       </div>
     </div>
 
     <div class="campaign-wizard-body" [class.is-audience-stage]="campaignWizardStage() === 'audience'"
+      [class.is-sequence-stage]="campaignWizardStage() === 'confirmed'"
       aria-live="polite">
       @if (campaignWizardStage() === 'audience') {
       @if (campaignAudienceLoading()) {
@@ -991,100 +1010,17 @@
               [ngModel]="campaignName()" (ngModelChange)="campaignName.set($event); campaignFieldChanged()" />
           </div>
           <div class="campaign-settings-meta-group">
-            <div class="campaign-mailbox-pill">
-              <span class="mailbox-pill-label">From:</span>
-              <p-select class="campaign-mailbox-select" panelStyleClass="campaign-mailbox-select-panel"
-                [appendTo]="'body'" [options]="campaignMailboxes()" optionLabel="emailAddress" optionValue="id"
-                placeholder="Choose mailbox" ariaLabel="Campaign sending mailbox" [ngModel]="campaignMailboxId()"
-                (ngModelChange)="campaignMailboxId.set($event); campaignFieldChanged()">
-                <ng-template #selectedItem let-selectedOption>
-                  <span class="campaign-mailbox-selected-label">{{ selectedOption?.emailAddress || 'Choose mailbox'
-                    }}</span>
-                </ng-template>
-                <ng-template #item let-mailbox>
-                  <div class="campaign-mailbox-item-row">
-                    <div class="mailbox-item-details">
-                      <span class="mailbox-item-email">{{ mailbox.emailAddress }}</span>
-                      @if (mailbox.senderName) {
-                      <small class="mailbox-item-sender">{{ mailbox.senderName }}</small>
-                      }
-                    </div>
-                    @if (mailbox.id === campaignMailboxId()) {
-                    <svg class="mailbox-item-check" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M20 6 9 17l-5-5" />
-                    </svg>
-                    }
-                  </div>
-                </ng-template>
-              </p-select>
-            </div>
             <span class="campaign-save-status" [attr.data-state]="campaignSaveState()">
               <i class="status-indicator-dot" aria-hidden="true"></i>
               @switch (campaignSaveState()) {
               @case ('saving') { Saving… }
               @case ('saved') { Saved }
-              @case ('error') { Save failed }
+              @case ('error') { Needs attention }
               @default { {{ preview.eligibleCount }} recipients }
               }
             </span>
           </div>
         </div>
-
-        <section class="campaign-schedule-panel" aria-labelledby="campaign-schedule-title">
-          <div class="campaign-schedule-heading">
-            <div>
-              <h3 id="campaign-schedule-title">Sending window</h3>
-              <p>Messages are paced per mailbox and only sent during these hours.</p>
-            </div>
-            <span class="campaign-schedule-badge">Mailbox guardrails</span>
-          </div>
-          <div class="campaign-schedule-controls">
-            <label class="campaign-schedule-field campaign-timezone-field">
-              <span>Timezone</span>
-              <input type="text" maxlength="100" [ngModel]="campaignSendingTimezone()"
-                (ngModelChange)="campaignSendingTimezone.set($event); campaignFieldChanged()"
-                placeholder="America/New_York" />
-            </label>
-            <div class="campaign-schedule-field campaign-days-field">
-              <span>Days</span>
-              <div class="campaign-day-options" role="group" aria-label="Sending days">
-                @for (day of campaignSendingDayOptions; track day.bit) {
-                <button type="button" class="campaign-day-option" [class.selected]="campaignSendingDaySelected(day.bit)"
-                  [attr.aria-pressed]="campaignSendingDaySelected(day.bit)" (click)="toggleCampaignSendingDay(day.bit)">
-                  {{ day.label }}
-                </button>
-                }
-              </div>
-            </div>
-            <label class="campaign-schedule-field">
-              <span>From</span>
-              <input type="time" [ngModel]="campaignSendingStartTime()"
-                (ngModelChange)="campaignSendingStartTime.set($event); campaignFieldChanged()" />
-            </label>
-            <label class="campaign-schedule-field">
-              <span>To</span>
-              <input type="time" [ngModel]="campaignSendingEndTime()"
-                (ngModelChange)="campaignSendingEndTime.set($event); campaignFieldChanged()" />
-            </label>
-            <label class="campaign-schedule-field campaign-limit-field">
-              <span>Daily cap</span>
-              <input type="number" min="1" max="1000" [ngModel]="campaignDailySendLimit()"
-                (ngModelChange)="campaignDailySendLimit.set(+$event); campaignFieldChanged()" />
-            </label>
-            <label class="campaign-schedule-field campaign-limit-field">
-              <span>Min gap</span>
-              <div class="campaign-gap-input">
-                <input type="number" min="0" max="86400" [ngModel]="campaignMinSendIntervalSeconds()"
-                  (ngModelChange)="campaignMinSendIntervalSeconds.set(+$event); campaignFieldChanged()" />
-                <em>sec</em>
-              </div>
-            </label>
-          </div>
-        </section>
-
-        @if (campaignBuilderError()) {
-        <div class="campaign-builder-error" role="alert">{{ campaignBuilderError() }}</div>
-        }
 
         <!-- Workspace: Slender Rail + Studio Canvas -->
         <div class="campaign-sequence-workspace">
@@ -1289,6 +1225,145 @@
         </div>
       </div>
       }
+      } @else if (campaignWizardStage() === 'settings') {
+      <section class="campaign-settings-stage" aria-labelledby="campaign-settings-title">
+        <header class="campaign-settings-hero">
+          <div>
+            <span class="campaign-settings-kicker">Step 4 · Delivery control</span>
+            <h3 id="campaign-settings-title">Make every send intentional.</h3>
+            <p>Set the rhythm, safety rules, and engagement signals before this campaign reaches a mailbox.</p>
+          </div>
+          <div class="campaign-settings-summary">
+            <strong>{{ campaignScheduleSummary() }}</strong>
+            <span>{{ campaignMailboxAddress() }}</span>
+          </div>
+        </header>
+
+        <div class="campaign-settings-grid">
+          <section class="campaign-settings-card campaign-settings-card-wide" aria-labelledby="campaign-timing-title">
+            <div class="campaign-settings-card-heading">
+              <div>
+                <h4 id="campaign-timing-title">Sending window</h4>
+                <p>Messages are paced per mailbox and only sent during these hours.</p>
+              </div>
+              <span class="campaign-schedule-badge">Mailbox guardrails</span>
+            </div>
+            <div class="campaign-settings-mailbox-row">
+              <div>
+                <strong>Sending mailbox</strong>
+                <p>Choose the connected identity this campaign will send from.</p>
+              </div>
+              <div class="campaign-mailbox-pill">
+                <span class="mailbox-pill-label">From:</span>
+                <p-select class="campaign-mailbox-select" panelStyleClass="campaign-mailbox-select-panel"
+                  [appendTo]="'body'" [options]="campaignMailboxes()" optionLabel="emailAddress" optionValue="id"
+                  placeholder="Choose mailbox" ariaLabel="Campaign sending mailbox" [ngModel]="campaignMailboxId()"
+                  (ngModelChange)="campaignMailboxId.set($event); campaignFieldChanged()">
+                  <ng-template #selectedItem let-selectedOption>
+                    <span class="campaign-mailbox-selected-label">{{ selectedOption?.emailAddress || 'Choose mailbox'
+                      }}</span>
+                  </ng-template>
+                  <ng-template #item let-mailbox>
+                    <div class="campaign-mailbox-item-row">
+                      <div class="mailbox-item-details">
+                        <span class="mailbox-item-email">{{ mailbox.emailAddress }}</span>
+                        @if (mailbox.senderName) {
+                        <small class="mailbox-item-sender">{{ mailbox.senderName }}</small>
+                        }
+                      </div>
+                      @if (mailbox.id === campaignMailboxId()) {
+                      <svg class="mailbox-item-check" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                      }
+                    </div>
+                  </ng-template>
+                </p-select>
+              </div>
+            </div>
+            <div class="campaign-schedule-controls">
+              <label class="campaign-schedule-field campaign-timezone-field">
+                <span>Timezone</span>
+                <input type="text" maxlength="100" [ngModel]="campaignSendingTimezone()"
+                  (ngModelChange)="campaignSendingTimezone.set($event); campaignFieldChanged()"
+                  placeholder="America/New_York" />
+              </label>
+              <div class="campaign-schedule-field campaign-days-field">
+                <span>Days</span>
+                <div class="campaign-day-options" role="group" aria-label="Sending days">
+                  @for (day of campaignSendingDayOptions; track day.bit) {
+                  <button type="button" class="campaign-day-option" [class.selected]="campaignSendingDaySelected(day.bit)"
+                    [attr.aria-pressed]="campaignSendingDaySelected(day.bit)" (click)="toggleCampaignSendingDay(day.bit)">
+                    {{ day.label }}
+                  </button>
+                  }
+                </div>
+              </div>
+              <label class="campaign-schedule-field">
+                <span>From</span>
+                <input type="time" [ngModel]="campaignSendingStartTime()"
+                  (ngModelChange)="campaignSendingStartTime.set($event); campaignFieldChanged()" />
+              </label>
+              <label class="campaign-schedule-field">
+                <span>To</span>
+                <input type="time" [ngModel]="campaignSendingEndTime()"
+                  (ngModelChange)="campaignSendingEndTime.set($event); campaignFieldChanged()" />
+              </label>
+              <label class="campaign-schedule-field campaign-limit-field">
+                <span>Daily cap</span>
+                <input type="number" min="1" max="1000" [ngModel]="campaignDailySendLimit()"
+                  (ngModelChange)="campaignDailySendLimit.set(+$event); campaignFieldChanged()" />
+              </label>
+              <label class="campaign-schedule-field campaign-limit-field">
+                <span>Min gap</span>
+                <div class="campaign-gap-input">
+                  <input type="number" min="0" max="86400" [ngModel]="campaignMinSendIntervalSeconds()"
+                    (ngModelChange)="campaignMinSendIntervalSeconds.set(+$event); campaignFieldChanged()" />
+                  <em>sec</em>
+                </div>
+              </label>
+            </div>
+          </section>
+
+          <section class="campaign-settings-card" aria-labelledby="campaign-safety-title">
+            <div class="campaign-settings-card-heading">
+              <div>
+                <h4 id="campaign-safety-title">Safety rules</h4>
+                <p>These protections are always active for campaign sends.</p>
+              </div>
+              <span class="campaign-settings-lock" aria-hidden="true">Protected</span>
+            </div>
+            <ul class="campaign-protection-list">
+              <li><span class="campaign-protection-check">✓</span><span><strong>Stop on reply</strong><small>Future steps pause when a prospect responds.</small></span></li>
+              <li><span class="campaign-protection-check">✓</span><span><strong>Stop on bounce or unsubscribe</strong><small>Suppressed addresses are never retried.</small></span></li>
+              <li><span class="campaign-protection-check">✓</span><span><strong>Stop on conversion or removal</strong><small>Lifecycle changes take priority over the sequence.</small></span></li>
+            </ul>
+          </section>
+
+          <section class="campaign-settings-card" aria-labelledby="campaign-tracking-title">
+            <div class="campaign-settings-card-heading">
+              <div>
+                <h4 id="campaign-tracking-title">Engagement signals</h4>
+                <p>Optional signals are never used to continue a sequence.</p>
+              </div>
+              <span class="campaign-settings-optional">Optional</span>
+            </div>
+            <div class="campaign-setting-toggles">
+              <button type="button" class="campaign-setting-toggle" [class.on]="campaignTrackOpens()" role="switch"
+                [attr.aria-checked]="campaignTrackOpens()" (click)="toggleCampaignTracking('opens')">
+                <span class="campaign-toggle-control" aria-hidden="true"><i></i></span>
+                <span><strong>Estimated open tracking</strong><small>Open data can be inflated by privacy prefetching.</small></span>
+              </button>
+              <button type="button" class="campaign-setting-toggle" [class.on]="campaignTrackLinks()" role="switch"
+                [attr.aria-checked]="campaignTrackLinks()" (click)="toggleCampaignTracking('links')">
+                <span class="campaign-toggle-control" aria-hidden="true"><i></i></span>
+                <span><strong>Link tracking</strong><small>Links are signed and redirected through ECUSA.</small></span>
+              </button>
+            </div>
+            <p class="campaign-settings-footnote">Unsubscribe headers and the visible unsubscribe link are always included.</p>
+          </section>
+        </div>
+      </section>
       } @else if (campaignAudiencePreview(); as preview) {
       @if (campaignLaunchResult(); as launched) {
       <section class="campaign-launch-success" role="status">
@@ -1401,6 +1476,10 @@
         @if (campaignWizardStage() === 'preview') {
         <button type="button" class="text-button" (click)="editCampaignAudience()">Back</button>
         } @else if (campaignWizardStage() === 'launch' && !campaignLaunchResult()) {
+        <button type="button" class="text-button" (click)="backToCampaignSettings()">
+          Back to settings
+        </button>
+        } @else if (campaignWizardStage() === 'settings') {
         <button type="button" class="text-button" (click)="backToCampaignSequence()">
           Back to sequence
         </button>
@@ -1437,6 +1516,11 @@
         </button>
         <button type="button" class="apply-button campaign-primary-action" [disabled]="campaignSaveState() === 'saving'"
           (click)="reviewCampaignLaunch()">
+          Continue to settings
+        </button>
+        } @else if (campaignWizardStage() === 'settings') {
+        <button type="button" class="apply-button campaign-primary-action" [disabled]="campaignSaveState() === 'saving'"
+          (click)="reviewCampaignSettings()">
           Review campaign
         </button>
         } @else if (campaignWizardStage() === 'launch') {

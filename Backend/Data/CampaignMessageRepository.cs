@@ -165,7 +165,7 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                          AND suppression.email=prospect.normalized_email COLLATE DATABASE_DEFAULT
                          AND suppression.resubscribed_at IS NULL) THEN 1 ELSE 0 END),
                    campaign.sending_timezone,campaign.sending_days,campaign.sending_start_time,
-                   campaign.sending_end_time,message.attempt_count,
+                   campaign.sending_end_time,message.attempt_count,campaign.track_opens,campaign.track_links,message.tracking_token,
                    (SELECT TOP (1) previous.provider_message_id
                     FROM lead_management.campaign_messages previous
                     JOIN lead_management.campaign_steps previous_step
@@ -186,16 +186,16 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);
         await using var command=new SqlCommand(sql,connection);AddClaim(command,claim);
         await using var reader=await command.ExecuteReaderAsync(token);if(!await reader.ReadAsync(token))return null;
-        return new(reader.GetInt64(0),reader.GetGuid(1),reader.GetInt64(2),reader.GetInt64(3),reader.GetGuid(4),reader.GetString(5),reader.GetString(6),reader.GetInt64(7),reader.GetString(8),reader.GetString(9),reader.GetString(10),reader.IsDBNull(11)?null:reader.GetString(11),reader.IsDBNull(12)?null:reader.GetString(12),reader.IsDBNull(13)?null:reader.GetString(13),reader.IsDBNull(14)?null:reader.GetString(14),reader.IsDBNull(15)?null:reader.GetString(15),reader.GetString(16),reader.GetFieldValue<DateTimeOffset>(17),reader.GetFieldValue<DateTimeOffset>(18),reader.GetBoolean(19),reader.GetInt64(20),reader.GetByte(21),reader.GetString(22),reader.GetString(23),reader.GetString(24),reader.GetBoolean(25),reader.GetString(26),reader.GetByte(27),TimeOnly.FromTimeSpan(reader.GetTimeSpan(28)),TimeOnly.FromTimeSpan(reader.GetTimeSpan(29)),reader.GetInt16(30),reader.IsDBNull(31)?null:reader.GetString(31));
+        return new(reader.GetInt64(0),reader.GetGuid(1),reader.GetInt64(2),reader.GetInt64(3),reader.GetGuid(4),reader.GetString(5),reader.GetString(6),reader.GetInt64(7),reader.GetString(8),reader.GetString(9),reader.GetString(10),reader.IsDBNull(11)?null:reader.GetString(11),reader.IsDBNull(12)?null:reader.GetString(12),reader.IsDBNull(13)?null:reader.GetString(13),reader.IsDBNull(14)?null:reader.GetString(14),reader.IsDBNull(15)?null:reader.GetString(15),reader.GetString(16),reader.GetFieldValue<DateTimeOffset>(17),reader.GetFieldValue<DateTimeOffset>(18),reader.GetBoolean(19),reader.GetInt64(20),reader.GetByte(21),reader.GetString(22),reader.GetString(23),reader.GetString(24),reader.GetBoolean(25),reader.GetString(26),reader.GetByte(27),TimeOnly.FromTimeSpan(reader.GetTimeSpan(28)),TimeOnly.FromTimeSpan(reader.GetTimeSpan(29)),reader.GetInt16(30),reader.GetBoolean(31),reader.GetBoolean(32),reader.IsDBNull(33)?null:reader.GetGuid(33),reader.IsDBNull(34)?null:reader.GetString(34));
     }
 
-    public Task MarkSentAsync(CampaignMessageClaim claim,string providerMessageId,CancellationToken token)=>InTransactionAsync("""
+    public Task MarkSentAsync(CampaignMessageClaim claim,string providerMessageId,Guid? trackingToken,CancellationToken token)=>InTransactionAsync("""
         DECLARE @now datetimeoffset=SYSUTCDATETIME(),@companyId uniqueidentifier,@campaignId bigint,@enrollmentId bigint,@position tinyint,@nextStepId bigint,@nextDelay int,@nextSendAt datetimeoffset;
         SELECT @companyId=message.company_id,@campaignId=message.campaign_id,@enrollmentId=message.enrollment_id,@position=step.position
         FROM lead_management.campaign_messages message WITH (UPDLOCK,ROWLOCK) JOIN lead_management.campaign_steps step ON step.id=message.step_id
         WHERE message.id=@id AND message.status='processing' AND message.lease_token=@leaseToken;
         IF @enrollmentId IS NULL RETURN;
-        UPDATE lead_management.campaign_messages SET status='sent',provider_message_id=@providerMessageId,sent_at=@now,failed_at=NULL,error_message=NULL,lease_token=NULL,lease_until=NULL,updated_at=@now WHERE id=@id AND lease_token=@leaseToken;
+        UPDATE lead_management.campaign_messages SET status='sent',provider_message_id=@providerMessageId,tracking_token=COALESCE(tracking_token,@trackingToken),sent_at=@now,failed_at=NULL,error_message=NULL,lease_token=NULL,lease_until=NULL,updated_at=@now WHERE id=@id AND lease_token=@leaseToken;
         SELECT TOP (1) @nextStepId=id,@nextDelay=delay_minutes FROM lead_management.campaign_steps WHERE company_id=@companyId AND campaign_id=@campaignId AND position>@position ORDER BY position;
         IF @nextStepId IS NULL
             UPDATE lead_management.campaign_enrollments SET status='completed',current_step=@position,next_send_at=NULL,completed_at=@now,stop_reason=NULL WHERE id=@enrollmentId AND company_id=@companyId AND status='active';
@@ -206,7 +206,7 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
         END;
         IF NOT EXISTS(SELECT 1 FROM lead_management.campaign_enrollments WHERE company_id=@companyId AND campaign_id=@campaignId AND status='active')
             UPDATE lead_management.campaigns SET status='completed',updated_at=@now WHERE company_id=@companyId AND id=@campaignId AND status='running';
-        """,claim,c=>c.Parameters.Add("@providerMessageId",SqlDbType.NVarChar,255).Value=providerMessageId,token);
+        """,claim,c=>{c.Parameters.Add("@providerMessageId",SqlDbType.NVarChar,255).Value=providerMessageId;c.Parameters.Add("@trackingToken",SqlDbType.UniqueIdentifier).Value=(object?)trackingToken??DBNull.Value;},token);
 
     public Task ReleaseAsync(CampaignMessageClaim claim,CancellationToken token)=>ExecuteAsync("UPDATE lead_management.campaign_messages SET status='pending',lease_token=NULL,lease_until=NULL,updated_at=SYSUTCDATETIME() WHERE id=@id AND status='processing' AND lease_token=@leaseToken;",claim,null,token);
 
@@ -278,5 +278,5 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
 
 public sealed record CampaignMessageClaim(long MessageId,Guid LeaseToken);
 public sealed record CampaignMailboxScan(Guid CompanyId,Guid MailboxId,uint LastUid);
-public sealed record CampaignMessageDelivery(long MessageId,Guid CompanyId,long EnrollmentId,long CampaignId,Guid MailboxId,string CampaignStatus,string EnrollmentStatus,long ProspectId,string DisplayId,string ProspectName,string ProspectType,string? Phone,string? Email,string? Address,string? Website,string? Zipcode,string ProspectStatus,DateTimeOffset ProspectCreatedAt,DateTimeOffset ProspectUpdatedAt,bool EmailOptedOut,long StepId,byte Position,string Subject,string HtmlBody,string PlainTextBody,bool IsSuppressed,string SendingTimezone,byte SendingDays,TimeOnly SendingStartTime,TimeOnly SendingEndTime,short AttemptCount,string? PreviousProviderMessageId);
+public sealed record CampaignMessageDelivery(long MessageId,Guid CompanyId,long EnrollmentId,long CampaignId,Guid MailboxId,string CampaignStatus,string EnrollmentStatus,long ProspectId,string DisplayId,string ProspectName,string ProspectType,string? Phone,string? Email,string? Address,string? Website,string? Zipcode,string ProspectStatus,DateTimeOffset ProspectCreatedAt,DateTimeOffset ProspectUpdatedAt,bool EmailOptedOut,long StepId,byte Position,string Subject,string HtmlBody,string PlainTextBody,bool IsSuppressed,string SendingTimezone,byte SendingDays,TimeOnly SendingStartTime,TimeOnly SendingEndTime,short AttemptCount,bool TrackOpens,bool TrackLinks,Guid? TrackingToken,string? PreviousProviderMessageId);
 public sealed record CampaignMessageMetrics(long Pending,long Sent,long Failed,long Overdue);

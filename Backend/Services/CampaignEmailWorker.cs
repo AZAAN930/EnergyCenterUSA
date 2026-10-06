@@ -83,13 +83,18 @@ public sealed class CampaignEmailWorker(
             var subject=ProspectEmailTemplate.Merge(delivery.Subject,prospect,mailbox.SenderName).Trim();
             var plainText=ProspectEmailTemplate.Merge(delivery.PlainTextBody,prospect,mailbox.SenderName);
             var html=ProspectEmailTemplate.Merge(delivery.HtmlBody,prospect,mailbox.SenderName);
-            var unsubscribeUrl=BuildUnsubscribeUrl(delivery.CompanyId,delivery.Email,false);
-            var oneClickUrl=BuildUnsubscribeUrl(delivery.CompanyId,delivery.Email,true);
+            var unsubscribeUrl=BuildUnsubscribeUrl(delivery.CompanyId,delivery.Email!,false);
+            var oneClickUrl=BuildUnsubscribeUrl(delivery.CompanyId,delivery.Email!,true);
             plainText=AppendUnsubscribeText(plainText,unsubscribeUrl);
             html=AppendUnsubscribeHtml(html,unsubscribeUrl);
+            Guid? trackingToken=delivery.TrackOpens||delivery.TrackLinks
+                ? delivery.TrackingToken??Guid.NewGuid()
+                : null;
+            if(trackingToken is Guid trackingId && (delivery.TrackOpens||delivery.TrackLinks))
+                html=CampaignTracking.Apply(html,trackingId,TrackingBaseUrl(),delivery.TrackOpens,delivery.TrackLinks);
             var sender=scope.ServiceProvider.GetRequiredService<MailboxInboxService>();
             var providerMessageId=await sender.SendAsync(mailbox,new SendMailboxMessageRequest([delivery.Email],null,subject,plainText,null,html,delivery.PreviousProviderMessageId,oneClickUrl),token);
-            await repository.MarkSentAsync(claim,providerMessageId,token);
+            await repository.MarkSentAsync(claim,providerMessageId,trackingToken,token);
             logger.LogInformation("Campaign message {MessageId} sent for campaign {CampaignId} at step {StepPosition}.",claim.MessageId,delivery.CampaignId,delivery.Position);
         }
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
@@ -110,6 +115,9 @@ public sealed class CampaignEmailWorker(
             ? $"{portal}/api/unsubscribe/one-click?tenant={Uri.EscapeDataString(tenantToken)}&email={Uri.EscapeDataString(email)}"
             : $"{portal}/?tenant={Uri.EscapeDataString(tenantToken)}&email={Uri.EscapeDataString(email)}";
     }
+
+    private string TrackingBaseUrl()=>
+        (configuration["CampaignTracking:PublicBaseUrl"]??configuration["Unsubscribe:ServiceBaseUrl"]??string.Empty).TrimEnd('/');
 
     private static string AppendUnsubscribeText(string body,string url) =>
         $"{body.TrimEnd()}\n\n—\nUnsubscribe: {url}";

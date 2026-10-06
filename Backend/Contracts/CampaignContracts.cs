@@ -55,7 +55,9 @@ public sealed record CreateCampaignRequest(
     string SendingStartTime = "09:00",
     string SendingEndTime = "17:00",
     int DailySendLimit = 50,
-    int MinSendIntervalSeconds = 60);
+    int MinSendIntervalSeconds = 60,
+    bool TrackOpens = false,
+    bool TrackLinks = false);
 
 public sealed record CampaignDraftResponse(
     long Id,
@@ -68,6 +70,8 @@ public sealed record CampaignDraftResponse(
     string SendingEndTime,
     int DailySendLimit,
     int MinSendIntervalSeconds,
+    bool TrackOpens,
+    bool TrackLinks,
     string AudienceType,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
@@ -90,7 +94,9 @@ public sealed record UpdateCampaignRequest(
     string SendingStartTime = "09:00",
     string SendingEndTime = "17:00",
     int DailySendLimit = 50,
-    int MinSendIntervalSeconds = 60);
+    int MinSendIntervalSeconds = 60,
+    bool TrackOpens = false,
+    bool TrackLinks = false);
 
 public sealed record CampaignStepResponse(
     long Id,
@@ -111,6 +117,8 @@ public sealed record CampaignDetailsResponse(
     string SendingEndTime,
     int DailySendLimit,
     int MinSendIntervalSeconds,
+    bool TrackOpens,
+    bool TrackLinks,
     string AudienceType,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
@@ -140,10 +148,13 @@ public sealed record CampaignSummaryResponse(
     Guid MailboxId,
     string MailboxEmail,
     string AudienceType,
+    bool TrackOpens,
+    bool TrackLinks,
     int EmailCount,
     long AudienceSize,
     long SentCount,
     long? DeliveredCount,
+    long? OpenCount,
     long ReplyCount,
     long? ClickCount,
     long BounceCount,
@@ -162,6 +173,7 @@ public sealed record CampaignResultsResponse(
     long AudienceSize,
     long SentCount,
     long? DeliveredCount,
+    long? OpenCount,
     long ReplyCount,
     long? ClickCount,
     long BounceCount,
