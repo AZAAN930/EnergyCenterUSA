@@ -868,7 +868,15 @@ export class App {
   protected readonly paginatedProspectRows = computed(() => this.prospectRows());
 
   protected readonly prospectPageNumbers = computed(() =>
-    Array.from({ length: this.prospectTotalPages() }, (_, index) => index + 1),
+    this.pageNumberWindow(this.prospectCurrentPage(), this.prospectTotalPages()),
+  );
+
+  protected readonly prospectHasPreviousPageGroup = computed(
+    () => this.prospectPageNumbers()[0] > 1,
+  );
+
+  protected readonly prospectHasNextPageGroup = computed(
+    () => (this.prospectPageNumbers().at(-1) ?? 1) < this.prospectTotalPages(),
   );
 
   protected readonly prospectDisplayedStart = computed(() =>
@@ -886,7 +894,15 @@ export class App {
   );
 
   protected readonly activityLogPageNumbers = computed(() =>
-    Array.from({ length: this.activityLogTotalPages() }, (_, index) => index + 1),
+    this.pageNumberWindow(this.activityLogCurrentPage(), this.activityLogTotalPages()),
+  );
+
+  protected readonly activityLogHasPreviousPageGroup = computed(
+    () => this.activityLogPageNumbers()[0] > 1,
+  );
+
+  protected readonly activityLogHasNextPageGroup = computed(
+    () => (this.activityLogPageNumbers().at(-1) ?? 1) < this.activityLogTotalPages(),
   );
 
   protected readonly activityLogDisplayedStart = computed(() =>
@@ -3350,6 +3366,12 @@ export class App {
     return !from || !to || from <= to;
   }
 
+  private pageNumberWindow(currentPage: number, totalPages: number): number[] {
+    const firstPage = Math.floor((currentPage - 1) / 3) * 3 + 1;
+    const visiblePageCount = Math.min(3, totalPages - firstPage + 1);
+    return Array.from({ length: visiblePageCount }, (_, index) => firstPage + index);
+  }
+
   protected goToPage(page: number): void {
     if (!this.liveFeedLoading() && page >= 1 && page <= this.totalPages()) {
       this.currentPage.set(page);
@@ -3370,6 +3392,16 @@ export class App {
       this.prospectCurrentPage.set(page);
       void this.loadProspects();
     }
+  }
+
+  protected goToPreviousProspectPageGroup(): void {
+    this.goToProspectPage(Math.max(1, this.prospectPageNumbers()[0] - 3));
+  }
+
+  protected goToNextProspectPageGroup(): void {
+    this.goToProspectPage(
+      Math.min(this.prospectTotalPages(), (this.prospectPageNumbers().at(-1) ?? 0) + 1),
+    );
   }
 
   private handleProspectUpdated(event: LeadPulseEvent<ApiProspect>): void {
@@ -3411,6 +3443,16 @@ export class App {
       this.activityLogCurrentPage.set(page);
       void this.loadActivityLogs();
     }
+  }
+
+  protected goToPreviousActivityLogPageGroup(): void {
+    this.goToActivityLogPage(Math.max(1, this.activityLogPageNumbers()[0] - 3));
+  }
+
+  protected goToNextActivityLogPageGroup(): void {
+    this.goToActivityLogPage(
+      Math.min(this.activityLogTotalPages(), (this.activityLogPageNumbers().at(-1) ?? 0) + 1),
+    );
   }
 
   protected activityEventLabel(eventType: string): string {

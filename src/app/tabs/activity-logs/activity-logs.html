@@ -217,9 +217,9 @@
                 </p>
                 <div>
                   <button
-                    (click)="goToActivityLogPage(activityLogCurrentPage() - 1)"
-                    [disabled]="activityLogsLoading() || activityLogCurrentPage() === 1"
-                    aria-label="Previous activity log page"
+                    (click)="goToPreviousActivityLogPageGroup()"
+                    [disabled]="activityLogsLoading() || !activityLogHasPreviousPageGroup()"
+                    aria-label="Previous activity log page group"
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
                   </button>
@@ -235,11 +235,9 @@
                     </button>
                   }
                   <button
-                    (click)="goToActivityLogPage(activityLogCurrentPage() + 1)"
-                    [disabled]="
-                      activityLogsLoading() || activityLogCurrentPage() === activityLogTotalPages()
-                    "
-                    aria-label="Next activity log page"
+                    (click)="goToNextActivityLogPageGroup()"
+                    [disabled]="activityLogsLoading() || !activityLogHasNextPageGroup()"
+                    aria-label="Next activity log page group"
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
                   </button>
