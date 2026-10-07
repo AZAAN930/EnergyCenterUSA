@@ -58,7 +58,7 @@ public sealed partial class WorkspaceUsersController(
     if (validationError is not null) return BadRequest(new { message = validationError });
 
     var normalizedRole = request.Role.Trim().ToLowerInvariant();
-    if (normalizedRole == "company_admin" && !tenantAccessor.RequireCurrent().IsSuperAdmin)
+    if (normalizedRole == "company_admin" && !CanAssignAdmin())
       return Forbid();
     var normalizedRequest = request with
     {
@@ -108,7 +108,7 @@ public sealed partial class WorkspaceUsersController(
     if (validationError is not null) return BadRequest(new { message = validationError });
 
     var normalizedRole = request.Role.Trim().ToLowerInvariant();
-    if (normalizedRole == "company_admin" && !tenantAccessor.RequireCurrent().IsSuperAdmin)
+    if (normalizedRole == "company_admin" && !CanAssignAdmin())
       return Forbid();
     if (id == actorId && (!request.IsActive || normalizedRole != "company_admin"))
     {
@@ -152,6 +152,12 @@ public sealed partial class WorkspaceUsersController(
     return Guid.TryParse(idValue, out userId);
   }
 
+  private bool CanAssignAdmin()
+  {
+    var tenant = tenantAccessor.RequireCurrent();
+    return tenant.IsSuperAdmin || tenant.CompanyRole == "company_admin";
+  }
+
   private static string? Validate(
       string email,
       string username,
@@ -183,6 +189,9 @@ public sealed partial class WorkspaceUsersController(
     if (normalizedRole == "manager" && modules.Any(module =>
         module is "activity_logs" or "settings_mailboxes" or "settings_background_services"))
       return "Activity Logs, Connected Mailboxes, and Background Services are Admin-only.";
+    var settingsChildren = modules.Where(module => module.StartsWith("settings_", StringComparison.Ordinal));
+    if (settingsChildren.Any() && !modules.Contains("settings", StringComparer.Ordinal))
+      return "Select Settings when assigning a Settings submodule.";
     if (normalizedRole != "super_admin" && modules.Length == 0)
       return "Select at least one module permission.";
     if (dailyProspectLimit is <= 0 or > 100000)

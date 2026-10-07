@@ -3173,17 +3173,25 @@ export class App {
 
   protected toggleUserModule(module: UserModule): void {
     if (this.userEditorRole() === 'Super Admin') return;
-    this.userEditorModules.update((modules) => this.toggleModuleSelection(modules, module));
+    this.userEditorModules.update((modules) =>
+      this.toggleModuleSelection(modules, module, this.userEditorRole()));
   }
 
-  private toggleModuleSelection(modules: UserModule[], module: UserModule): UserModule[] {
-    if (!this.userCanReceiveModule(module)) return modules;
+  private toggleModuleSelection(
+    modules: UserModule[], module: UserModule, role: UserRole,
+  ): UserModule[] {
+    if (role === 'User' && !this.userCanReceiveModule(module)) return modules;
     if (modules.includes(module)) {
       if (module === 'Settings')
         return modules.filter((item) => item !== module && !this.availableSettingsModules.includes(item));
       return modules.filter((item) => item !== module);
     }
-    if (module === 'Settings') return [...modules, module, ...this.availableSettingsModules];
+    if (module === 'Settings') {
+      const submodules = role === 'User'
+        ? this.availableSettingsModules.filter((item) => this.userCanReceiveModule(item))
+        : this.availableSettingsModules;
+      return [...new Set([...modules, module, ...submodules])];
+    }
     if (this.availableSettingsModules.includes(module) && !modules.includes('Settings'))
       return [...modules, 'Settings', module];
     return [...modules, module];
@@ -3267,7 +3275,8 @@ export class App {
 
   protected toggleAddUserModule(module: UserModule): void {
     if (this.addUserRole() === 'Super Admin') return;
-    this.addUserModules.update((modules) => this.toggleModuleSelection(modules, module));
+    this.addUserModules.update((modules) =>
+      this.toggleModuleSelection(modules, module, this.addUserRole()));
   }
 
   protected async createWorkspaceUser(): Promise<void> {
