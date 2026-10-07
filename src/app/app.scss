@@ -1265,7 +1265,7 @@ nav {
 
 .nav-item.active {
   color: #fff;
-  background: linear-gradient(90deg, #147d43, #20974e);
+  background: linear-gradient(90deg, var(--green-dark), var(--green));
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.2);
 }
 
@@ -1474,7 +1474,7 @@ nav {
   place-items: center;
   border-radius: 50%;
   color: #fff;
-  background: linear-gradient(135deg, #83c342, #168548);
+  background: linear-gradient(135deg, var(--lime), var(--green));
   font-size: 11px;
   font-weight: 800;
 }
@@ -1484,8 +1484,8 @@ nav {
   height: 34px;
   border: 1px solid rgba(119, 214, 147, 0.28);
   border-radius: 9px;
-  color: #e8f7ed;
-  background: #174a32;
+  color: #fff;
+  background: color-mix(in srgb, var(--green) 34%, transparent);
   font-size: 9px;
 }
 
@@ -1626,13 +1626,13 @@ main {
 }
 
 .app-shell:not(.dark) main {
-  background: linear-gradient(180deg, #eef3ef 0, var(--bg) 180px), var(--bg);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--green) 5%, #fff) 0, var(--bg) 180px), var(--bg);
 }
 
 .app-shell:not(.dark) .topbar {
-  border-bottom-color: #c9d6cd;
-  background: rgba(247, 250, 248, 0.94);
-  box-shadow: 0 6px 18px rgba(23, 58, 38, 0.06);
+  border-bottom-color: var(--line);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--green) 7%, transparent);
 }
 
 main.sidebar-is-collapsed {
@@ -3380,6 +3380,25 @@ html[data-agency-theme='teal'] .app-shell { --sidebar:#042f2e; --sidebar-hover:#
 html[data-agency-theme='teal'] .app-shell.dark { --sidebar:#02201f; --sidebar-hover:#0a403c; --green:#2dd4bf; --green-dark:#5eead4; --green-soft:#153d39; }
 html[data-agency-theme='crimson'] .app-shell { --sidebar:#450a0a; --sidebar-hover:#7f1d1d; --green:#dc2626; --green-dark:#b91c1c; --green-soft:#fee2e2; --lime:#f87171; }
 html[data-agency-theme='crimson'] .app-shell.dark { --sidebar:#2b0606; --sidebar-hover:#551313; --green:#f87171; --green-dark:#fca5a5; --green-soft:#472020; }
+
+html[data-agency-theme] .app-shell:not(.dark) {
+  --bg: color-mix(in srgb, var(--green) 5%, #f4f6f5);
+  --surface: color-mix(in srgb, var(--green) 1.5%, #fff);
+  --surface-soft: color-mix(in srgb, var(--green) 5%, #f7f8f7);
+  --surface-hover: color-mix(in srgb, var(--green) 10%, #f8faf9);
+  --line: color-mix(in srgb, var(--green) 16%, #d9dfdb);
+  --line-strong: color-mix(in srgb, var(--green) 24%, #c5cec8);
+}
+
+html[data-agency-theme] .app-shell.dark {
+  --bg: color-mix(in srgb, var(--sidebar) 32%, #07090a);
+  --surface: color-mix(in srgb, var(--sidebar) 24%, #101315);
+  --surface-soft: color-mix(in srgb, var(--sidebar) 32%, #141719);
+  --surface-hover: color-mix(in srgb, var(--sidebar-hover) 38%, #171b1d);
+  --line: color-mix(in srgb, var(--green) 19%, #293035);
+  --line-strong: color-mix(in srgb, var(--green) 28%, #354047);
+  --text-soft: color-mix(in srgb, var(--green) 18%, #aab2b6);
+}
 
 .settings-submodule-permissions {
   grid-column: 1 / -1;
