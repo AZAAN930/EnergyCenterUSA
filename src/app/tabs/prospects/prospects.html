@@ -513,10 +513,6 @@
             <dd>{{ results.sentCount }}</dd>
           </div>
           <div>
-            <dt>Delivery rate</dt>
-            <dd>{{ results.deliveredCount === null ? '—' : managedCampaignRate(results.deliveredCount, results.sentCount) }}</dd>
-          </div>
-          <div>
             <dt>Open rate</dt>
             <dd>{{ results.openCount === null ? 'Not tracked' : managedCampaignRate(results.openCount, results.sentCount) }}</dd>
           </div>

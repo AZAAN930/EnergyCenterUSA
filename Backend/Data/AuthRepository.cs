@@ -37,7 +37,15 @@ public sealed class AuthRepository(SqlConnectionFactory factory)
         if (!await reader.ReadAsync(cancellationToken)) return null;
         var id = reader.GetGuid(0);
         var hash = reader.GetString(4);
-        if (!BCrypt.Net.BCrypt.Verify(password, hash)) return null;
+        try
+        {
+            if (!BCrypt.Net.BCrypt.Verify(password, hash)) return null;
+        }
+        catch (BCrypt.Net.SaltParseException)
+        {
+            // A malformed stored hash must behave like invalid credentials, not crash login.
+            return null;
+        }
         var user = new AuthUser(id, reader.GetString(1), reader.GetString(2), reader.GetString(3), [], [], reader.GetBoolean(5));
         await reader.CloseAsync();
         user = user with { Roles = await ReadCodesAsync(connection, id, true, cancellationToken), Modules = await ReadCodesAsync(connection, id, false, cancellationToken) };

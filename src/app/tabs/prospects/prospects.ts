@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, computed, inject, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, inject, OnDestroy, signal, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MultiSelectModule } from 'primeng/multiselect';
@@ -40,7 +40,7 @@ const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
   styleUrl: './prospects.scss',
   encapsulation: ViewEncapsulation.None,
 })
-export class ProspectsTab extends TabComponentBase {
+export class ProspectsTab extends TabComponentBase implements OnDestroy {
   private readonly campaignsApi = inject(CampaignsService);
   private readonly mailboxesApi = inject(ConnectedMailboxesService);
   private readonly tenantContext = inject(TenantContextService);
@@ -49,6 +49,7 @@ export class ProspectsTab extends TabComponentBase {
   private campaignStepSequence = 1;
   private campaignSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private campaignManagerTrigger: HTMLElement | null = null;
+  private campaignManagerRefreshTimer?: number;
 
   protected readonly campaignManagerOpen = signal(false);
   protected readonly canManageCampaigns = computed(() => {
@@ -193,10 +194,12 @@ export class ProspectsTab extends TabComponentBase {
   protected async openCampaignManager(trigger: EventTarget|null): Promise<void> {
     this.campaignManagerTrigger=trigger instanceof HTMLElement?trigger:null;
     this.campaignManagerOpen.set(true);this.campaignManagerError.set('');
+    this.startCampaignManagerRefresh();
     await this.loadManagedCampaigns();
   }
 
   protected closeCampaignManager(): void {
+    this.stopCampaignManagerRefresh();
     this.campaignManagerOpen.set(false);this.managedCampaignResults.set(null);this.managedCampaignDetails.set(null);this.selectedManagedCampaignId.set(null);
     queueMicrotask(()=>this.campaignManagerTrigger?.focus());
   }
@@ -229,6 +232,35 @@ export class ProspectsTab extends TabComponentBase {
     }
     catch(error) { this.campaignManagerError.set(error instanceof Error?error.message:'Campaign details could not be loaded.'); }
     finally { this.campaignDetailsLoading.set(false); }
+  }
+
+  private startCampaignManagerRefresh(): void {
+    if (this.campaignManagerRefreshTimer) return;
+    this.campaignManagerRefreshTimer = window.setInterval(() => {
+      const id = this.selectedManagedCampaignId();
+      if (this.campaignManagerOpen() && id !== null) void this.refreshManagedCampaign(id);
+    }, 30_000);
+  }
+
+  private stopCampaignManagerRefresh(): void {
+    if (this.campaignManagerRefreshTimer) window.clearInterval(this.campaignManagerRefreshTimer);
+    this.campaignManagerRefreshTimer = undefined;
+  }
+
+  ngOnDestroy(): void {
+    this.stopCampaignManagerRefresh();
+  }
+
+  private async refreshManagedCampaign(id: number): Promise<void> {
+    try {
+      const campaigns = await this.campaignsApi.list();
+      this.managedCampaigns.set(campaigns);
+      const campaign = campaigns.find(item => item.id === id);
+      if (campaign && this.selectedManagedCampaignId() === id)
+        this.managedCampaignResults.set({ ...campaign, campaignId: id });
+    } catch {
+      // Keep the last known metrics visible until the next refresh succeeds.
+    }
   }
 
   protected async runManagedCampaignAction(action:'pause'|'resume'|'stop'|'duplicate'): Promise<void> {
@@ -267,6 +299,7 @@ export class ProspectsTab extends TabComponentBase {
   }
 
   protected async createCampaignFromHub(_trigger:EventTarget|null): Promise<void> {
+    this.stopCampaignManagerRefresh();
     this.campaignManagerOpen.set(false);
     await this.openCampaignWizard(this.campaignManagerTrigger);
   }
@@ -302,6 +335,7 @@ export class ProspectsTab extends TabComponentBase {
       this.campaignSteps.set((details.steps??[]).map((step)=>this.campaignEditorStep(step)));
       this.syncCampaignLinkTracking();
       this.campaignSaveState.set('saved');this.campaignWizardStage.set('audience');
+      this.stopCampaignManagerRefresh();
       this.campaignManagerOpen.set(false);this.campaignWizardOpen.set(true);
     } catch(error) { this.campaignManagerError.set(error instanceof Error?error.message:'The draft could not be opened.'); }
     finally { this.managedCampaignAction.set(''); }

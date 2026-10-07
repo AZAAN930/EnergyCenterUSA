@@ -13,7 +13,8 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             UPDATE lead_management.campaign_enrollments
             SET status=@status,next_send_at=NULL,stop_reason=@reason,completed_at=@now
             OUTPUT inserted.campaign_id,inserted.id INTO @stopped(campaign_id,enrollment_id)
-            WHERE company_id=@companyId AND prospect_id=@prospectId AND status='active';
+            WHERE company_id=@companyId AND prospect_id=@prospectId
+              AND (status='active' OR (status='completed' AND @status IN ('replied','bounced')));
             UPDATE message SET status='cancelled',lease_token=NULL,lease_until=NULL,
                 error_message=@reason,updated_at=@now
             FROM lead_management.campaign_messages message
@@ -54,7 +55,17 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             SELECT mailbox.company_id,mailbox.id,COALESCE(cursor.last_uid,0)
             FROM app_config.mailpool_mailboxes mailbox
             LEFT JOIN lead_management.campaign_mailbox_cursors cursor ON cursor.company_id=mailbox.company_id AND cursor.mailbox_id=mailbox.id
-            WHERE mailbox.status='connected' AND EXISTS(SELECT 1 FROM lead_management.campaigns campaign WHERE campaign.company_id=mailbox.company_id AND campaign.mailbox_id=mailbox.id AND campaign.status='running');
+            WHERE mailbox.status='connected' AND EXISTS(
+                SELECT 1
+                FROM lead_management.campaigns campaign
+                WHERE campaign.company_id=mailbox.company_id
+                  AND campaign.mailbox_id=mailbox.id
+                  AND campaign.status IN ('running','paused','completed','cancelled')
+                  AND EXISTS(
+                      SELECT 1 FROM lead_management.campaign_messages message
+                      WHERE message.company_id=campaign.company_id
+                        AND message.campaign_id=campaign.id
+                        AND message.status='sent'));
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);
         await using var reader=await command.ExecuteReaderAsync(token);var result=new List<CampaignMailboxScan>();
@@ -69,7 +80,7 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             FROM lead_management.campaign_enrollments enrollment
             JOIN lead_management.campaigns campaign ON campaign.company_id=enrollment.company_id AND campaign.id=enrollment.campaign_id
             JOIN lead_management.prospects prospect ON prospect.company_id=enrollment.company_id AND prospect.id=enrollment.prospect_id
-            WHERE enrollment.company_id=@companyId AND enrollment.status='active' AND campaign.mailbox_id=@mailboxId AND campaign.launched_at<=@receivedAt
+            WHERE enrollment.company_id=@companyId AND enrollment.status IN ('active','completed') AND campaign.mailbox_id=@mailboxId AND campaign.launched_at<=@receivedAt
               AND ((@messageIds IS NOT NULL AND EXISTS(
                     SELECT 1 FROM lead_management.campaign_messages message
                     JOIN OPENJSON(@messageIds) ids ON ids.[value]=message.provider_message_id
