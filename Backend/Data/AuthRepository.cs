@@ -4,6 +4,23 @@ namespace Backend.Data;
 
 public sealed class AuthRepository(SqlConnectionFactory factory)
 {
+    public async Task<AuthUser?> GetActiveByIdAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand("SELECT email,username,full_name,must_change_password FROM auth.users WHERE id=@id AND is_active=1", connection);
+        command.Parameters.AddWithValue("@id", id);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+        var user = new AuthUser(id,reader.GetString(0),reader.GetString(1),reader.GetString(2),[],[],reader.GetBoolean(3));
+        await reader.CloseAsync();
+        return user with
+        {
+            Roles = await ReadCodesAsync(connection,id,true,cancellationToken),
+            Modules = await ReadCodesAsync(connection,id,false,cancellationToken)
+        };
+    }
+
     public async Task<AuthUser?> VerifyCredentialsAsync(string identifier, string password, CancellationToken cancellationToken)
     {
         const string sql = """

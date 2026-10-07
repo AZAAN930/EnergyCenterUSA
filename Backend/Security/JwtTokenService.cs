@@ -8,11 +8,18 @@ namespace Backend.Security;
 
 public sealed class JwtTokenService(IConfiguration configuration)
 {
-    public string Create(AuthUser user)
+    public sealed record AccessToken(string Value, DateTimeOffset ExpiresAt);
+
+    public string Create(AuthUser user) => CreateAccessToken(user).Value;
+
+    public AccessToken CreateAccessToken(AuthUser user)
     {
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(
+            Math.Clamp(configuration.GetValue<int?>("Jwt:ExpiryMinutes") ?? 15, 5, 15));
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
             new(JwtRegisteredClaimNames.Email, user.Email),
             new("username", user.Username),
             new("name", user.FullName),
@@ -28,7 +35,8 @@ public sealed class JwtTokenService(IConfiguration configuration)
             configuration["Jwt:Issuer"],
             configuration["Jwt:Audience"],
             claims,
+            expires: expiresAt.UtcDateTime,
             signingCredentials: credentials);
-        return new JwtSecurityTokenHandler().WriteToken(token);
+        return new(new JwtSecurityTokenHandler().WriteToken(token), expiresAt);
     }
 }

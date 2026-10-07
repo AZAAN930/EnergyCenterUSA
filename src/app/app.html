@@ -461,7 +461,17 @@
       </div>
     </main>
 
-    @if (auth.user()?.mustChangePassword) {
+    @if (auth.idleLocked()) {
+      <div class="modal-backdrop password-change-backdrop">
+        <section class="user-editor-modal password-change-modal" role="dialog" aria-modal="true" aria-labelledby="idle-session-title">
+          <header class="user-editor-header"><div><span class="eyebrow">Session expired</span><h2 id="idle-session-title">Welcome back</h2><p>You were inactive for one hour. Enter your password to continue.</p></div></header>
+          <div class="user-editor-body"><label><span>Password</span><input type="password" autocomplete="current-password" [ngModel]="idlePassword()" (ngModelChange)="idlePassword.set($event)" (keydown.enter)="unlockIdleSession()" autofocus /></label>
+            @if (idleUnlockError()) { <p class="user-form-error" role="alert">{{ idleUnlockError() }}</p> }
+          </div>
+          <footer class="user-editor-footer password-change-footer"><button class="secondary-button" (click)="logout()">Sign out</button><button class="apply-button" (click)="unlockIdleSession()" [disabled]="idleUnlockLoading() || !idlePassword()">{{ idleUnlockLoading() ? 'Verifying...' : 'Continue' }}</button></footer>
+        </section>
+      </div>
+    } @else if (auth.user()?.mustChangePassword) {
       <div class="modal-backdrop password-change-backdrop">
         <section
           class="user-editor-modal password-change-modal"

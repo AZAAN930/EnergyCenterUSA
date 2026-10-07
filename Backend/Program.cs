@@ -29,6 +29,7 @@ var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ECUSA.Frontend";
 builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
 builder.Services.AddSingleton<DatabaseMigrationRunner>();
 builder.Services.AddScoped<AuthRepository>();
+builder.Services.AddScoped<AuthSessionRepository>();
 builder.Services.AddScoped<ProspectsRepository>();
 builder.Services.AddScoped<CampaignsRepository>();
 builder.Services.AddScoped<CampaignMessageRepository>();
@@ -118,7 +119,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
         ValidateLifetime = true,
-        RequireExpirationTime = false,
+        RequireExpirationTime = true,
         ClockSkew = TimeSpan.FromSeconds(30)
       };
       options.Events = new JwtBearerEvents
@@ -188,7 +189,7 @@ if (app.Environment.IsProduction() && !mailboxCredentialProtector.HasDedicatedKe
     throw new InvalidOperationException(
         "MailboxEncryption:ActiveKeyId and its 256-bit key must be configured in production.");
 
-if (app.Environment.IsProduction())
+if (app.Environment.IsProduction() || app.Environment.IsStaging())
     await app.Services.GetRequiredService<DatabaseMigrationRunner>()
         .ApplyCampaignMigrationsAsync(CancellationToken.None);
 

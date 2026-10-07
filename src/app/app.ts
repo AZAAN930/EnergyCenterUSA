@@ -266,6 +266,14 @@ export class App {
   protected readonly loginError = signal('');
   protected readonly selectedOwnerUserId = signal('');
   protected readonly loginLoading = signal(false);
+  protected readonly idlePassword = signal('');
+  protected readonly idleUnlockError = signal('');
+  protected readonly idleUnlockLoading = signal(false);
+  private idleTimer?: number;
+  private readonly idleTimeoutMs = 60 * 60 * 1000;
+  private readonly recordSessionActivity = () => {
+    if (this.auth.user() && !this.auth.idleLocked()) this.scheduleIdleLock();
+  };
   protected readonly currentPassword = signal('');
   protected readonly newPassword = signal('');
   protected readonly confirmNewPassword = signal('');
@@ -925,6 +933,8 @@ export class App {
       this.loginError.set(message || 'Your company access is no longer active.');
     };
     window.addEventListener('ecusa:tenant-access-revoked', handleAccessRevoked);
+    for (const event of ['pointerdown','keydown','scroll','touchstart'])
+      window.addEventListener(event,this.recordSessionActivity,{passive:true});
     effect(() => {
       const locked = this.activePage() === 'scraper';
       document.documentElement.classList.toggle('scraper-viewport-locked', locked);
@@ -939,6 +949,9 @@ export class App {
       document.documentElement.classList.remove('scraper-viewport-locked');
       document.body.classList.remove('scraper-viewport-locked');
       window.removeEventListener('ecusa:tenant-access-revoked', handleAccessRevoked);
+      for (const event of ['pointerdown','keydown','scroll','touchstart'])
+        window.removeEventListener(event,this.recordSessionActivity);
+      if(this.idleTimer) window.clearTimeout(this.idleTimer);
     });
     this.leadPulse.prospectCreated$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -999,6 +1012,7 @@ export class App {
         return;
       }
       if (!user.mustChangePassword) {
+        this.scheduleIdleLock();
         if (!this.tenantContext.current()) await this.initializeTenantContext();
         if (this.leadChatRecoveryQueued && !this.hasModule('Prospect Finder')) {
           this.newLeadSearch();
@@ -1026,6 +1040,7 @@ export class App {
     this.loginError.set('');
     try {
       const user = await this.auth.login(this.loginIdentifier().trim(), this.loginPassword());
+      this.scheduleIdleLock();
       this.applyAuthenticatedRole(user);
       if (!user.mustChangePassword) {
         if (!this.tenantContext.current()) await this.initializeTenantContext();
@@ -1050,6 +1065,7 @@ export class App {
     this.stopInboxPolling();
     this.stopCampaignSummaryPolling();
     this.auth.logout();
+    if(this.idleTimer) window.clearTimeout(this.idleTimer);
     this.tenantContext.clear();
     this.resetOverviewCache();
     this.overviewCampaigns.set([]);
@@ -1086,6 +1102,33 @@ export class App {
     this.inboxMessages.set([]);
     this.selectedInboxMailboxId.set('');
     this.selectedInboxMessage.set(null);
+  }
+
+  private scheduleIdleLock(): void {
+    if(this.idleTimer) window.clearTimeout(this.idleTimer);
+    this.idleTimer=window.setTimeout(() => this.lockSessionForIdle(),this.idleTimeoutMs);
+  }
+
+  private lockSessionForIdle(): void {
+    void this.leadPulse.stop();
+    this.stopInboxPolling();
+    this.stopCampaignSummaryPolling();
+    this.auth.lockForIdle();
+    this.idlePassword.set('');
+    this.idleUnlockError.set('');
+  }
+
+  protected async unlockIdleSession(): Promise<void> {
+    if(this.idleUnlockLoading()||!this.idlePassword()) return;
+    this.idleUnlockLoading.set(true);this.idleUnlockError.set('');
+    try {
+      await this.auth.reauthenticate(this.idlePassword());
+      this.idlePassword.set('');
+      this.scheduleIdleLock();
+      await Promise.all([this.loadAuthorizedWorkspaceData(),this.leadPulse.start(),this.loadRecentLeadChats()]);
+    } catch(error) {
+      this.idleUnlockError.set(error instanceof Error?error.message:'The password is incorrect.');
+    } finally { this.idleUnlockLoading.set(false); }
   }
 
   protected userInitials(): string {
