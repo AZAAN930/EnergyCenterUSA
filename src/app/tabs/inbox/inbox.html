@@ -12,17 +12,18 @@
           <p>Replies from your connected mailbox.</p>
         </div>
       </div>
-      <span class="inbox-total">{{ inboxMessages().length }}</span>
+      <span class="inbox-total">{{ displayInboxMessages().length }}</span>
     </header>
 
-    <nav class="inbox-filters" aria-label="Filter conversations">
-      @for (filter of [{id:'all',label:'All
-      replies'},{id:'interested',label:'Interested'},{id:'needs-reply',label:'Needs
-      reply'},{id:'not-interested',label:'Not interested'}]; track filter.id) {
-      <button type="button" [class.active]="inboxFilter() === filter.id" (click)="inboxFilter.set($any(filter.id))">
-        {{ filter.label }} <span>{{ filterCount($any(filter.id)) }}</span>
+    <nav class="inbox-segments" aria-label="Message view">
+      <button type="button" [class.active]="inboxView() === 'all'"
+        [attr.aria-pressed]="inboxView() === 'all'" (click)="inboxView.set('all')">
+        <span>All</span><strong>{{ displayInboxMessages().length }}</strong>
       </button>
-      }
+      <button type="button" [class.active]="inboxView() === 'unread'"
+        [attr.aria-pressed]="inboxView() === 'unread'" (click)="inboxView.set('unread')">
+        <span class="unread-label"><i aria-hidden="true"></i>Unread</span><strong>{{ unreadDisplayCount() }}</strong>
+      </button>
     </nav>
 
     <div class="inbox-search-row">
@@ -51,39 +52,39 @@
       <div class="inbox-loading" role="status"><span></span>Syncing replies…</div>
       } @else {
       @for (message of filteredInboxMessages(); track message.id) {
-      <button type="button" class="inbox-conversation" [class.active]="selectedInboxMessage()?.id === message.id"
-        [class.unread]="!message.isRead" (click)="openInboxMessage(message)">
+      <button type="button" class="inbox-conversation" [class.active]="activeInboxMessage()?.id === message.id"
+        [class.unread]="!message.isRead" (click)="openConversation(message)">
         <span class="inbox-avatar">{{ initials(message.from) }}</span>
         <span class="inbox-conversation-copy">
-          <span class="inbox-conversation-top"><strong>{{ senderName(message.from) }}</strong><time>{{
-              formatDateTime(message.receivedAt) }}</time></span>
+          <span class="inbox-conversation-top">
+            <span class="inbox-sender-line"><strong>{{ senderName(message.from) }}</strong>
+              @if (!message.isRead) { <i class="unread-dot" aria-hidden="true"></i><span class="sr-only">Unread message</span> }
+            </span>
+            <time>{{ formatDateTime(message.receivedAt) }}</time>
+          </span>
           <span class="inbox-conversation-subject">{{ message.subject || '(No subject)' }}</span>
           <span class="inbox-conversation-preview">{{ message.preview }}</span>
         </span>
-        <span class="inbox-status" [class.needs-reply]="messageStatus(message) === 'Needs reply'"
-          [class.not-interested]="messageStatus(message) === 'Not interested'">{{ messageStatus(message) }}</span>
       </button>
       } @empty {
-      <div class="inbox-empty"><strong>No replies found</strong>
-        <p>Try a different search or filter.</p>
+      <div class="inbox-empty"><strong>{{ inboxView() === 'unread' ? 'No unread messages' : 'No replies found' }}</strong>
+        <p>{{ inboxView() === 'unread' ? 'You’re all caught up.' : 'Try a different search.' }}</p>
       </div>
       }
       }
     </div>
   </aside>
 
-  <main class="inbox-thread" aria-live="polite">
+  <section class="inbox-thread" aria-live="polite" aria-label="Conversation">
     @if (inboxMessageLoading()) {
     <div class="inbox-loading inbox-loading-center" role="status"><span></span>Opening conversation…</div>
-    } @else if (selectedInboxMessage(); as message) {
+    } @else if (activeInboxMessage(); as message) {
     <header class="thread-header">
       <button class="thread-back" type="button" (click)="closeMessage()" aria-label="Back to conversations"><svg
           viewBox="0 0 24 24">
           <path d="m15 18-6-6 6-6" />
         </svg></button>
       <h2>{{ message.subject || '(No subject)' }}</h2>
-      <button class="thread-more" type="button"
-        aria-label="More conversation options"><span></span><span></span><span></span></button>
     </header>
 
     <section class="thread-context" aria-label="Conversation context">
@@ -94,16 +95,13 @@
           <path
             d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z" />
           <path d="m5 7 5.35 4.28a2.65 2.65 0 0 0 3.3 0L19 7" />
-        </svg><span><small>Mailbox</small>{{ activeMailboxEmail() }}</span></div>
-      <div class="thread-paused"><span>Ⅱ</span>
-        <div><strong>Sequence paused</strong><small>after reply</small></div>
-      </div>
+        </svg><span><small>Mailbox</small>{{ displayMailboxEmail() }}</span></div>
     </section>
 
     <div class="thread-scroll">
       @if (quotedMessageText(message.body); as quoted) {
       <article class="message-block outgoing quoted-message">
-        <span class="inbox-avatar">{{ initials(activeMailboxEmail() || 'You') }}</span>
+        <span class="inbox-avatar">{{ initials(displayMailboxEmail()) }}</span>
         <div>
           <header><strong>You</strong><time>Earlier in this conversation</time></header>
           <div class="message-bubble plain">{{ quoted }}</div>
@@ -120,7 +118,7 @@
       </article>
       @for (reply of repliesFor(message.id); track $index) {
       <article class="message-block outgoing session-message">
-        <span class="inbox-avatar">{{ initials(activeMailboxEmail() || 'You') }}</span>
+        <span class="inbox-avatar">{{ initials(displayMailboxEmail()) }}</span>
         <div>
           <header><strong>You</strong><time>Just now</time></header>
           <div class="message-bubble plain">{{ reply }}</div>
@@ -129,40 +127,22 @@
       }
     </div>
 
-    <section class="inline-composer" aria-label="Reply composer">
-      <div class="composer-tabs" role="tablist">
-        @for (mode of ['reply','reply-all','forward']; track mode) {
-        <button type="button" role="tab" [attr.aria-selected]="replyMode() === mode"
-          [class.active]="replyMode() === mode" (click)="replyMode.set($any(mode))">{{ mode === 'reply-all' ? 'Reply
-          all' : (mode | titlecase) }}</button>
-        }
-      </div>
-      <textarea aria-label="Reply message" placeholder="Write your reply…" [ngModel]="replyDraft()"
+    <section class="inline-composer" [class.preview-composer]="message.id < 0" aria-label="Reply composer">
+      <textarea aria-label="Reply message"
+        [attr.aria-describedby]="message.id < 0 ? 'preview-reply-note' : null"
+        [placeholder]="message.id < 0 ? 'Replying is available on live mailbox messages.' : 'Write your reply…'"
+        [disabled]="message.id < 0 || composeSending()" [ngModel]="replyDraft()"
         (ngModelChange)="replyDraft.set($event)"></textarea>
       <footer>
-        <div class="composer-tools" aria-label="Message tools">
-          <button type="button" aria-label="Formatting">Aa</button>
-          <button type="button" aria-label="Attach file"
-            (click)="showSessionNotice('Attachments are preview-only in this inbox.')"><svg viewBox="0 0 24 24">
-              <path
-                d="m20.5 11.5-8.9 8.9a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
-            </svg></button>
-          <button type="button" aria-label="Insert link"
-            (click)="showSessionNotice('Link insertion is available as a session preview.')"><svg viewBox="0 0 24 24">
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-            </svg></button>
-        </div>
-        <div class="composer-send-row">
-          <button type="button" class="template-button"
-            (click)="showSessionNotice('Templates are not saved in this preview.')">Insert template
-            <span>⌄</span></button>
-          <button type="button" class="send-reply" [disabled]="!replyDraft().trim() || composeSending()"
-            (click)="sendInlineReply()"><svg viewBox="0 0 24 24">
-              <path d="m22 2-7 20-4-9-9-4 20-7Z" />
-              <path d="M22 2 11 13" />
-            </svg>{{ composeSending() ? 'Sending…' : 'Send reply' }}</button>
-        </div>
+        @if (message.id < 0) {
+        <p id="preview-reply-note">Preview message · sending is disabled</p>
+        }
+        <button type="button" class="send-reply"
+          [disabled]="message.id < 0 || !replyDraft().trim() || composeSending()"
+          (click)="sendInlineReply()"><svg viewBox="0 0 24 24">
+            <path d="m22 2-7 20-4-9-9-4 20-7Z" />
+            <path d="M22 2 11 13" />
+          </svg>{{ composeSending() ? 'Sending…' : 'Send reply' }}</button>
       </footer>
     </section>
     } @else {
@@ -172,62 +152,72 @@
       <p>Choose a conversation to read and respond.</p>
     </div>
     }
-  </main>
+  </section>
 
   <aside class="inbox-inspector" aria-label="Lead details">
-    @if (selectedInboxMessage(); as message) {
-    <section class="inspector-section lead-snapshot">
-      <header>
-        <h2>Lead snapshot</h2><button type="button" aria-label="More lead options">•••</button>
-      </header>
+    @if (activeInboxMessage(); as message) {
+    <section class="inspector-section lead-profile">
+      @if (leadSnapshotLoading()) {
+      <h2>Lead snapshot</h2>
       <div class="snapshot-person"><span class="inbox-avatar large">{{ initials(message.from) }}</span>
-        <div><strong>{{ senderName(message.from) }}</strong><span>Mailbox contact</span></div>
+        <div><strong>{{ senderName(message.from) }}</strong><span>{{ senderEmail(message.from) }}</span></div>
+      </div>
+      <div class="snapshot-state" role="status"><span class="snapshot-spinner"></span>
+        <div><strong>Loading lead record</strong><span>Matching this sender with your leads…</span></div>
+      </div>
+      } @else if (leadSnapshot(); as lead) {
+      <header class="lead-snapshot-header">
+        <h2>Lead snapshot</h2>
+        <span class="lead-status-badge">{{ lead.status }}</span>
+      </header>
+      <div class="snapshot-person"><span class="inbox-avatar large">{{ initials(lead.name) }}</span>
+        <div class="snapshot-identity"><strong>{{ lead.name }}</strong><span>{{ lead.type }}</span><small>{{ lead.displayId }}</small></div>
       </div>
       <dl class="snapshot-details">
         <div>
-          <dt><svg viewBox="0 0 24 24">
-              <path
-                d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z" />
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z" />
               <path d="m5 7 5.35 4.28a2.65 2.65 0 0 0 3.3 0L19 7" />
-            </svg></dt>
-          <dd>{{ senderEmail(message.from) }}</dd>
+            </svg><span>Email</span></dt>
+          <dd>@if (lead.email; as email) { <a [href]="'mailto:' + email" [title]="email">{{ email }}</a> } @else { <span>Not provided</span> }</dd>
         </div>
         <div>
-          <dt><svg viewBox="0 0 24 24">
-              <path d="M12 21s7-4.35 7-11a7 7 0 1 0-14 0c0 6.65 7 11 7 11Z" />
-              <circle cx="12" cy="10" r="2" />
-            </svg></dt>
-          <dd>Location unavailable</dd>
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h3l1.5 4-2 1.5a15 15 0 0 0 6 6l1.5-2 4 1.5v3a4 4 0 0 1-4 4C9.27 21 3 14.73 3 7a4 4 0 0 1 4-4Z" /></svg><span>Phone</span></dt>
+          <dd>@if (lead.phone; as phone) { <a [href]="'tel:' + phone">{{ phone }}</a> } @else { <span>Not provided</span> }</dd>
         </div>
         <div>
-          <dt><svg viewBox="0 0 24 24">
-              <path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1m4 0h1M9 13h1m4 0h1M9 17h1m4 0h1" />
-            </svg></dt>
-          <dd>Company unavailable</dd>
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></svg><span>Website</span></dt>
+          <dd>@if (lead.website; as website) { <a [href]="website" target="_blank" rel="noopener noreferrer" [title]="website">{{ websiteLabel(website) }}</a> } @else { <span>Not provided</span> }</dd>
+        </div>
+        <div>
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-4.35 7-11a7 7 0 1 0-14 0c0 6.65 7 11 7 11Z" /><circle cx="12" cy="10" r="2" /></svg><span>Address</span></dt>
+          <dd><span>{{ lead.address || 'Not provided' }}</span></dd>
+        </div>
+        <div>
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM8 6V4m8 2V4M4 10h16" /></svg><span>ZIP code</span></dt>
+          <dd><span>{{ lead.zipcode || 'Not provided' }}</span></dd>
         </div>
       </dl>
-      <div class="status-control">
-        <label for="lead-status">Lead status</label>
-        <select id="lead-status" [ngModel]="messageStatus(message)"
-          (ngModelChange)="setMessageStatus(message.id, $event)">
-          <option>Interested</option>
-          <option>Needs reply</option>
-          <option>Not interested</option>
-        </select>
+      <div class="snapshot-history" aria-label="Lead record history">
+        <div><span>Created</span><time [attr.datetime]="lead.createdAt">{{ formatDateTime(lead.createdAt) }}</time></div>
+        <div><span>Updated</span><time [attr.datetime]="lead.updatedAt">{{ formatDateTime(lead.updatedAt) }}</time></div>
       </div>
-      <button type="button" class="book-call" [class.selected]="bookedMessages()[message.id]"
-        (click)="toggleSessionFlag('booked', message.id)"><svg viewBox="0 0 24 24">
-          <rect x="3" y="5" width="18" height="16" rx="2" />
-          <path d="M16 3v4M8 3v4M3 10h18" />
-        </svg>{{ bookedMessages()[message.id] ? 'Call noted' : 'Book a call' }}</button>
-      <div class="snapshot-actions">
-        <button type="button" [class.selected]="qualifiedMessages()[message.id]"
-          (click)="toggleSessionFlag('qualified', message.id)">✓ {{ qualifiedMessages()[message.id] ? 'Qualified' :
-          'Mark qualified' }}</button>
-        <button type="button" [class.selected]="leadAddedMessages()[message.id]"
-          (click)="toggleSessionFlag('lead', message.id)">＋ {{ leadAddedMessages()[message.id] ? 'Added to leads' : 'Add
-          to leads' }}</button>
+      } @else {
+      <h2>Lead snapshot</h2>
+      <div class="snapshot-person"><span class="inbox-avatar large">{{ initials(message.from) }}</span>
+        <div><strong>{{ senderName(message.from) }}</strong><span>Mailbox contact</span></div>
       </div>
+      <dl class="snapshot-details snapshot-fallback">
+        <div>
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z" />
+              <path d="m5 7 5.35 4.28a2.65 2.65 0 0 0 3.3 0L19 7" />
+            </svg><span>Email</span></dt>
+          <dd><a [href]="'mailto:' + senderEmail(message.from)" [title]="senderEmail(message.from)">{{ senderEmail(message.from) }}</a></dd>
+        </div>
+      </dl>
+      <p class="snapshot-message" [class.error]="leadSnapshotError()">{{ leadSnapshotError() || 'No lead record matches this sender.' }}</p>
+      }
     </section>
 
     <section class="inspector-section">
@@ -241,20 +231,6 @@
       </div>
     </section>
 
-    <section class="inspector-section recent-activity">
-      <header>
-        <h2>Recent activity</h2><button type="button"
-          (click)="showSessionNotice('All available activity is shown.')">View all</button>
-      </header>
-      <ol>
-        <li><span></span>
-          <div><strong>Reply received</strong><time>{{ formatDateTime(message.receivedAt) }}</time></div>
-        </li>
-        <li><span></span>
-          <div><strong>Conversation opened</strong><time>This session</time></div>
-        </li>
-      </ol>
-    </section>
     } @else {
     <div class="inbox-empty inspector-empty"><strong>Lead details</strong>
       <p>Contact context appears when you open a reply.</p>
