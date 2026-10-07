@@ -16,13 +16,24 @@ import { TabComponentBase } from '../tab-component-base';
 export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDestroy {
   @ViewChild('composeDialog') private composeDialog?: ElementRef<HTMLElement>;
   protected readonly inboxSearch = signal('');
+  protected readonly inboxFilter = signal<'all' | 'interested' | 'needs-reply' | 'not-interested'>('all');
+  protected readonly replyMode = signal<'reply' | 'reply-all' | 'forward'>('reply');
+  protected readonly replyDraft = signal('');
+  protected readonly sessionNotice = signal('');
+  protected readonly sessionStatuses = signal<Record<number, 'Interested' | 'Needs reply' | 'Not interested'>>({});
+  protected readonly qualifiedMessages = signal<Record<number, boolean>>({});
+  protected readonly leadAddedMessages = signal<Record<number, boolean>>({});
+  protected readonly bookedMessages = signal<Record<number, boolean>>({});
   private restoreFocus?: HTMLElement;
   protected readonly filteredInboxMessages = computed(() => {
     const query = this.inboxSearch().trim().toLowerCase();
     const messages = this.inboxMessages() as MailboxMessageSummary[];
-    return query
-      ? messages.filter((message) => `${message.from} ${message.subject} ${message.preview}`.toLowerCase().includes(query))
-      : messages;
+    return messages.filter((message) => {
+      const matchesSearch = !query || `${message.from} ${message.subject} ${message.preview}`.toLowerCase().includes(query);
+      const status = this.messageStatus(message);
+      const filter = this.inboxFilter();
+      return matchesSearch && (filter === 'all' || status.toLowerCase().replaceAll(' ', '-') === filter);
+    });
   });
   protected readonly activeMailboxEmail = computed(() =>
     this.mailboxes().find((mailbox: { id: string; emailAddress: string }) => mailbox.id === this.selectedInboxMailboxId())?.emailAddress ?? '',
@@ -30,6 +41,61 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
 
   protected closeMessage(): void {
     this.source.selectedInboxMessage.set(null);
+  }
+
+  protected initials(value: string): string {
+    const name = value.replace(/<[^>]+>/g, '').replace(/["']/g, '').trim();
+    const parts = name.split(/\s+/).filter(Boolean);
+    return (parts.length > 1 ? `${parts[0][0]}${parts[1][0]}` : name.slice(0, 2)).toUpperCase();
+  }
+
+  protected senderName(value: string): string {
+    return value.replace(/<[^>]+>/g, '').replace(/["']/g, '').trim() || value;
+  }
+
+  protected senderEmail(value: string): string {
+    return value.match(/<([^>]+)>/)?.[1] ?? value.match(/[\w.+-]+@[\w.-]+/)?.[0] ?? value;
+  }
+
+  protected messageStatus(message: MailboxMessageSummary | { id: number; isRead: boolean }): 'Interested' | 'Needs reply' | 'Not interested' {
+    return this.sessionStatuses()[message.id] ?? (message.isRead ? 'Interested' : 'Needs reply');
+  }
+
+  protected filterCount(filter: 'all' | 'interested' | 'needs-reply' | 'not-interested'): number {
+    const messages = this.inboxMessages() as MailboxMessageSummary[];
+    return filter === 'all' ? messages.length : messages.filter((message) => this.messageStatus(message).toLowerCase().replaceAll(' ', '-') === filter).length;
+  }
+
+  protected setMessageStatus(id: number, status: 'Interested' | 'Needs reply' | 'Not interested'): void {
+    this.sessionStatuses.update((items) => ({ ...items, [id]: status }));
+    this.showSessionNotice(`Status changed to ${status} for this session.`);
+  }
+
+  protected toggleSessionFlag(kind: 'qualified' | 'lead' | 'booked', id: number): void {
+    const store = kind === 'qualified' ? this.qualifiedMessages : kind === 'lead' ? this.leadAddedMessages : this.bookedMessages;
+    store.update((items) => ({ ...items, [id]: !items[id] }));
+    const labels = { qualified: 'Qualification', lead: 'Lead selection', booked: 'Call booking' };
+    this.showSessionNotice(`${labels[kind]} updated for this session.`);
+  }
+
+  protected showSessionNotice(message: string): void {
+    this.sessionNotice.set(message);
+    window.setTimeout(() => this.sessionNotice() === message && this.sessionNotice.set(''), 3200);
+  }
+
+  protected async sendInlineReply(): Promise<void> {
+    const message = this.selectedInboxMessage();
+    const body = this.replyDraft().trim();
+    if (!message || !body || this.composeSending()) return;
+    this.source.composeTo.set(this.senderEmail(message.from));
+    this.source.composeSubject.set(message.subject.toLowerCase().startsWith('re:') ? message.subject : `Re: ${message.subject}`);
+    this.source.composeBody.set(body);
+    this.source.composeReplyToId.set(message.id);
+    await this.source.sendInboxMessage();
+    if (!this.inboxError()) {
+      this.replyDraft.set('');
+      this.showSessionNotice('Reply sent through your connected mailbox.');
+    }
   }
 
   protected dismissComposeBackdrop(event: MouseEvent): void {
