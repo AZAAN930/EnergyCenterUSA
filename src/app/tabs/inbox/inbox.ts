@@ -24,6 +24,7 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
   protected readonly qualifiedMessages = signal<Record<number, boolean>>({});
   protected readonly leadAddedMessages = signal<Record<number, boolean>>({});
   protected readonly bookedMessages = signal<Record<number, boolean>>({});
+  protected readonly sessionReplies = signal<Record<number, string[]>>({});
   private restoreFocus?: HTMLElement;
   protected readonly filteredInboxMessages = computed(() => {
     const query = this.inboxSearch().trim().toLowerCase();
@@ -55,6 +56,29 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
 
   protected senderEmail(value: string): string {
     return value.match(/<([^>]+)>/)?.[1] ?? value.match(/[\w.+-]+@[\w.-]+/)?.[0] ?? value;
+  }
+
+  protected currentMessageText(body: string): string {
+    return this.splitMessageBody(body).current;
+  }
+
+  protected quotedMessageText(body: string): string {
+    return this.splitMessageBody(body).quoted;
+  }
+
+  protected repliesFor(messageId: number): string[] {
+    return this.sessionReplies()[messageId] || [];
+  }
+
+  private splitMessageBody(body: string): { current: string; quoted: string } {
+    const normalized = body.replace(/\r\n/g, '\n').trim();
+    const separator = normalized.search(/\nOn [\s\S]{0,220}?wrote:\s*\n/i);
+    if (separator < 0) return { current: normalized, quoted: '' };
+    const quotedStart = normalized.indexOf('\n', separator + 1);
+    return {
+      current: normalized.slice(0, separator).trim(),
+      quoted: normalized.slice(quotedStart + 1).replace(/^>\s?/gm, '').trim(),
+    };
   }
 
   protected messageStatus(message: MailboxMessageSummary | { id: number; isRead: boolean }): 'Interested' | 'Needs reply' | 'Not interested' {
@@ -93,6 +117,7 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     this.source.composeReplyToId.set(message.id);
     await this.source.sendInboxMessage();
     if (!this.inboxError()) {
+      this.sessionReplies.update((items) => ({ ...items, [message.id]: [...(items[message.id] ?? []), body] }));
       this.replyDraft.set('');
       this.showSessionNotice('Reply sent through your connected mailbox.');
     }
