@@ -5,6 +5,7 @@
                 aria-label="Settings sections"
                 aria-orientation="vertical"
               >
+                @if (canAccessSettingsTab('account')) {
                 <button
                   id="settings-account-tab"
                   role="tab"
@@ -17,6 +18,7 @@
                 >
                   Account
                 </button>
+                }
                 @if (currentUserRole() === 'Super Admin') {
                   <button
                     id="settings-companies-tab"
@@ -31,7 +33,7 @@
                     Companies
                   </button>
                 }
-                @if (canManageUsers()) {
+                @if (canAccessSettingsTab('users')) {
                   <button
                     id="settings-users-tab"
                     role="tab"
@@ -45,7 +47,7 @@
                     User Management
                   </button>
                 }
-                @if (currentUserRole() === 'Super Admin') {
+                @if (canAccessSettingsTab('mailboxes')) {
                   <button
                     id="settings-mailboxes-tab"
                     role="tab"
@@ -58,6 +60,8 @@
                   >
                     Mailboxes
                   </button>
+                }
+                @if (canAccessSettingsTab('background-services')) {
                   <button
                     id="settings-background-services-tab"
                     role="tab"

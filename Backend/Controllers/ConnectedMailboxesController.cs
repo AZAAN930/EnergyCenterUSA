@@ -18,13 +18,13 @@ public sealed class ConnectedMailboxesController(
     MailboxConnectionTester connectionTester) : ControllerBase
 {
     [HttpGet]
-    [Authorize(Policy = "module:scraper")]
+    [Authorize(Policy = "mailboxes:read")]
     public async Task<ActionResult<IReadOnlyList<ConnectedMailboxResponse>>> GetAll(
         CancellationToken cancellationToken) =>
         Ok(await repository.GetAllAsync(cancellationToken));
 
     [HttpPost]
-    [Authorize(Roles = "super_admin")]
+    [Authorize(Policy = "settings:mailboxes")]
     public async Task<ActionResult<ConnectedMailboxResponse>> Connect(
         ConnectConnectedMailboxRequest request,
         CancellationToken cancellationToken)
@@ -71,7 +71,7 @@ public sealed class ConnectedMailboxesController(
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = "super_admin")]
+    [Authorize(Policy = "settings:mailboxes")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
         await repository.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();
 

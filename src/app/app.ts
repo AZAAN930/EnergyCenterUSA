@@ -103,7 +103,11 @@ type UserModule =
   | 'Offer Approvals'
   | 'Prospect Finder'
   | 'Activity Logs'
-  | 'Settings';
+  | 'Settings'
+  | 'Settings: Account'
+  | 'Settings: User Management'
+  | 'Settings: Connected Mailboxes'
+  | 'Settings: Background Services';
 type OverviewRangePreset = '7' | '30' | '90' | 'custom';
 type OverviewRange =
   | { preset: Exclude<OverviewRangePreset, 'custom'> }
@@ -551,7 +555,7 @@ export class App {
   protected readonly canManageUsers = computed(
     () =>
       this.tenantContext.current()?.isSuperAdmin ||
-      this.tenantContext.current()?.permissions.includes('members.manage') ||
+      this.hasModule('Settings: User Management') ||
       false,
   );
   protected readonly canViewDndEmails = computed(
@@ -719,6 +723,12 @@ export class App {
     'Prospect Finder',
     'Activity Logs',
     'Settings',
+  ];
+  protected readonly availableSettingsModules: UserModule[] = [
+    'Settings: Account',
+    'Settings: User Management',
+    'Settings: Connected Mailboxes',
+    'Settings: Background Services',
   ];
   private readonly prospectEmailOverrides = signal<Record<number, EmailDraft>>({});
 
@@ -1232,6 +1242,10 @@ export class App {
       'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
+      'Settings: Account': 'settings_account',
+      'Settings: User Management': 'settings_users',
+      'Settings: Connected Mailboxes': 'settings_mailboxes',
+      'Settings: Background Services': 'settings_background_services',
     };
     return this.auth.user()?.modules?.includes(moduleCodes[module]) ?? false;
   }
@@ -1320,7 +1334,7 @@ export class App {
       void this.loadInboxWorkspace();
     }
     if (page === 'dnd-emails') void this.loadDndEmails();
-    if (page === 'settings') this.settingsTab.set('account');
+    if (page === 'settings') this.settingsTab.set(this.firstAccessibleSettingsTab());
     if (this.activePage() === 'offers') window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -1622,13 +1636,27 @@ export class App {
     return request;
   }
 
+  protected canAccessSettingsTab(tab: SettingsTab): boolean {
+    if (this.currentUserRole() === 'Super Admin') return true;
+    if (tab === 'companies') return false;
+    const modules: Record<Exclude<SettingsTab, 'companies'>, UserModule> = {
+      account: 'Settings: Account',
+      users: 'Settings: User Management',
+      mailboxes: 'Settings: Connected Mailboxes',
+      'background-services': 'Settings: Background Services',
+    };
+    return this.hasModule('Settings') && this.hasModule(modules[tab]);
+  }
+
+  private firstAccessibleSettingsTab(): SettingsTab {
+    const tabs: SettingsTab[] = [
+      'account', 'companies', 'users', 'mailboxes', 'background-services',
+    ];
+    return tabs.find((tab) => this.canAccessSettingsTab(tab)) ?? 'account';
+  }
+
   protected setSettingsTab(tab: SettingsTab): void {
-    if (
-      (tab === 'companies' || tab === 'mailboxes' || tab === 'background-services') &&
-      this.currentUserRole() !== 'Super Admin'
-    )
-      return;
-    if (tab === 'users' && !this.canManageUsers()) return;
+    if (!this.canAccessSettingsTab(tab)) return;
 
     this.settingsTab.set(tab);
     if (tab === 'users') void this.loadWorkspaceUsers();
@@ -1638,11 +1666,12 @@ export class App {
   }
 
   protected moveSettingsTab(event: KeyboardEvent, currentTab: SettingsTab): void {
-    const tabs: SettingsTab[] = ['account'];
+    const tabs: SettingsTab[] = [];
+    if (this.canAccessSettingsTab('account')) tabs.push('account');
     if (this.currentUserRole() === 'Super Admin') tabs.push('companies');
-    if (this.canManageUsers()) tabs.push('users');
-    if (this.currentUserRole() === 'Super Admin') tabs.push('mailboxes');
-    if (this.currentUserRole() === 'Super Admin') tabs.push('background-services');
+    if (this.canAccessSettingsTab('users')) tabs.push('users');
+    if (this.canAccessSettingsTab('mailboxes')) tabs.push('mailboxes');
+    if (this.canAccessSettingsTab('background-services')) tabs.push('background-services');
 
     const currentIndex = tabs.indexOf(currentTab);
     let nextIndex = currentIndex;
@@ -2690,7 +2719,7 @@ export class App {
   }
 
   protected async saveBackgroundServices(): Promise<void> {
-    if (this.currentUserRole() !== 'Super Admin' || this.backgroundServicesSaving()) return;
+    if (!this.canAccessSettingsTab('background-services') || this.backgroundServicesSaving()) return;
 
     const scraperWebhookUrl = this.scraperWebhookDraft().trim();
     const sendEmailWebhookUrl = this.sendEmailWebhookDraft().trim();
@@ -2735,7 +2764,7 @@ export class App {
   }
 
   protected async testScraperGoogleKey(inputValue?: string): Promise<void> {
-    if (this.currentUserRole() !== 'Super Admin' || this.scraperGoogleKeyTesting()) return;
+    if (!this.canAccessSettingsTab('background-services') || this.scraperGoogleKeyTesting()) return;
     const apiKey = (inputValue ?? this.scraperGoogleKey()).trim();
     if (!apiKey) {
       this.scraperGoogleKeyTestResult.set({
@@ -2762,7 +2791,7 @@ export class App {
   }
 
   private async loadBackgroundServices(): Promise<void> {
-    if (this.currentUserRole() !== 'Super Admin' || this.backgroundServicesLoading()) return;
+    if (!this.canAccessSettingsTab('background-services') || this.backgroundServicesLoading()) return;
 
     this.backgroundServicesLoading.set(true);
     this.backgroundServicesError.set('');
@@ -2779,7 +2808,7 @@ export class App {
   }
 
   private async loadMailboxes(): Promise<void> {
-    if (this.currentUserRole() !== 'Super Admin' || this.mailboxesLoading()) return;
+    if (!this.canAccessSettingsTab('mailboxes') || this.mailboxesLoading()) return;
     this.mailboxesLoading.set(true);
     this.mailboxError.set('');
     try { this.mailboxes.set(await this.mailboxesApi.list()); }
@@ -3082,14 +3111,25 @@ export class App {
 
   protected changeUserEditorRole(role: UserRole): void {
     this.userEditorRole.set(role);
-    if (role === 'Super Admin') this.userEditorModules.set([...this.availableUserModules]);
+    if (role === 'Super Admin')
+      this.userEditorModules.set([...this.availableUserModules, ...this.availableSettingsModules]);
   }
 
   protected toggleUserModule(module: UserModule): void {
     if (this.userEditorRole() === 'Super Admin') return;
-    this.userEditorModules.update((modules) =>
-      modules.includes(module) ? modules.filter((item) => item !== module) : [...modules, module],
-    );
+    this.userEditorModules.update((modules) => this.toggleModuleSelection(modules, module));
+  }
+
+  private toggleModuleSelection(modules: UserModule[], module: UserModule): UserModule[] {
+    if (modules.includes(module)) {
+      if (module === 'Settings')
+        return modules.filter((item) => item !== module && !this.availableSettingsModules.includes(item));
+      return modules.filter((item) => item !== module);
+    }
+    if (module === 'Settings') return [...modules, module, ...this.availableSettingsModules];
+    if (this.availableSettingsModules.includes(module) && !modules.includes('Settings'))
+      return [...modules, 'Settings', module];
+    return [...modules, module];
   }
 
   protected async saveUserSettings(): Promise<void> {
@@ -3170,9 +3210,7 @@ export class App {
 
   protected toggleAddUserModule(module: UserModule): void {
     if (this.addUserRole() === 'Super Admin') return;
-    this.addUserModules.update((modules) =>
-      modules.includes(module) ? modules.filter((item) => item !== module) : [...modules, module],
-    );
+    this.addUserModules.update((modules) => this.toggleModuleSelection(modules, module));
   }
 
   protected async createWorkspaceUser(): Promise<void> {
@@ -3376,13 +3414,17 @@ export class App {
       'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
+      'Settings: Account': 'settings_account',
+      'Settings: User Management': 'settings_users',
+      'Settings: Connected Mailboxes': 'settings_mailboxes',
+      'Settings: Background Services': 'settings_background_services',
     };
     return codes[module];
   }
 
   private defaultModulesForRole(role: UserRole): UserModule[] {
     if (role === 'Super Admin' || role === 'Administrator') {
-      return [...this.availableUserModules];
+      return [...this.availableUserModules, ...this.availableSettingsModules];
     }
     if (role === 'Manager') return ['Prospects', 'Prospect Finder', 'Activity Logs'];
     return ['Prospects'];
@@ -3542,6 +3584,10 @@ export class App {
       scraper: 'Prospect Finder',
       activity_logs: 'Activity Logs',
       settings: 'Settings',
+      settings_account: 'Settings: Account',
+      settings_users: 'Settings: User Management',
+      settings_mailboxes: 'Settings: Connected Mailboxes',
+      settings_background_services: 'Settings: Background Services',
     };
     return {
       id: user.id,

@@ -643,6 +643,21 @@
                   />
                   <span>{{ module }}</span>
                 </label>
+                @if (module === 'Settings' && addUserModules().includes('Settings')) {
+                  <div class="settings-submodule-permissions">
+                    @for (submodule of availableSettingsModules; track submodule) {
+                      <label>
+                        <input
+                          type="checkbox"
+                          [checked]="addUserModules().includes(submodule)"
+                          [disabled]="addUserRole() === 'Super Admin'"
+                          (change)="toggleAddUserModule(submodule)"
+                        />
+                        <span>{{ submodule.replace('Settings: ', '') }}</span>
+                      </label>
+                    }
+                  </div>
+                }
               }
             </fieldset>
             @if (addUserError()) {
@@ -778,6 +793,21 @@
                     (change)="toggleUserModule(module)"
                   /><span>{{ module }}</span></label
                 >
+                @if (module === 'Settings' && userEditorModules().includes('Settings')) {
+                  <div class="settings-submodule-permissions">
+                    @for (submodule of availableSettingsModules; track submodule) {
+                      <label>
+                        <input
+                          type="checkbox"
+                          [checked]="userEditorModules().includes(submodule)"
+                          [disabled]="userEditorRole() === 'Super Admin'"
+                          (change)="toggleUserModule(submodule)"
+                        />
+                        <span>{{ submodule.replace('Settings: ', '') }}</span>
+                      </label>
+                    }
+                  </div>
+                }
               }
             </fieldset>
             @if (userEditorError()) {

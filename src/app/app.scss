@@ -3362,6 +3362,13 @@ main.scraper-main {
   accent-color: var(--green);
 }
 
+.settings-submodule-permissions {
+  grid-column: 1 / -1;
+  margin: -2px 0 6px 22px;
+  padding-left: 12px;
+  border-left: 2px solid #d7e2db;
+}
+
 .user-editor-footer {
   display: flex;
   justify-content: flex-end;

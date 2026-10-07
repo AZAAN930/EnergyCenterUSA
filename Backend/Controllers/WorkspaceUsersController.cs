@@ -13,14 +13,15 @@ using Microsoft.Data.SqlClient;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize(Policy = "members.manage")]
+[Authorize(Policy = "settings:users")]
 [Route("api/users")]
 public sealed partial class WorkspaceUsersController(
     WorkspaceUsersRepository repository,
     ITenantContextAccessor tenantAccessor) : ControllerBase
 {
   private static readonly string[] AllModules =
-      ["live_feed", "prospects", "offers", "offer_approvals", "scraper", "activity_logs", "settings"];
+      ["live_feed", "prospects", "offers", "offer_approvals", "scraper", "activity_logs", "settings",
+       "settings_account", "settings_users", "settings_mailboxes", "settings_background_services"];
   private static readonly HashSet<string> AllowedRoles =
       ["company_admin", "manager", "agent", "viewer"];
   private static readonly HashSet<string> AllowedModules = new(AllModules);

@@ -170,6 +170,23 @@ builder.Services.AddAuthorization(options =>
             StringComparison.OrdinalIgnoreCase)
         && (context.User.IsInRole("super_admin") || context.User.HasClaim("tenant_permission", permission))));
   }
+  static bool HasActiveModule(
+      Microsoft.AspNetCore.Authorization.AuthorizationHandlerContext context,
+      string module) =>
+      !string.Equals(
+          context.User.FindFirst("must_change_password")?.Value,
+          "true",
+          StringComparison.OrdinalIgnoreCase)
+      && (context.User.IsInRole("super_admin") || context.User.HasClaim("module", module));
+
+  options.AddPolicy("settings:users", policy => policy.RequireAssertion(context =>
+      HasActiveModule(context, "settings_users")));
+  options.AddPolicy("settings:mailboxes", policy => policy.RequireAssertion(context =>
+      HasActiveModule(context, "settings_mailboxes")));
+  options.AddPolicy("settings:background-services", policy => policy.RequireAssertion(context =>
+      HasActiveModule(context, "settings_background_services")));
+  options.AddPolicy("mailboxes:read", policy => policy.RequireAssertion(context =>
+      HasActiveModule(context, "settings_mailboxes") || HasActiveModule(context, "scraper")));
   foreach (var permission in new[]
   {
         "members.manage","prospects.create","prospects.update","suppression.read",
