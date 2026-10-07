@@ -10,7 +10,9 @@ public sealed record TenantContext(
     Guid UserId,
     bool IsSuperAdmin,
     string? CompanyRole,
-    IReadOnlySet<string> Permissions)
+    IReadOnlySet<string> Permissions,
+    string? LogoDataUrl = null,
+    string Theme = "light")
 {
     public bool HasPermission(string permission) =>
         IsSuperAdmin || Permissions.Contains(permission);
@@ -118,6 +120,8 @@ internal sealed class TenantContextResolver(ITenantAccessReader access) : ITenan
             userId,
             identity.IsSuperAdmin,
             company.MembershipRole,
-            permissions.ToHashSet(StringComparer.Ordinal)));
+            permissions.ToHashSet(StringComparer.Ordinal),
+            company.LogoDataUrl,
+            company.Theme));
     }
 }

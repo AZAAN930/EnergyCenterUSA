@@ -23,7 +23,7 @@ public sealed partial class WorkspaceUsersController(
       ["live_feed", "prospects", "offers", "offer_approvals", "scraper", "activity_logs", "settings",
        "settings_account", "settings_users", "settings_mailboxes", "settings_background_services"];
   private static readonly HashSet<string> AllowedRoles =
-      ["company_admin", "manager", "agent", "viewer"];
+      ["company_admin", "manager"];
   private static readonly HashSet<string> AllowedModules = new(AllModules);
 
   [HttpGet]
@@ -180,6 +180,9 @@ public sealed partial class WorkspaceUsersController(
       return "Select a valid user role.";
     if (modules is null || modules.Any(module => !AllowedModules.Contains(module)))
       return "One or more module permissions are invalid.";
+    if (normalizedRole == "manager" && modules.Any(module =>
+        module is "activity_logs" or "settings_mailboxes" or "settings_background_services"))
+      return "Activity Logs, Connected Mailboxes, and Background Services are Admin-only.";
     if (normalizedRole != "super_admin" && modules.Length == 0)
       return "Select at least one module permission.";
     if (dailyProspectLimit is <= 0 or > 100000)

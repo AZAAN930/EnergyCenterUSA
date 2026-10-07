@@ -9,7 +9,9 @@ internal sealed record TenantCompanyAccess(
     string Slug,
     bool IsActive,
     string? MembershipRole,
-    string? MembershipStatus);
+    string? MembershipStatus,
+    string? LogoDataUrl = null,
+    string Theme = "light");
 
 internal interface ITenantAccessReader
 {
@@ -58,7 +60,7 @@ internal sealed class TenantAccessRepository(SqlConnectionFactory factory) : ITe
         CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT TOP (2) c.id,c.name,c.slug,c.status,cm.role,cm.status
+            SELECT TOP (2) c.id,c.name,c.slug,c.logo_data_url,c.dashboard_theme,c.status,cm.role,cm.status
             FROM auth.companies c
             LEFT JOIN auth.company_memberships cm
               ON cm.company_id=c.id AND cm.user_id=@user_id
@@ -86,9 +88,11 @@ internal sealed class TenantAccessRepository(SqlConnectionFactory factory) : ITe
                 reader.GetGuid(0),
                 reader.GetString(1),
                 reader.GetString(2),
-                string.Equals(reader.GetString(3), "active", StringComparison.Ordinal),
-                reader.IsDBNull(4) ? null : reader.GetString(4),
-                reader.IsDBNull(5) ? null : reader.GetString(5)));
+                string.Equals(reader.GetString(5), "active", StringComparison.Ordinal),
+                reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.IsDBNull(7) ? null : reader.GetString(7),
+                reader.IsDBNull(3) ? null : reader.GetString(3),
+                reader.GetString(4)));
         }
         return result;
     }

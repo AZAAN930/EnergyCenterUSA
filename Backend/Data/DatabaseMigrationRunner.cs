@@ -13,6 +13,7 @@ public sealed class DatabaseMigrationRunner(
         "025_campaign_tracking.sql",
         "026_auth_refresh_sessions.sql",
         "027_settings_submodules.sql",
+        "028_agency_branding.sql",
     ];
 
     public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)

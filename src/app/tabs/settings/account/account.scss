@@ -1,1 +1,5 @@
-/* Nested tab styles inherit shared workspace tokens. */
+.agency-setup-form { display:grid; gap:18px; max-width:640px; margin-top:24px; }
+.agency-setup-form label { display:grid; gap:7px; font-weight:700; }
+.agency-setup-form input { min-height:44px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--surface); color:inherit; }
+.agency-logo-preview { display:flex; align-items:center; gap:16px; }
+.agency-logo-preview img { width:180px; max-height:72px; object-fit:contain; object-position:left center; }

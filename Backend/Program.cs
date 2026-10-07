@@ -39,6 +39,7 @@ builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddScoped<ActivityLogsRepository>();
 builder.Services.AddScoped<WorkspaceUsersRepository>();
 builder.Services.AddScoped<TenantAdministrationRepository>();
+builder.Services.AddScoped<AgencySettingsRepository>();
 builder.Services.AddScoped<IUserDailyProspectLimitReader>(services =>
     services.GetRequiredService<WorkspaceUsersRepository>());
 builder.Services.AddScoped<BackgroundServicesRepository>();
@@ -181,6 +182,8 @@ builder.Services.AddAuthorization(options =>
 
   options.AddPolicy("settings:users", policy => policy.RequireAssertion(context =>
       HasActiveModule(context, "settings_users")));
+  options.AddPolicy("settings:account", policy => policy.RequireAssertion(context =>
+      HasActiveModule(context, "settings_account")));
   options.AddPolicy("settings:mailboxes", policy => policy.RequireAssertion(context =>
       HasActiveModule(context, "settings_mailboxes")));
   options.AddPolicy("settings:background-services", policy => policy.RequireAssertion(context =>

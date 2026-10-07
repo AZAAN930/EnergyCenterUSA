@@ -94,7 +94,7 @@ type LeadChatState =
 type ProspectStatus = string;
 type LeadSearchField = 'all' | 'id' | 'name' | 'type' | 'zipcode' | 'status' | 'email';
 type LiveFeedSearchField = Exclude<LeadSearchField, 'all' | 'email'>;
-type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
+type UserRole = 'Super Admin' | 'Admin' | 'User';
 type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
 type UserModule =
   | 'Live Feed'
@@ -104,7 +104,7 @@ type UserModule =
   | 'Prospect Finder'
   | 'Activity Logs'
   | 'Settings'
-  | 'Settings: Account'
+  | 'Settings: Agency Setup'
   | 'Settings: User Management'
   | 'Settings: Connected Mailboxes'
   | 'Settings: Background Services';
@@ -548,6 +548,11 @@ export class App {
   ];
   protected readonly currentUserRole = signal<UserRole>('Super Admin');
   protected readonly settingsTab = signal<SettingsTab>('account');
+  protected readonly agencyName = signal('');
+  protected readonly agencyLogoDataUrl = signal<string | null>(null);
+  protected readonly agencyTheme = signal<'light' | 'dark'>('light');
+  protected readonly agencySettingsSaving = signal(false);
+  protected readonly agencySettingsError = signal('');
   protected readonly companyAdminLoading = signal(false);
   protected readonly companyAdminError = signal('');
   protected readonly newCompanyName = signal('');
@@ -655,7 +660,7 @@ export class App {
     auto: ['openai/gpt-oss-20b'],
   };
   protected readonly selectedManagedUser = signal<WorkspaceUser | null>(null);
-  protected readonly userEditorRole = signal<UserRole>('Viewer');
+  protected readonly userEditorRole = signal<UserRole>('User');
   protected readonly userEditorStatus = signal<UserAccountStatus>('Active');
   protected readonly userEditorDailyProspectLimit = signal<number | null>(null);
   protected readonly userEditorModules = signal<UserModule[]>([]);
@@ -670,7 +675,7 @@ export class App {
   protected readonly addUserFullName = signal('');
   protected readonly addUserUsername = signal('');
   protected readonly addUserEmail = signal('');
-  protected readonly addUserRole = signal<UserRole>('Agent');
+  protected readonly addUserRole = signal<UserRole>('User');
   protected readonly addUserStatus = signal<UserAccountStatus>('Active');
   protected readonly addUserDailyProspectLimit = signal<number | null>(null);
   protected readonly addUserModules = signal<UserModule[]>(['Live Feed', 'Prospects']);
@@ -709,10 +714,8 @@ export class App {
   protected readonly resettingUserId = signal<string | null>(null);
   protected readonly temporaryCredentials = signal<TemporaryCredentials | null>(null);
   protected readonly availableUserRoles: UserRole[] = [
-    'Administrator',
-    'Manager',
-    'Agent',
-    'Viewer',
+    'Admin',
+    'User',
   ];
   protected readonly availableUserStatuses: UserAccountStatus[] = ['Active', 'Suspended'];
   protected readonly availableUserModules: UserModule[] = [
@@ -725,7 +728,7 @@ export class App {
     'Settings',
   ];
   protected readonly availableSettingsModules: UserModule[] = [
-    'Settings: Account',
+    'Settings: Agency Setup',
     'Settings: User Management',
     'Settings: Connected Mailboxes',
     'Settings: Background Services',
@@ -1210,6 +1213,7 @@ export class App {
 
   private async initializeTenantContext(): Promise<void> {
     const context = await this.tenantContext.initialize(this.currentUserRole() === 'Super Admin');
+    this.applyAgencyBranding(context.companyName, context.logoDataUrl, context.theme);
     if (this.currentUserRole() !== 'Super Admin') {
       const roles = context.role ? [context.role] : [];
       this.currentUserRole.set(this.resolveUserRole(roles));
@@ -1223,13 +1227,13 @@ export class App {
     );
     const roleMap: Record<string, UserRole> = {
       super_admin: 'Super Admin',
-      company_admin: 'Administrator',
-      admin: 'Administrator',
-      manager: 'Manager',
-      agent: 'Agent',
-      viewer: 'Viewer',
+      company_admin: 'Admin',
+      admin: 'Admin',
+      manager: 'User',
+      agent: 'User',
+      viewer: 'User',
     };
-    return roleMap[role ?? ''] ?? 'Viewer';
+    return roleMap[role ?? ''] ?? 'User';
   }
 
   protected hasModule(module: UserModule): boolean {
@@ -1242,7 +1246,7 @@ export class App {
       'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
-      'Settings: Account': 'settings_account',
+      'Settings: Agency Setup': 'settings_account',
       'Settings: User Management': 'settings_users',
       'Settings: Connected Mailboxes': 'settings_mailboxes',
       'Settings: Background Services': 'settings_background_services',
@@ -1640,12 +1644,46 @@ export class App {
     if (this.currentUserRole() === 'Super Admin') return true;
     if (tab === 'companies') return false;
     const modules: Record<Exclude<SettingsTab, 'companies'>, UserModule> = {
-      account: 'Settings: Account',
+      account: 'Settings: Agency Setup',
       users: 'Settings: User Management',
       mailboxes: 'Settings: Connected Mailboxes',
       'background-services': 'Settings: Background Services',
     };
     return this.hasModule('Settings') && this.hasModule(modules[tab]);
+  }
+
+  protected async selectAgencyLogo(event: Event): Promise<void> {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/') || file.size > 1024 * 1024) {
+      this.agencySettingsError.set('Choose a PNG, JPG, WEBP, or SVG image no larger than 1 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => this.agencyLogoDataUrl.set(String(reader.result));
+    reader.readAsDataURL(file);
+  }
+
+  protected async saveAgencySettings(): Promise<void> {
+    if (this.agencySettingsSaving()) return;
+    this.agencySettingsSaving.set(true);
+    this.agencySettingsError.set('');
+    try {
+      const updated = await this.tenantContext.updateAgencySettings(
+        this.agencyName().trim(), this.agencyLogoDataUrl(), this.agencyTheme());
+      this.applyAgencyBranding(updated.name, updated.logoDataUrl, updated.theme);
+      this.showToast('Agency setup updated for all users');
+    } catch (error) {
+      this.agencySettingsError.set(error instanceof Error ? error.message : 'Agency setup could not be saved.');
+    } finally { this.agencySettingsSaving.set(false); }
+  }
+
+  private applyAgencyBranding(name: string, logo: string | null, theme: 'light' | 'dark'): void {
+    this.agencyName.set(name);
+    this.agencyLogoDataUrl.set(logo);
+    this.agencyTheme.set(theme);
+    this.darkMode.set(theme === 'dark');
+    document.documentElement.classList.toggle('dark-theme', theme === 'dark');
   }
 
   private firstAccessibleSettingsTab(): SettingsTab {
@@ -3111,8 +3149,9 @@ export class App {
 
   protected changeUserEditorRole(role: UserRole): void {
     this.userEditorRole.set(role);
-    if (role === 'Super Admin')
+    if (role === 'Super Admin' || role === 'Admin')
       this.userEditorModules.set([...this.availableUserModules, ...this.availableSettingsModules]);
+    else this.userEditorModules.update((modules) => modules.filter((module) => this.userCanReceiveModule(module)));
   }
 
   protected toggleUserModule(module: UserModule): void {
@@ -3121,6 +3160,7 @@ export class App {
   }
 
   private toggleModuleSelection(modules: UserModule[], module: UserModule): UserModule[] {
+    if (!this.userCanReceiveModule(module)) return modules;
     if (modules.includes(module)) {
       if (module === 'Settings')
         return modules.filter((item) => item !== module && !this.availableSettingsModules.includes(item));
@@ -3189,7 +3229,7 @@ export class App {
     this.addUserFullName.set('');
     this.addUserUsername.set('');
     this.addUserEmail.set('');
-    this.addUserRole.set('Agent');
+    this.addUserRole.set('User');
     this.addUserStatus.set('Active');
     this.addUserDailyProspectLimit.set(null);
     this.addUserModules.set(['Live Feed', 'Prospects']);
@@ -3397,10 +3437,8 @@ export class App {
   private roleCode(role: UserRole): string {
     const codes: Record<UserRole, string> = {
       'Super Admin': 'super_admin',
-      Administrator: 'company_admin',
-      Manager: 'manager',
-      Agent: 'agent',
-      Viewer: 'viewer',
+      Admin: 'company_admin',
+      User: 'manager',
     };
     return codes[role];
   }
@@ -3414,7 +3452,7 @@ export class App {
       'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
-      'Settings: Account': 'settings_account',
+      'Settings: Agency Setup': 'settings_account',
       'Settings: User Management': 'settings_users',
       'Settings: Connected Mailboxes': 'settings_mailboxes',
       'Settings: Background Services': 'settings_background_services',
@@ -3423,11 +3461,18 @@ export class App {
   }
 
   private defaultModulesForRole(role: UserRole): UserModule[] {
-    if (role === 'Super Admin' || role === 'Administrator') {
+    if (role === 'Super Admin' || role === 'Admin') {
       return [...this.availableUserModules, ...this.availableSettingsModules];
     }
-    if (role === 'Manager') return ['Prospects', 'Prospect Finder', 'Activity Logs'];
-    return ['Prospects'];
+    return ['Prospects', 'Prospect Finder'];
+  }
+
+  protected userCanReceiveModule(module: UserModule): boolean {
+    return ![
+      'Activity Logs',
+      'Settings: Connected Mailboxes',
+      'Settings: Background Services',
+    ].includes(module);
   }
 
   private validDailyProspectLimit(value: number | null): boolean {
@@ -3584,7 +3629,7 @@ export class App {
       scraper: 'Prospect Finder',
       activity_logs: 'Activity Logs',
       settings: 'Settings',
-      settings_account: 'Settings: Account',
+      settings_account: 'Settings: Agency Setup',
       settings_users: 'Settings: User Management',
       settings_mailboxes: 'Settings: Connected Mailboxes',
       settings_background_services: 'Settings: Background Services',
