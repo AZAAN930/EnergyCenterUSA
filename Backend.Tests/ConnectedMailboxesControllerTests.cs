@@ -7,7 +7,7 @@ namespace Backend.Tests;
 public sealed class ConnectedMailboxesControllerTests
 {
     [Fact]
-    public void Mailbox_reads_require_an_active_scraper_session()
+    public void Mailbox_reads_accept_scraper_or_mailbox_settings_access()
     {
         var authorization = Assert.Single(
             typeof(ConnectedMailboxesController)
@@ -20,20 +20,20 @@ public sealed class ConnectedMailboxesControllerTests
                 .GetMethod(nameof(ConnectedMailboxesController.GetAll))!
                 .GetCustomAttributes(typeof(AuthorizeAttribute), true)
                 .Cast<AuthorizeAttribute>());
-        Assert.Equal("module:scraper", getAuthorization.Policy);
+        Assert.Equal("mailboxes:read", getAuthorization.Policy);
     }
 
     [Theory]
     [InlineData(nameof(ConnectedMailboxesController.Connect))]
     [InlineData(nameof(ConnectedMailboxesController.Delete))]
-    public void Mailbox_configuration_is_restricted_to_super_admins(string action)
+    public void Mailbox_configuration_requires_the_assigned_settings_submodule(string action)
     {
         var authorization = Assert.Single(
             typeof(ConnectedMailboxesController)
                 .GetMethod(action)!
                 .GetCustomAttributes(typeof(AuthorizeAttribute), true)
                 .Cast<AuthorizeAttribute>());
-        Assert.Equal("super_admin", authorization.Roles);
+        Assert.Equal("settings:mailboxes", authorization.Policy);
     }
 
     [Fact]

@@ -13,16 +13,17 @@ using Microsoft.Data.SqlClient;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize(Policy = "members.manage")]
+[Authorize(Policy = "settings:users")]
 [Route("api/users")]
 public sealed partial class WorkspaceUsersController(
     WorkspaceUsersRepository repository,
     ITenantContextAccessor tenantAccessor) : ControllerBase
 {
   private static readonly string[] AllModules =
-      ["live_feed", "prospects", "offers", "offer_approvals", "scraper", "activity_logs", "settings"];
+      ["live_feed", "prospects", "offers", "offer_approvals", "scraper", "activity_logs", "settings",
+       "settings_account", "settings_users", "settings_mailboxes", "settings_background_services"];
   private static readonly HashSet<string> AllowedRoles =
-      ["company_admin", "manager", "agent", "viewer"];
+      ["company_admin", "manager"];
   private static readonly HashSet<string> AllowedModules = new(AllModules);
 
   [HttpGet]
@@ -57,7 +58,7 @@ public sealed partial class WorkspaceUsersController(
     if (validationError is not null) return BadRequest(new { message = validationError });
 
     var normalizedRole = request.Role.Trim().ToLowerInvariant();
-    if (normalizedRole == "company_admin" && !tenantAccessor.RequireCurrent().IsSuperAdmin)
+    if (normalizedRole == "company_admin" && !CanAssignAdmin())
       return Forbid();
     var normalizedRequest = request with
     {
@@ -107,7 +108,7 @@ public sealed partial class WorkspaceUsersController(
     if (validationError is not null) return BadRequest(new { message = validationError });
 
     var normalizedRole = request.Role.Trim().ToLowerInvariant();
-    if (normalizedRole == "company_admin" && !tenantAccessor.RequireCurrent().IsSuperAdmin)
+    if (normalizedRole == "company_admin" && !CanAssignAdmin())
       return Forbid();
     if (id == actorId && (!request.IsActive || normalizedRole != "company_admin"))
     {
@@ -151,6 +152,12 @@ public sealed partial class WorkspaceUsersController(
     return Guid.TryParse(idValue, out userId);
   }
 
+  private bool CanAssignAdmin()
+  {
+    var tenant = tenantAccessor.RequireCurrent();
+    return tenant.IsSuperAdmin || tenant.CompanyRole == "company_admin";
+  }
+
   private static string? Validate(
       string email,
       string username,
@@ -179,6 +186,12 @@ public sealed partial class WorkspaceUsersController(
       return "Select a valid user role.";
     if (modules is null || modules.Any(module => !AllowedModules.Contains(module)))
       return "One or more module permissions are invalid.";
+    if (normalizedRole == "manager" && modules.Any(module =>
+        module is "activity_logs" or "settings_mailboxes" or "settings_background_services"))
+      return "Activity Logs, Connected Mailboxes, and Background Services are Admin-only.";
+    var settingsChildren = modules.Where(module => module.StartsWith("settings_", StringComparison.Ordinal));
+    if (settingsChildren.Any() && !modules.Contains("settings", StringComparer.Ordinal))
+      return "Select Settings when assigning a Settings submodule.";
     if (normalizedRole != "super_admin" && modules.Length == 0)
       return "Select at least one module permission.";
     if (dailyProspectLimit is <= 0 or > 100000)

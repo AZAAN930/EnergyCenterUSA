@@ -22,9 +22,12 @@ interface LoginResponse {
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   static readonly storageKey = 'ecusa-access-token';
+  private static readonly expiryKey = 'ecusa-access-token-expires-at';
   private readonly apiUrl = `${API_BASE_URL}/auth`;
   readonly user = signal<AuthUser | null>(null);
   readonly checkingSession = signal(true);
+  readonly idleLocked = signal(false);
+  private refreshTimer?: number;
 
   constructor(private readonly http: HttpClient) {}
 
@@ -33,21 +36,25 @@ export class AuthService {
   }
 
   async restoreSession(): Promise<void> {
-    const token = sessionStorage.getItem(AuthService.storageKey);
-    if (!token) {
-      this.checkingSession.set(false);
-      return;
-    }
-
     try {
-      const user = await firstValueFrom(
-        this.http.get<AuthUser>(`${this.apiUrl}/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      );
-      this.user.set(user);
+      const token = this.accessToken;
+      if (!token) {
+        await this.refresh();
+      } else {
+        try {
+          const user = await firstValueFrom(
+            this.http.get<AuthUser>(`${this.apiUrl}/me`, {
+              headers: { Authorization: `Bearer ${token}` },
+            }),
+          );
+          this.user.set(user);
+          this.scheduleRefresh();
+        } catch {
+          await this.refresh();
+        }
+      }
     } catch {
-      sessionStorage.removeItem(AuthService.storageKey);
+      this.clearAccessToken();
     } finally {
       this.checkingSession.set(false);
     }
@@ -56,10 +63,10 @@ export class AuthService {
   async login(identifier: string, password: string): Promise<AuthUser> {
     try {
       const response = await firstValueFrom(
-        this.http.post<LoginResponse>(`${this.apiUrl}/login`, { identifier, password }),
+        this.http.post<LoginResponse>(`${this.apiUrl}/login`, { identifier, password }, { withCredentials: true }),
       );
-      sessionStorage.setItem(AuthService.storageKey, response.accessToken);
-      this.user.set(response.user);
+      this.accept(response);
+      this.idleLocked.set(false);
       return response.user;
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 0) {
@@ -80,11 +87,10 @@ export class AuthService {
         this.http.post<LoginResponse>(
           `${this.apiUrl}/change-password`,
           { currentPassword, newPassword },
-          { headers: { Authorization: `Bearer ${token}` } },
+          { headers: { Authorization: `Bearer ${token}` }, withCredentials: true },
         ),
       );
-      sessionStorage.setItem(AuthService.storageKey, response.accessToken);
-      this.user.set(response.user);
+      this.accept(response);
       return response.user;
     } catch (error) {
       if (error instanceof HttpErrorResponse && typeof error.error?.message === 'string') {
@@ -95,8 +101,51 @@ export class AuthService {
   }
 
   logout(): void {
-    sessionStorage.removeItem(AuthService.storageKey);
+    void firstValueFrom(this.http.post(`${this.apiUrl}/logout`, {}, { withCredentials: true })).catch(() => undefined);
+    this.clearAccessToken();
     sessionStorage.removeItem('ecusa-company-id');
     this.user.set(null);
+    this.idleLocked.set(false);
+  }
+
+  lockForIdle(): void {
+    this.clearAccessToken();
+    this.idleLocked.set(true);
+  }
+
+  async reauthenticate(password: string): Promise<AuthUser> {
+    const identifier=this.user()?.username;
+    if(!identifier) throw new Error('Your session has expired. Please sign in again.');
+    return this.login(identifier,password);
+  }
+
+  private async refresh(): Promise<void> {
+    const response=await firstValueFrom(this.http.post<LoginResponse>(`${this.apiUrl}/refresh`,{}, {withCredentials:true}));
+    this.accept(response);
+  }
+
+  private accept(response: LoginResponse): void {
+    sessionStorage.setItem(AuthService.storageKey,response.accessToken);
+    if(response.expiresAt) sessionStorage.setItem(AuthService.expiryKey,response.expiresAt);
+    this.user.set(response.user);
+    this.scheduleRefresh();
+  }
+
+  private scheduleRefresh(): void {
+    if(this.refreshTimer) window.clearTimeout(this.refreshTimer);
+    const expires=Date.parse(sessionStorage.getItem(AuthService.expiryKey) ?? '');
+    if(!Number.isFinite(expires)) return;
+    const delay=Math.max(5_000,expires-Date.now()-60_000);
+    this.refreshTimer=window.setTimeout(() => {
+      if(this.idleLocked()) return;
+      void this.refresh().catch(() => this.lockForIdle());
+    },delay);
+  }
+
+  private clearAccessToken(): void {
+    if(this.refreshTimer) window.clearTimeout(this.refreshTimer);
+    this.refreshTimer=undefined;
+    sessionStorage.removeItem(AuthService.storageKey);
+    sessionStorage.removeItem(AuthService.expiryKey);
   }
 }

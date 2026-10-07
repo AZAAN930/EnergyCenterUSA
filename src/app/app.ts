@@ -94,7 +94,7 @@ type LeadChatState =
 type ProspectStatus = string;
 type LeadSearchField = 'all' | 'id' | 'name' | 'type' | 'zipcode' | 'status' | 'email';
 type LiveFeedSearchField = Exclude<LeadSearchField, 'all' | 'email'>;
-type UserRole = 'Super Admin' | 'Administrator' | 'Manager' | 'Agent' | 'Viewer';
+type UserRole = 'Super Admin' | 'Admin' | 'User';
 type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
 type UserModule =
   | 'Live Feed'
@@ -103,7 +103,11 @@ type UserModule =
   | 'Offer Approvals'
   | 'Prospect Finder'
   | 'Activity Logs'
-  | 'Settings';
+  | 'Settings'
+  | 'Settings: Agency Setup'
+  | 'Settings: User Management'
+  | 'Settings: Connected Mailboxes'
+  | 'Settings: Background Services';
 type OverviewRangePreset = '7' | '30' | '90' | 'custom';
 type OverviewRange =
   | { preset: Exclude<OverviewRangePreset, 'custom'> }
@@ -113,6 +117,7 @@ type OffersTab = 'library' | 'pending-approvals';
 type SettingsTab =
   | 'account' | 'companies' | 'users' | 'mailboxes'
   | 'background-services';
+type AgencyTheme = 'emerald' | 'ocean' | 'royal' | 'violet' | 'rose' | 'sunset' | 'amber' | 'slate' | 'teal' | 'crimson';
 
 interface LeadFeedRow {
   id: number;
@@ -266,6 +271,14 @@ export class App {
   protected readonly loginError = signal('');
   protected readonly selectedOwnerUserId = signal('');
   protected readonly loginLoading = signal(false);
+  protected readonly idlePassword = signal('');
+  protected readonly idleUnlockError = signal('');
+  protected readonly idleUnlockLoading = signal(false);
+  private idleTimer?: number;
+  private readonly idleTimeoutMs = 60 * 60 * 1000;
+  private readonly recordSessionActivity = () => {
+    if (this.auth.user() && !this.auth.idleLocked()) this.scheduleIdleLock();
+  };
   protected readonly currentPassword = signal('');
   protected readonly newPassword = signal('');
   protected readonly confirmNewPassword = signal('');
@@ -536,6 +549,23 @@ export class App {
   ];
   protected readonly currentUserRole = signal<UserRole>('Super Admin');
   protected readonly settingsTab = signal<SettingsTab>('account');
+  protected readonly agencyName = signal('');
+  protected readonly agencyLogoDataUrl = signal<string | null>(null);
+  protected readonly agencyTheme = signal<AgencyTheme>('emerald');
+  protected readonly agencyThemeOptions: { label: string; value: AgencyTheme; colors: string[] }[] = [
+    { label: 'Emerald', value: 'emerald', colors: ['#092c1f', '#168b46', '#9ac43c'] },
+    { label: 'Ocean', value: 'ocean', colors: ['#083344', '#0891b2', '#22d3ee'] },
+    { label: 'Royal Blue', value: 'royal', colors: ['#172554', '#2563eb', '#60a5fa'] },
+    { label: 'Violet', value: 'violet', colors: ['#2e1065', '#7c3aed', '#a78bfa'] },
+    { label: 'Rose', value: 'rose', colors: ['#4c0519', '#e11d48', '#fb7185'] },
+    { label: 'Sunset', value: 'sunset', colors: ['#431407', '#ea580c', '#fb923c'] },
+    { label: 'Amber', value: 'amber', colors: ['#422006', '#d97706', '#f59e0b'] },
+    { label: 'Slate', value: 'slate', colors: ['#1e293b', '#475569', '#94a3b8'] },
+    { label: 'Teal', value: 'teal', colors: ['#042f2e', '#0d9488', '#2dd4bf'] },
+    { label: 'Crimson', value: 'crimson', colors: ['#450a0a', '#dc2626', '#f87171'] },
+  ];
+  protected readonly agencySettingsSaving = signal(false);
+  protected readonly agencySettingsError = signal('');
   protected readonly companyAdminLoading = signal(false);
   protected readonly companyAdminError = signal('');
   protected readonly newCompanyName = signal('');
@@ -543,7 +573,7 @@ export class App {
   protected readonly canManageUsers = computed(
     () =>
       this.tenantContext.current()?.isSuperAdmin ||
-      this.tenantContext.current()?.permissions.includes('members.manage') ||
+      this.hasModule('Settings: User Management') ||
       false,
   );
   protected readonly canViewDndEmails = computed(
@@ -643,7 +673,7 @@ export class App {
     auto: ['openai/gpt-oss-20b'],
   };
   protected readonly selectedManagedUser = signal<WorkspaceUser | null>(null);
-  protected readonly userEditorRole = signal<UserRole>('Viewer');
+  protected readonly userEditorRole = signal<UserRole>('User');
   protected readonly userEditorStatus = signal<UserAccountStatus>('Active');
   protected readonly userEditorDailyProspectLimit = signal<number | null>(null);
   protected readonly userEditorModules = signal<UserModule[]>([]);
@@ -658,7 +688,7 @@ export class App {
   protected readonly addUserFullName = signal('');
   protected readonly addUserUsername = signal('');
   protected readonly addUserEmail = signal('');
-  protected readonly addUserRole = signal<UserRole>('Agent');
+  protected readonly addUserRole = signal<UserRole>('User');
   protected readonly addUserStatus = signal<UserAccountStatus>('Active');
   protected readonly addUserDailyProspectLimit = signal<number | null>(null);
   protected readonly addUserModules = signal<UserModule[]>(['Live Feed', 'Prospects']);
@@ -697,17 +727,24 @@ export class App {
   protected readonly resettingUserId = signal<string | null>(null);
   protected readonly temporaryCredentials = signal<TemporaryCredentials | null>(null);
   protected readonly availableUserRoles: UserRole[] = [
-    'Administrator',
-    'Manager',
-    'Agent',
-    'Viewer',
+    'Admin',
+    'User',
   ];
   protected readonly availableUserStatuses: UserAccountStatus[] = ['Active', 'Suspended'];
   protected readonly availableUserModules: UserModule[] = [
+    'Live Feed',
     'Prospects',
+    'Offers',
+    'Offer Approvals',
     'Prospect Finder',
     'Activity Logs',
     'Settings',
+  ];
+  protected readonly availableSettingsModules: UserModule[] = [
+    'Settings: Agency Setup',
+    'Settings: User Management',
+    'Settings: Connected Mailboxes',
+    'Settings: Background Services',
   ];
   private readonly prospectEmailOverrides = signal<Record<number, EmailDraft>>({});
 
@@ -925,6 +962,8 @@ export class App {
       this.loginError.set(message || 'Your company access is no longer active.');
     };
     window.addEventListener('ecusa:tenant-access-revoked', handleAccessRevoked);
+    for (const event of ['pointerdown','keydown','scroll','touchstart'])
+      window.addEventListener(event,this.recordSessionActivity,{passive:true});
     effect(() => {
       const locked = this.activePage() === 'scraper';
       document.documentElement.classList.toggle('scraper-viewport-locked', locked);
@@ -939,6 +978,9 @@ export class App {
       document.documentElement.classList.remove('scraper-viewport-locked');
       document.body.classList.remove('scraper-viewport-locked');
       window.removeEventListener('ecusa:tenant-access-revoked', handleAccessRevoked);
+      for (const event of ['pointerdown','keydown','scroll','touchstart'])
+        window.removeEventListener(event,this.recordSessionActivity);
+      if(this.idleTimer) window.clearTimeout(this.idleTimer);
     });
     this.leadPulse.prospectCreated$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -999,6 +1041,7 @@ export class App {
         return;
       }
       if (!user.mustChangePassword) {
+        this.scheduleIdleLock();
         if (!this.tenantContext.current()) await this.initializeTenantContext();
         if (this.leadChatRecoveryQueued && !this.hasModule('Prospect Finder')) {
           this.newLeadSearch();
@@ -1026,6 +1069,7 @@ export class App {
     this.loginError.set('');
     try {
       const user = await this.auth.login(this.loginIdentifier().trim(), this.loginPassword());
+      this.scheduleIdleLock();
       this.applyAuthenticatedRole(user);
       if (!user.mustChangePassword) {
         if (!this.tenantContext.current()) await this.initializeTenantContext();
@@ -1050,6 +1094,7 @@ export class App {
     this.stopInboxPolling();
     this.stopCampaignSummaryPolling();
     this.auth.logout();
+    if(this.idleTimer) window.clearTimeout(this.idleTimer);
     this.tenantContext.clear();
     this.resetOverviewCache();
     this.overviewCampaigns.set([]);
@@ -1086,6 +1131,33 @@ export class App {
     this.inboxMessages.set([]);
     this.selectedInboxMailboxId.set('');
     this.selectedInboxMessage.set(null);
+  }
+
+  private scheduleIdleLock(): void {
+    if(this.idleTimer) window.clearTimeout(this.idleTimer);
+    this.idleTimer=window.setTimeout(() => this.lockSessionForIdle(),this.idleTimeoutMs);
+  }
+
+  private lockSessionForIdle(): void {
+    void this.leadPulse.stop();
+    this.stopInboxPolling();
+    this.stopCampaignSummaryPolling();
+    this.auth.lockForIdle();
+    this.idlePassword.set('');
+    this.idleUnlockError.set('');
+  }
+
+  protected async unlockIdleSession(): Promise<void> {
+    if(this.idleUnlockLoading()||!this.idlePassword()) return;
+    this.idleUnlockLoading.set(true);this.idleUnlockError.set('');
+    try {
+      await this.auth.reauthenticate(this.idlePassword());
+      this.idlePassword.set('');
+      this.scheduleIdleLock();
+      await Promise.all([this.loadAuthorizedWorkspaceData(),this.leadPulse.start(),this.loadRecentLeadChats()]);
+    } catch(error) {
+      this.idleUnlockError.set(error instanceof Error?error.message:'The password is incorrect.');
+    } finally { this.idleUnlockLoading.set(false); }
   }
 
   protected userInitials(): string {
@@ -1154,6 +1226,7 @@ export class App {
 
   private async initializeTenantContext(): Promise<void> {
     const context = await this.tenantContext.initialize(this.currentUserRole() === 'Super Admin');
+    this.applyAgencyBranding(context.companyName, context.logoDataUrl, context.theme);
     if (this.currentUserRole() !== 'Super Admin') {
       const roles = context.role ? [context.role] : [];
       this.currentUserRole.set(this.resolveUserRole(roles));
@@ -1167,13 +1240,13 @@ export class App {
     );
     const roleMap: Record<string, UserRole> = {
       super_admin: 'Super Admin',
-      company_admin: 'Administrator',
-      admin: 'Administrator',
-      manager: 'Manager',
-      agent: 'Agent',
-      viewer: 'Viewer',
+      company_admin: 'Admin',
+      admin: 'Admin',
+      manager: 'User',
+      agent: 'User',
+      viewer: 'User',
     };
-    return roleMap[role ?? ''] ?? 'Viewer';
+    return roleMap[role ?? ''] ?? 'User';
   }
 
   protected hasModule(module: UserModule): boolean {
@@ -1186,6 +1259,10 @@ export class App {
       'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
+      'Settings: Agency Setup': 'settings_account',
+      'Settings: User Management': 'settings_users',
+      'Settings: Connected Mailboxes': 'settings_mailboxes',
+      'Settings: Background Services': 'settings_background_services',
     };
     return this.auth.user()?.modules?.includes(moduleCodes[module]) ?? false;
   }
@@ -1274,7 +1351,7 @@ export class App {
       void this.loadInboxWorkspace();
     }
     if (page === 'dnd-emails') void this.loadDndEmails();
-    if (page === 'settings') this.settingsTab.set('account');
+    if (page === 'settings') this.settingsTab.set(this.firstAccessibleSettingsTab());
     if (this.activePage() === 'offers') window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -1576,13 +1653,65 @@ export class App {
     return request;
   }
 
-  protected setSettingsTab(tab: SettingsTab): void {
-    if (
-      (tab === 'companies' || tab === 'mailboxes' || tab === 'background-services') &&
-      this.currentUserRole() !== 'Super Admin'
-    )
+  protected canAccessSettingsTab(tab: SettingsTab): boolean {
+    if (this.currentUserRole() === 'Super Admin') return true;
+    if (tab === 'companies') return false;
+    const modules: Record<Exclude<SettingsTab, 'companies'>, UserModule> = {
+      account: 'Settings: Agency Setup',
+      users: 'Settings: User Management',
+      mailboxes: 'Settings: Connected Mailboxes',
+      'background-services': 'Settings: Background Services',
+    };
+    return this.hasModule('Settings') && this.hasModule(modules[tab]);
+  }
+
+  protected async selectAgencyLogo(event: Event): Promise<void> {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/') || file.size > 1024 * 1024) {
+      this.agencySettingsError.set('Choose a PNG, JPG, WEBP, or SVG image no larger than 1 MB.');
       return;
-    if (tab === 'users' && !this.canManageUsers()) return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => this.agencyLogoDataUrl.set(String(reader.result));
+    reader.readAsDataURL(file);
+  }
+
+  protected async saveAgencySettings(): Promise<void> {
+    if (this.agencySettingsSaving()) return;
+    this.agencySettingsSaving.set(true);
+    this.agencySettingsError.set('');
+    try {
+      const updated = await this.tenantContext.updateAgencySettings(
+        this.agencyName().trim(), this.agencyLogoDataUrl(), this.agencyTheme());
+      this.applyAgencyBranding(updated.name, updated.logoDataUrl, updated.theme);
+      this.showToast('Agency setup updated for all users');
+    } catch (error) {
+      this.agencySettingsError.set(error instanceof Error ? error.message : 'Agency setup could not be saved.');
+    } finally { this.agencySettingsSaving.set(false); }
+  }
+
+  protected previewAgencyTheme(theme: AgencyTheme): void {
+    this.agencyTheme.set(theme);
+    document.documentElement.dataset['agencyTheme'] = theme;
+  }
+
+  private applyAgencyBranding(name: string, logo: string | null, theme: AgencyTheme): void {
+    this.agencyName.set(name);
+    this.agencyLogoDataUrl.set(logo);
+    this.agencyTheme.set(theme);
+    document.documentElement.dataset['agencyTheme'] = theme;
+  }
+
+  private firstAccessibleSettingsTab(): SettingsTab {
+    const tabs: SettingsTab[] = [
+      'account', 'companies', 'users', 'mailboxes', 'background-services',
+    ];
+    return tabs.find((tab) => this.canAccessSettingsTab(tab)) ?? 'account';
+  }
+
+  protected setSettingsTab(tab: SettingsTab): void {
+    if (!this.canAccessSettingsTab(tab)) return;
 
     this.settingsTab.set(tab);
     if (tab === 'users') void this.loadWorkspaceUsers();
@@ -1592,11 +1721,12 @@ export class App {
   }
 
   protected moveSettingsTab(event: KeyboardEvent, currentTab: SettingsTab): void {
-    const tabs: SettingsTab[] = ['account'];
+    const tabs: SettingsTab[] = [];
+    if (this.canAccessSettingsTab('account')) tabs.push('account');
     if (this.currentUserRole() === 'Super Admin') tabs.push('companies');
-    if (this.canManageUsers()) tabs.push('users');
-    if (this.currentUserRole() === 'Super Admin') tabs.push('mailboxes');
-    if (this.currentUserRole() === 'Super Admin') tabs.push('background-services');
+    if (this.canAccessSettingsTab('users')) tabs.push('users');
+    if (this.canAccessSettingsTab('mailboxes')) tabs.push('mailboxes');
+    if (this.canAccessSettingsTab('background-services')) tabs.push('background-services');
 
     const currentIndex = tabs.indexOf(currentTab);
     let nextIndex = currentIndex;
@@ -2644,7 +2774,7 @@ export class App {
   }
 
   protected async saveBackgroundServices(): Promise<void> {
-    if (this.currentUserRole() !== 'Super Admin' || this.backgroundServicesSaving()) return;
+    if (!this.canAccessSettingsTab('background-services') || this.backgroundServicesSaving()) return;
 
     const scraperWebhookUrl = this.scraperWebhookDraft().trim();
     const sendEmailWebhookUrl = this.sendEmailWebhookDraft().trim();
@@ -2689,7 +2819,7 @@ export class App {
   }
 
   protected async testScraperGoogleKey(inputValue?: string): Promise<void> {
-    if (this.currentUserRole() !== 'Super Admin' || this.scraperGoogleKeyTesting()) return;
+    if (!this.canAccessSettingsTab('background-services') || this.scraperGoogleKeyTesting()) return;
     const apiKey = (inputValue ?? this.scraperGoogleKey()).trim();
     if (!apiKey) {
       this.scraperGoogleKeyTestResult.set({
@@ -2716,7 +2846,7 @@ export class App {
   }
 
   private async loadBackgroundServices(): Promise<void> {
-    if (this.currentUserRole() !== 'Super Admin' || this.backgroundServicesLoading()) return;
+    if (!this.canAccessSettingsTab('background-services') || this.backgroundServicesLoading()) return;
 
     this.backgroundServicesLoading.set(true);
     this.backgroundServicesError.set('');
@@ -2733,7 +2863,7 @@ export class App {
   }
 
   private async loadMailboxes(): Promise<void> {
-    if (this.currentUserRole() !== 'Super Admin' || this.mailboxesLoading()) return;
+    if (!this.canAccessSettingsTab('mailboxes') || this.mailboxesLoading()) return;
     this.mailboxesLoading.set(true);
     this.mailboxError.set('');
     try { this.mailboxes.set(await this.mailboxesApi.list()); }
@@ -3036,14 +3166,35 @@ export class App {
 
   protected changeUserEditorRole(role: UserRole): void {
     this.userEditorRole.set(role);
-    if (role === 'Super Admin') this.userEditorModules.set([...this.availableUserModules]);
+    if (role === 'Super Admin' || role === 'Admin')
+      this.userEditorModules.set([...this.availableUserModules, ...this.availableSettingsModules]);
+    else this.userEditorModules.update((modules) => modules.filter((module) => this.userCanReceiveModule(module)));
   }
 
   protected toggleUserModule(module: UserModule): void {
     if (this.userEditorRole() === 'Super Admin') return;
     this.userEditorModules.update((modules) =>
-      modules.includes(module) ? modules.filter((item) => item !== module) : [...modules, module],
-    );
+      this.toggleModuleSelection(modules, module, this.userEditorRole()));
+  }
+
+  private toggleModuleSelection(
+    modules: UserModule[], module: UserModule, role: UserRole,
+  ): UserModule[] {
+    if (role === 'User' && !this.userCanReceiveModule(module)) return modules;
+    if (modules.includes(module)) {
+      if (module === 'Settings')
+        return modules.filter((item) => item !== module && !this.availableSettingsModules.includes(item));
+      return modules.filter((item) => item !== module);
+    }
+    if (module === 'Settings') {
+      const submodules = role === 'User'
+        ? this.availableSettingsModules.filter((item) => this.userCanReceiveModule(item))
+        : this.availableSettingsModules;
+      return [...new Set([...modules, module, ...submodules])];
+    }
+    if (this.availableSettingsModules.includes(module) && !modules.includes('Settings'))
+      return [...modules, 'Settings', module];
+    return [...modules, module];
   }
 
   protected async saveUserSettings(): Promise<void> {
@@ -3103,7 +3254,7 @@ export class App {
     this.addUserFullName.set('');
     this.addUserUsername.set('');
     this.addUserEmail.set('');
-    this.addUserRole.set('Agent');
+    this.addUserRole.set('User');
     this.addUserStatus.set('Active');
     this.addUserDailyProspectLimit.set(null);
     this.addUserModules.set(['Live Feed', 'Prospects']);
@@ -3125,8 +3276,7 @@ export class App {
   protected toggleAddUserModule(module: UserModule): void {
     if (this.addUserRole() === 'Super Admin') return;
     this.addUserModules.update((modules) =>
-      modules.includes(module) ? modules.filter((item) => item !== module) : [...modules, module],
-    );
+      this.toggleModuleSelection(modules, module, this.addUserRole()));
   }
 
   protected async createWorkspaceUser(): Promise<void> {
@@ -3313,10 +3463,8 @@ export class App {
   private roleCode(role: UserRole): string {
     const codes: Record<UserRole, string> = {
       'Super Admin': 'super_admin',
-      Administrator: 'company_admin',
-      Manager: 'manager',
-      Agent: 'agent',
-      Viewer: 'viewer',
+      Admin: 'company_admin',
+      User: 'manager',
     };
     return codes[role];
   }
@@ -3330,16 +3478,27 @@ export class App {
       'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
+      'Settings: Agency Setup': 'settings_account',
+      'Settings: User Management': 'settings_users',
+      'Settings: Connected Mailboxes': 'settings_mailboxes',
+      'Settings: Background Services': 'settings_background_services',
     };
     return codes[module];
   }
 
   private defaultModulesForRole(role: UserRole): UserModule[] {
-    if (role === 'Super Admin' || role === 'Administrator') {
-      return [...this.availableUserModules];
+    if (role === 'Super Admin' || role === 'Admin') {
+      return [...this.availableUserModules, ...this.availableSettingsModules];
     }
-    if (role === 'Manager') return ['Prospects', 'Prospect Finder', 'Activity Logs'];
-    return ['Prospects'];
+    return ['Prospects', 'Prospect Finder'];
+  }
+
+  protected userCanReceiveModule(module: UserModule): boolean {
+    return ![
+      'Activity Logs',
+      'Settings: Connected Mailboxes',
+      'Settings: Background Services',
+    ].includes(module);
   }
 
   private validDailyProspectLimit(value: number | null): boolean {
@@ -3496,6 +3655,10 @@ export class App {
       scraper: 'Prospect Finder',
       activity_logs: 'Activity Logs',
       settings: 'Settings',
+      settings_account: 'Settings: Agency Setup',
+      settings_users: 'Settings: User Management',
+      settings_mailboxes: 'Settings: Connected Mailboxes',
+      settings_background_services: 'Settings: Background Services',
     };
     return {
       id: user.id,

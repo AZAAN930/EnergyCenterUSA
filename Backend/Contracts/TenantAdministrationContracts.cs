@@ -22,4 +22,8 @@ public sealed record TenantContextResponse(
     bool IsSuperAdmin,
     string? Role,
     string[] Permissions,
-    string[] Modules);
+    string[] Modules,
+    string? LogoDataUrl,
+    string Theme);
+
+public sealed record UpdateAgencySettingsRequest(string Name, string? LogoDataUrl, string Theme);

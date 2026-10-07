@@ -1,6 +1,8 @@
 using Backend.Controllers;
 using Backend.Security;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Backend.Tests;
@@ -8,7 +10,7 @@ namespace Backend.Tests;
 public sealed class TenantAdministrationTests
 {
     [Fact]
-    public void Context_response_maps_verified_permissions_to_frontend_modules()
+    public void Context_response_uses_assigned_module_claims_for_frontend_visibility()
     {
         var companyId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -19,14 +21,28 @@ public sealed class TenantAdministrationTests
             permissions: new HashSet<string>(
                 ["prospects.read", "offers.approve", "company.settings.read"]));
 
-        var result = Assert.IsType<OkObjectResult>(
-            new TenantContextController(accessor).Get().Result);
+        var controller = new TenantContextController(accessor)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [
+                        new Claim("module", "prospects"),
+                        new Claim("module", "settings"),
+                        new Claim("module", "settings_account")
+                    ], "test"))
+                }
+            }
+        };
+        var result = Assert.IsType<OkObjectResult>(controller.Get().Result);
         var response = Assert.IsType<Backend.Contracts.TenantContextResponse>(result.Value);
 
         Assert.Equal(companyId, response.CompanyId);
         Assert.Equal(userId, response.UserId);
         Assert.Equal("company_admin", response.Role);
-        Assert.Equal(["prospects", "offer_approvals", "settings"], response.Modules);
+        Assert.Equal(["prospects", "settings", "settings_account"], response.Modules);
     }
 
     [Fact]

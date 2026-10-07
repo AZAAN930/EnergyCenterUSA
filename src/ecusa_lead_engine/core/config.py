@@ -471,20 +471,21 @@ def get_settings() -> Settings:
         raise RuntimeError(
             "Missing app_config.scraper_configuration row with id = 1 in SQL Server."
         )
+    fallback_provider = row[6].strip() if row[6] else None
     updates: dict[str, object] = {
         "discovery_provider_mode": row[0],
         "google_places_enabled": row[0] != "serper_only",
         "google_places_api_key": row[1] or base.google_places_api_key,
         "serper_api_key": row[2] or base.serper_api_key,
         "conversation_intent_provider": row[3],
-        "conversation_fallback_provider": row[6],
+        "conversation_fallback_provider": fallback_provider,
         "google_places_base_url": row[9] or base.google_places_base_url,
         "serper_base_url": row[10] or base.serper_base_url,
         "ollama_base_url": row[11] or base.ollama_base_url,
         "groq_base_url": row[12] or base.groq_base_url,
         "gemini_base_url": row[13] or base.gemini_base_url,
     }
-    providers = [(row[3], row[4], row[5]), (row[6], row[7], row[8])]
+    providers = [(row[3], row[4], row[5]), (fallback_provider, row[7], row[8])]
     for provider, model, key in providers:
         if provider == "groq":
             updates.update(

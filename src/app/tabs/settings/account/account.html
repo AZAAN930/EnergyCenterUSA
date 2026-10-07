@@ -1,26 +1,28 @@
-                    <section
-                      id="settings-account-panel"
-                      class="settings-card settings-section-card account-card"
-                      role="tabpanel"
-                      aria-labelledby="settings-account-tab"
-                      tabindex="0"
-                    >
-                      <h2>Account</h2>
-                      <p>Your workspace profile details.</p>
-                      <div class="account-profile">
-                        <span class="avatar large">{{ userInitials() }}</span>
-                        <div>
-                          <strong>{{ auth.user()?.fullName || auth.user()?.username }}</strong>
-                          <span>{{ auth.user()?.email }}</span>
-                          <small>{{ currentUserRole() }} · Signed in</small>
-                        </div>
-                        <button
-                          class="secondary-button"
-                          type="button"
-                          disabled
-                          title="Profile editing is not available yet"
-                        >
-                          Profile editing unavailable
-                        </button>
-                      </div>
-                    </section>
+<section id="settings-account-panel" class="settings-card settings-section-card account-card" role="tabpanel" aria-labelledby="settings-account-tab" tabindex="0">
+  <h2>Agency Setup</h2>
+  <p>Brand this workspace for everyone in your agency.</p>
+  <div class="agency-setup-form">
+    <label><span>Agency name</span><input type="text" maxlength="200" [ngModel]="agencyName()" (ngModelChange)="agencyName.set($event)" /></label>
+    <label><span>Agency logo</span><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" (change)="selectAgencyLogo($event)" /></label>
+    @if (agencyLogoDataUrl()) {
+      <div class="agency-logo-preview"><img [src]="agencyLogoDataUrl()" alt="Agency logo preview" /><button type="button" class="secondary-button" (click)="agencyLogoDataUrl.set(null)">Remove logo</button></div>
+    }
+    <fieldset class="agency-theme-picker">
+      <legend>Dashboard color theme</legend>
+      <p>Click a palette to preview it. Save Agency Setup to apply it for everyone.</p>
+      <div class="agency-theme-grid">
+        @for (theme of agencyThemeOptions; track theme.value) {
+          <button type="button" class="agency-theme-card" [class.selected]="agencyTheme() === theme.value" (click)="previewAgencyTheme(theme.value)">
+            <span class="theme-swatches" aria-hidden="true">
+              @for (color of theme.colors; track color) { <i [style.background]="color"></i> }
+            </span>
+            <strong>{{ theme.label }}</strong>
+            @if (agencyTheme() === theme.value) { <span class="theme-selected-mark">Selected</span> }
+          </button>
+        }
+      </div>
+    </fieldset>
+    @if (agencySettingsError()) { <p class="user-form-error" role="alert">{{ agencySettingsError() }}</p> }
+    <button type="button" class="apply-button" [disabled]="agencySettingsSaving() || !agencyName().trim()" (click)="saveAgencySettings()">{{ agencySettingsSaving() ? 'Saving...' : 'Save agency setup' }}</button>
+  </div>
+</section>

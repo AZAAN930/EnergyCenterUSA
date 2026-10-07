@@ -26,7 +26,7 @@ public sealed class BackgroundServicesController(
     ILogger<BackgroundServicesController> logger) : ControllerBase
 {
     [HttpGet]
-    [Authorize(Policy = "integrations.read")]
+    [Authorize(Policy = "settings:background-services")]
     [ProducesResponseType<BackgroundServicesConfigurationResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -35,8 +35,7 @@ public sealed class BackgroundServicesController(
         Ok(await repository.GetConfigurationAsync(cancellationToken));
 
     [HttpPut]
-    [Authorize(Policy = "integrations.manage")]
-    [Authorize(Roles = "super_admin")]
+    [Authorize(Policy = "settings:background-services")]
     [ProducesResponseType<BackgroundServicesConfigurationResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -63,8 +62,7 @@ public sealed class BackgroundServicesController(
     }
 
     [HttpPost("scraper/test-google-key")]
-    [Authorize(Policy = "integrations.manage")]
-    [Authorize(Roles = "super_admin")]
+    [Authorize(Policy = "settings:background-services")]
     [ProducesResponseType<TestGooglePlacesApiKeyResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<TestGooglePlacesApiKeyResponse>> TestGooglePlacesApiKey(

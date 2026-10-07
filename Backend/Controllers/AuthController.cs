@@ -10,9 +10,11 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Backend.Controllers;
 
 [ApiController]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/auth")]
-public sealed class AuthController(AuthRepository repository, JwtTokenService tokens) : ControllerBase
+public sealed class AuthController(AuthRepository repository, AuthSessionRepository sessions, JwtTokenService tokens) : ControllerBase
 {
+    private const string RefreshCookie = "ecusa_refresh";
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting("login")]
@@ -24,8 +26,28 @@ public sealed class AuthController(AuthRepository repository, JwtTokenService to
         var user = await repository.VerifyCredentialsAsync(request.Identifier, request.Password, cancellationToken);
         if (user is null) return Unauthorized(new { message = "Invalid username/email or password." });
 
-        var token = tokens.Create(user);
-        return Ok(new LoginResponse(token, null, ToResponse(user)));
+        return Ok(await CreateSessionResponseAsync(user,cancellationToken));
+    }
+
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    [EnableRateLimiting("login")]
+    public async Task<ActionResult<LoginResponse>> Refresh(CancellationToken cancellationToken)
+    {
+        var rotated=await sessions.RotateAsync(Request.Cookies[RefreshCookie],cancellationToken);
+        if(rotated is null){DeleteRefreshCookie();return Unauthorized(new{message="Your session has expired. Please enter your password."});}
+        SetRefreshCookie(rotated.Token,rotated.ExpiresAt);
+        var access=tokens.CreateAccessToken(rotated.User);
+        return Ok(new LoginResponse(access.Value,access.ExpiresAt,ToResponse(rotated.User)));
+    }
+
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
+    {
+        await sessions.RevokeAsync(Request.Cookies[RefreshCookie],cancellationToken);
+        DeleteRefreshCookie();
+        return NoContent();
     }
 
     [HttpGet("me")]
@@ -84,9 +106,23 @@ public sealed class AuthController(AuthRepository repository, JwtTokenService to
             cancellationToken);
         if (user is null) return BadRequest(new { message = "Current password is incorrect." });
 
-        var token = tokens.Create(user);
-        return Ok(new LoginResponse(token, null, ToResponse(user)));
+        await sessions.RevokeAllAsync(userId,cancellationToken);
+        return Ok(await CreateSessionResponseAsync(user,cancellationToken));
     }
+
+    private async Task<LoginResponse> CreateSessionResponseAsync(AuthUser user,CancellationToken cancellationToken)
+    {
+        var refresh=await sessions.CreateAsync(user,cancellationToken);
+        SetRefreshCookie(refresh.Token,refresh.ExpiresAt);
+        var access=tokens.CreateAccessToken(user);
+        return new(access.Value,access.ExpiresAt,ToResponse(user));
+    }
+
+    private void SetRefreshCookie(string value,DateTimeOffset expiresAt)=>Response.Cookies.Append(
+        RefreshCookie,value,new CookieOptions{HttpOnly=true,Secure=Request.IsHttps,SameSite=SameSiteMode.Strict,Path="/api/auth",Expires=expiresAt});
+
+    private void DeleteRefreshCookie()=>Response.Cookies.Delete(
+        RefreshCookie,new CookieOptions{HttpOnly=true,Secure=Request.IsHttps,SameSite=SameSiteMode.Strict,Path="/api/auth"});
 
     private static bool IsStrongPassword(string? password) =>
         password is { Length: >= 12 and <= 128 }

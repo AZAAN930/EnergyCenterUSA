@@ -29,6 +29,7 @@ var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ECUSA.Frontend";
 builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
 builder.Services.AddSingleton<DatabaseMigrationRunner>();
 builder.Services.AddScoped<AuthRepository>();
+builder.Services.AddScoped<AuthSessionRepository>();
 builder.Services.AddScoped<ProspectsRepository>();
 builder.Services.AddScoped<CampaignsRepository>();
 builder.Services.AddScoped<CampaignMessageRepository>();
@@ -38,6 +39,7 @@ builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddScoped<ActivityLogsRepository>();
 builder.Services.AddScoped<WorkspaceUsersRepository>();
 builder.Services.AddScoped<TenantAdministrationRepository>();
+builder.Services.AddScoped<AgencySettingsRepository>();
 builder.Services.AddScoped<IUserDailyProspectLimitReader>(services =>
     services.GetRequiredService<WorkspaceUsersRepository>());
 builder.Services.AddScoped<BackgroundServicesRepository>();
@@ -118,7 +120,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
         ValidateLifetime = true,
-        RequireExpirationTime = false,
+        RequireExpirationTime = true,
         ClockSkew = TimeSpan.FromSeconds(30)
       };
       options.Events = new JwtBearerEvents
@@ -169,6 +171,25 @@ builder.Services.AddAuthorization(options =>
             StringComparison.OrdinalIgnoreCase)
         && (context.User.IsInRole("super_admin") || context.User.HasClaim("tenant_permission", permission))));
   }
+  static bool HasActiveModule(
+      Microsoft.AspNetCore.Authorization.AuthorizationHandlerContext context,
+      string module) =>
+      !string.Equals(
+          context.User.FindFirst("must_change_password")?.Value,
+          "true",
+          StringComparison.OrdinalIgnoreCase)
+      && (context.User.IsInRole("super_admin") || context.User.HasClaim("module", module));
+
+  options.AddPolicy("settings:users", policy => policy.RequireAssertion(context =>
+      HasActiveModule(context, "settings_users")));
+  options.AddPolicy("settings:account", policy => policy.RequireAssertion(context =>
+      HasActiveModule(context, "settings_account")));
+  options.AddPolicy("settings:mailboxes", policy => policy.RequireAssertion(context =>
+      HasActiveModule(context, "settings_mailboxes")));
+  options.AddPolicy("settings:background-services", policy => policy.RequireAssertion(context =>
+      HasActiveModule(context, "settings_background_services")));
+  options.AddPolicy("mailboxes:read", policy => policy.RequireAssertion(context =>
+      HasActiveModule(context, "settings_mailboxes") || HasActiveModule(context, "scraper")));
   foreach (var permission in new[]
   {
         "members.manage","prospects.create","prospects.update","suppression.read",
@@ -188,7 +209,7 @@ if (app.Environment.IsProduction() && !mailboxCredentialProtector.HasDedicatedKe
     throw new InvalidOperationException(
         "MailboxEncryption:ActiveKeyId and its 256-bit key must be configured in production.");
 
-if (app.Environment.IsProduction())
+if (app.Environment.IsProduction() || app.Environment.IsStaging())
     await app.Services.GetRequiredService<DatabaseMigrationRunner>()
         .ApplyCampaignMigrationsAsync(CancellationToken.None);
 

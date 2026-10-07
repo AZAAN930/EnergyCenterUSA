@@ -1,1 +1,16 @@
-/* Nested tab styles inherit shared workspace tokens. */
+.agency-setup-form { display:grid; gap:18px; max-width:640px; margin-top:24px; }
+.agency-setup-form label { display:grid; gap:7px; font-weight:700; }
+.agency-setup-form input { min-height:44px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--surface); color:inherit; }
+.agency-logo-preview { display:flex; align-items:center; gap:16px; }
+.agency-logo-preview img { width:180px; max-height:72px; object-fit:contain; object-position:left center; }
+.agency-theme-picker { border:0; padding:0; margin:0; }
+.agency-theme-picker legend { font-weight:800; }
+.agency-theme-picker>p { margin:5px 0 12px; color:var(--text-soft); font-size:12px; }
+.agency-theme-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.agency-theme-card { display:grid; grid-template-columns:72px 1fr auto; align-items:center; gap:12px; min-height:64px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); text-align:left; cursor:pointer; }
+.agency-theme-card:hover { border-color:var(--green); background:var(--surface-hover); }
+.agency-theme-card.selected { border:2px solid var(--green); box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 12%,transparent); }
+.theme-swatches { display:flex; height:36px; overflow:hidden; border-radius:8px; }
+.theme-swatches i { flex:1; }
+.theme-selected-mark { color:var(--green); font-size:10px; font-weight:800; text-transform:uppercase; }
+@media (max-width:700px) { .agency-theme-grid { grid-template-columns:1fr; } }

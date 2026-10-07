@@ -12,7 +12,8 @@ namespace Backend.Controllers;
 [Authorize(Policy = "active-session")]
 public sealed class TenantContextController(
     ITenantContextAccessor tenantAccessor,
-    TenantAdministrationRepository? administrationRepository = null) : ControllerBase
+    TenantAdministrationRepository? administrationRepository = null,
+    AgencySettingsRepository? agencySettingsRepository = null) : ControllerBase
 {
   [HttpGet("companies")]
   [TenantNeutral]
@@ -31,23 +32,33 @@ public sealed class TenantContextController(
   {
     var tenant = tenantAccessor.RequireCurrent();
     var permissions = tenant.Permissions.Order(StringComparer.Ordinal).ToArray();
+    var modules = User.FindAll("module")
+        .Select(claim => claim.Value)
+        .Distinct(StringComparer.Ordinal)
+        .Order(StringComparer.Ordinal)
+        .ToArray();
     return Ok(new TenantContextResponse(
         tenant.CompanyId, tenant.CompanyName, tenant.CompanySlug, tenant.UserId,
-        tenant.IsSuperAdmin, tenant.CompanyRole, permissions, Modules(permissions)));
+        tenant.IsSuperAdmin, tenant.CompanyRole, permissions, modules,
+        tenant.LogoDataUrl, tenant.Theme));
   }
 
-  private static string[] Modules(IReadOnlyCollection<string> permissions)
+  [HttpPut("agency-settings")]
+  [Authorize(Policy = "settings:account")]
+  public async Task<ActionResult<AgencySettingsResponse>> UpdateAgencySettings(
+      UpdateAgencySettingsRequest request, CancellationToken cancellationToken)
   {
-    var mapping = new Dictionary<string, string>
-    {
-      ["live_feed"] = "live_feed.read",
-      ["prospects"] = "prospects.read",
-      ["offers"] = "offers.read",
-      ["offer_approvals"] = "offers.approve",
-      ["scraper"] = "lead_search.jobs.read",
-      ["activity_logs"] = "activity_logs.read",
-      ["settings"] = "company.settings.read"
-    };
-    return mapping.Where(pair => permissions.Contains(pair.Value)).Select(pair => pair.Key).ToArray();
+    var name = request.Name?.Trim();
+    var theme = request.Theme?.Trim().ToLowerInvariant();
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 200)
+      return BadRequest(new { message = "Agency name is required and cannot exceed 200 characters." });
+    string[] themes = ["emerald", "ocean", "royal", "violet", "rose", "sunset", "amber", "slate", "teal", "crimson"];
+    if (!themes.Contains(theme, StringComparer.Ordinal))
+      return BadRequest(new { message = "Choose a valid dashboard color theme." });
+    if (request.LogoDataUrl is { Length: > 1400000 } ||
+        request.LogoDataUrl is not null && !request.LogoDataUrl.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+      return BadRequest(new { message = "Upload a valid image no larger than 1 MB." });
+    return Ok(await (agencySettingsRepository ?? throw new InvalidOperationException("Agency settings are unavailable."))
+        .UpdateAsync(name, request.LogoDataUrl, theme!, cancellationToken));
   }
 }

@@ -15,10 +15,7 @@
                             </p>
                           </div>
                         </div>
-                        <form
-                          class="company-create-form"
-                          (submit)="$event.preventDefault(); createCompany()"
-                        >
+                        <form class="company-create-form" (ngSubmit)="createCompany()">
                           <label>
                             <span>Company name</span>
                             <input

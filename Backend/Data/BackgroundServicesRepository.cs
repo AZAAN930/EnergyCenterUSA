@@ -46,7 +46,7 @@ public sealed class BackgroundServicesRepository(SqlConnectionFactory factory, I
         await using var configReader = await configCommand.ExecuteReaderAsync(cancellationToken);
         if (!await configReader.ReadAsync(cancellationToken)) throw new InvalidOperationException("Scraper configuration is unavailable. Apply migration 008.");
         string? ProviderUrl(string? provider) => provider switch { "ollama" => configReader.IsDBNull(12)?null:configReader.GetString(12), "groq" => configReader.IsDBNull(13)?null:configReader.GetString(13), "gemini" => configReader.IsDBNull(14)?null:configReader.GetString(14), _ => null };
-        var primary=configReader.GetString(5); var fallback=configReader.IsDBNull(8)?null:configReader.GetString(8);
+        var primary=configReader.GetString(5); var fallback=configReader.IsDBNull(8)?null:NormalizeOptional(configReader.GetString(8));
         var config = new ScraperConfigurationResponse(configReader.GetString(0),configReader.IsDBNull(1)?null:configReader.GetString(1),!configReader.IsDBNull(2),configReader.IsDBNull(3)?null:configReader.GetString(3),!configReader.IsDBNull(4),primary,ProviderUrl(primary),configReader.IsDBNull(6)?null:configReader.GetString(6),!configReader.IsDBNull(7),fallback,ProviderUrl(fallback),configReader.IsDBNull(9)?null:configReader.GetString(9),!configReader.IsDBNull(10),configReader.GetFieldValue<DateTimeOffset>(11));
         return new BackgroundServicesConfigurationResponse(scraper, sendEmail, config);
     }
@@ -74,6 +74,8 @@ public sealed class BackgroundServicesRepository(SqlConnectionFactory factory, I
         Guid updatedBy,
         CancellationToken cancellationToken)
     {
+        var fallbackProvider = NormalizeOptional(request.FallbackProvider);
+        var fallbackModel = fallbackProvider is null ? null : NormalizeOptional(request.FallbackModel);
         const string sql = """
             UPDATE app_config.background_services SET webhook_url=@scraper_url,updated_at=SYSUTCDATETIME(),updated_by=@updated_by WHERE company_id=@companyId AND code='scraper';
             UPDATE app_config.background_services SET webhook_url=@send_email_url,updated_at=SYSUTCDATETIME(),updated_by=@updated_by WHERE company_id=@companyId AND code='send_email';
@@ -95,8 +97,8 @@ public sealed class BackgroundServicesRepository(SqlConnectionFactory factory, I
         command.Parameters.AddWithValue("@discovery", request.DiscoveryProvider);
         command.Parameters.AddWithValue("@intent", request.IntentProvider);
         command.Parameters.AddWithValue("@primary_model", (object?)request.PrimaryModel ?? DBNull.Value);
-        command.Parameters.AddWithValue("@fallback_provider", (object?)request.FallbackProvider ?? DBNull.Value);
-        command.Parameters.AddWithValue("@fallback_model", (object?)request.FallbackModel ?? DBNull.Value);
+        command.Parameters.AddWithValue("@fallback_provider", (object?)fallbackProvider ?? DBNull.Value);
+        command.Parameters.AddWithValue("@fallback_model", (object?)fallbackModel ?? DBNull.Value);
         command.Parameters.AddWithValue("@google_key", request.GooglePlacesApiKey ?? "");
         command.Parameters.AddWithValue("@google_url", request.GooglePlacesBaseUrl ?? "");
         command.Parameters.AddWithValue("@serper_url", request.SerperBaseUrl ?? "");
@@ -111,4 +113,7 @@ public sealed class BackgroundServicesRepository(SqlConnectionFactory factory, I
 
     private void AddCompany(SqlCommand command) =>
         command.Parameters.AddWithValue("@companyId",tenantAccessor.RequireCurrent().CompanyId);
+
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
