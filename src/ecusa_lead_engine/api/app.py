@@ -15,7 +15,9 @@ from ecusa_lead_engine.adapters.intents import (
     GeminiIntentParser,
     GroqIntentParser,
     IntentParser,
+    IntentParserError,
     OllamaIntentParser,
+    ParsedIntent,
 )
 from ecusa_lead_engine.api.conversation_routes import router as conversation_router
 from ecusa_lead_engine.api.job_routes import router as job_router
@@ -36,6 +38,7 @@ from ecusa_lead_engine.delivery.mapping import ProspectPayloadMapper
 from ecusa_lead_engine.delivery.progress import DotNetJobProgressClient, JobProgressEmitter
 from ecusa_lead_engine.dispatch.publisher import CeleryJobPublisher, TemporalJobPublisher
 from ecusa_lead_engine.locations import GeoNamesPostalResolver
+from ecusa_lead_engine.models.conversations import ConversationMessage, IntentPatch
 from ecusa_lead_engine.providers.google_places import GooglePlacesProvider
 from ecusa_lead_engine.providers.serper import SerperMapsProvider
 from ecusa_lead_engine.providers.zip_locations import (
@@ -58,6 +61,44 @@ from ecusa_lead_engine.workers.candidates import CandidateWorker
 from ecusa_lead_engine.workers.delivery import DeliveryWorker
 from ecusa_lead_engine.workers.jobs import JobWorker
 from ecusa_lead_engine.workers.reconciliation import JobReconciliationWorker
+
+
+class ReloadingIntentParser:
+    """Build an intent parser from the latest SQL-backed settings for every AI request."""
+
+    def __init__(
+        self,
+        settings_loader: Callable[[], Settings],
+        parser_factory: Callable[[Settings], IntentParser | None],
+    ) -> None:
+        self._settings_loader = settings_loader
+        self._parser_factory = parser_factory
+
+    async def _current(self) -> IntentParser:
+        settings = await asyncio.to_thread(self._settings_loader)
+        parser = self._parser_factory(settings)
+        if parser is None:
+            raise IntentParserError("intent parser is not configured")
+        return parser
+
+    async def parse(self, text: str) -> ParsedIntent:
+        return await (await self._current()).parse(text)
+
+    async def parse_patch(
+        self,
+        message: str,
+        history: list[ConversationMessage],
+    ) -> IntentPatch:
+        parser = await self._current()
+        if not hasattr(parser, "parse_patch"):
+            raise IntentParserError("conversation intent parser is not configured")
+        return await parser.parse_patch(message, history)
+
+
+def _reload_settings() -> Settings:
+    """Discard the process cache so SQL provider changes are visible immediately."""
+    get_settings.cache_clear()
+    return get_settings()
 
 
 @asynccontextmanager
@@ -550,7 +591,15 @@ def create_app(
                 retry_jitter_ratio=resolved_settings.job_worker_retry_jitter_ratio,
                 before_job_pass=refresh_discovery_credentials,
             )
-    application.state.intent_parser = intent_parser or _configured_intent_parser(resolved_settings)
+    if intent_parser is not None:
+        application.state.intent_parser = intent_parser
+    elif settings is None and resolved_settings.sql_server_configured:
+        application.state.intent_parser = ReloadingIntentParser(
+            _reload_settings,
+            _configured_intent_parser,
+        )
+    else:
+        application.state.intent_parser = _configured_intent_parser(resolved_settings)
     application.include_router(router)
     application.include_router(conversation_router)
     application.include_router(job_router)
