@@ -7,7 +7,21 @@
     @if (agencyLogoDataUrl()) {
       <div class="agency-logo-preview"><img [src]="agencyLogoDataUrl()" alt="Agency logo preview" /><button type="button" class="secondary-button" (click)="agencyLogoDataUrl.set(null)">Remove logo</button></div>
     }
-    <label><span>Dashboard color theme</span><p-select [options]="agencyThemeOptions" optionLabel="label" optionValue="value" [ngModel]="agencyTheme()" (ngModelChange)="agencyTheme.set($event)" /></label>
+    <fieldset class="agency-theme-picker">
+      <legend>Dashboard color theme</legend>
+      <p>Click a palette to preview it. Save Agency Setup to apply it for everyone.</p>
+      <div class="agency-theme-grid">
+        @for (theme of agencyThemeOptions; track theme.value) {
+          <button type="button" class="agency-theme-card" [class.selected]="agencyTheme() === theme.value" (click)="previewAgencyTheme(theme.value)">
+            <span class="theme-swatches" aria-hidden="true">
+              @for (color of theme.colors; track color) { <i [style.background]="color"></i> }
+            </span>
+            <strong>{{ theme.label }}</strong>
+            @if (agencyTheme() === theme.value) { <span class="theme-selected-mark">Selected</span> }
+          </button>
+        }
+      </div>
+    </fieldset>
     @if (agencySettingsError()) { <p class="user-form-error" role="alert">{{ agencySettingsError() }}</p> }
     <button type="button" class="apply-button" [disabled]="agencySettingsSaving() || !agencyName().trim()" (click)="saveAgencySettings()">{{ agencySettingsSaving() ? 'Saving...' : 'Save agency setup' }}</button>
   </div>

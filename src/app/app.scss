@@ -3388,7 +3388,8 @@ html[data-agency-theme='crimson'] .app-shell.dark { --sidebar:#2b0606; --sidebar
   border-left: 2px solid #d7e2db;
 }
 .agency-brand-name { color:#fff; font-size:16px; font-weight:800; line-height:1.15; }
-.agency-brand-initials { display:grid; place-items:center; color:#fff; font-weight:800; }
+.agency-brand-initials { place-items:center; color:#fff; font-weight:800; }
+.sidebar.collapsed .agency-brand-initials { display:grid; }
 
 .user-editor-footer {
   display: flex;

@@ -552,12 +552,17 @@ export class App {
   protected readonly agencyName = signal('');
   protected readonly agencyLogoDataUrl = signal<string | null>(null);
   protected readonly agencyTheme = signal<AgencyTheme>('emerald');
-  protected readonly agencyThemeOptions: { label: string; value: AgencyTheme }[] = [
-    { label: 'Emerald', value: 'emerald' }, { label: 'Ocean', value: 'ocean' },
-    { label: 'Royal Blue', value: 'royal' }, { label: 'Violet', value: 'violet' },
-    { label: 'Rose', value: 'rose' }, { label: 'Sunset', value: 'sunset' },
-    { label: 'Amber', value: 'amber' }, { label: 'Slate', value: 'slate' },
-    { label: 'Teal', value: 'teal' }, { label: 'Crimson', value: 'crimson' },
+  protected readonly agencyThemeOptions: { label: string; value: AgencyTheme; colors: string[] }[] = [
+    { label: 'Emerald', value: 'emerald', colors: ['#092c1f', '#168b46', '#9ac43c'] },
+    { label: 'Ocean', value: 'ocean', colors: ['#083344', '#0891b2', '#22d3ee'] },
+    { label: 'Royal Blue', value: 'royal', colors: ['#172554', '#2563eb', '#60a5fa'] },
+    { label: 'Violet', value: 'violet', colors: ['#2e1065', '#7c3aed', '#a78bfa'] },
+    { label: 'Rose', value: 'rose', colors: ['#4c0519', '#e11d48', '#fb7185'] },
+    { label: 'Sunset', value: 'sunset', colors: ['#431407', '#ea580c', '#fb923c'] },
+    { label: 'Amber', value: 'amber', colors: ['#422006', '#d97706', '#f59e0b'] },
+    { label: 'Slate', value: 'slate', colors: ['#1e293b', '#475569', '#94a3b8'] },
+    { label: 'Teal', value: 'teal', colors: ['#042f2e', '#0d9488', '#2dd4bf'] },
+    { label: 'Crimson', value: 'crimson', colors: ['#450a0a', '#dc2626', '#f87171'] },
   ];
   protected readonly agencySettingsSaving = signal(false);
   protected readonly agencySettingsError = signal('');
@@ -1684,6 +1689,11 @@ export class App {
     } catch (error) {
       this.agencySettingsError.set(error instanceof Error ? error.message : 'Agency setup could not be saved.');
     } finally { this.agencySettingsSaving.set(false); }
+  }
+
+  protected previewAgencyTheme(theme: AgencyTheme): void {
+    this.agencyTheme.set(theme);
+    document.documentElement.dataset['agencyTheme'] = theme;
   }
 
   private applyAgencyBranding(name: string, logo: string | null, theme: AgencyTheme): void {
