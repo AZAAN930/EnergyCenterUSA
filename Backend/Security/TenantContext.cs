@@ -12,7 +12,7 @@ public sealed record TenantContext(
     string? CompanyRole,
     IReadOnlySet<string> Permissions,
     string? LogoDataUrl = null,
-    string Theme = "light")
+    string Theme = "emerald")
 {
     public bool HasPermission(string permission) =>
         IsSuperAdmin || Permissions.Contains(permission);

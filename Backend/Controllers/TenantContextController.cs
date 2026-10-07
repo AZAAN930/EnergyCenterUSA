@@ -52,12 +52,13 @@ public sealed class TenantContextController(
     var theme = request.Theme?.Trim().ToLowerInvariant();
     if (string.IsNullOrWhiteSpace(name) || name.Length > 200)
       return BadRequest(new { message = "Agency name is required and cannot exceed 200 characters." });
-    if (theme is not ("light" or "dark"))
-      return BadRequest(new { message = "Choose the light or dark dashboard theme." });
+    string[] themes = ["emerald", "ocean", "royal", "violet", "rose", "sunset", "amber", "slate", "teal", "crimson"];
+    if (!themes.Contains(theme, StringComparer.Ordinal))
+      return BadRequest(new { message = "Choose a valid dashboard color theme." });
     if (request.LogoDataUrl is { Length: > 1400000 } ||
         request.LogoDataUrl is not null && !request.LogoDataUrl.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
       return BadRequest(new { message = "Upload a valid image no larger than 1 MB." });
     return Ok(await (agencySettingsRepository ?? throw new InvalidOperationException("Agency settings are unavailable."))
-        .UpdateAsync(name, request.LogoDataUrl, theme, cancellationToken));
+        .UpdateAsync(name, request.LogoDataUrl, theme!, cancellationToken));
   }
 }

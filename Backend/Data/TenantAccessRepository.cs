@@ -11,7 +11,7 @@ internal sealed record TenantCompanyAccess(
     string? MembershipRole,
     string? MembershipStatus,
     string? LogoDataUrl = null,
-    string Theme = "light");
+    string Theme = "emerald");
 
 internal interface ITenantAccessReader
 {

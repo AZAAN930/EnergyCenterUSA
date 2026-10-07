@@ -117,6 +117,7 @@ type OffersTab = 'library' | 'pending-approvals';
 type SettingsTab =
   | 'account' | 'companies' | 'users' | 'mailboxes'
   | 'background-services';
+type AgencyTheme = 'emerald' | 'ocean' | 'royal' | 'violet' | 'rose' | 'sunset' | 'amber' | 'slate' | 'teal' | 'crimson';
 
 interface LeadFeedRow {
   id: number;
@@ -550,7 +551,14 @@ export class App {
   protected readonly settingsTab = signal<SettingsTab>('account');
   protected readonly agencyName = signal('');
   protected readonly agencyLogoDataUrl = signal<string | null>(null);
-  protected readonly agencyTheme = signal<'light' | 'dark'>('light');
+  protected readonly agencyTheme = signal<AgencyTheme>('emerald');
+  protected readonly agencyThemeOptions: { label: string; value: AgencyTheme }[] = [
+    { label: 'Emerald', value: 'emerald' }, { label: 'Ocean', value: 'ocean' },
+    { label: 'Royal Blue', value: 'royal' }, { label: 'Violet', value: 'violet' },
+    { label: 'Rose', value: 'rose' }, { label: 'Sunset', value: 'sunset' },
+    { label: 'Amber', value: 'amber' }, { label: 'Slate', value: 'slate' },
+    { label: 'Teal', value: 'teal' }, { label: 'Crimson', value: 'crimson' },
+  ];
   protected readonly agencySettingsSaving = signal(false);
   protected readonly agencySettingsError = signal('');
   protected readonly companyAdminLoading = signal(false);
@@ -1678,12 +1686,11 @@ export class App {
     } finally { this.agencySettingsSaving.set(false); }
   }
 
-  private applyAgencyBranding(name: string, logo: string | null, theme: 'light' | 'dark'): void {
+  private applyAgencyBranding(name: string, logo: string | null, theme: AgencyTheme): void {
     this.agencyName.set(name);
     this.agencyLogoDataUrl.set(logo);
     this.agencyTheme.set(theme);
-    this.darkMode.set(theme === 'dark');
-    document.documentElement.classList.toggle('dark-theme', theme === 'dark');
+    document.documentElement.dataset['agencyTheme'] = theme;
   }
 
   private firstAccessibleSettingsTab(): SettingsTab {

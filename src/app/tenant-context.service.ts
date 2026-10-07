@@ -23,7 +23,7 @@ export interface ActiveTenantContext {
   permissions: string[];
   modules: string[];
   logoDataUrl: string | null;
-  theme: 'light' | 'dark';
+  theme: 'emerald' | 'ocean' | 'royal' | 'violet' | 'rose' | 'sunset' | 'amber' | 'slate' | 'teal' | 'crimson';
 }
 
 export interface TenantCompanyOption {
@@ -126,8 +126,8 @@ export class TenantContextService {
     }
   }
 
-  async updateAgencySettings(name: string, logoDataUrl: string | null, theme: 'light' | 'dark') {
-    const updated = await this.send<{ name: string; logoDataUrl: string | null; theme: 'light' | 'dark' }>(
+  async updateAgencySettings(name: string, logoDataUrl: string | null, theme: ActiveTenantContext['theme']) {
+    const updated = await this.send<{ name: string; logoDataUrl: string | null; theme: ActiveTenantContext['theme'] }>(
       'PUT', `${API_BASE_URL}/tenant/agency-settings`, { name, logoDataUrl, theme });
     this.current.update((context) => context ? {
       ...context, companyName: updated.name, logoDataUrl: updated.logoDataUrl, theme: updated.theme,

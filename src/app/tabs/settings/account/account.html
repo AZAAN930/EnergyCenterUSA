@@ -7,7 +7,7 @@
     @if (agencyLogoDataUrl()) {
       <div class="agency-logo-preview"><img [src]="agencyLogoDataUrl()" alt="Agency logo preview" /><button type="button" class="secondary-button" (click)="agencyLogoDataUrl.set(null)">Remove logo</button></div>
     }
-    <label><span>Dashboard theme</span><p-select [options]="['light', 'dark']" [ngModel]="agencyTheme()" (ngModelChange)="agencyTheme.set($event)" /></label>
+    <label><span>Dashboard color theme</span><p-select [options]="agencyThemeOptions" optionLabel="label" optionValue="value" [ngModel]="agencyTheme()" (ngModelChange)="agencyTheme.set($event)" /></label>
     @if (agencySettingsError()) { <p class="user-form-error" role="alert">{{ agencySettingsError() }}</p> }
     <button type="button" class="apply-button" [disabled]="agencySettingsSaving() || !agencyName().trim()" (click)="saveAgencySettings()">{{ agencySettingsSaving() ? 'Saving...' : 'Save agency setup' }}</button>
   </div>
