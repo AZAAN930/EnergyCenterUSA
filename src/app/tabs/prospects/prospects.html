@@ -376,8 +376,8 @@
       </label>
     </div>
     <div class="prospect-pagination-pages">
-      <button (click)="goToProspectPage(prospectCurrentPage() - 1)"
-        [disabled]="prospectsLoading() || prospectCurrentPage() === 1" aria-label="Previous prospects page">
+      <button (click)="goToPreviousProspectPageGroup()"
+        [disabled]="prospectsLoading() || !prospectHasPreviousPageGroup()" aria-label="Previous prospects page group">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="m15 18-6-6 6-6" />
         </svg>
@@ -390,9 +390,9 @@
         {{ page }}
       </button>
       }
-      <button (click)="goToProspectPage(prospectCurrentPage() + 1)"
-        [disabled]="prospectsLoading() || prospectCurrentPage() === prospectTotalPages()"
-        aria-label="Next prospects page">
+      <button (click)="goToNextProspectPageGroup()"
+        [disabled]="prospectsLoading() || !prospectHasNextPageGroup()"
+        aria-label="Next prospects page group">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="m9 18 6-6-6-6" />
         </svg>

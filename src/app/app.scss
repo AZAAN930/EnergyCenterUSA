@@ -2584,6 +2584,15 @@ main.scraper-main {
   overflow: hidden;
 }
 
+.content.activity-logs-content>app-activity-logs-tab {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
 .content.scraper-content {
   height: calc(100dvh - 54px);
   min-height: 0;
