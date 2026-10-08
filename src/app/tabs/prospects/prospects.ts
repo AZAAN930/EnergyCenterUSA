@@ -50,6 +50,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   private campaignSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private campaignManagerTrigger: HTMLElement | null = null;
   private campaignManagerRefreshTimer?: number;
+  private campaignLinkSelection = { start: 0, end: 0 };
 
   protected readonly campaignManagerOpen = signal(false);
   protected readonly canManageCampaigns = computed(() => {
@@ -137,6 +138,10 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly campaignMinSendIntervalSeconds = signal(60);
   protected readonly campaignTrackOpens = signal(false);
   protected readonly campaignTrackLinks = signal(false);
+  protected readonly campaignLinkOpen = signal(false);
+  protected readonly campaignLinkText = signal('');
+  protected readonly campaignLinkUrl = signal('https://');
+  protected readonly campaignLinkError = signal('');
   protected readonly campaignHasTrackableLinks = computed(() =>
     this.campaignSteps().some((step) => trackableLinkPattern.test(step.htmlBody)),
   );
@@ -610,6 +615,49 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     });
   }
 
+  protected openCampaignLink(editor: HTMLTextAreaElement | undefined): void {
+    const value = editor?.value ?? this.selectedCampaignStep()?.htmlBody ?? '';
+    const start = editor?.selectionStart ?? value.length;
+    const end = editor?.selectionEnd ?? start;
+    this.campaignLinkSelection = { start, end };
+    this.campaignLinkText.set(value.slice(start, end).replace(/<[^>]+>/g, ''));
+    this.campaignLinkUrl.set('https://');
+    this.campaignLinkError.set('');
+    this.campaignLinkOpen.set(true);
+    queueMicrotask(() => document.getElementById('campaign-link-url')?.focus());
+  }
+
+  protected cancelCampaignLink(): void {
+    this.campaignLinkOpen.set(false);
+    this.campaignLinkError.set('');
+  }
+
+  protected insertCampaignLink(editor: HTMLTextAreaElement | undefined): void {
+    const rawUrl = this.campaignLinkUrl().trim();
+    let url: URL;
+    try {
+      url = new URL(rawUrl);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error();
+    } catch {
+      this.campaignLinkError.set('Enter a complete HTTP or HTTPS URL.');
+      return;
+    }
+    const value = editor?.value ?? this.selectedCampaignStep()?.htmlBody ?? '';
+    const { start, end } = this.campaignLinkSelection;
+    const label = this.campaignLinkText().trim() || url.hostname;
+    const link = `<a href="${this.escapeCampaignHtml(url.href)}">${this.escapeCampaignHtml(label)}</a>`;
+    this.updateCampaignBody(`${value.slice(0, start)}${link}${value.slice(end)}`);
+    this.campaignLinkOpen.set(false);
+    this.campaignLinkError.set('');
+    this.restoreCampaignEditor(editor, start + link.length, start + link.length);
+  }
+
+  private escapeCampaignHtml(value: string): string {
+    return value.replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character]!);
+  }
+
   protected campaignFieldChanged(): void {
     this.scheduleCampaignSave();
   }
@@ -934,6 +982,10 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.campaignMinSendIntervalSeconds.set(60);
     this.campaignTrackOpens.set(false);
     this.campaignTrackLinks.set(false);
+    this.campaignLinkOpen.set(false);
+    this.campaignLinkText.set('');
+    this.campaignLinkUrl.set('https://');
+    this.campaignLinkError.set('');
     this.campaignSteps.set([]);
     this.selectedCampaignStepIndex.set(0);
     this.campaignPreviewMode.set('edit');

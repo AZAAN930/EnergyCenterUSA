@@ -26,6 +26,16 @@ public sealed class CampaignHardeningTests
     }
 
     [Fact]
+    public void Html_sanitizer_keeps_safe_links_and_rejects_active_urls()
+    {
+        var safe=CampaignEmailHtml.Sanitize("Book <a href=\"https://example.test/call?from=email&slot=1\">a call</a>.");
+        var unsafeLink=CampaignEmailHtml.Sanitize("Click <a href=\"javascript:alert(1)\">this</a>.");
+
+        Assert.Contains("<a href=\"https://example.test/call?from=email&amp;slot=1\" target=\"_blank\" rel=\"noopener noreferrer\">a call</a>",safe);
+        Assert.DoesNotContain("javascript:",unsafeLink,StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Sending_window_returns_due_time_when_already_allowed()
     {
         var due=new DateTimeOffset(2026,10,5,14,0,0,TimeSpan.Zero); // Monday

@@ -3336,6 +3336,7 @@ html.dark-theme .campaign-mailbox-select-panel .p-select-option-selected,
 }
 
 .campaign-format-toolbar {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3396,6 +3397,118 @@ html.dark-theme .campaign-mailbox-select-panel .p-select-option-selected,
   min-width: 28px;
   padding: 0 8px !important;
   justify-content: center;
+}
+
+.campaign-link-trigger svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.campaign-link-trigger.active {
+  border-color: color-mix(in srgb, var(--green) 45%, var(--line));
+  color: var(--green);
+  background: var(--green-soft);
+}
+
+.campaign-link-editor {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 8px);
+  left: 10px;
+  display: grid;
+  width: min(360px, calc(100vw - 48px));
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 14px 32px rgba(17, 39, 26, 0.16);
+}
+
+.campaign-link-editor-heading,
+.campaign-link-editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.campaign-link-editor-heading strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.campaign-format-toolbar .campaign-link-editor-heading button {
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+}
+
+.campaign-link-editor-heading svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.8;
+}
+
+.campaign-link-editor label {
+  display: grid;
+  gap: 5px;
+}
+
+.campaign-link-editor label > span {
+  color: var(--text-soft);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.campaign-link-editor input {
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+  background: var(--surface-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.campaign-link-editor input:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--green) 18%, transparent);
+}
+
+.campaign-link-error {
+  color: var(--red);
+  font-size: 10px;
+}
+
+.campaign-link-editor-actions {
+  justify-content: flex-end;
+}
+
+.campaign-format-toolbar .campaign-link-editor-actions button {
+  min-height: 32px;
+}
+
+.campaign-format-toolbar .campaign-link-editor-actions .campaign-link-apply {
+  border-color: var(--green);
+  color: #fff;
+  background: var(--green);
 }
 
 .campaign-token-btn {

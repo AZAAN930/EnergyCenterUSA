@@ -16,13 +16,30 @@ public static partial class CampaignEmailHtml
 {
     [GeneratedRegex(@"&lt;(?<close>/)?(?<tag>p|br|strong|b|em|i|u)(?:\s.*?)?\s*/?&gt;",RegexOptions.IgnoreCase,matchTimeoutMilliseconds:1000)]
     private static partial Regex AllowedTagPattern();
+    [GeneratedRegex(@"&lt;a\s+href=&quot;(?<href>.*?)&quot;\s*&gt;",RegexOptions.IgnoreCase,matchTimeoutMilliseconds:1000)]
+    private static partial Regex AnchorPattern();
+    [GeneratedRegex(@"&lt;/a\s*&gt;",RegexOptions.IgnoreCase,matchTimeoutMilliseconds:1000)]
+    private static partial Regex ClosingAnchorPattern();
 
-    public static string Sanitize(string value)=>AllowedTagPattern().Replace(
-        WebUtility.HtmlEncode(value.Replace("\r\n","\n").Replace('\r','\n')),
-        match=>match.Groups["tag"].Value.Equals("br",StringComparison.OrdinalIgnoreCase)
-            ? "<br>"
-            : $"<{(match.Groups["close"].Success?"/":"")}{match.Groups["tag"].Value.ToLowerInvariant()}>")
-        .Replace("\n","<br>");
+    public static string Sanitize(string value)
+    {
+        var encoded=WebUtility.HtmlEncode(value.Replace("\r\n","\n").Replace('\r','\n'));
+        encoded=AnchorPattern().Replace(encoded,match=>SafeAnchor(match.Groups["href"].Value));
+        encoded=ClosingAnchorPattern().Replace(encoded,"</a>");
+        return AllowedTagPattern().Replace(
+            encoded,
+            match=>match.Groups["tag"].Value.Equals("br",StringComparison.OrdinalIgnoreCase)
+                ? "<br>"
+                : $"<{(match.Groups["close"].Success?"/":"")}{match.Groups["tag"].Value.ToLowerInvariant()}>")
+            .Replace("\n","<br>");
+    }
+
+    private static string SafeAnchor(string encodedHref)
+    {
+        var href=WebUtility.HtmlDecode(encodedHref);
+        if(!Uri.TryCreate(href,UriKind.Absolute,out var uri)||uri.Scheme is not ("http" or "https"))return string.Empty;
+        return $"<a href=\"{WebUtility.HtmlEncode(uri.AbsoluteUri)}\" target=\"_blank\" rel=\"noopener noreferrer\">";
+    }
 }
 
 public static class CampaignSchedule

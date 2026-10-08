@@ -1137,6 +1137,15 @@
                       title="Underline" aria-label="Underline">
                       <u>U</u>
                     </button>
+                    <button type="button" class="campaign-format-btn campaign-link-trigger"
+                      [class.active]="campaignLinkOpen()" [attr.aria-expanded]="campaignLinkOpen()"
+                      aria-controls="campaign-link-editor" (mousedown)="$event.preventDefault()"
+                      (click)="openCampaignLink(bodyEditor)" title="Add link" aria-label="Add link">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1" />
+                        <path d="M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1" />
+                      </svg>
+                    </button>
                   </div>
 
                   <span class="campaign-toolbar-divider" aria-hidden="true"></span>
@@ -1180,6 +1189,38 @@
                     Plain
                   </button>
                 </div>
+
+                @if (campaignLinkOpen()) {
+                <form id="campaign-link-editor" class="campaign-link-editor"
+                  (submit)="$event.preventDefault(); insertCampaignLink(bodyEditor)"
+                  (keydown.escape)="cancelCampaignLink()">
+                  <div class="campaign-link-editor-heading">
+                    <strong>Add a link</strong>
+                    <button type="button" (click)="cancelCampaignLink()" aria-label="Close link editor">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+                    </button>
+                  </div>
+                  <label>
+                    <span>Text</span>
+                    <input type="text" maxlength="300" [ngModel]="campaignLinkText()"
+                      (ngModelChange)="campaignLinkText.set($event)" name="campaignLinkText"
+                      placeholder="Book a call" />
+                  </label>
+                  <label>
+                    <span>URL</span>
+                    <input id="campaign-link-url" type="url" maxlength="2048" required
+                      [ngModel]="campaignLinkUrl()" (ngModelChange)="campaignLinkUrl.set($event)"
+                      name="campaignLinkUrl" placeholder="https://example.com" />
+                  </label>
+                  @if (campaignLinkError()) {
+                  <small class="campaign-link-error" role="alert">{{ campaignLinkError() }}</small>
+                  }
+                  <div class="campaign-link-editor-actions">
+                    <button type="button" (click)="cancelCampaignLink()">Cancel</button>
+                    <button type="submit" class="campaign-link-apply">Add link</button>
+                  </div>
+                </form>
+                }
               </div>
 
               <!-- Hero Writing Slate or Rendered Preview -->
