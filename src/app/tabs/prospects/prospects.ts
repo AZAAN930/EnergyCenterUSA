@@ -673,14 +673,11 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.campaignTestSending.set(true);
     this.campaignTestMessage.set('');
     try {
-      if (!await this.saveCampaignDraft()) {
-        this.campaignTestMessage.set(
-          'Choose a sending mailbox and complete the subject and message before sending a test.',
-        );
+      const id = this.campaignId();
+      if (id === null) {
+        this.campaignTestMessage.set('Save the campaign draft before sending a test.');
         return;
       }
-      const id = this.campaignId();
-      if (id === null) return;
       await this.campaignsApi.sendTest(
         id,
         this.campaignTestEmail().trim(),
@@ -696,9 +693,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     }
   }
 
-  protected async reviewCampaignLaunch(): Promise<void> {
-    await this.saveCampaignDraft();
-    if (this.campaignSaveState() !== 'saved' || this.campaignId() === null) return;
+  protected reviewCampaignLaunch(): void {
     this.campaignLaunchError.set('');
     this.campaignWizardStage.set('settings');
   }
