@@ -1493,50 +1493,192 @@
   grid-column: 1 / -1;
 }
 
-.campaign-audience-search {
-  width: 100%;
-}
-
 .campaign-search-hint {
   color: var(--text-soft);
   font-size: 10px;
   line-height: 1.45;
 }
 
-.campaign-search-option {
+.campaign-prospect-picker {
+  position: relative;
+}
+
+.campaign-prospect-searchbox {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+
+  &:focus-within {
+    border-color: var(--green);
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--green) 12%, transparent);
+  }
+
+  >svg {
+    width: 16px;
+    height: 16px;
+    margin-left: 13px;
+    fill: none;
+    stroke: var(--text-soft);
+    stroke-linecap: round;
+    stroke-width: 1.8;
+  }
+
+  input[type='search'] {
+    height: 44px;
+    padding-left: 10px;
+    border: 0;
+    background: transparent;
+  }
+}
+
+.campaign-search-spinner {
+  width: 15px;
+  height: 15px;
+  margin-right: 13px;
+  border: 2px solid var(--line);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: campaign-search-spin 700ms linear infinite;
+}
+
+@keyframes campaign-search-spin {
+  to { transform: rotate(360deg); }
+}
+
+.campaign-prospect-dropdown {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 28%);
+}
+
+.campaign-prospect-option {
+  display: grid !important;
+  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-rows: auto;
+  gap: 10px !important;
+  padding: 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 120ms ease;
+
+  &:hover,
+  &.is-selected {
+    background: color-mix(in srgb, var(--green) 10%, var(--surface));
+  }
+
+  >input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.campaign-prospect-check {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-soft);
+
+  svg {
+    width: 12px;
+    fill: none;
+    stroke: transparent;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+  }
+}
+
+.campaign-prospect-option.is-selected .campaign-prospect-check {
+  border-color: var(--green);
+  background: var(--green);
+
+  svg { stroke: #07120b; }
+}
+
+.campaign-prospect-copy {
   display: flex;
   min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  gap: 3px;
 
-  span {
+  strong,
+  small {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  strong { color: var(--text); font-size: 12px; }
   small {
-    flex: 0 0 auto;
     color: var(--text-soft);
     font-size: 10px;
   }
 }
 
-.campaign-audience-search-panel {
-  max-width: min(720px, calc(100vw - 32px));
+.campaign-search-empty {
+  padding: 18px 14px;
+  color: var(--text-soft);
+  font-size: 11px;
+  text-align: center;
 }
 
-.campaign-audience-search .p-autocomplete-multiple-container {
-  min-height: 44px;
-  padding: 5px 8px;
-  border-color: var(--line);
-  border-radius: 8px;
-  background: var(--surface);
+.campaign-selected-prospects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.campaign-audience-search .p-autocomplete-multiple-container:focus-within {
-  border-color: var(--green);
+.campaign-selected-prospect {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 6px 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--green) 42%, var(--line));
+  border-radius: 7px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--green) 9%, var(--surface));
+  font-size: 10px;
+
+  >span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  button {
+    display: grid;
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: 5px;
+    color: var(--text-soft);
+    background: transparent;
+    cursor: pointer;
+  }
+
+  button:hover { color: var(--text); background: var(--surface-soft); }
 }
 
 .campaign-custom-filters input[type='search'],

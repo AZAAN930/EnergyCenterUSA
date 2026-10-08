@@ -1372,7 +1372,7 @@ describe('App', () => {
     fixture.detectChanges();
 
     const filters = customCard?.querySelector('.campaign-custom-filters');
-    expect(filters?.querySelector('p-autocomplete')).toBeTruthy();
+    expect(filters?.querySelector('.campaign-prospect-picker input[type="search"]')).toBeTruthy();
     expect(filters?.textContent).toContain('Search prospects');
     expect(filters?.textContent).not.toContain('Status');
     expect(filters?.textContent).not.toContain('Search field');

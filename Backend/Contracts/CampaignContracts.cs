@@ -13,7 +13,8 @@ public sealed record CampaignAudienceFilters(
     DateOnly? UpdatedTo = null,
     Guid? OwnerUserId = null,
     IReadOnlyList<string>? Types = null,
-    IReadOnlyList<string>? SearchTerms = null);
+    IReadOnlyList<string>? SearchTerms = null,
+    IReadOnlyList<long>? ProspectIds = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CampaignAudienceRequest(

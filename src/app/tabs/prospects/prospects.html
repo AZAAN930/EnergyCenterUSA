@@ -857,22 +857,60 @@
               <div class="campaign-custom-filters">
                 <label class="campaign-custom-search">
                   <span>Search prospects</span>
-                  <p-autocomplete class="campaign-audience-search" panelStyleClass="campaign-audience-search-panel"
-                    [appendTo]="'body'" [fluid]="true" [multiple]="true" [unique]="true" [minLength]="1"
-                    [suggestions]="campaignSearchSuggestions()" optionLabel="label"
-                    placeholder="Search name, email, location, ID, type, website, phone, or ZIP"
-                    ariaLabel="Search and select multiple prospect details"
-                    [ngModel]="campaignCustomSearchTerms()"
-                    (ngModelChange)="campaignCustomSearchTerms.set($event)"
-                    (completeMethod)="searchCampaignAudience($event)">
-                    <ng-template #item let-option>
-                      <div class="campaign-search-option">
-                        <span>{{ option.label }}</span>
-                        <small>{{ option.detail }}</small>
-                      </div>
-                    </ng-template>
-                  </p-autocomplete>
-                  <small class="campaign-search-hint">Choose one or more matches. The audience includes prospects matching any selection.</small>
+                  <div class="campaign-prospect-picker">
+                    <div class="campaign-prospect-searchbox">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <path d="m20 20-4-4"></path>
+                      </svg>
+                      <input type="search" autocomplete="off"
+                        placeholder="Search name, email, location, ID, type, website, phone, or ZIP"
+                        aria-label="Search prospects to add to this audience"
+                        [ngModel]="campaignSearchQuery()"
+                        (ngModelChange)="searchCampaignAudience($event)"
+                        (focus)="campaignSearchQuery().trim() && campaignSearchOpen.set(true)"
+                        (keydown.escape)="campaignSearchOpen.set(false)" />
+                      @if (campaignSearchLoading()) {
+                      <span class="campaign-search-spinner" aria-label="Searching"></span>
+                      }
+                    </div>
+
+                    @if (campaignSearchOpen()) {
+                    <div class="campaign-prospect-dropdown" role="listbox" aria-label="Matching prospects" aria-multiselectable="true">
+                      @if (campaignSearchResults().length) {
+                        @for (prospect of campaignSearchResults(); track prospect.id) {
+                        <label class="campaign-prospect-option" [class.is-selected]="campaignProspectSelected(prospect.id)">
+                          <input type="checkbox" [checked]="campaignProspectSelected(prospect.id)"
+                            (change)="toggleCampaignProspect(prospect)" />
+                          <span class="campaign-prospect-check" aria-hidden="true">
+                            <svg viewBox="0 0 16 16"><path d="m3 8 3 3 7-7"></path></svg>
+                          </span>
+                          <span class="campaign-prospect-copy">
+                            <strong>{{ prospect.name }}</strong>
+                            <small>{{ prospect.displayId }} · {{ prospect.type }}@if (prospect.email) { · {{ prospect.email }} }</small>
+                            @if (prospect.address) { <small>{{ prospect.address }}</small> }
+                          </span>
+                        </label>
+                        }
+                      } @else if (!campaignSearchLoading()) {
+                        <div class="campaign-search-empty">No matching prospects. Try another name, email, location, or ID.</div>
+                      }
+                    </div>
+                    }
+                  </div>
+
+                  @if (campaignSelectedProspects().length) {
+                  <div class="campaign-selected-prospects" aria-label="Selected prospects">
+                    @for (prospect of campaignSelectedProspects(); track prospect.id) {
+                    <span class="campaign-selected-prospect">
+                      <span>{{ prospect.name }}</span>
+                      <button type="button" (click)="removeCampaignProspect(prospect.id)"
+                        [attr.aria-label]="'Remove ' + prospect.name">×</button>
+                    </span>
+                    }
+                  </div>
+                  }
+                  <small class="campaign-search-hint">{{ campaignSelectedProspects().length || 'No' }} prospect{{ campaignSelectedProspects().length === 1 ? '' : 's' }} selected</small>
                 </label>
                 <label>
                   <span>Created from</span>

@@ -298,6 +298,9 @@ public sealed class CampaignsController(
             return new(null, null, "Choose no more than 20 search matches.");
         if (searchTerms.Any(term => term.Length > 200))
             return new(null, null, "Search matches cannot exceed 200 characters.");
+        var prospectIds = (source.ProspectIds ?? []).Where(id => id > 0).Distinct().ToArray();
+        if (prospectIds.Length > 1000)
+            return new(null, null, "Choose no more than 1,000 prospects.");
 
         var searchField = source.SearchField?.Trim().ToLowerInvariant() ?? "all";
         if (!string.IsNullOrWhiteSpace(source.Search)
@@ -326,6 +329,7 @@ public sealed class CampaignsController(
             SearchField = searchField,
             Search = search,
             SearchTerms = searchTerms,
+            ProspectIds = prospectIds,
             OwnerUserId = tenant.ResolveOwnerUserId(source.OwnerUserId)
         };
         return new(

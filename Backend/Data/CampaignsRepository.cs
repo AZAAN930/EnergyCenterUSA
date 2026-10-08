@@ -450,6 +450,7 @@ public sealed class CampaignsRepository(
               AND (@status IS NULL OR p.status=@status)
               AND ((@types IS NULL AND (@type IS NULL OR p.type=@type))
                 OR (@types IS NOT NULL AND p.type IN (SELECT [value] FROM OPENJSON(@types))))
+              AND (@prospectIds IS NULL OR p.id IN (SELECT CONVERT(bigint,[value]) FROM OPENJSON(@prospectIds)))
               AND ((@searchTerms IS NOT NULL AND EXISTS (
                     SELECT 1 FROM OPENJSON(@searchTerms) term
                     WHERE CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.name,N'')))>0
@@ -582,6 +583,9 @@ public sealed class CampaignsRepository(
             : DBNull.Value;
         command.Parameters.Add("@searchTerms", SqlDbType.NVarChar, -1).Value = filters.SearchTerms is { Count: > 0 }
             ? JsonSerializer.Serialize(filters.SearchTerms)
+            : DBNull.Value;
+        command.Parameters.Add("@prospectIds", SqlDbType.NVarChar, -1).Value = filters.ProspectIds is { Count: > 0 }
+            ? JsonSerializer.Serialize(filters.ProspectIds)
             : DBNull.Value;
         command.Parameters.AddWithValue("@field", filters.SearchField ?? "all");
         command.Parameters.AddWithValue("@search", string.IsNullOrWhiteSpace(filters.Search)

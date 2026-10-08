@@ -2,7 +2,6 @@ import { CommonModule } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { Component, computed, inject, OnDestroy, signal, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AutoCompleteModule } from 'primeng/autocomplete';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { SelectModule } from 'primeng/select';
@@ -32,13 +31,13 @@ type CampaignEditorStep = CampaignStep & {
   delayValue: number;
   delayUnit: CampaignDelayUnit;
 };
-type CampaignSearchSuggestion = { label: string; value: string; detail: string };
+type CampaignProspectSelection = { id: number; name: string; detail: string };
 
 const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
 
 @Component({
   selector: 'app-prospects-tab',
-  imports: [CommonModule, FormsModule, AutoCompleteModule, DatePickerModule, SelectModule, MultiSelectModule, CdkTrapFocus],
+  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule, MultiSelectModule, CdkTrapFocus],
   templateUrl: './prospects.html',
   styleUrl: './prospects.scss',
   encapsulation: ViewEncapsulation.None,
@@ -100,8 +99,11 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly selectedCampaignAudience = signal<CampaignAudienceType | null>(null);
   protected readonly expandedAudienceSection = signal<'category' | 'custom' | null>(null);
   protected readonly selectedCampaignCategories = signal<string[]>([]);
-  protected readonly campaignCustomSearchTerms = signal<CampaignSearchSuggestion[]>([]);
-  protected readonly campaignSearchSuggestions = signal<CampaignSearchSuggestion[]>([]);
+  protected readonly campaignSearchQuery = signal('');
+  protected readonly campaignSelectedProspects = signal<CampaignProspectSelection[]>([]);
+  protected readonly campaignSearchResults = signal<ApiProspect[]>([]);
+  protected readonly campaignSearchLoading = signal(false);
+  protected readonly campaignSearchOpen = signal(false);
   protected readonly campaignCustomCreatedFrom = signal('');
   protected readonly campaignCustomCreatedTo = signal('');
   protected readonly campaignCustomCreatedFromDate = computed(() =>
@@ -322,8 +324,11 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       const audience=details.audience??{audienceType:details.audienceType};
       this.selectedCampaignAudience.set(audience.audienceType);
       this.selectedCampaignCategories.set(audience.categories??(audience.category?[audience.category]:[]));
-      const savedTerms = audience.filters?.searchTerms ?? (audience.filters?.search ? [audience.filters.search] : []);
-      this.campaignCustomSearchTerms.set(savedTerms.map((value) => ({ label: value, value, detail: 'Saved search' })));
+      this.campaignSelectedProspects.set((audience.filters?.prospectIds ?? []).map((id) => ({
+        id,
+        name: `Prospect ${id}`,
+        detail: 'Saved selection',
+      })));
       this.campaignCustomCreatedFrom.set(audience.filters?.createdFrom??'');
       this.campaignCustomCreatedTo.set(audience.filters?.createdTo??'');
       this.campaignSteps.set((details.steps??[]).map((step)=>this.campaignEditorStep(step)));
@@ -440,31 +445,46 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.chooseCampaignCategories(all);
   }
 
-  protected async searchCampaignAudience(event: { query: string }): Promise<void> {
-    const query = event.query.trim();
+  protected async searchCampaignAudience(queryValue: string): Promise<void> {
+    this.campaignSearchQuery.set(queryValue);
+    const query = queryValue.trim();
     const sequence = ++this.audienceSearchSequence;
     if (!query) {
-      this.campaignSearchSuggestions.set([]);
+      this.campaignSearchResults.set([]);
+      this.campaignSearchOpen.set(false);
       return;
     }
+    this.campaignSearchLoading.set(true);
+    this.campaignSearchOpen.set(true);
     try {
-      const page = await this.prospectsApi.getPage(1, 20, { searchField: 'all', search: query });
+      const page = await this.prospectsApi.getPage(1, 50, { searchField: 'all', search: query });
       if (sequence !== this.audienceSearchSequence) return;
-      const normalizedQuery = query.toLocaleLowerCase();
-      const suggestions = page.items.flatMap((prospect) =>
-        this.campaignSuggestionsForProspect(prospect, normalizedQuery),
-      );
-      const selected = new Set(this.campaignCustomSearchTerms().map((item) => item.value.toLocaleLowerCase()));
-      const seen = new Set<string>();
-      this.campaignSearchSuggestions.set(suggestions.filter((suggestion) => {
-        const key = suggestion.value.toLocaleLowerCase();
-        if (seen.has(key) || selected.has(key)) return false;
-        seen.add(key);
-        return true;
-      }).slice(0, 12));
+      this.campaignSearchResults.set(page.items);
     } catch {
-      if (sequence === this.audienceSearchSequence) this.campaignSearchSuggestions.set([]);
+      if (sequence === this.audienceSearchSequence) this.campaignSearchResults.set([]);
+    } finally {
+      if (sequence === this.audienceSearchSequence) this.campaignSearchLoading.set(false);
     }
+  }
+
+  protected campaignProspectSelected(id: number): boolean {
+    return this.campaignSelectedProspects().some((prospect) => prospect.id === id);
+  }
+
+  protected toggleCampaignProspect(prospect: ApiProspect): void {
+    this.campaignSelectedProspects.update((selected) =>
+      selected.some((item) => item.id === prospect.id)
+        ? selected.filter((item) => item.id !== prospect.id)
+        : [...selected, {
+            id: prospect.id,
+            name: prospect.name,
+            detail: [prospect.email, prospect.address].filter(Boolean).join(' · '),
+          }],
+    );
+  }
+
+  protected removeCampaignProspect(id: number): void {
+    this.campaignSelectedProspects.update((selected) => selected.filter((item) => item.id !== id));
   }
 
   protected async reviewCampaignAudience(): Promise<void> {
@@ -856,7 +876,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       return {
         audienceType,
         filters: {
-          searchTerms: this.campaignCustomSearchTerms().map((item) => item.value),
+          prospectIds: this.campaignSelectedProspects().map((item) => item.id),
           createdFrom: this.campaignCustomCreatedFrom() || undefined,
           createdTo: this.campaignCustomCreatedTo() || undefined,
         },
@@ -880,25 +900,6 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
       ? date
       : null;
-  }
-
-  private campaignSuggestionsForProspect(
-    prospect: ApiProspect,
-    query: string,
-  ): CampaignSearchSuggestion[] {
-    const fields: [string, string | null | undefined][] = [
-      ['Name', prospect.name],
-      ['Email', prospect.email],
-      ['Location', prospect.address],
-      ['ID', prospect.displayId],
-      ['Type', prospect.type],
-      ['Website', prospect.website],
-      ['Phone', prospect.phone],
-      ['ZIP code', prospect.zipcode],
-    ];
-    return fields
-      .filter(([, value]) => value?.toLocaleLowerCase().includes(query))
-      .map(([detail, value]) => ({ label: value!, value: value!, detail }));
   }
 
   private newCampaignStep(position: number): CampaignEditorStep {
@@ -995,8 +996,11 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.selectedCampaignAudience.set(null);
     this.expandedAudienceSection.set(null);
     this.selectedCampaignCategories.set([]);
-    this.campaignCustomSearchTerms.set([]);
-    this.campaignSearchSuggestions.set([]);
+    this.campaignSearchQuery.set('');
+    this.campaignSelectedProspects.set([]);
+    this.campaignSearchResults.set([]);
+    this.campaignSearchLoading.set(false);
+    this.campaignSearchOpen.set(false);
     this.campaignCustomCreatedFrom.set('');
     this.campaignCustomCreatedTo.set('');
     this.campaignAudiencePreview.set(null);
