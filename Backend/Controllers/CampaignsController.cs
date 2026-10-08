@@ -289,15 +289,6 @@ public sealed class CampaignsController(
             return new(null, null, "Updated date From cannot be after To.");
         if (source.Search?.Trim().Length > 200)
             return new(null, null, "Search cannot exceed 200 characters.");
-        var searchTerms = (source.SearchTerms ?? [])
-            .Select(term => term.Trim())
-            .Where(term => term.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        if (searchTerms.Length > 20)
-            return new(null, null, "Choose no more than 20 search matches.");
-        if (searchTerms.Any(term => term.Length > 200))
-            return new(null, null, "Search matches cannot exceed 200 characters.");
         var prospectIds = (source.ProspectIds ?? []).Where(id => id > 0).Distinct().ToArray();
         if (prospectIds.Length > 1000)
             return new(null, null, "Choose no more than 1,000 prospects.");
@@ -328,7 +319,6 @@ public sealed class CampaignsController(
             Types = type == "category" ? categories : null,
             SearchField = searchField,
             Search = search,
-            SearchTerms = searchTerms,
             ProspectIds = prospectIds,
             OwnerUserId = tenant.ResolveOwnerUserId(source.OwnerUserId)
         };
