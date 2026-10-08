@@ -31,6 +31,16 @@ public sealed class CampaignTrackingController(SqlConnectionFactory factory) : C
     private async Task RecordAsync(Guid token,string eventType,string targetUrl,CancellationToken cancellationToken)
     {
         const string sql="""
+            EXEC sys.sp_set_session_context @key=N'app.actor', @value=N'Campaign tracking';
+            IF @eventType='open'
+                UPDATE prospect
+                SET status='Email Opened',opened_at=COALESCE(prospect.opened_at,SYSUTCDATETIME()),updated_at=SYSUTCDATETIME()
+                FROM lead_management.prospects prospect
+                JOIN lead_management.campaign_enrollments enrollment
+                  ON enrollment.company_id=prospect.company_id AND enrollment.prospect_id=prospect.id
+                JOIN lead_management.campaign_messages message
+                  ON message.company_id=enrollment.company_id AND message.enrollment_id=enrollment.id
+                WHERE message.tracking_token=@token AND message.status='sent' AND prospect.status IN ('Queued','Email Sent');
             INSERT lead_management.campaign_tracking_events(company_id,campaign_id,message_id,event_type,target_url,ip_address,user_agent)
             SELECT message.company_id,message.campaign_id,message.id,@eventType,@targetUrl,@ip,@userAgent
             FROM lead_management.campaign_messages message

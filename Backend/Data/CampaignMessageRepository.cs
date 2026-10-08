@@ -201,12 +201,16 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
     }
 
     public Task MarkSentAsync(CampaignMessageClaim claim,string providerMessageId,Guid? trackingToken,CancellationToken token)=>InTransactionAsync("""
-        DECLARE @now datetimeoffset=SYSUTCDATETIME(),@companyId uniqueidentifier,@campaignId bigint,@enrollmentId bigint,@position tinyint,@nextStepId bigint,@nextDelay int,@nextSendAt datetimeoffset;
-        SELECT @companyId=message.company_id,@campaignId=message.campaign_id,@enrollmentId=message.enrollment_id,@position=step.position
-        FROM lead_management.campaign_messages message WITH (UPDLOCK,ROWLOCK) JOIN lead_management.campaign_steps step ON step.id=message.step_id
+        EXEC sys.sp_set_session_context @key=N'app.actor', @value=N'Campaign delivery';
+        DECLARE @now datetimeoffset=SYSUTCDATETIME(),@companyId uniqueidentifier,@campaignId bigint,@enrollmentId bigint,@prospectId bigint,@position tinyint,@nextStepId bigint,@nextDelay int,@nextSendAt datetimeoffset;
+        SELECT @companyId=message.company_id,@campaignId=message.campaign_id,@enrollmentId=message.enrollment_id,@prospectId=enrollment.prospect_id,@position=step.position
+        FROM lead_management.campaign_messages message WITH (UPDLOCK,ROWLOCK)
+        JOIN lead_management.campaign_enrollments enrollment ON enrollment.company_id=message.company_id AND enrollment.id=message.enrollment_id
+        JOIN lead_management.campaign_steps step ON step.company_id=message.company_id AND step.id=message.step_id
         WHERE message.id=@id AND message.status='processing' AND message.lease_token=@leaseToken;
         IF @enrollmentId IS NULL RETURN;
         UPDATE lead_management.campaign_messages SET status='sent',provider_message_id=@providerMessageId,tracking_token=COALESCE(tracking_token,@trackingToken),sent_at=@now,failed_at=NULL,error_message=NULL,lease_token=NULL,lease_until=NULL,updated_at=@now WHERE id=@id AND lease_token=@leaseToken;
+        UPDATE lead_management.prospects SET status='Email Sent',updated_at=@now WHERE company_id=@companyId AND id=@prospectId AND status='Queued';
         SELECT TOP (1) @nextStepId=id,@nextDelay=delay_minutes FROM lead_management.campaign_steps WHERE company_id=@companyId AND campaign_id=@campaignId AND position>@position ORDER BY position;
         IF @nextStepId IS NULL
             UPDATE lead_management.campaign_enrollments SET status='completed',current_step=@position,next_send_at=NULL,completed_at=@now,stop_reason=NULL WHERE id=@enrollmentId AND company_id=@companyId AND status='active';
