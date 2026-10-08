@@ -129,6 +129,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly campaignSendingTimezone = signal(
     Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   );
+  protected readonly campaignTimezoneOptions = this.buildCampaignTimezoneOptions();
   protected readonly campaignSendingDays = signal(31);
   protected readonly campaignSendingStartTime = signal('09:00');
   protected readonly campaignSendingEndTime = signal('17:00');
@@ -846,6 +847,29 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   private campaignDelayMinutes(step: CampaignEditorStep): number {
     const multiplier = step.delayUnit === 'hours' ? 60 : 1440;
     return Math.max(0, Math.round(step.delayValue * multiplier));
+  }
+
+  private buildCampaignTimezoneOptions(): { label: string; value: string }[] {
+    const browserZone = this.campaignSendingTimezone();
+    const supportedValuesOf = (Intl as typeof Intl & {
+      supportedValuesOf?: (key: 'timeZone') => string[];
+    }).supportedValuesOf;
+    const zones = supportedValuesOf ? supportedValuesOf('timeZone') : [browserZone, 'UTC'];
+    return [...new Set([browserZone, 'UTC', ...zones])]
+      .sort((left, right) => left.localeCompare(right))
+      .map((value) => ({ label: `${this.campaignTimezoneOffset(value)} · ${value}`, value }));
+  }
+
+  private campaignTimezoneOffset(timeZone: string): string {
+    try {
+      const offset = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        timeZoneName: 'longOffset',
+      }).formatToParts(new Date()).find((part) => part.type === 'timeZoneName')?.value;
+      return offset?.replace('GMT', 'UTC') ?? 'UTC';
+    } catch {
+      return 'UTC';
+    }
   }
 
   private campaignStepsReady(): boolean {

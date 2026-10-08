@@ -1273,9 +1273,14 @@
             <div class="campaign-schedule-controls">
               <label class="campaign-schedule-field campaign-timezone-field">
                 <span>Timezone</span>
-                <input type="text" maxlength="100" [ngModel]="campaignSendingTimezone()"
-                  (ngModelChange)="campaignSendingTimezone.set($event); campaignFieldChanged()"
-                  placeholder="America/New_York" />
+                <p-select class="campaign-timezone-select" panelStyleClass="campaign-timezone-select-panel"
+                  inputId="campaign-timezone" ariaLabel="Campaign timezone" [appendTo]="'body'"
+                  [options]="campaignTimezoneOptions" optionLabel="label" optionValue="value"
+                  [filter]="true" filterBy="label,value" filterPlaceholder="Search city or region"
+                  emptyFilterMessage="No matching timezone" [virtualScroll]="true" [virtualScrollItemSize]="36"
+                  [ngModel]="campaignSendingTimezone()"
+                  (ngModelChange)="campaignSendingTimezone.set($event); campaignFieldChanged()" />
+                <small>Sending hours follow this location, including daylight-saving changes.</small>
               </label>
               <div class="campaign-schedule-field campaign-days-field">
                 <span>Days</span>
