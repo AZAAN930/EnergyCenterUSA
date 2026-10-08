@@ -613,10 +613,10 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.scheduleCampaignSave();
   }
 
-  protected async saveCampaignDraft(): Promise<void> {
+  protected async saveCampaignDraft(): Promise<boolean> {
     const mailboxId = this.campaignMailboxId();
     const name = this.campaignName().trim();
-    if (!mailboxId || !name || !this.campaignStepsReady()) return;
+    if (!mailboxId || !name || !this.campaignStepsReady()) return false;
     if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
     this.campaignSaveState.set('saving');
     try {
@@ -658,11 +658,13 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
         })),
       });
       this.campaignSaveState.set('saved');
+      return true;
     } catch (error) {
       this.campaignSaveState.set('error');
       this.showToast(
         error instanceof Error ? error.message : 'The campaign draft could not be saved.',
       );
+      return false;
     }
   }
 
@@ -671,9 +673,14 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.campaignTestSending.set(true);
     this.campaignTestMessage.set('');
     try {
-      await this.saveCampaignDraft();
+      if (!await this.saveCampaignDraft()) {
+        this.campaignTestMessage.set(
+          'Choose a sending mailbox and complete the subject and message before sending a test.',
+        );
+        return;
+      }
       const id = this.campaignId();
-      if (!id || this.campaignSaveState() === 'error') return;
+      if (id === null) return;
       await this.campaignsApi.sendTest(
         id,
         this.campaignTestEmail().trim(),
