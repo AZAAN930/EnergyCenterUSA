@@ -450,7 +450,18 @@ public sealed class CampaignsRepository(
               AND (@status IS NULL OR p.status=@status)
               AND ((@types IS NULL AND (@type IS NULL OR p.type=@type))
                 OR (@types IS NOT NULL AND p.type IN (SELECT [value] FROM OPENJSON(@types))))
-              AND (@search IS NULL
+              AND ((@searchTerms IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM OPENJSON(@searchTerms) term
+                    WHERE CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.name,N'')))>0
+                       OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.normalized_email,'')))>0
+                       OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.phone,'')))>0
+                       OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.type,N'')))>0
+                       OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.address,N'')))>0
+                       OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.website,N'')))>0
+                       OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.zipcode,'')))>0
+                       OR CHARINDEX(LOWER(term.[value]), LOWER(p.display_id))>0
+                       OR CHARINDEX(LOWER(term.[value]), CONVERT(varchar(30),p.id))>0
+                )) OR (@searchTerms IS NULL AND (@search IS NULL
                 OR (@field='all' AND (
                     p.name LIKE @search OR p.normalized_email LIKE @search
                     OR p.phone LIKE @search OR p.type LIKE @search
@@ -459,7 +470,7 @@ public sealed class CampaignsRepository(
                     p.display_id LIKE @search OR CONVERT(varchar(30),p.id) LIKE @search))
                 OR (@field='name' AND p.name LIKE @search)
                 OR (@field='zipcode' AND p.zipcode LIKE @search)
-                OR (@field='email' AND p.normalized_email=@search))
+                OR (@field='email' AND p.normalized_email=@search)))
               AND (@createdFrom IS NULL OR p.created_at>=@createdFrom)
               AND (@createdTo IS NULL OR p.created_at<DATEADD(day,1,@createdTo))
               AND (@updatedFrom IS NULL OR p.updated_at>=@updatedFrom)
@@ -568,6 +579,9 @@ public sealed class CampaignsRepository(
         command.Parameters.AddWithValue("@type", (object?)filters.Type ?? DBNull.Value);
         command.Parameters.Add("@types", SqlDbType.NVarChar, -1).Value = filters.Types is { Count: > 0 }
             ? JsonSerializer.Serialize(filters.Types)
+            : DBNull.Value;
+        command.Parameters.Add("@searchTerms", SqlDbType.NVarChar, -1).Value = filters.SearchTerms is { Count: > 0 }
+            ? JsonSerializer.Serialize(filters.SearchTerms)
             : DBNull.Value;
         command.Parameters.AddWithValue("@field", filters.SearchField ?? "all");
         command.Parameters.AddWithValue("@search", string.IsNullOrWhiteSpace(filters.Search)

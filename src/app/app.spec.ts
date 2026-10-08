@@ -1351,6 +1351,33 @@ describe('App', () => {
     expect(compiled.querySelector('.campaign-wizard')?.textContent).toContain('ScaleCarepros.com');
   });
 
+  it('uses one wide multi-select search for a custom campaign audience', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('button[title="Prospects"]')?.click();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('.campaign-hub-trigger')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('.campaign-manager-new')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const customCard = Array.from(compiled.querySelectorAll<HTMLElement>('.campaign-audience-card'))
+      .find((card) => card.textContent?.includes('Build a custom audience'));
+    customCard?.querySelector<HTMLButtonElement>('.campaign-card-chevron-btn')?.click();
+    fixture.detectChanges();
+
+    const filters = customCard?.querySelector('.campaign-custom-filters');
+    expect(filters?.querySelector('p-autocomplete')).toBeTruthy();
+    expect(filters?.textContent).toContain('Search prospects');
+    expect(filters?.textContent).not.toContain('Status');
+    expect(filters?.textContent).not.toContain('Search field');
+  });
+
   it('should show Created and Updated date ranges for Prospect filtering', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();

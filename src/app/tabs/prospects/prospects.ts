@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { Component, computed, inject, OnDestroy, signal, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { AutoCompleteModule } from 'primeng/autocomplete';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { SelectModule } from 'primeng/select';
@@ -19,6 +20,7 @@ import {
   CampaignsService,
 } from '../../campaigns.service';
 import { ConnectedMailbox, ConnectedMailboxesService } from '../../mailboxes.service';
+import { ApiProspect, ProspectsService } from '../../prospects.service';
 import { TenantContextService } from '../../tenant-context.service';
 import { TabComponentBase } from '../tab-component-base';
 
@@ -30,12 +32,13 @@ type CampaignEditorStep = CampaignStep & {
   delayValue: number;
   delayUnit: CampaignDelayUnit;
 };
+type CampaignSearchSuggestion = { label: string; value: string; detail: string };
 
 const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
 
 @Component({
   selector: 'app-prospects-tab',
-  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule, MultiSelectModule, CdkTrapFocus],
+  imports: [CommonModule, FormsModule, AutoCompleteModule, DatePickerModule, SelectModule, MultiSelectModule, CdkTrapFocus],
   templateUrl: './prospects.html',
   styleUrl: './prospects.scss',
   encapsulation: ViewEncapsulation.None,
@@ -43,9 +46,11 @@ const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
 export class ProspectsTab extends TabComponentBase implements OnDestroy {
   private readonly campaignsApi = inject(CampaignsService);
   private readonly mailboxesApi = inject(ConnectedMailboxesService);
+  private readonly prospectsApi = inject(ProspectsService);
   private readonly tenantContext = inject(TenantContextService);
   private campaignTrigger: HTMLElement | null = null;
   private audienceLoadSequence = 0;
+  private audienceSearchSequence = 0;
   private campaignStepSequence = 1;
   private campaignSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private campaignManagerTrigger: HTMLElement | null = null;
@@ -95,11 +100,8 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly selectedCampaignAudience = signal<CampaignAudienceType | null>(null);
   protected readonly expandedAudienceSection = signal<'category' | 'custom' | null>(null);
   protected readonly selectedCampaignCategories = signal<string[]>([]);
-  protected readonly campaignCustomStatus = signal('');
-  protected readonly campaignCustomSearchField = signal<
-    'all' | 'id' | 'name' | 'zipcode' | 'email'
-  >('all');
-  protected readonly campaignCustomSearch = signal('');
+  protected readonly campaignCustomSearchTerms = signal<CampaignSearchSuggestion[]>([]);
+  protected readonly campaignSearchSuggestions = signal<CampaignSearchSuggestion[]>([]);
   protected readonly campaignCustomCreatedFrom = signal('');
   protected readonly campaignCustomCreatedTo = signal('');
   protected readonly campaignCustomCreatedFromDate = computed(() =>
@@ -108,19 +110,6 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly campaignCustomCreatedToDate = computed(() =>
     this.parseCampaignDateKey(this.campaignCustomCreatedTo()),
   );
-  protected readonly campaignStatusOptions = [
-    { label: 'Any status', value: '' },
-    { label: 'Queued', value: 'Queued' },
-    { label: 'Email sent', value: 'Email Sent' },
-    { label: 'Email opened', value: 'Email Opened' },
-  ];
-  protected readonly campaignSearchFieldOptions = [
-    { label: 'Any detail', value: 'all' },
-    { label: 'Name', value: 'name' },
-    { label: 'Email', value: 'email' },
-    { label: 'ZIP code', value: 'zipcode' },
-    { label: 'Prospect ID', value: 'id' },
-  ];
   protected readonly campaignPreviewLoading = signal(false);
   protected readonly campaignPreviewError = signal('');
   protected readonly campaignId = signal<number | null>(null);
@@ -333,9 +322,8 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       const audience=details.audience??{audienceType:details.audienceType};
       this.selectedCampaignAudience.set(audience.audienceType);
       this.selectedCampaignCategories.set(audience.categories??(audience.category?[audience.category]:[]));
-      this.campaignCustomStatus.set(audience.filters?.status??'');
-      this.campaignCustomSearchField.set(audience.filters?.searchField??'all');
-      this.campaignCustomSearch.set(audience.filters?.search??'');
+      const savedTerms = audience.filters?.searchTerms ?? (audience.filters?.search ? [audience.filters.search] : []);
+      this.campaignCustomSearchTerms.set(savedTerms.map((value) => ({ label: value, value, detail: 'Saved search' })));
       this.campaignCustomCreatedFrom.set(audience.filters?.createdFrom??'');
       this.campaignCustomCreatedTo.set(audience.filters?.createdTo??'');
       this.campaignSteps.set((details.steps??[]).map((step)=>this.campaignEditorStep(step)));
@@ -450,6 +438,33 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected selectAllCategories(categories: { name: string }[]): void {
     const all = categories.map((c) => c.name);
     this.chooseCampaignCategories(all);
+  }
+
+  protected async searchCampaignAudience(event: { query: string }): Promise<void> {
+    const query = event.query.trim();
+    const sequence = ++this.audienceSearchSequence;
+    if (!query) {
+      this.campaignSearchSuggestions.set([]);
+      return;
+    }
+    try {
+      const page = await this.prospectsApi.getPage(1, 20, { searchField: 'all', search: query });
+      if (sequence !== this.audienceSearchSequence) return;
+      const normalizedQuery = query.toLocaleLowerCase();
+      const suggestions = page.items.flatMap((prospect) =>
+        this.campaignSuggestionsForProspect(prospect, normalizedQuery),
+      );
+      const selected = new Set(this.campaignCustomSearchTerms().map((item) => item.value.toLocaleLowerCase()));
+      const seen = new Set<string>();
+      this.campaignSearchSuggestions.set(suggestions.filter((suggestion) => {
+        const key = suggestion.value.toLocaleLowerCase();
+        if (seen.has(key) || selected.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).slice(0, 12));
+    } catch {
+      if (sequence === this.audienceSearchSequence) this.campaignSearchSuggestions.set([]);
+    }
   }
 
   protected async reviewCampaignAudience(): Promise<void> {
@@ -841,9 +856,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       return {
         audienceType,
         filters: {
-          status: this.campaignCustomStatus() || undefined,
-          searchField: this.campaignCustomSearchField(),
-          search: this.campaignCustomSearch().trim() || undefined,
+          searchTerms: this.campaignCustomSearchTerms().map((item) => item.value),
           createdFrom: this.campaignCustomCreatedFrom() || undefined,
           createdTo: this.campaignCustomCreatedTo() || undefined,
         },
@@ -867,6 +880,25 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
       ? date
       : null;
+  }
+
+  private campaignSuggestionsForProspect(
+    prospect: ApiProspect,
+    query: string,
+  ): CampaignSearchSuggestion[] {
+    const fields: [string, string | null | undefined][] = [
+      ['Name', prospect.name],
+      ['Email', prospect.email],
+      ['Location', prospect.address],
+      ['ID', prospect.displayId],
+      ['Type', prospect.type],
+      ['Website', prospect.website],
+      ['Phone', prospect.phone],
+      ['ZIP code', prospect.zipcode],
+    ];
+    return fields
+      .filter(([, value]) => value?.toLocaleLowerCase().includes(query))
+      .map(([detail, value]) => ({ label: value!, value: value!, detail }));
   }
 
   private newCampaignStep(position: number): CampaignEditorStep {
@@ -963,9 +995,8 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.selectedCampaignAudience.set(null);
     this.expandedAudienceSection.set(null);
     this.selectedCampaignCategories.set([]);
-    this.campaignCustomStatus.set('');
-    this.campaignCustomSearchField.set('all');
-    this.campaignCustomSearch.set('');
+    this.campaignCustomSearchTerms.set([]);
+    this.campaignSearchSuggestions.set([]);
     this.campaignCustomCreatedFrom.set('');
     this.campaignCustomCreatedTo.set('');
     this.campaignAudiencePreview.set(null);

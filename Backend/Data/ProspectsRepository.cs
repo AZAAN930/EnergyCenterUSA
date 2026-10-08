@@ -548,7 +548,18 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                   AND (@status IS NULL OR p.status=@status)
                   AND ((@types IS NULL AND (@type IS NULL OR p.type=@type))
                     OR (@types IS NOT NULL AND p.type IN (SELECT [value] FROM OPENJSON(@types))))
-                  AND (@search IS NULL
+                  AND ((@searchTerms IS NOT NULL AND EXISTS (
+                        SELECT 1 FROM OPENJSON(@searchTerms) term
+                        WHERE CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.name,N'')))>0
+                           OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.normalized_email,'')))>0
+                           OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.phone,'')))>0
+                           OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.type,N'')))>0
+                           OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.address,N'')))>0
+                           OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.website,N'')))>0
+                           OR CHARINDEX(LOWER(term.[value]), LOWER(COALESCE(p.zipcode,'')))>0
+                           OR CHARINDEX(LOWER(term.[value]), LOWER(p.display_id))>0
+                           OR CHARINDEX(LOWER(term.[value]), CONVERT(varchar(30),p.id))>0
+                    )) OR (@searchTerms IS NULL AND (@search IS NULL
                     OR (@field='all' AND (
                         p.name LIKE @search OR p.normalized_email LIKE @search
                         OR p.phone LIKE @search OR p.type LIKE @search
@@ -557,7 +568,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                         p.display_id LIKE @search OR CONVERT(varchar(30),p.id) LIKE @search))
                     OR (@field='name' AND p.name LIKE @search)
                     OR (@field='zipcode' AND p.zipcode LIKE @search)
-                    OR (@field='email' AND p.normalized_email=@search))
+                    OR (@field='email' AND p.normalized_email=@search)))
                   AND (@createdFrom IS NULL OR p.created_at>=@createdFrom)
                   AND (@createdTo IS NULL OR p.created_at<DATEADD(day,1,@createdTo))
                   AND (@updatedFrom IS NULL OR p.updated_at>=@updatedFrom)
@@ -603,7 +614,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             SELECT id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id,latitude,longitude,COUNT_BIG(*) OVER()
             FROM lead_management.prospects
             WHERE company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND email_opted_out=0 AND (@status IS NULL OR status=@status) AND (@type IS NULL OR type=@type)
-              AND (@search IS NULL OR (@field='all' AND (name LIKE @search OR normalized_email LIKE @search OR phone LIKE @search OR type LIKE @search OR address LIKE @search OR zipcode LIKE @search)) OR (@field='id' AND (display_id LIKE @search OR CONVERT(varchar(30),id) LIKE @search)) OR (@field='name' AND name LIKE @search) OR (@field='zipcode' AND zipcode LIKE @search) OR (@field='email' AND normalized_email=@search))
+              AND (@search IS NULL OR (@field='all' AND (name LIKE @search OR normalized_email LIKE @search OR phone LIKE @search OR type LIKE @search OR address LIKE @search OR website LIKE @search OR zipcode LIKE @search OR display_id LIKE @search OR CONVERT(varchar(30),id) LIKE @search)) OR (@field='id' AND (display_id LIKE @search OR CONVERT(varchar(30),id) LIKE @search)) OR (@field='name' AND name LIKE @search) OR (@field='zipcode' AND zipcode LIKE @search) OR (@field='email' AND normalized_email=@search))
               AND (@cf IS NULL OR created_at>=@cf) AND (@ct IS NULL OR created_at<DATEADD(day,1,@ct)) AND (@uf IS NULL OR updated_at>=@uf) AND (@ut IS NULL OR updated_at<DATEADD(day,1,@ut))
             ORDER BY created_at DESC,id DESC OFFSET ((@page-1)*@size) ROWS FETCH NEXT @size ROWS ONLY;
             """;
@@ -622,6 +633,9 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
         Add(command, "@type", filters.Type);
         Add(command, "@types", filters.Types is { Count: > 0 }
             ? JsonSerializer.Serialize(filters.Types)
+            : null);
+        Add(command, "@searchTerms", filters.SearchTerms is { Count: > 0 }
+            ? JsonSerializer.Serialize(filters.SearchTerms)
             : null);
         Add(command, "@field", filters.SearchField ?? "all");
         Add(command, "@search", string.IsNullOrWhiteSpace(filters.Search)

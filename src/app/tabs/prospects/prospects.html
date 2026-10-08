@@ -841,7 +841,7 @@
                 <div class="campaign-card-header-row">
                   <strong>Build a custom audience</strong>
                 </div>
-                <p>Filter prospects by status, keyword search, or account creation date range.</p>
+                <p>Find and combine matching prospect details, or use an account creation date range.</p>
               </div>
               <button type="button" class="campaign-card-chevron-btn"
                 [class.is-open]="expandedAudienceSection() === 'custom'"
@@ -855,32 +855,24 @@
             @if (expandedAudienceSection() === 'custom') {
             <div id="campaign-custom-choice" class="campaign-card-expanded-body">
               <div class="campaign-custom-filters">
-                <label>
-                  <span>Status</span>
-                  <p-select class="campaign-field-select" panelStyleClass="campaign-field-select-panel"
-                    [appendTo]="'body'" [options]="campaignStatusOptions" optionLabel="label" optionValue="value"
-                    ariaLabel="Filter campaign audience by status" [ngModel]="campaignCustomStatus()"
-                    (ngModelChange)="campaignCustomStatus.set($event)">
-                    <ng-template #item let-option>
-                      <div class="campaign-select-option">{{ option.label }}</div>
-                    </ng-template>
-                  </p-select>
-                </label>
-                <label>
-                  <span>Search field</span>
-                  <p-select class="campaign-field-select" panelStyleClass="campaign-field-select-panel"
-                    [appendTo]="'body'" [options]="campaignSearchFieldOptions" optionLabel="label" optionValue="value"
-                    ariaLabel="Choose search field" [ngModel]="campaignCustomSearchField()"
-                    (ngModelChange)="campaignCustomSearchField.set($event)">
-                    <ng-template #item let-option>
-                      <div class="campaign-select-option">{{ option.label }}</div>
-                    </ng-template>
-                  </p-select>
-                </label>
                 <label class="campaign-custom-search">
-                  <span>Search term</span>
-                  <input type="search" placeholder="Name, email, location, or ID" [ngModel]="campaignCustomSearch()"
-                    (ngModelChange)="campaignCustomSearch.set($event)" />
+                  <span>Search prospects</span>
+                  <p-autocomplete class="campaign-audience-search" panelStyleClass="campaign-audience-search-panel"
+                    [appendTo]="'body'" [fluid]="true" [multiple]="true" [unique]="true" [minLength]="1"
+                    [suggestions]="campaignSearchSuggestions()" optionLabel="label"
+                    placeholder="Search name, email, location, ID, type, website, phone, or ZIP"
+                    ariaLabel="Search and select multiple prospect details"
+                    [ngModel]="campaignCustomSearchTerms()"
+                    (ngModelChange)="campaignCustomSearchTerms.set($event)"
+                    (completeMethod)="searchCampaignAudience($event)">
+                    <ng-template #item let-option>
+                      <div class="campaign-search-option">
+                        <span>{{ option.label }}</span>
+                        <small>{{ option.detail }}</small>
+                      </div>
+                    </ng-template>
+                  </p-autocomplete>
+                  <small class="campaign-search-hint">Choose one or more matches. The audience includes prospects matching any selection.</small>
                 </label>
                 <label>
                   <span>Created from</span>

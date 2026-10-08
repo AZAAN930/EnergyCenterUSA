@@ -1493,6 +1493,52 @@
   grid-column: 1 / -1;
 }
 
+.campaign-audience-search {
+  width: 100%;
+}
+
+.campaign-search-hint {
+  color: var(--text-soft);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.campaign-search-option {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  small {
+    flex: 0 0 auto;
+    color: var(--text-soft);
+    font-size: 10px;
+  }
+}
+
+.campaign-audience-search-panel {
+  max-width: min(720px, calc(100vw - 32px));
+}
+
+.campaign-audience-search .p-autocomplete-multiple-container {
+  min-height: 44px;
+  padding: 5px 8px;
+  border-color: var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.campaign-audience-search .p-autocomplete-multiple-container:focus-within {
+  border-color: var(--green);
+}
+
 .campaign-custom-filters input[type='search'],
 .campaign-custom-filters input[type='text'] {
   width: 100%;

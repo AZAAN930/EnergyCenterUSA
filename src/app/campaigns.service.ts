@@ -11,6 +11,7 @@ export interface CampaignAudienceFilters {
   type?: string;
   searchField?: 'all' | 'id' | 'name' | 'zipcode' | 'email';
   search?: string;
+  searchTerms?: string[];
   createdFrom?: string;
   createdTo?: string;
   updatedFrom?: string;
