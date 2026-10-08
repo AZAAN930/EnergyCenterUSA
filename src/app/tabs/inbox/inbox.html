@@ -127,18 +127,13 @@
       }
     </div>
 
-    <section class="inline-composer" [class.preview-composer]="message.id < 0" aria-label="Reply composer">
-      <textarea aria-label="Reply message"
-        [attr.aria-describedby]="message.id < 0 ? 'preview-reply-note' : null"
-        [placeholder]="message.id < 0 ? 'Replying is available on live mailbox messages.' : 'Write your reply…'"
-        [disabled]="message.id < 0 || composeSending()" [ngModel]="replyDraft()"
+    <section class="inline-composer" aria-label="Reply composer">
+      <textarea aria-label="Reply message" placeholder="Write your reply…"
+        [disabled]="composeSending()" [ngModel]="replyDraft()"
         (ngModelChange)="replyDraft.set($event)"></textarea>
       <footer>
-        @if (message.id < 0) {
-        <p id="preview-reply-note">Preview message · sending is disabled</p>
-        }
         <button type="button" class="send-reply"
-          [disabled]="message.id < 0 || !replyDraft().trim() || composeSending()"
+          [disabled]="!replyDraft().trim() || composeSending()"
           (click)="sendInlineReply()"><svg viewBox="0 0 24 24">
             <path d="m22 2-7 20-4-9-9-4 20-7Z" />
             <path d="M22 2 11 13" />
