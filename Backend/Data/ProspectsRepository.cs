@@ -524,7 +524,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
     {
         var tenant = tenantAccessor.RequireCurrent();
         const string sql = """
-            SELECT p.id,p.display_id,p.name,p.type,p.normalized_email,p.created_at,
+            SELECT p.id,p.display_id,p.name,p.type,p.normalized_email,p.address,p.zipcode,p.status,p.created_at,
                     CASE
                         WHEN p.normalized_email IS NULL OR LTRIM(RTRIM(p.normalized_email))='' THEN 'invalid'
                         WHEN p.email_opted_out=1 OR EXISTS (
