@@ -84,7 +84,7 @@
   </main>
 } @else {
   <div
-    class="app-shell min-h-dvh bg-[#f5f7f5] text-[#16241b] selection:bg-[#168b46]/20 selection:text-[#0b5229] [.dark_&]:bg-[#08110c] [.dark_&]:text-[#edf7f0]"
+    class="app-shell min-h-dvh bg-[var(--bg)] text-[var(--text)] selection:bg-[color-mix(in_srgb,var(--green)_20%,transparent)] selection:text-[var(--green-dark)]"
     [class.dark]="darkMode()"
   >
     <aside
@@ -314,10 +314,10 @@
       [class.inbox-main]="activePage() === 'inbox-placement'"
     >
       <header
-        class="topbar border-b border-[#dfe7e1]/80 bg-white/90 shadow-[0_8px_28px_rgba(22,64,41,.04)] backdrop-blur-xl [.dark_&]:border-[#273a2e] [.dark_&]:bg-[#0d1812]/90 [.dark_&]:shadow-[0_10px_30px_rgba(0,0,0,.18)]"
+        class="topbar border-b border-[var(--line)] bg-[var(--surface)] shadow-[0_8px_28px_color-mix(in_srgb,var(--green)_4%,transparent)] backdrop-blur-xl"
       >
         <button
-          class="topbar-button mobile-menu-toggle min-h-11 min-w-11 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46]"
+          class="topbar-button mobile-menu-toggle min-h-11 min-w-11 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
           (click)="toggleSidebar()"
           aria-label="Open navigation"
         >
@@ -328,7 +328,7 @@
               <span>Data owner</span>
               <p-select
                 class="owner-select !flex !min-h-5 !w-[180px] !items-center !border-0 !bg-transparent !shadow-none [&_.p-select-dropdown]:!w-[22px] [&_.p-select-dropdown]:!text-[var(--text-soft)] [&_.p-select-label]:!p-0 [&_.p-select-label]:!text-[11px] [&_.p-select-label]:!font-bold [&_.p-select-label]:!leading-[18px]"
-                panelStyleClass="owner-select-panel !mt-[7px] !min-w-[204px] !overflow-hidden !rounded-[10px] !border !border-[var(--line-strong)] !bg-[var(--surface)] !p-[5px] !shadow-[0_16px_34px_rgba(16,45,28,.18)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!min-h-[34px] [&_.p-select-option]:!rounded-[7px] [&_.p-select-option]:!px-2.5 [&_.p-select-option]:!py-2 [&_.p-select-option]:!text-[11px] [&_.p-select-option]:!font-semibold [&_.p-select-option:not(.p-select-option-selected):hover]:!bg-[var(--surface-hover)] [&_.p-select-option.p-focus:not(.p-select-option-selected)]:!bg-[var(--surface-hover)] [&_.p-select-option-selected]:!bg-[#e5f3e9] [&_.p-select-option-selected]:!text-[#0e6833] [.dark_&_.p-select-option-selected]:!bg-[#163523] [.dark_&_.p-select-option-selected]:!text-[#7acb4b]"
+                panelStyleClass="owner-select-panel !mt-[7px] !min-w-[204px] !overflow-hidden !rounded-[10px] !border !border-[var(--line-strong)] !bg-[var(--surface)] !p-[5px] !shadow-[0_16px_34px_color-mix(in_srgb,var(--green)_18%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!min-h-[34px] [&_.p-select-option]:!rounded-[7px] [&_.p-select-option]:!px-2.5 [&_.p-select-option]:!py-2 [&_.p-select-option]:!text-[11px] [&_.p-select-option]:!font-semibold [&_.p-select-option:not(.p-select-option-selected):hover]:!bg-[var(--surface-hover)] [&_.p-select-option.p-focus:not(.p-select-option-selected)]:!bg-[var(--surface-hover)] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                 [options]="dataOwnerOptions()"
                 optionLabel="name"
                 optionValue="id"
@@ -341,7 +341,7 @@
         <div class="topbar-actions">
           @if (activePage() === 'prospects') {
             <button
-              class="topbar-button min-h-11 min-w-11 rounded-xl border border-[#d8e3dc] bg-[#f8faf8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46] [.dark_&]:border-[#31463a] [.dark_&]:bg-[#14221a]"
+              class="topbar-button min-h-11 min-w-11 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
               type="button"
               (click)="openProspectSearch()"
               aria-label="Search prospects"
@@ -354,7 +354,7 @@
             </button>
           }
           <button
-            class="theme-toggle !h-11 !w-11 !min-w-11 !justify-center !gap-0 rounded-xl border border-[#d8e3dc] bg-[#f8faf8] !p-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46] [.dark_&]:border-[#31463a] [.dark_&]:bg-[#14221a]"
+            class="theme-toggle !h-11 !w-11 !min-w-11 !justify-center !gap-0 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] !p-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
             (click)="toggleTheme()"
             [attr.aria-label]="darkMode() ? 'Use light mode' : 'Use dark mode'"
             [title]="darkMode() ? 'Use light mode' : 'Use dark mode'"
@@ -367,7 +367,7 @@
           </button>
           <div class="notification-wrap">
             <button
-              class="topbar-button notification-button min-h-11 min-w-11 rounded-xl border border-[#d8e3dc] bg-[#f8faf8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46] [.dark_&]:border-[#31463a] [.dark_&]:bg-[#14221a]"
+              class="topbar-button notification-button min-h-11 min-w-11 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
               (click)="toggleNotificationPanel()"
               [attr.aria-expanded]="notificationPanelOpen()"
               [attr.aria-label]="
@@ -595,7 +595,7 @@
                 <span>Role</span>
                 <p-select
                   class="settings-select"
-                  panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                  panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                   ariaLabel="User role"
                   [appendTo]="'body'"
                   [options]="availableUserRoles"
@@ -607,7 +607,7 @@
                 <span>Status</span>
                 <p-select
                   class="settings-select"
-                  panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                  panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                   ariaLabel="User status"
                   [appendTo]="'body'"
                   [options]="availableUserStatuses"
@@ -749,7 +749,7 @@
                 ><span>Role</span
                 ><p-select
                   class="settings-select"
-                  panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                  panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                   ariaLabel="User role"
                   [appendTo]="'body'"
                   [options]="availableUserRoles"
@@ -760,7 +760,7 @@
                 ><span>Status</span
                 ><p-select
                   class="settings-select"
-                  panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                  panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                   ariaLabel="User status"
                   [appendTo]="'body'"
                   [options]="availableUserStatuses"

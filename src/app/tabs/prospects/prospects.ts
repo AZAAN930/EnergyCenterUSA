@@ -7,6 +7,7 @@ import { MultiSelectModule } from 'primeng/multiselect';
 import { SelectModule } from 'primeng/select';
 import {
   CampaignAudienceOptions,
+  CampaignAudienceProspect,
   CampaignAudiencePreview,
   CampaignAudienceRequest,
   CampaignAudienceType,
@@ -95,6 +96,14 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly campaignAudienceLoading = signal(false);
   protected readonly campaignAudienceError = signal('');
   protected readonly campaignAudienceOptions = signal<CampaignAudienceOptions | null>(null);
+  protected readonly campaignRecipientPreview = signal<CampaignAudiencePreview | null>(null);
+  protected readonly campaignRecipientSearch = signal('');
+  protected readonly campaignRecipientCategory = signal('');
+  protected readonly campaignRecipientLocation = signal('');
+  protected readonly campaignRecipientStatus = signal('');
+  protected readonly campaignRecipientSort = signal<'name' | 'email' | 'location'>('name');
+  protected readonly campaignRecipientPage = signal(1);
+  protected readonly campaignRecipientPageSize = 8;
   protected readonly campaignAudiencePreview = signal<CampaignAudiencePreview | null>(null);
   protected readonly selectedCampaignAudience = signal<CampaignAudienceType | null>(null);
   protected readonly expandedAudienceSection = signal<'category' | 'custom' | null>(null);
@@ -180,12 +189,39 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     () => this.selectedCampaignAudience() !== null || this.campaignWizardStage() !== 'audience',
   );
   protected readonly canReviewCampaignAudience = computed(() => {
-    const selection = this.selectedCampaignAudience();
-    return (
-      selection === 'all_eligible' ||
-      selection === 'custom' ||
-      (selection === 'category' && this.selectedCampaignCategories().length > 0)
-    );
+    return this.campaignSelectedProspects().length > 0;
+  });
+  protected readonly campaignRecipientLocations = computed(() =>
+    [...new Set((this.campaignRecipientPreview()?.prospects ?? [])
+      .map((prospect) => this.campaignProspectLocation(prospect))
+      .filter((location) => location !== '—'))].sort((left, right) => left.localeCompare(right)),
+  );
+  protected readonly campaignFilteredRecipients = computed(() => {
+    const query = this.campaignRecipientSearch().trim().toLowerCase();
+    const category = this.campaignRecipientCategory();
+    const location = this.campaignRecipientLocation();
+    const status = this.campaignRecipientStatus();
+    return [...(this.campaignRecipientPreview()?.prospects ?? [])]
+      .filter((prospect) => !category || prospect.type === category)
+      .filter((prospect) => !location || this.campaignProspectLocation(prospect) === location)
+      .filter((prospect) => !status || prospect.status === status)
+      .filter((prospect) => !query || [prospect.name, prospect.email, prospect.type,
+        prospect.address, prospect.zipcode, prospect.displayId]
+        .some((value) => value?.toLowerCase().includes(query)))
+      .sort((left, right) => {
+        const field = this.campaignRecipientSort();
+        const leftValue = field === 'location' ? this.campaignProspectLocation(left) : left[field];
+        const rightValue = field === 'location' ? this.campaignProspectLocation(right) : right[field];
+        return leftValue.localeCompare(rightValue);
+      });
+  });
+  protected readonly campaignRecipientPageCount = computed(() =>
+    Math.max(1, Math.ceil(this.campaignFilteredRecipients().length / this.campaignRecipientPageSize)),
+  );
+  protected readonly campaignVisibleRecipients = computed(() => {
+    const start = (Math.min(this.campaignRecipientPage(), this.campaignRecipientPageCount()) - 1)
+      * this.campaignRecipientPageSize;
+    return this.campaignFilteredRecipients().slice(start, start + this.campaignRecipientPageSize);
   });
 
   protected async openCampaignManager(trigger: EventTarget|null): Promise<void> {
@@ -307,7 +343,12 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.campaignTrigger=trigger instanceof HTMLElement?trigger:this.campaignManagerTrigger;
     this.campaignManagerError.set('');this.managedCampaignAction.set('edit');
     try {
-      const [details,mailboxes,options]=await Promise.all([this.campaignsApi.get(campaign.id),this.mailboxesApi.list(),this.campaignsApi.getAudienceOptions()]);
+      const [details,mailboxes,options,recipients]=await Promise.all([
+        this.campaignsApi.get(campaign.id),
+        this.mailboxesApi.list(),
+        this.campaignsApi.getAudienceOptions(),
+        this.campaignsApi.previewAudience({ audienceType: 'all_eligible' }),
+      ]);
       this.resetCampaignWizard();
       this.editingExistingCampaign.set(true);
       this.campaignId.set(details.id);this.campaignName.set(details.name);
@@ -321,6 +362,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       this.campaignTrackLinks.set(details.trackLinks ?? false);
       this.campaignMailboxes.set(mailboxes);
       this.campaignAudienceOptions.set(options);
+      this.campaignRecipientPreview.set(recipients);
       const audience=details.audience??{audienceType:details.audienceType};
       this.selectedCampaignAudience.set(audience.audienceType);
       this.selectedCampaignCategories.set(audience.categories??(audience.category?[audience.category]:[]));
@@ -358,12 +400,14 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.campaignAudienceLoading.set(true);
     this.campaignAudienceError.set('');
     try {
-      const options = await this.campaignsApi.getAudienceOptions();
+      const [options, recipients] = await Promise.all([
+        this.campaignsApi.getAudienceOptions(),
+        this.campaignsApi.previewAudience({ audienceType: 'all_eligible' }),
+      ]);
       if (sequence === this.audienceLoadSequence) {
         this.campaignAudienceOptions.set(options);
-        if (options.totalEligibleCount && !this.selectedCampaignAudience()) {
-          this.selectedCampaignAudience.set('all_eligible');
-        }
+        this.campaignRecipientPreview.set(recipients);
+        this.selectedCampaignAudience.set('custom');
       }
     } catch (error) {
       if (sequence === this.audienceLoadSequence) {
@@ -469,6 +513,63 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
 
   protected campaignProspectSelected(id: number): boolean {
     return this.campaignSelectedProspects().some((prospect) => prospect.id === id);
+  }
+
+  protected toggleCampaignRecipient(prospect: CampaignAudienceProspect): void {
+    this.campaignSelectedProspects.update((selected) =>
+      selected.some((item) => item.id === prospect.id)
+        ? selected.filter((item) => item.id !== prospect.id)
+        : [...selected, {
+            id: prospect.id,
+            name: prospect.name,
+            detail: [prospect.email, this.campaignProspectLocation(prospect)].filter(Boolean).join(' · '),
+          }],
+    );
+  }
+
+  protected toggleCampaignRecipientPage(): void {
+    const visible = this.campaignVisibleRecipients();
+    const allSelected = visible.length > 0 && visible.every((prospect) => this.campaignProspectSelected(prospect.id));
+    if (allSelected) {
+      const visibleIds = new Set(visible.map((prospect) => prospect.id));
+      this.campaignSelectedProspects.update((selected) => selected.filter((item) => !visibleIds.has(item.id)));
+      return;
+    }
+    this.campaignSelectedProspects.update((selected) => {
+      const selectedIds = new Set(selected.map((item) => item.id));
+      return [...selected, ...visible.filter((prospect) => !selectedIds.has(prospect.id)).map((prospect) => ({
+        id: prospect.id,
+        name: prospect.name,
+        detail: [prospect.email, this.campaignProspectLocation(prospect)].filter(Boolean).join(' · '),
+      }))];
+    });
+  }
+
+  protected campaignRecipientPageSelected(): boolean {
+    const visible = this.campaignVisibleRecipients();
+    return visible.length > 0 && visible.every((prospect) => this.campaignProspectSelected(prospect.id));
+  }
+
+  protected clearCampaignRecipientFilters(): void {
+    this.campaignRecipientSearch.set('');
+    this.campaignRecipientCategory.set('');
+    this.campaignRecipientLocation.set('');
+    this.campaignRecipientStatus.set('');
+    this.campaignRecipientPage.set(1);
+  }
+
+  protected campaignRecipientFilterChanged(): void {
+    this.campaignRecipientPage.set(1);
+  }
+
+  protected setCampaignRecipientPage(page: number): void {
+    this.campaignRecipientPage.set(Math.max(1, Math.min(page, this.campaignRecipientPageCount())));
+  }
+
+  protected campaignProspectLocation(prospect: CampaignAudienceProspect): string {
+    const parts = prospect.address?.split(',').map((part) => part.trim()).filter(Boolean) ?? [];
+    if (parts.length >= 2) return parts.slice(-2).join(', ');
+    return prospect.zipcode || prospect.address || '—';
   }
 
   protected toggleCampaignProspect(prospect: ApiProspect): void {
@@ -868,21 +969,10 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   }
 
   private campaignAudienceRequest(): CampaignAudienceRequest {
-    const audienceType = this.selectedCampaignAudience()!;
-    if (audienceType === 'category') {
-      return { audienceType, categories: this.selectedCampaignCategories() };
-    }
-    if (audienceType === 'custom') {
-      return {
-        audienceType,
-        filters: {
-          prospectIds: this.campaignSelectedProspects().map((item) => item.id),
-          createdFrom: this.campaignCustomCreatedFrom() || undefined,
-          createdTo: this.campaignCustomCreatedTo() || undefined,
-        },
-      };
-    }
-    return { audienceType };
+    return {
+      audienceType: 'custom',
+      filters: { prospectIds: this.campaignSelectedProspects().map((item) => item.id) },
+    };
   }
 
   private campaignDateKey(value: Date): string {
@@ -992,6 +1082,13 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.editingExistingCampaign.set(false);
     this.campaignDiscardOpen.set(false);
     this.campaignAudienceOptions.set(null);
+    this.campaignRecipientPreview.set(null);
+    this.campaignRecipientSearch.set('');
+    this.campaignRecipientCategory.set('');
+    this.campaignRecipientLocation.set('');
+    this.campaignRecipientStatus.set('');
+    this.campaignRecipientSort.set('name');
+    this.campaignRecipientPage.set(1);
     this.campaignAudienceError.set('');
     this.selectedCampaignAudience.set(null);
     this.expandedAudienceSection.set(null);

@@ -334,6 +334,22 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
+  it('exposes the agency palette to overlays mounted under body', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const overlay = document.createElement('div');
+    document.body.appendChild(overlay);
+    document.documentElement.dataset['agencyTheme'] = 'ocean';
+
+    try {
+      expect(getComputedStyle(document.documentElement).getPropertyValue('--green').trim()).toBe('#0891b2');
+      expect(getComputedStyle(overlay).getPropertyValue('--green').trim()).toBe('#0891b2');
+    } finally {
+      overlay.remove();
+      document.documentElement.dataset['agencyTheme'] = 'emerald';
+    }
+  });
+
   it('applies one selected range to the complete overview response', async () => {
     const overviewResponse: ProspectOverviewResponse = {
       prospects: [

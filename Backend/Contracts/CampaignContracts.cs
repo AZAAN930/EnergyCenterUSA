@@ -39,7 +39,10 @@ public sealed record CampaignAudienceProspectResponse(
     string DisplayId,
     string Name,
     string Type,
-    string Email);
+    string Email,
+    string? Address,
+    string? Zipcode,
+    string Status);
 
 public sealed record CampaignAudiencePreviewResponse(
     long EligibleCount,

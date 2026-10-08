@@ -280,8 +280,8 @@
 
 
 .overview-range-panel .p-select-option-selected {
-  color: #0e6833;
-  background: #e5f3e9;
+  color: var(--green-dark);
+  background: var(--green-soft);
 }
 
 
@@ -294,8 +294,8 @@ html.dark-theme .overview-range-panel {
 
 
 html.dark-theme .overview-range-panel .p-select-option-selected {
-  color: #7acb4b;
-  background: #203d2a;
+  color: var(--green-dark);
+  background: var(--green-soft);
 }
 
 
@@ -389,19 +389,19 @@ html.dark-theme .overview-range-panel .p-select-option.p-focus:not(.p-select-opt
 .overview-date-panel {
   min-width: 276px;
   overflow: hidden;
-  border: 1px solid #aebfb3;
+  border: 1px solid var(--line-strong);
   border-radius: 12px;
-  color: #17231d;
-  background: #fff;
+  color: var(--text);
+  background: var(--surface);
   box-shadow: 0 18px 40px rgb(8 24 15 / 24%), 0 3px 9px rgb(8 24 15 / 12%);
 }
 
 
 .overview-date-panel .p-datepicker-header {
-  border-bottom: 1px solid #d2ddd5;
+  border-bottom: 1px solid var(--line);
   padding: 10px 12px;
-  color: #17231d;
-  background: #fff;
+  color: var(--text);
+  background: var(--surface);
 }
 
 
@@ -410,12 +410,12 @@ html.dark-theme .overview-range-panel .p-select-option.p-focus:not(.p-select-opt
 .overview-date-panel .p-datepicker-year,
 .overview-date-panel .p-datepicker-weekday,
 .overview-date-panel .p-datepicker-day {
-  color: #17231d;
+  color: var(--text);
 }
 
 
 .overview-date-panel .p-datepicker-weekday {
-  color: #637269;
+  color: var(--text-soft);
   font-size: 9px;
   font-weight: 750;
 }
@@ -430,25 +430,25 @@ html.dark-theme .overview-range-panel .p-select-option.p-focus:not(.p-select-opt
 
 
 .overview-date-panel .p-datepicker-day:hover {
-  color: #17231d;
-  background: #edf3ef;
+  color: var(--text);
+  background: var(--surface-hover);
 }
 
 
 .overview-date-panel .p-datepicker-day-selected {
   color: #fff;
-  background: #168b46;
+  background: var(--green);
 }
 
 
 .overview-date-panel .p-datepicker-day-today {
-  border-color: #168b46;
-  color: #0e6c35;
+  border-color: var(--green);
+  color: var(--green-dark);
 }
 
 
 .overview-date-panel .p-datepicker-buttonbar {
-  border-top: 1px solid #d2ddd5;
+  border-top: 1px solid var(--line);
   padding: 8px 10px;
 }
 
@@ -488,13 +488,13 @@ html.dark-theme .overview-date-panel .p-datepicker-day:hover {
 
 
 html.dark-theme .overview-date-panel .p-datepicker-day-selected {
-  background: #55b96f;
+  background: var(--green);
 }
 
 
 html.dark-theme .overview-date-panel .p-datepicker-day-today {
-  border-color: #55b96f;
-  color: #7acb4b;
+  border-color: var(--green);
+  color: var(--green-dark);
 }
 
 
@@ -1103,7 +1103,7 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
 
 
 .activity-line--prospects {
-  stroke: #0f8b45;
+  stroke: var(--green);
   stroke-width: 1.9;
 }
 
@@ -1205,7 +1205,7 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
 
 
 .legend-prospects {
-  background: #0f8b45;
+  background: var(--green);
 }
 
 
@@ -1726,7 +1726,7 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
 }
 
 
-.activity-tooltip-value--prospects i { background: #0f8b45; }
+.activity-tooltip-value--prospects i { background: var(--green); }
 .activity-tooltip-value--sent i { background: #55c985; }
 .activity-tooltip-value--opened i { background: #f18b0e; }
 .location-map .leaflet-overlay-pane path { transition: fill 150ms ease, stroke 150ms ease; }

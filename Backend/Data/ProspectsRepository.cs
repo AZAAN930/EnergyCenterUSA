@@ -571,7 +571,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 COUNT_BIG(CASE WHEN eligibility='already_enrolled' THEN 1 END)
             FROM #campaign_audience;
 
-            SELECT id,display_id,name,type,normalized_email
+            SELECT id,display_id,name,type,normalized_email,address,zipcode,status
             FROM #campaign_audience
             WHERE eligibility='eligible'
             ORDER BY created_at DESC,id DESC;
@@ -594,7 +594,10 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
         while (await reader.ReadAsync(token))
             prospects.Add(new(
                 reader.GetInt64(0), reader.GetString(1), reader.GetString(2),
-                reader.GetString(3), reader.GetString(4)));
+                reader.GetString(3), reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.GetString(7)));
         return new(eligible, exclusions, prospects);
     }
 

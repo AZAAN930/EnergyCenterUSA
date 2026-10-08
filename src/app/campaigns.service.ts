@@ -41,7 +41,18 @@ export interface CampaignAudienceOptions {
 export interface CampaignAudiencePreview {
   eligibleCount: number;
   exclusions: CampaignAudienceExclusions;
-  prospects: { id: number; displayId: string; name: string; type: string; email: string }[];
+  prospects: CampaignAudienceProspect[];
+}
+
+export interface CampaignAudienceProspect {
+  id: number;
+  displayId: string;
+  name: string;
+  type: string;
+  email: string;
+  address?: string | null;
+  zipcode?: string | null;
+  status?: string;
 }
 
 export interface CampaignStep {

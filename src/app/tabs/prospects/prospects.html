@@ -31,7 +31,7 @@
     <div class="filter-wrap">
       <button
         type="button"
-        class="filter-button min-h-11 rounded-xl border border-[#d7e2db] bg-white px-3.5 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46] [.dark_&]:border-[#31463a] [.dark_&]:bg-[#14221a]"
+        class="filter-button min-h-11 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
         [class.active]="prospectFilterOpen() || activeProspectFilterCount()" (click)="toggleProspectFilterPanel()"
         [attr.aria-expanded]="prospectFilterOpen()" aria-controls="prospect-date-filter">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -88,11 +88,11 @@
       </div>
       }
     </div>
-    <div class="lead-search !hidden !h-9 !w-[clamp(260px,28vw,400px)] rounded-lg border border-[#b9c9be] bg-white"
+    <div class="lead-search !hidden !h-9 !w-[clamp(260px,28vw,400px)] rounded-lg border border-[var(--line-strong)] bg-[var(--surface)]"
       role="search" aria-label="Search Prospects">
       <p-select
-        class="ml-1 !flex !h-8 !min-h-8 w-[104px] shrink-0 self-center !items-center !rounded-lg !border-0 !bg-[#f1f5f2] !shadow-none [&_.p-select-dropdown]:!w-7 [&_.p-select-label]:!py-0 [&_.p-select-label]:!pl-2.5 [&_.p-select-label]:text-[10px] [&_.p-select-label]:font-semibold [.dark_&]:!bg-[#0d1812]"
-        panelStyleClass="!mt-2 !w-[142px] !overflow-hidden !rounded-[10px] !border !border-[#aebfb3] !bg-white !p-1.5 !shadow-[0_18px_36px_rgba(8,24,15,.24),0_3px_8px_rgba(8,24,15,.12)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!p-0 [&_.p-select-option:hover]:!bg-[#edf3ef] [&_.p-select-option-selected]:!bg-[#dfeee3] [&_.p-select-option-selected]:!text-[#0d6430] [.dark_&]:!border-[#4b6253] [.dark_&]:!bg-[#101b15] [.dark_&]:!shadow-[0_20px_40px_rgba(0,0,0,.48),0_3px_8px_rgba(0,0,0,.28)] [.dark_&_.p-select-option:hover]:!bg-[#1b2d22] [.dark_&_.p-select-option-selected]:!bg-[#203d2a] [.dark_&_.p-select-option-selected]:!text-[#7acb4b]"
+        class="ml-1 !flex !h-8 !min-h-8 w-[104px] shrink-0 self-center !items-center !rounded-lg !border-0 !bg-[var(--surface-soft)] !shadow-none [&_.p-select-dropdown]:!w-7 [&_.p-select-label]:!py-0 [&_.p-select-label]:!pl-2.5 [&_.p-select-label]:text-[10px] [&_.p-select-label]:font-semibold"
+        panelStyleClass="!mt-2 !w-[142px] !overflow-hidden !rounded-[10px] !border !border-[var(--line-strong)] !bg-[var(--surface)] !p-1.5 !shadow-[0_18px_36px_color-mix(in_srgb,var(--green)_24%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!p-0 [&_.p-select-option:hover]:!bg-[var(--surface-hover)] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
         ariaLabel="Search Prospects by" [options]="prospectSearchFields" optionLabel="label" optionValue="value"
         [ngModel]="prospectSearchField()" (ngModelChange)="selectProspectSearchField($event)">
         <ng-template #item let-option>
@@ -113,7 +113,7 @@
         (ngModelChange)="updateProspectSearchTerm($event)" (keydown.enter)="applyProspectSearch()" />
       @if (prospectSearchTerm()) {
       <button
-        class="mr-1 grid size-8 shrink-0 self-center place-items-center rounded-lg border-0 bg-transparent text-[#7a8b81] transition-colors hover:bg-[#edf4ef] hover:text-[#17231d] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#168b46] [.dark_&]:hover:bg-[#26372d] [.dark_&]:hover:text-white"
+        class="mr-1 grid size-8 shrink-0 self-center place-items-center rounded-lg border-0 bg-transparent text-[var(--text-soft)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--green)]"
         type="button" aria-label="Clear Prospects search" (click)="prospectSearchTerm.set(''); applyProspectSearch()">
         <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
           <path d="m6 6 12 12M18 6 6 18" />
@@ -187,7 +187,7 @@
           class="group grid w-full grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border-0 bg-transparent px-3 py-2.5 text-left hover:bg-[#eaf1ec] focus-visible:bg-[#eaf1ec] focus-visible:outline-none [.dark_&]:hover:bg-[#18281e] [.dark_&]:focus-visible:bg-[#18281e]"
           (click)="selectProspectSearchResult(prospect)">
           <span
-            class="grid size-9 place-items-center rounded-lg border border-[#cfdbd3] bg-white text-[#168b46] [.dark_&]:border-[#34483a] [.dark_&]:bg-[#111d16]">
+            class="grid size-9 place-items-center rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--green)]">
             <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 20h16M6 20V8l6-4 6 4v12M9 11h1m4 0h1m-6 4h1m4 0h1" />
             </svg>
@@ -237,7 +237,7 @@
             <div role="status" aria-live="polite">
               <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" fill="none" stroke="#c5e5d1" stroke-width="2.5" />
-                <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="#168b46" stroke-width="2.5" stroke-linecap="round">
+                <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linecap="round">
                   <animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s"
                     repeatCount="indefinite" />
                 </path>
@@ -743,7 +743,155 @@
         </div>
       </div>
       } @else {
-      <div class="campaign-audience-workspace">
+      <section class="recipient-selector" aria-labelledby="recipient-selector-title">
+        <header class="recipient-selector-heading">
+          <div>
+            <h3 id="recipient-selector-title">Select recipients</h3>
+            <p>Search and filter prospects, then select the people who should receive this campaign.</p>
+          </div>
+          <span>{{ campaignSelectedProspects().length }} selected</span>
+        </header>
+
+        <label class="recipient-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m16 16 5 5" /></svg>
+          <span class="sr-only">Search recipients</span>
+          <input type="search" placeholder="Search prospects, company, email, or location..."
+            [ngModel]="campaignRecipientSearch()"
+            (ngModelChange)="campaignRecipientSearch.set($event); campaignRecipientFilterChanged()" />
+        </label>
+
+        <div class="recipient-filters" aria-label="Recipient filters">
+          <label>
+            <span class="sr-only">Category</span>
+            <select [ngModel]="campaignRecipientCategory()"
+              (ngModelChange)="campaignRecipientCategory.set($event); campaignRecipientFilterChanged()">
+              <option value="">Category</option>
+              @for (category of options.categories; track category.name) {
+              <option [value]="category.name">{{ formatCategoryLabel(category.name) }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            <span class="sr-only">Location</span>
+            <select [ngModel]="campaignRecipientLocation()"
+              (ngModelChange)="campaignRecipientLocation.set($event); campaignRecipientFilterChanged()">
+              <option value="">Location</option>
+              @for (location of campaignRecipientLocations(); track location) {
+              <option [value]="location">{{ location }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            <span class="sr-only">Status</span>
+            <select [ngModel]="campaignRecipientStatus()"
+              (ngModelChange)="campaignRecipientStatus.set($event); campaignRecipientFilterChanged()">
+              <option value="">Status</option>
+              <option value="Queued">Queued</option>
+              <option value="Email Sent">Email sent</option>
+              <option value="Email Opened">Email opened</option>
+            </select>
+          </label>
+          <span class="recipient-safety-filter">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6l-8-3Z" /><path d="m8.5 12 2.2 2.2 4.8-5" /></svg>
+            Eligible email only
+          </span>
+          @if (campaignRecipientSearch() || campaignRecipientCategory() || campaignRecipientLocation() || campaignRecipientStatus()) {
+          <button class="recipient-clear-filters" type="button" (click)="clearCampaignRecipientFilters()">Clear all</button>
+          }
+        </div>
+
+        @if (campaignFilteredRecipients().length) {
+        <div class="recipient-results-bar">
+          <span>Showing {{ campaignVisibleRecipients().length }} of {{ campaignFilteredRecipients().length }} matching prospects</span>
+          <label>Sort by:
+            <select [ngModel]="campaignRecipientSort()" (ngModelChange)="campaignRecipientSort.set($event)">
+              <option value="name">Company name</option>
+              <option value="email">Email</option>
+              <option value="location">Location</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="recipient-table-wrap">
+          <table class="recipient-table">
+            <thead>
+              <tr>
+                <th class="recipient-check-cell">
+                  <input type="checkbox" aria-label="Select all visible prospects"
+                    [checked]="campaignRecipientPageSelected()" (change)="toggleCampaignRecipientPage()" />
+                </th>
+                <th>Company name</th>
+                <th>Category</th>
+                <th>Email</th>
+                <th>Location</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (prospect of campaignVisibleRecipients(); track prospect.id) {
+              <tr [class.selected]="campaignProspectSelected(prospect.id)"
+                (click)="toggleCampaignRecipient(prospect)">
+                <td class="recipient-check-cell">
+                  <input type="checkbox" [checked]="campaignProspectSelected(prospect.id)"
+                    [attr.aria-label]="'Select ' + prospect.name" (click)="$event.stopPropagation()"
+                    (change)="toggleCampaignRecipient(prospect)" />
+                </td>
+                <td><strong>{{ prospect.name }}</strong></td>
+                <td><span class="recipient-category">{{ formatCategoryLabel(prospect.type) }}</span></td>
+                <td><span class="recipient-email">{{ prospect.email }}</span></td>
+                <td>{{ campaignProspectLocation(prospect) }}</td>
+              </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (campaignRecipientPageCount() > 1) {
+        <nav class="recipient-pagination" aria-label="Recipient results pages">
+          <button type="button" (click)="setCampaignRecipientPage(campaignRecipientPage() - 1)"
+            [disabled]="campaignRecipientPage() === 1" aria-label="Previous recipient page">‹</button>
+          <span>Page {{ campaignRecipientPage() }} of {{ campaignRecipientPageCount() }}</span>
+          <button type="button" (click)="setCampaignRecipientPage(campaignRecipientPage() + 1)"
+            [disabled]="campaignRecipientPage() === campaignRecipientPageCount()" aria-label="Next recipient page">›</button>
+        </nav>
+        }
+        } @else {
+        <div class="recipient-empty-state">
+          <span aria-hidden="true">
+            <svg viewBox="0 0 64 64"><rect x="12" y="17" width="40" height="32" rx="7" /><circle cx="27" cy="29" r="5" /><path d="M18 43c1-7 17-7 18 0M39 28h8M39 35h8" /></svg>
+          </span>
+          <h4>No matching prospects</h4>
+          <p>Try clearing a filter or searching for another company, email, or location.</p>
+          <button type="button" class="secondary-button" (click)="clearCampaignRecipientFilters()">Browse all prospects</button>
+        </div>
+        }
+
+        <section class="selected-recipient-panel" [class.empty]="!campaignSelectedProspects().length">
+          <header>
+            <strong>Selected recipients ({{ campaignSelectedProspects().length }})</strong>
+            @if (campaignSelectedProspects().length) {
+            <button type="button" (click)="campaignSelectedProspects.set([])">Clear all</button>
+            }
+          </header>
+          @if (campaignSelectedProspects().length) {
+          <div class="selected-recipient-list">
+            @for (prospect of campaignSelectedProspects(); track prospect.id) {
+            <article>
+              <span aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14M8 10h2m4 0h2M8 14h2m4 0h2M3 21h18" /></svg>
+              </span>
+              <div><strong>{{ prospect.name }}</strong><small>{{ prospect.detail }}</small></div>
+              <button type="button" (click)="removeCampaignProspect(prospect.id)"
+                [attr.aria-label]="'Remove ' + prospect.name">×</button>
+            </article>
+            }
+          </div>
+          } @else {
+          <p>Select prospects from the table to build this campaign’s recipient list.</p>
+          }
+        </section>
+      </section>
+
+      <div class="campaign-audience-workspace" hidden>
         <div class="campaign-audience-cards-col">
           <div class="campaign-audience-col-header">
             <span class="audience-col-eyebrow">Select audience</span>
