@@ -11,7 +11,7 @@
                             <h2>User Management</h2>
                             <p>Control accounts, roles, status, and workspace module access.</p>
                           </div>
-                          <button class="secondary-button" (click)="openAddUserForm()">
+                          <button type="button" class="secondary-button" (click)="openAddUserForm()">
                             Add user
                           </button>
                         </div>
@@ -76,8 +76,9 @@
                                     </td>
                                     <td>
                                       <div class="user-row-actions">
-                                        <button (click)="openUserEditor(user)">Edit</button>
+                                        <button type="button" (click)="openUserEditor(user)">Edit</button>
                                         <button
+                                          type="button"
                                           (click)="resetUserPassword(user)"
                                           [disabled]="resettingUserId() === user.id"
                                         >

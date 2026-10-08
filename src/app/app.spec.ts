@@ -195,6 +195,8 @@ const tenantContextMock = {
     role: null,
     permissions: [],
     modules: authenticatedUser.modules,
+    logoDataUrl: null,
+    theme: 'emerald',
   }),
   companies: signal([]),
   availableCompanies: signal([]),

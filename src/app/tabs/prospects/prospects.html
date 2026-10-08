@@ -11,13 +11,13 @@
         </svg>
         Campaigns
       </button>
-      <button class="refresh-button" (click)="refreshProspects()" [disabled]="prospectsLoading()"
+      <button type="button" class="refresh-button" (click)="refreshProspects()" [disabled]="prospectsLoading()"
         aria-label="Refresh Prospects" title="Refresh Prospects">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
         </svg>
       </button>
-      <button class="export-button" (click)="exportProspects()">
+      <button type="button" class="export-button" (click)="exportProspects()">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
           <path d="M5 19h14" />
@@ -30,6 +30,7 @@
   <div class="table-toolbar prospects-toolbar !top-[5px] gap-3">
     <div class="filter-wrap">
       <button
+        type="button"
         class="filter-button min-h-11 rounded-xl border border-[#d7e2db] bg-white px-3.5 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168b46] [.dark_&]:border-[#31463a] [.dark_&]:bg-[#14221a]"
         [class.active]="prospectFilterOpen() || activeProspectFilterCount()" (click)="toggleProspectFilterPanel()"
         [attr.aria-expanded]="prospectFilterOpen()" aria-controls="prospect-date-filter">
@@ -295,7 +296,7 @@
           </td>
           <td data-label="Action" class="prospect-action-cell">
             @if (prospect.status === 'Queued') {
-            <button class="prospect-send-button" (click)="sendProspect(prospect)"
+            <button type="button" class="prospect-send-button" (click)="sendProspect(prospect)"
               [disabled]="sendingProspectId() !== null" [attr.aria-label]="'Send email for ' + prospect.name"
               title="Send email">
               @if (sendingProspectId() === prospect.id) {
@@ -376,21 +377,21 @@
       </label>
     </div>
     <div class="prospect-pagination-pages">
-      <button (click)="goToPreviousProspectPageGroup()"
+      <button type="button" (click)="goToPreviousProspectPageGroup()"
         [disabled]="prospectsLoading() || !prospectHasPreviousPageGroup()" aria-label="Previous prospects page group">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="m15 18-6-6 6-6" />
         </svg>
       </button>
       @for (page of prospectPageNumbers(); track page) {
-      <button [class.current]="page === prospectCurrentPage()"
+      <button type="button" [class.current]="page === prospectCurrentPage()"
         [attr.aria-current]="page === prospectCurrentPage() ? 'page' : null"
         [attr.aria-label]="'Go to prospects page ' + page" (click)="goToProspectPage(page)"
         [disabled]="prospectsLoading()">
         {{ page }}
       </button>
       }
-      <button (click)="goToNextProspectPageGroup()"
+      <button type="button" (click)="goToNextProspectPageGroup()"
         [disabled]="prospectsLoading() || !prospectHasNextPageGroup()"
         aria-label="Next prospects page group">
         <svg viewBox="0 0 24 24" aria-hidden="true">
