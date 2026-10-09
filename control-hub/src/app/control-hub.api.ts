@@ -3,7 +3,9 @@ import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Agency, AuditEvent, HubUser, Mailbox, ProviderConfig } from './control-hub.models';
 
-const API = ['localhost', '127.0.0.1'].includes(location.hostname) || location.hostname.startsWith('qa.')
+const QA_HOSTS = ['localhost', '127.0.0.1', 'controlhubqa.scalecarepros.com'];
+const IS_QA = QA_HOSTS.includes(location.hostname.toLowerCase()) || location.hostname.toLowerCase().startsWith('qa.');
+const API = IS_QA
     ? 'https://qa.ecusabackend.scalecarepros.com/api'
     : 'https://ecusabackend.scalecarepros.com/api';
 
@@ -13,6 +15,7 @@ export interface HubDashboard { agencies: Agency[]; users: HubUser[]; mailboxes:
 @Injectable({ providedIn: 'root' })
 export class ControlHubApi {
   readonly integrationMode = 'Live platform management API';
+  readonly environmentName = IS_QA ? 'QA' : 'Production';
   private token = sessionStorage.getItem('ecusa-control-hub-token');
   constructor(private http: HttpClient) {}
   private options() { return { headers: new HttpHeaders({ Authorization: `Bearer ${this.token}` }) }; }
