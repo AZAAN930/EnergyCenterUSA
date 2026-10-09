@@ -3,9 +3,7 @@ import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Agency, AuditEvent, HubUser, Mailbox, ProviderConfig } from './control-hub.models';
 
-const API = ['localhost', '127.0.0.1'].includes(location.hostname)
-  ? 'http://localhost:5080/api'
-  : location.hostname.startsWith('qa.')
+const API = ['localhost', '127.0.0.1'].includes(location.hostname) || location.hostname.startsWith('qa.')
     ? 'https://qa.ecusabackend.scalecarepros.com/api'
     : 'https://ecusabackend.scalecarepros.com/api';
 
