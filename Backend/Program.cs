@@ -28,7 +28,6 @@ var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ECUSA.Frontend";
 
 builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
 builder.Services.AddSingleton<DatabaseMigrationRunner>();
-builder.Services.AddSingleton<SaasSuperAdminBootstrapper>();
 builder.Services.AddScoped<ControlHubRepository>();
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<AuthSessionRepository>();
@@ -214,8 +213,6 @@ if (app.Environment.IsProduction() && !mailboxCredentialProtector.HasDedicatedKe
 if (app.Environment.IsProduction() || app.Environment.IsStaging())
     await app.Services.GetRequiredService<DatabaseMigrationRunner>()
         .ApplyCampaignMigrationsAsync(CancellationToken.None);
-await app.Services.GetRequiredService<SaasSuperAdminBootstrapper>()
-    .ApplyAsync(CancellationToken.None);
 
 app.UseForwardedHeaders();
 app.UseCors("Frontend");
