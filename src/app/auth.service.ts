@@ -100,6 +100,19 @@ export class AuthService {
     }
   }
 
+  async completeTemporaryPassword(newPassword: string): Promise<AuthUser> {
+    const token=this.accessToken;
+    if(!token)throw new Error('Your session has expired. Please sign in again.');
+    try {
+      const response=await firstValueFrom(this.http.post<LoginResponse>(`${this.apiUrl}/complete-temporary-password`,{newPassword},{headers:{Authorization:`Bearer ${token}`},withCredentials:true}));
+      this.accept(response);
+      return response.user;
+    } catch(error) {
+      if(error instanceof HttpErrorResponse&&typeof error.error?.message==='string')throw new Error(error.error.message);
+      throw new Error('The temporary password could not be replaced. Please sign in again.');
+    }
+  }
+
   logout(): void {
     void firstValueFrom(this.http.post(`${this.apiUrl}/logout`, {}, { withCredentials: true })).catch(() => undefined);
     this.clearAccessToken();

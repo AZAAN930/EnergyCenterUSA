@@ -32,6 +32,7 @@ const authMock = {
   restoreSession: async () => undefined,
   login: async () => authenticatedUser,
   changePassword: async () => ({ ...authenticatedUser, mustChangePassword: false }),
+  completeTemporaryPassword: async () => ({ ...authenticatedUser, mustChangePassword: false }),
   logout: () => undefined,
 };
 
@@ -195,6 +196,8 @@ const tenantContextMock = {
     role: null,
     permissions: [],
     modules: authenticatedUser.modules,
+    logoDataUrl: null,
+    theme: 'emerald',
   }),
   companies: signal([]),
   availableCompanies: signal([]),
@@ -1688,8 +1691,7 @@ describe('App', () => {
     expect(compiled.querySelector('.password-change-modal')?.textContent).toContain(
       'Change your temporary password',
     );
-    expect(compiled.querySelectorAll('.password-change-modal input[type="password"]').length).toBe(
-      3,
-    );
+    expect(compiled.querySelectorAll('.password-change-modal input[type="password"]').length).toBe(2);
+    expect(compiled.querySelectorAll('.password-change-modal .password-input-wrap button').length).toBe(2);
   });
 });

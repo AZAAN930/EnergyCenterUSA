@@ -488,32 +488,19 @@
           <div class="user-editor-body">
             <div class="password-change-fields">
               <label>
-                <span>Current temporary password</span>
-                <input
-                  type="password"
-                  autocomplete="current-password"
-                  [ngModel]="currentPassword()"
-                  (ngModelChange)="currentPassword.set($event)"
-                />
-              </label>
-              <label>
                 <span>New password</span>
-                <input
-                  type="password"
-                  autocomplete="new-password"
-                  [ngModel]="newPassword()"
-                  (ngModelChange)="newPassword.set($event)"
-                />
+                <span class="password-input-wrap"><input
+                  [type]="showNewPassword() ? 'text' : 'password'" autocomplete="new-password"
+                  [ngModel]="newPassword()" (ngModelChange)="newPassword.set($event)"
+                /><button type="button" [attr.aria-label]="showNewPassword() ? 'Hide password' : 'Show password'" (click)="showNewPassword.set(!showNewPassword())">{{showNewPassword() ? 'Hide' : 'Show'}}</button></span>
               </label>
               <label>
                 <span>Confirm new password</span>
-                <input
-                  type="password"
-                  autocomplete="new-password"
-                  [ngModel]="confirmNewPassword()"
-                  (ngModelChange)="confirmNewPassword.set($event)"
+                <span class="password-input-wrap"><input
+                  [type]="showConfirmNewPassword() ? 'text' : 'password'" autocomplete="new-password"
+                  [ngModel]="confirmNewPassword()" (ngModelChange)="confirmNewPassword.set($event)"
                   (keydown.enter)="changeRequiredPassword()"
-                />
+                /><button type="button" [attr.aria-label]="showConfirmNewPassword() ? 'Hide password' : 'Show password'" (click)="showConfirmNewPassword.set(!showConfirmNewPassword())">{{showConfirmNewPassword() ? 'Hide' : 'Show'}}</button></span>
               </label>
             </div>
             <p class="password-strength-hint">

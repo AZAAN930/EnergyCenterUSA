@@ -279,9 +279,10 @@ export class App {
   private readonly recordSessionActivity = () => {
     if (this.auth.user() && !this.auth.idleLocked()) this.scheduleIdleLock();
   };
-  protected readonly currentPassword = signal('');
   protected readonly newPassword = signal('');
   protected readonly confirmNewPassword = signal('');
+  protected readonly showNewPassword = signal(false);
+  protected readonly showConfirmNewPassword = signal(false);
   protected readonly passwordChangeLoading = signal(false);
   protected readonly passwordChangeError = signal('');
   protected readonly activePage = signal<Page>('overview');
@@ -1103,7 +1104,6 @@ export class App {
     this.overviewLoading.set(true);
     this.loginPassword.set('');
     this.loginPasswordVisible.set(false);
-    this.currentPassword.set('');
     this.newPassword.set('');
     this.confirmNewPassword.set('');
     this.passwordChangeError.set('');
@@ -1180,8 +1180,8 @@ export class App {
 
   protected async changeRequiredPassword(): Promise<void> {
     if (this.passwordChangeLoading()) return;
-    if (!this.currentPassword() || !this.newPassword() || !this.confirmNewPassword()) {
-      this.passwordChangeError.set('Complete all password fields.');
+    if (!this.newPassword() || !this.confirmNewPassword()) {
+      this.passwordChangeError.set('Enter and confirm your new password.');
       return;
     }
     if (this.newPassword() !== this.confirmNewPassword()) {
@@ -1192,12 +1192,13 @@ export class App {
     this.passwordChangeLoading.set(true);
     this.passwordChangeError.set('');
     try {
-      const user = await this.auth.changePassword(this.currentPassword(), this.newPassword());
+      const user = await this.auth.completeTemporaryPassword(this.newPassword());
       this.applyAuthenticatedRole(user);
       if (!this.tenantContext.current()) await this.initializeTenantContext();
-      this.currentPassword.set('');
       this.newPassword.set('');
       this.confirmNewPassword.set('');
+      this.showNewPassword.set(false);
+      this.showConfirmNewPassword.set(false);
       if (this.leadChatRecoveryQueued && !this.hasModule('Prospect Finder')) {
         this.newLeadSearch();
       }

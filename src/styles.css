@@ -505,6 +505,10 @@ button {
   box-shadow: 0 0 0 2px var(--green-soft);
 }
 
+.password-input-wrap { position: relative; display: block; }
+.password-input-wrap input { padding-right: 58px; }
+.password-input-wrap button { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--green); font-size: 9px; font-weight: 800; cursor: pointer; }
+
 .password-strength-hint {
   margin: 12px 0 0;
   color: var(--text-soft);

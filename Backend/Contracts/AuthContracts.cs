@@ -2,6 +2,7 @@ namespace Backend.Contracts;
 
 public sealed record LoginRequest(string Identifier, string Password);
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+public sealed record CompleteTemporaryPasswordRequest(string NewPassword);
 public sealed record UserResponse(
     Guid Id,
     string Email,

@@ -63,6 +63,22 @@ public sealed class AuthRepository(SqlConnectionFactory factory)
         return new AuthUser(userId, email, username, fullName, await ReadCodesAsync(connection,userId,true,cancellationToken), await ReadCodesAsync(connection,userId,false,cancellationToken), false);
     }
 
+    public async Task<AuthUser?> CompleteTemporaryPasswordAsync(Guid userId, string newPassword, CancellationToken cancellationToken)
+    {
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var read = new SqlCommand("SELECT email,username,full_name,password_hash FROM auth.users WHERE id=@id AND is_active=1 AND must_change_password=1", connection);
+        read.Parameters.AddWithValue("@id", userId);
+        await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken) || BCrypt.Net.BCrypt.Verify(newPassword, reader.GetString(3))) return null;
+        var email=reader.GetString(0);var username=reader.GetString(1);var fullName=reader.GetString(2);
+        await reader.CloseAsync();
+        await using var update = new SqlCommand("UPDATE auth.users SET password_hash=@hash,must_change_password=0,failed_login_attempts=0,locked_until=NULL,password_changed_at=SYSUTCDATETIME(),updated_at=SYSUTCDATETIME() WHERE id=@id AND must_change_password=1",connection);
+        update.Parameters.AddWithValue("@hash",BCrypt.Net.BCrypt.HashPassword(newPassword,12));update.Parameters.AddWithValue("@id",userId);
+        if(await update.ExecuteNonQueryAsync(cancellationToken)!=1)return null;
+        return new AuthUser(userId,email,username,fullName,await ReadCodesAsync(connection,userId,true,cancellationToken),await ReadCodesAsync(connection,userId,false,cancellationToken),false);
+    }
+
     internal static async Task<string[]> ReadCodesAsync(SqlConnection connection, Guid id, bool roles, CancellationToken token)
     {
         var sql = roles

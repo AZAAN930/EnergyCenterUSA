@@ -110,6 +110,24 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
         return Ok(await CreateSessionResponseAsync(user,cancellationToken));
     }
 
+    [HttpPost("complete-temporary-password")]
+    [Authorize]
+    [TenantNeutral]
+    [EnableRateLimiting("login")]
+    public async Task<ActionResult<LoginResponse>> CompleteTemporaryPassword(
+        CompleteTemporaryPasswordRequest request,CancellationToken cancellationToken)
+    {
+        if(!string.Equals(User.FindFirstValue("must_change_password"),"true",StringComparison.OrdinalIgnoreCase))
+            return Conflict(new{message="This account does not require a temporary password change."});
+        var idValue=User.FindFirstValue(JwtRegisteredClaimNames.Sub)??User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if(!Guid.TryParse(idValue,out var userId))return Unauthorized();
+        if(!IsStrongPassword(request.NewPassword))return BadRequest(new{message="New password must be 12-128 characters with uppercase, lowercase, number, and symbol."});
+        var user=await repository.CompleteTemporaryPasswordAsync(userId,request.NewPassword,cancellationToken);
+        if(user is null)return BadRequest(new{message="Choose a password different from your temporary password."});
+        await sessions.RevokeAllAsync(userId,cancellationToken);
+        return Ok(await CreateSessionResponseAsync(user,cancellationToken));
+    }
+
     private async Task<LoginResponse> CreateSessionResponseAsync(AuthUser user,CancellationToken cancellationToken)
     {
         var refresh=await sessions.CreateAsync(user,cancellationToken);
