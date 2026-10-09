@@ -108,6 +108,8 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                 FROM lead_management.campaign_messages message WITH (UPDLOCK,READPAST,ROWLOCK)
                 JOIN lead_management.campaign_enrollments enrollment ON enrollment.company_id=message.company_id AND enrollment.id=message.enrollment_id
                 JOIN lead_management.campaigns campaign ON campaign.company_id=message.company_id AND campaign.id=message.campaign_id
+                JOIN auth.companies company ON company.id=message.company_id AND company.status='active'
+                JOIN app_config.mailpool_mailboxes mailbox ON mailbox.id=campaign.mailbox_id AND mailbox.company_id=message.company_id AND mailbox.status='connected'
                 WHERE message.scheduled_at<=@now AND message.attempt_count<20
                   AND (message.status='pending' OR (message.status='processing' AND message.lease_until<@now))
                   AND enrollment.status='active' AND campaign.status='running'
@@ -120,6 +122,24 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                       AND sent_campaign.mailbox_id=campaign.mailbox_id
                       AND sent.status='sent'
                       AND sent.sent_at>=DATEADD(day,-1,@now)
+                  )
+                  AND company.daily_email_limit > (
+                    SELECT COUNT_BIG(*)
+                    FROM lead_management.campaign_messages company_sent
+                    WHERE company_sent.company_id=message.company_id
+                      AND company_sent.status='sent'
+                      AND company_sent.sent_at>=CONVERT(date,@now)
+                  )
+                  AND mailbox.daily_sending_limit > (
+                    SELECT COUNT_BIG(*)
+                    FROM lead_management.campaign_messages mailbox_sent
+                    JOIN lead_management.campaigns mailbox_campaign
+                      ON mailbox_campaign.company_id=mailbox_sent.company_id
+                     AND mailbox_campaign.id=mailbox_sent.campaign_id
+                    WHERE mailbox_sent.company_id=message.company_id
+                      AND mailbox_campaign.mailbox_id=campaign.mailbox_id
+                      AND mailbox_sent.status='sent'
+                      AND mailbox_sent.sent_at>=CONVERT(date,@now)
                   )
                   AND (campaign.min_send_interval_seconds=0 OR NOT EXISTS(
                     SELECT 1

@@ -12,7 +12,32 @@ public interface IUserDailyProspectLimitReader
 public sealed class WorkspaceUsersRepository(SqlConnectionFactory factory, ITenantContextAccessor tenantAccessor) : IUserDailyProspectLimitReader
 {
     public async Task<int?> GetDailyProspectLimitAsync(Guid id,CancellationToken token)
-    { var tenant=tenantAccessor.RequireCurrent();await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand("SELECT u.daily_prospect_limit FROM auth.users u JOIN auth.company_memberships cm ON cm.user_id=u.id AND cm.company_id=@companyId AND cm.status='active' WHERE u.id=@id AND u.is_active=1",c);Add(cmd,"@companyId",tenant.CompanyId);Add(cmd,"@id",id);var value=await cmd.ExecuteScalarAsync(token);return value is null or DBNull?null:Convert.ToInt32(value); }
+    {
+        var tenant=tenantAccessor.RequireCurrent();
+        const string sql="""
+            SELECT CASE
+                WHEN u.daily_prospect_limit IS NULL THEN company.daily_lead_limit
+                WHEN u.daily_prospect_limit < company.daily_lead_limit THEN u.daily_prospect_limit
+                ELSE company.daily_lead_limit
+            END
+            FROM auth.users u
+            JOIN auth.company_memberships membership
+              ON membership.user_id=u.id
+             AND membership.company_id=@companyId
+             AND membership.status='active'
+            JOIN auth.companies company
+              ON company.id=membership.company_id
+             AND company.status='active'
+            WHERE u.id=@id AND u.is_active=1;
+            """;
+        await using var c=factory.CreateConnection();
+        await c.OpenAsync(token);
+        await using var cmd=new SqlCommand(sql,c);
+        Add(cmd,"@companyId",tenant.CompanyId);
+        Add(cmd,"@id",id);
+        var value=await cmd.ExecuteScalarAsync(token);
+        return value is null or DBNull?null:Convert.ToInt32(value);
+    }
 
     public async Task<IReadOnlyList<WorkspaceUserResponse>> GetAllAsync(CancellationToken token)
     { var tenant=tenantAccessor.RequireCurrent();await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand("SELECT u.id,u.email,u.username,u.full_name,u.is_active,CASE WHEN u.locked_until>SYSUTCDATETIME() THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END,u.must_change_password,u.daily_prospect_limit,u.created_at,u.last_login_at,cm.role FROM auth.users u JOIN auth.company_memberships cm ON cm.user_id=u.id WHERE cm.company_id=@companyId ORDER BY u.full_name,u.username",c);Add(cmd,"@companyId",tenant.CompanyId);await using var r=await cmd.ExecuteReaderAsync(token);var raw=new List<(Guid,string,string,string,bool,bool,bool,int?,DateTimeOffset,DateTimeOffset?,string)>();while(await r.ReadAsync(token))raw.Add((r.GetGuid(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetBoolean(4),r.GetBoolean(5),r.GetBoolean(6),r.IsDBNull(7)?null:r.GetInt32(7),r.GetFieldValue<DateTimeOffset>(8),r.IsDBNull(9)?null:r.GetFieldValue<DateTimeOffset>(9),r.GetString(10)));await r.CloseAsync();var result=new List<WorkspaceUserResponse>();foreach(var u in raw)result.Add(new(u.Item1,u.Item2,u.Item3,u.Item4,[u.Item11],await AuthRepository.ReadCodesAsync(c,u.Item1,false,token),u.Item5,u.Item6,u.Item7,u.Item8,u.Item9,u.Item10));return result; }
