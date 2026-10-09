@@ -4,7 +4,9 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
+    "start:control-hub": "ng serve control-hub --port 4300",
     "build": "ng build",
+    "build:control-hub": "ng build control-hub",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },

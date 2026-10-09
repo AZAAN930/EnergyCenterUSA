@@ -7,6 +7,44 @@
   },
   "newProjectRoot": "projects",
   "projects": {
+    "control-hub": {
+      "projectType": "application",
+      "root": "control-hub",
+      "sourceRoot": "control-hub/src",
+      "prefix": "hub",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "control-hub/src/main.ts",
+            "polyfills": ["zone.js"],
+            "tsConfig": "control-hub/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [{ "glob": "**/*", "input": "control-hub/public" }],
+            "styles": ["control-hub/src/styles.scss"]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                { "type": "initial", "maximumWarning": "900kB", "maximumError": "1.2MB" },
+                { "type": "anyComponentStyle", "maximumWarning": "80kB", "maximumError": "100kB" }
+              ],
+              "outputHashing": "all"
+            },
+            "development": { "optimization": false, "extractLicenses": false, "sourceMap": true }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": { "buildTarget": "control-hub:build:production" },
+            "development": { "buildTarget": "control-hub:build:development" }
+          },
+          "defaultConfiguration": "development"
+        }
+      }
+    },
     "energy-center": {
       "projectType": "application",
       "schematics": {
