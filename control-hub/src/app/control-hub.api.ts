@@ -42,7 +42,7 @@ export class ControlHubApi {
   updateCompany(agency: Agency) { return firstValueFrom(this.http.patch<HubDashboard>(`${API}/control-hub/companies/${agency.id}`, {name:agency.name,slug:agency.slug,status:agency.status,plan:agency.plan,emailLimit:agency.emailLimit,leadLimit:agency.leadLimit}, this.options())); }
   archiveCompany(id: string) { return firstValueFrom(this.http.delete<HubDashboard>(`${API}/control-hub/companies/${id}`, this.options())); }
   createUser(request:any){return firstValueFrom(this.http.post<HubPasswordResult>(`${API}/control-hub/users`,request,this.options()));}
-  updateUser(user:HubUser){return firstValueFrom(this.http.patch<HubDashboard>(`${API}/control-hub/users/${user.id}`,{companyId:user.companyId,role:user.role,isActive:user.status==='Active',dailyLeadLimit:user.dailyLeadLimit},this.options()));}
+  updateUser(user:HubUser){return firstValueFrom(this.http.patch<HubDashboard>(`${API}/control-hub/users/${user.id}`,{companyId:user.companyId,role:user.role,isActive:user.status==='Active',dailyLeadLimit:user.dailyLeadLimit,modules:user.modules},this.options()));}
   archiveUser(user:HubUser){return firstValueFrom(this.http.delete<HubDashboard>(`${API}/control-hub/users/${user.id}?companyId=${user.companyId}`,this.options()));}
   resetUserPassword(user:HubUser){return firstValueFrom(this.http.post<HubPasswordResult>(`${API}/control-hub/users/${user.id}/reset-password`,{},this.options()));}
   updateMailbox(mailbox:Mailbox){return firstValueFrom(this.http.patch<HubDashboard>(`${API}/control-hub/mailboxes/${mailbox.id}`,{dailySendingLimit:mailbox.limit,status:mailbox.status},this.options()));}

@@ -170,7 +170,9 @@ builder.Services.AddAuthorization(options =>
             context.User.FindFirst("must_change_password")?.Value,
             "true",
             StringComparison.OrdinalIgnoreCase)
-        && (context.User.IsInRole("super_admin") || context.User.HasClaim("tenant_permission", permission))));
+        && (context.User.IsInRole("super_admin")
+            || (context.User.HasClaim("module", module)
+                && context.User.HasClaim("tenant_permission", permission)))));
   }
   static bool HasActiveModule(
       Microsoft.AspNetCore.Authorization.AuthorizationHandlerContext context,

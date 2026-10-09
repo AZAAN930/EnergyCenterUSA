@@ -12,6 +12,8 @@ namespace Backend.Controllers;
 [ApiController,Route("api/control-hub"),Authorize(Roles="super_admin"),TenantNeutral]
 public sealed class ControlHubController(ControlHubRepository repository):ControllerBase
 {
+  private static readonly HashSet<string> AllowedUserModules = new(StringComparer.Ordinal)
+    {"live_feed","prospects","offers","scraper","settings","settings_account","settings_users"};
   [HttpGet("dashboard")]
   public async Task<ActionResult<ControlHubDashboardResponse>> Dashboard(CancellationToken token)=>Ok(await repository.DashboardAsync(token));
 
@@ -40,11 +42,11 @@ public sealed class ControlHubController(ControlHubRepository repository):Contro
 
   [HttpPost("users")]
   public async Task<IActionResult> CreateUser(CreateControlHubUserRequest request,CancellationToken token)
-  {if(!TryActor(out var actor))return Unauthorized();if(!ValidUser(request.Email,request.Username,request.FullName,request.Role,request.DailyLeadLimit))return BadRequest(new{message="Enter a valid company, user identity, role, and daily limit."});var password=TemporaryPassword();try{await repository.CreateUserAsync(request,password,actor,token);return Ok(new ControlHubTemporaryPasswordResponse(await repository.DashboardAsync(token),password));}catch(Microsoft.Data.SqlClient.SqlException e)when(e.Number is 2601 or 2627){return Conflict(new{message="That email or username already exists."});}}
+  {if(!TryActor(out var actor))return Unauthorized();if(!ValidUser(request.Email,request.Username,request.FullName,request.Role,request.DailyLeadLimit)||!ValidModules(request.Role,request.Modules))return BadRequest(new{message="Enter a valid company, user identity, role, limit, and permissions."});var password=TemporaryPassword();try{await repository.CreateUserAsync(request,password,actor,token);return Ok(new ControlHubTemporaryPasswordResponse(await repository.DashboardAsync(token),password));}catch(Microsoft.Data.SqlClient.SqlException e)when(e.Number is 2601 or 2627){return Conflict(new{message="That email or username already exists."});}}
 
   [HttpPatch("users/{id:guid}")]
   public async Task<IActionResult> UpdateUser(Guid id,UpdateControlHubUserRequest request,CancellationToken token)
-  {if(!TryActor(out var actor))return Unauthorized();if(id==actor)return BadRequest(new{message="Manage your own Super Admin account from the main security settings."});if(request.Role is not("Admin" or "User")||request.DailyLeadLimit is <=0 or >100000)return BadRequest(new{message="Select a valid role and limit."});return await repository.UpdateUserAsync(id,request,token)?Ok(await repository.DashboardAsync(token)):NotFound();}
+  {if(!TryActor(out var actor))return Unauthorized();if(id==actor)return BadRequest(new{message="Manage your own Super Admin account from the main security settings."});if(request.Role is not("Admin" or "User")||request.DailyLeadLimit is <=0 or >100000||!ValidModules(request.Role,request.Modules))return BadRequest(new{message="Select a valid role, limit, and permissions."});return await repository.UpdateUserAsync(id,request,token)?Ok(await repository.DashboardAsync(token)):NotFound();}
 
   [HttpDelete("users/{id:guid}")]
   public async Task<IActionResult> ArchiveUser(Guid id,[FromQuery]Guid companyId,CancellationToken token){if(!TryActor(out var actor))return Unauthorized();if(id==actor)return BadRequest(new{message="You cannot suspend your own Super Admin account."});return await repository.ArchiveUserAsync(id,companyId,token)?Ok(await repository.DashboardAsync(token)):NotFound();}
@@ -63,5 +65,6 @@ public sealed class ControlHubController(ControlHubRepository repository):Contro
 
   private bool TryActor(out Guid id)=>Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out id);
   private static bool ValidUser(string email,string username,string name,string role,int? limit)=>MailAddress.TryCreate(email,out _)&&username.Length is >=3 and <=100&&name.Trim().Length is >=2 and <=200&&role is "Admin" or "User"&&limit is not(<=0 or >100000);
+  private static bool ValidModules(string role,string[]? modules)=>modules is not null&&(role=="Admin"||modules.Length>0)&&modules.All(AllowedUserModules.Contains);
   private static string TemporaryPassword(){const string chars="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";var p=new char[16];p[0]='A';p[1]='a';p[2]='7';p[3]='!';for(var i=4;i<p.Length;i++)p[i]=chars[RandomNumberGenerator.GetInt32(chars.Length)];return new string(p.OrderBy(_=>RandomNumberGenerator.GetInt32(int.MaxValue)).ToArray());}
 }

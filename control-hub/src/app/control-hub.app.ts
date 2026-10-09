@@ -21,7 +21,8 @@ export class ControlHubApp {
   readonly agencies=signal<Agency[]>([]);readonly users=signal<HubUser[]>([]);readonly mailboxes=signal<Mailbox[]>([]);
   readonly providers=signal<ProviderConfig[]>([]);readonly activity=signal<AuditEvent[]>([]);
   readonly newAgency={name:'',slug:'',plan:'Growth',emailLimit:5000,leadLimit:2500};
-  readonly newUser={companyId:'',email:'',username:'',fullName:'',role:'User',dailyLeadLimit:null as number|null};
+  readonly permissionOptions=[{code:'live_feed',label:'Overview & Live Feed'},{code:'prospects',label:'Prospects & Campaigns'},{code:'offers',label:'Offers'},{code:'scraper',label:'Prospect Finder & Inbox'},{code:'settings',label:'Settings'},{code:'settings_account',label:'Agency Setup'},{code:'settings_users',label:'User Management'}];
+  readonly newUser={companyId:'',email:'',username:'',fullName:'',role:'User',dailyLeadLimit:null as number|null,modules:['live_feed','prospects','offers','scraper','settings','settings_account']};
   readonly providerForm={discoveryProvider:'google_only',intentProvider:'groq',primaryModel:'',googlePlacesApiKey:'',primaryApiKey:''};
   readonly agencyNames=computed(()=>['All agencies',...this.agencies().filter(x=>x.status!=='deactivated').map(x=>x.name)]);
   readonly filteredAgencies=computed(()=>this.agencies().filter(x=>x.status!=='deactivated'&&this.match(x.name+' '+x.slug)&&this.healthMatches(x.health)));
@@ -51,6 +52,7 @@ export class ControlHubApp {
   openNewUser(){this.selectedUser.set(null);this.temporaryPassword.set('');this.newUser.companyId=this.agencies().find(x=>x.status==='active')?.id??'';this.userEditorOpen.set(true);}
   manageUsers(){const first=this.filteredUsers()[0];if(first)this.editUser(first);else this.openNewUser();}
   editUser(u:HubUser){this.selectedUser.set({...u});this.temporaryPassword.set('');this.userEditorOpen.set(true);}
+  togglePermission(user:{modules:string[]},code:string,enabled:boolean){user.modules=enabled?[...new Set([...user.modules,code])]:user.modules.filter(x=>x!==code);}
   async saveUser(){try{const editing=this.selectedUser();if(editing)this.applyDashboard(await this.api.updateUser(editing));else{const result=await this.api.createUser(this.newUser);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);return;}this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be saved. Check all fields and uniqueness.');}}
   async archiveUser(u:HubUser){if(!confirm(`Suspend ${u.name}?`))return;try{this.applyDashboard(await this.api.archiveUser(u));this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be suspended.');}}
   async resetUserPassword(u:HubUser){if(!confirm(`Generate a new temporary password for ${u.name}?`))return;try{const result=await this.api.resetUserPassword(u);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);}catch{this.dataError.set('Password reset failed.');}}
