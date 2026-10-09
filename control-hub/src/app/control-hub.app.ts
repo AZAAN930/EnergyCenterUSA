@@ -17,9 +17,12 @@ export class ControlHubApp {
   readonly search=signal('');readonly agencyFilter=signal('All agencies');readonly healthFilter=signal('All health');
   readonly dark=signal(localStorage.getItem('control-hub-mode')!=='light');readonly sidebarCollapsed=signal(false);
   readonly createOpen=signal(false);readonly selectedAgency=signal<Agency|null>(null);readonly dataError=signal('');
+  readonly userEditorOpen=signal(false);readonly selectedUser=signal<HubUser|null>(null);readonly selectedMailbox=signal<Mailbox|null>(null);readonly providerEditorOpen=signal(false);readonly temporaryPassword=signal('');
   readonly agencies=signal<Agency[]>([]);readonly users=signal<HubUser[]>([]);readonly mailboxes=signal<Mailbox[]>([]);
   readonly providers=signal<ProviderConfig[]>([]);readonly activity=signal<AuditEvent[]>([]);
   readonly newAgency={name:'',slug:'',plan:'Growth',emailLimit:5000,leadLimit:2500};
+  readonly newUser={companyId:'',email:'',username:'',fullName:'',role:'User',dailyLeadLimit:null as number|null};
+  readonly providerForm={discoveryProvider:'google_only',intentProvider:'groq',primaryModel:'',googlePlacesApiKey:'',primaryApiKey:''};
   readonly agencyNames=computed(()=>['All agencies',...this.agencies().filter(x=>x.status!=='deactivated').map(x=>x.name)]);
   readonly filteredAgencies=computed(()=>this.agencies().filter(x=>x.status!=='deactivated'&&this.match(x.name+' '+x.slug)&&this.healthMatches(x.health)));
   readonly filteredUsers=computed(()=>this.users().filter(x=>this.agencyMatches(x.agency)&&this.match(x.name+' '+x.email+' '+x.agency)));
@@ -45,4 +48,16 @@ export class ControlHubApp {
   async archiveAgency(a:Agency){if(!confirm(`Archive ${a.name}? Its data will be retained, but the workspace will be disabled.`))return;try{this.applyDashboard(await this.api.archiveCompany(a.id));this.selectedAgency.set(null);}catch{this.dataError.set('Company could not be archived.');}}
   enterWorkspace(a:Agency){if(a.status!=='active'){this.dataError.set('Activate this company before entering its workspace.');return;}window.open(location.hostname==='localhost'?'http://localhost:4200':'https://qa.ecusa.scalecarepros.com','_blank','noopener');}
   openCompanySection(a:Agency,page:HubPage){this.navigate(page);this.agencyFilter.set(a.name);this.selectedAgency.set(null);}
+  openNewUser(){this.selectedUser.set(null);this.temporaryPassword.set('');this.newUser.companyId=this.agencies().find(x=>x.status==='active')?.id??'';this.userEditorOpen.set(true);}
+  manageUsers(){const first=this.filteredUsers()[0];if(first)this.editUser(first);else this.openNewUser();}
+  editUser(u:HubUser){this.selectedUser.set({...u});this.temporaryPassword.set('');this.userEditorOpen.set(true);}
+  async saveUser(){try{const editing=this.selectedUser();if(editing)this.applyDashboard(await this.api.updateUser(editing));else{const result=await this.api.createUser(this.newUser);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);return;}this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be saved. Check all fields and uniqueness.');}}
+  async archiveUser(u:HubUser){if(!confirm(`Suspend ${u.name}?`))return;try{this.applyDashboard(await this.api.archiveUser(u));this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be suspended.');}}
+  async resetUserPassword(u:HubUser){if(!confirm(`Generate a new temporary password for ${u.name}?`))return;try{const result=await this.api.resetUserPassword(u);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);}catch{this.dataError.set('Password reset failed.');}}
+  async saveMailbox(m:Mailbox){try{this.applyDashboard(await this.api.updateMailbox(m));this.selectedMailbox.set(null);}catch{this.dataError.set('Mailbox settings could not be saved.');}}
+  async archiveMailbox(m:Mailbox){if(!confirm(`Disable ${m.email}?`))return;try{this.applyDashboard(await this.api.archiveMailbox(m));this.selectedMailbox.set(null);}catch{this.dataError.set('Mailbox could not be disabled.');}}
+  manageMailboxes(){const first=this.filteredMailboxes()[0];if(first)this.selectedMailbox.set({...first});else this.dataError.set('No mailbox is available for the selected company. Connect one inside its workspace first.');}
+  openProvider(){const p=this.providers()[0];if(p){this.providerForm.discoveryProvider=p.discovery.toLowerCase().includes('serper')?'serper_google':'google_only';this.providerForm.intentProvider=p.ai.toLowerCase();this.providerForm.primaryModel=p.model;}this.providerForm.googlePlacesApiKey='';this.providerForm.primaryApiKey='';this.providerEditorOpen.set(true);}
+  async saveProvider(){try{this.applyDashboard(await this.api.updateProvider(this.providerForm));this.providerEditorOpen.set(false);}catch{this.dataError.set('Provider configuration could not be saved.');}}
+  exportActivity(){const rows=[['Time','Agency','Actor','Action','Target'],...this.filteredActivity().map(x=>[x.time,x.agency,x.actor,x.action,x.target])];const csv=rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='ecusa-control-hub-activity.csv';a.click();URL.revokeObjectURL(url);}
 }

@@ -4,6 +4,8 @@ using Backend.Data;
 using Backend.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Net.Mail;
+using System.Security.Cryptography;
 
 namespace Backend.Controllers;
 
@@ -35,4 +37,31 @@ public sealed class ControlHubController(ControlHubRepository repository):Contro
   [HttpDelete("companies/{id:guid}")]
   public async Task<IActionResult> ArchiveCompany(Guid id,CancellationToken token)=>
     await repository.ArchiveCompanyAsync(id,token)?Ok(await repository.DashboardAsync(token)):NotFound();
+
+  [HttpPost("users")]
+  public async Task<IActionResult> CreateUser(CreateControlHubUserRequest request,CancellationToken token)
+  {if(!TryActor(out var actor))return Unauthorized();if(!ValidUser(request.Email,request.Username,request.FullName,request.Role,request.DailyLeadLimit))return BadRequest(new{message="Enter a valid company, user identity, role, and daily limit."});var password=TemporaryPassword();try{await repository.CreateUserAsync(request,password,actor,token);return Ok(new ControlHubTemporaryPasswordResponse(await repository.DashboardAsync(token),password));}catch(Microsoft.Data.SqlClient.SqlException e)when(e.Number is 2601 or 2627){return Conflict(new{message="That email or username already exists."});}}
+
+  [HttpPatch("users/{id:guid}")]
+  public async Task<IActionResult> UpdateUser(Guid id,UpdateControlHubUserRequest request,CancellationToken token)
+  {if(!TryActor(out var actor))return Unauthorized();if(id==actor)return BadRequest(new{message="Manage your own Super Admin account from the main security settings."});if(request.Role is not("Admin" or "User")||request.DailyLeadLimit is <=0 or >100000)return BadRequest(new{message="Select a valid role and limit."});return await repository.UpdateUserAsync(id,request,token)?Ok(await repository.DashboardAsync(token)):NotFound();}
+
+  [HttpDelete("users/{id:guid}")]
+  public async Task<IActionResult> ArchiveUser(Guid id,[FromQuery]Guid companyId,CancellationToken token){if(!TryActor(out var actor))return Unauthorized();if(id==actor)return BadRequest(new{message="You cannot suspend your own Super Admin account."});return await repository.ArchiveUserAsync(id,companyId,token)?Ok(await repository.DashboardAsync(token)):NotFound();}
+
+  [HttpPost("users/{id:guid}/reset-password")]
+  public async Task<IActionResult> ResetUserPassword(Guid id,CancellationToken token){if(!TryActor(out var actor))return Unauthorized();if(id==actor)return BadRequest(new{message="Use your account security settings to change your own password."});var password=TemporaryPassword();return await repository.ResetUserPasswordAsync(id,password,token)?Ok(new ControlHubTemporaryPasswordResponse(await repository.DashboardAsync(token),password)):NotFound();}
+
+  [HttpPatch("mailboxes/{id:guid}")]
+  public async Task<IActionResult> UpdateMailbox(Guid id,UpdateControlHubMailboxRequest request,CancellationToken token){if(request.DailySendingLimit is <1 or >100000||request.Status is not("connected" or "disabled"))return BadRequest(new{message="Enter a valid limit and status."});return await repository.UpdateMailboxAsync(id,request,token)?Ok(await repository.DashboardAsync(token)):NotFound();}
+
+  [HttpDelete("mailboxes/{id:guid}")]
+  public async Task<IActionResult> ArchiveMailbox(Guid id,CancellationToken token)=>await repository.ArchiveMailboxAsync(id,token)?Ok(await repository.DashboardAsync(token)):NotFound();
+
+  [HttpPut("provider")]
+  public async Task<IActionResult> UpdateProvider(UpdateControlHubProviderRequest request,CancellationToken token){if(!TryActor(out var actor))return Unauthorized();if(request.DiscoveryProvider is not("google_only" or "serper_google")||request.IntentProvider is not("groq" or "gemini" or "ollama"))return BadRequest(new{message="Select supported discovery and AI providers."});await repository.UpdateProviderAsync(request,actor,token);return Ok(await repository.DashboardAsync(token));}
+
+  private bool TryActor(out Guid id)=>Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out id);
+  private static bool ValidUser(string email,string username,string name,string role,int? limit)=>MailAddress.TryCreate(email,out _)&&username.Length is >=3 and <=100&&name.Trim().Length is >=2 and <=200&&role is "Admin" or "User"&&limit is not(<=0 or >100000);
+  private static string TemporaryPassword(){const string chars="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";var p=new char[16];p[0]='A';p[1]='a';p[2]='7';p[3]='!';for(var i=4;i<p.Length;i++)p[i]=chars[RandomNumberGenerator.GetInt32(chars.Length)];return new string(p.OrderBy(_=>RandomNumberGenerator.GetInt32(int.MaxValue)).ToArray());}
 }
