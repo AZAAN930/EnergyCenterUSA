@@ -28,6 +28,8 @@ var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ECUSA.Frontend";
 
 builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
 builder.Services.AddSingleton<DatabaseMigrationRunner>();
+builder.Services.AddSingleton<SaasSuperAdminBootstrapper>();
+builder.Services.AddScoped<ControlHubRepository>();
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<AuthSessionRepository>();
 builder.Services.AddScoped<ProspectsRepository>();
@@ -73,7 +75,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 builder.Services.AddOpenApi(options =>
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>());
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
-    .WithOrigins(builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? ["http://localhost:4200"])
+    .WithOrigins(builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? ["http://localhost:4200", "http://localhost:4300"])
     .AllowAnyHeader()
     .AllowAnyMethod()
     .AllowCredentials()));
@@ -212,6 +214,8 @@ if (app.Environment.IsProduction() && !mailboxCredentialProtector.HasDedicatedKe
 if (app.Environment.IsProduction() || app.Environment.IsStaging())
     await app.Services.GetRequiredService<DatabaseMigrationRunner>()
         .ApplyCampaignMigrationsAsync(CancellationToken.None);
+await app.Services.GetRequiredService<SaasSuperAdminBootstrapper>()
+    .ApplyAsync(CancellationToken.None);
 
 app.UseForwardedHeaders();
 app.UseCors("Frontend");
