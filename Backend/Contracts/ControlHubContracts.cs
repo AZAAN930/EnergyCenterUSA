@@ -12,4 +12,4 @@ public sealed record ControlHubMailboxResponse(Guid Id,string Email,string Agenc
 public sealed record ControlHubProviderResponse(string Id,string Agency,string Discovery,string Ai,string Model,bool GoogleKey,bool AiKey,DateTimeOffset? LastChecked,string Health);
 public sealed record ControlHubActivityResponse(long Id,DateTimeOffset Time,string Agency,string Actor,string Action,string Target,string Severity);
 public sealed record CreateControlHubCompanyRequest(string Name,string? Slug,string Plan,int EmailLimit,int LeadLimit);
-public sealed record UpdateControlHubCompanyRequest(int EmailLimit,int LeadLimit,string Plan);
+public sealed record UpdateControlHubCompanyRequest(string Name,string Slug,string Status,int EmailLimit,int LeadLimit,string Plan);

@@ -35,5 +35,6 @@ export class ControlHubApi {
   logout() { this.token = null; sessionStorage.removeItem('ecusa-control-hub-token'); sessionStorage.removeItem('ecusa-control-hub-user'); }
   dashboard() { return firstValueFrom(this.http.get<HubDashboard>(`${API}/control-hub/dashboard`, this.options())); }
   createCompany(request: {name:string;slug:string;plan:string;emailLimit:number;leadLimit:number}) { return firstValueFrom(this.http.post<HubDashboard>(`${API}/control-hub/companies`, request, this.options())); }
-  updateCompany(agency: Agency) { return firstValueFrom(this.http.patch<HubDashboard>(`${API}/control-hub/companies/${agency.id}`, {plan:agency.plan,emailLimit:agency.emailLimit,leadLimit:agency.leadLimit}, this.options())); }
+  updateCompany(agency: Agency) { return firstValueFrom(this.http.patch<HubDashboard>(`${API}/control-hub/companies/${agency.id}`, {name:agency.name,slug:agency.slug,status:agency.status,plan:agency.plan,emailLimit:agency.emailLimit,leadLimit:agency.leadLimit}, this.options())); }
+  archiveCompany(id: string) { return firstValueFrom(this.http.delete<HubDashboard>(`${API}/control-hub/companies/${id}`, this.options())); }
 }

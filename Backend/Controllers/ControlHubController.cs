@@ -25,5 +25,14 @@ public sealed class ControlHubController(ControlHubRepository repository):Contro
 
   [HttpPatch("companies/{id:guid}")]
   public async Task<IActionResult> UpdateCompany(Guid id,UpdateControlHubCompanyRequest request,CancellationToken token)
-  {if(request.EmailLimit<1||request.LeadLimit<1)return BadRequest(new{message="Limits must be positive."});return await repository.UpdateCompanyAsync(id,request,token)?Ok(await repository.DashboardAsync(token)):NotFound();}
+  {
+    var normalized=request with{Name=request.Name.Trim(),Slug=request.Slug.Trim().ToLowerInvariant(),Status=request.Status.Trim().ToLowerInvariant()};
+    if(normalized.Name.Length is <2 or >200 || normalized.Slug.Length is <2 or >100 || normalized.Slug.Any(x=>!char.IsAsciiLetterOrDigit(x)&&x!='-') || normalized.Status is not("active" or "suspended") || normalized.EmailLimit<1||normalized.LeadLimit<1)return BadRequest(new{message="Enter a valid company, status, and positive limits."});
+    try{return await repository.UpdateCompanyAsync(id,normalized,token)?Ok(await repository.DashboardAsync(token)):NotFound();}
+    catch(Microsoft.Data.SqlClient.SqlException e)when(e.Number is 2601 or 2627){return Conflict(new{message="That company slug already exists."});}
+  }
+
+  [HttpDelete("companies/{id:guid}")]
+  public async Task<IActionResult> ArchiveCompany(Guid id,CancellationToken token)=>
+    await repository.ArchiveCompanyAsync(id,token)?Ok(await repository.DashboardAsync(token)):NotFound();
 }

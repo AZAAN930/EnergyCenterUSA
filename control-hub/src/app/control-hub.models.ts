@@ -2,7 +2,7 @@ export type HubPage = 'overview' | 'companies' | 'users' | 'mailboxes' | 'provid
 export type Health = 'healthy' | 'warning' | 'critical';
 
 export interface Agency {
-  id: string; name: string; slug: string; status: 'active' | 'suspended'; plan: string;
+  id: string; name: string; slug: string; status: 'active' | 'suspended' | 'deactivated'; plan: string;
   users: number; mailboxes: number; emailsSent: number; emailLimit: number;
   leadsFound: number; leadLimit: number; health: Health; theme: string;
 }
