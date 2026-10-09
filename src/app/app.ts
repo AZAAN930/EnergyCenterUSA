@@ -68,6 +68,7 @@ import { ProspectsTab } from './tabs/prospects/prospects';
 import { ScraperTabComponent } from './tabs/scraper/scraper';
 import { ActivityLogsTab } from './tabs/activity-logs/activity-logs';
 import { SettingsTab as SettingsTabComponent } from './tabs/settings/settings';
+import { EcButtonDirective } from './shared/ui/button';
 
 type Page =
   | 'overview'
@@ -237,6 +238,7 @@ interface LeadChatProgressSnapshot {
     ActivityLogsTab,
     SettingsTabComponent,
     InboxTab,
+    EcButtonDirective,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',

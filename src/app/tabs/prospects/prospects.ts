@@ -1,10 +1,10 @@
 import { CommonModule } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, computed, inject, OnDestroy, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, inject, OnDestroy, QueryList, signal, ViewChildren, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MultiSelectModule } from 'primeng/multiselect';
-import { SelectModule } from 'primeng/select';
+import { Select, SelectModule } from 'primeng/select';
 import {
   CampaignAudienceOptions,
   CampaignAudienceProspect,
@@ -23,6 +23,7 @@ import { ConnectedMailbox, ConnectedMailboxesService } from '../../mailboxes.ser
 import { ApiProspect, ProspectsService } from '../../prospects.service';
 import { TenantContextService } from '../../tenant-context.service';
 import { TabComponentBase } from '../tab-component-base';
+import { EcButtonDirective } from '../../shared/ui/button';
 
 type CampaignDelayUnit = 'hours' | 'days' | 'business_days';
 type CampaignPreviewMode = 'edit' | 'desktop' | 'mobile' | 'plain';
@@ -38,12 +39,13 @@ const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
 
 @Component({
   selector: 'app-prospects-tab',
-  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule, MultiSelectModule, CdkTrapFocus],
+  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule, MultiSelectModule, CdkTrapFocus, EcButtonDirective],
   templateUrl: './prospects.html',
   styleUrl: './prospects.scss',
   encapsulation: ViewEncapsulation.None,
 })
 export class ProspectsTab extends TabComponentBase implements OnDestroy {
+  @ViewChildren(Select) private campaignSelects!: QueryList<Select>;
   private readonly campaignsApi = inject(CampaignsService);
   private readonly mailboxesApi = inject(ConnectedMailboxesService);
   private readonly prospectsApi = inject(ProspectsService);
@@ -103,7 +105,17 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly campaignRecipientStatus = signal('');
   protected readonly campaignRecipientSort = signal<'name' | 'email' | 'location'>('name');
   protected readonly campaignRecipientPage = signal(1);
-  protected readonly campaignRecipientPageSize = 8;
+  protected readonly campaignRecipientPageSize = 10;
+  protected readonly campaignRecipientStatusOptions = [
+    { label: 'Queued', value: 'Queued' },
+    { label: 'Email sent', value: 'Email Sent' },
+    { label: 'Email opened', value: 'Email Opened' },
+  ];
+  protected readonly campaignRecipientSortOptions = [
+    { label: 'Sort: Company', value: 'name' },
+    { label: 'Sort: Email', value: 'email' },
+    { label: 'Sort: Location', value: 'location' },
+  ];
   protected readonly campaignAudiencePreview = signal<CampaignAudiencePreview | null>(null);
   protected readonly selectedCampaignAudience = signal<CampaignAudienceType | null>(null);
   protected readonly expandedAudienceSection = signal<'category' | 'custom' | null>(null);
@@ -196,6 +208,24 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       .map((prospect) => this.campaignProspectLocation(prospect))
       .filter((location) => location !== '—'))].sort((left, right) => left.localeCompare(right)),
   );
+  protected readonly campaignRecipientCategoryOptions = computed(() =>
+    (this.campaignAudienceOptions()?.categories ?? []).map((category) => ({
+      label: this.formatCategoryLabel(category.name),
+      value: category.name,
+    })),
+  );
+
+  protected closeOtherCampaignSelects(activeSelect: Select): void {
+    for (const select of this.campaignSelects) {
+      if (select !== activeSelect && select.overlayVisible) select.hide();
+    }
+  }
+
+  private closeCampaignSelectOverlays(): void {
+    this.campaignSelects?.forEach((select) => {
+      if (select.overlayVisible) select.hide();
+    });
+  }
   protected readonly campaignFilteredRecipients = computed(() => {
     const query = this.campaignRecipientSearch().trim().toLowerCase();
     const category = this.campaignRecipientCategory();
@@ -281,6 +311,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.closeCampaignSelectOverlays();
     this.stopCampaignManagerRefresh();
   }
 
@@ -930,6 +961,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
 
   protected requestCloseCampaignWizard(): void {
     if (!this.campaignWizardOpen()) return;
+    this.closeCampaignSelectOverlays();
     if (this.campaignLaunchResult()) {
       this.closeCampaignWizard();
       return;
@@ -1070,6 +1102,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   }
 
   private closeCampaignWizard(): void {
+    this.closeCampaignSelectOverlays();
     ++this.audienceLoadSequence;
     if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
     this.campaignWizardOpen.set(false);

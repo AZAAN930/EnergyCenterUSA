@@ -46,6 +46,9 @@
               [disabled]="loginLoading()"
             />
             <button
+              ecButton="ghost"
+              iconOnly
+              buttonSize="sm"
               class="password-toggle"
               type="button"
               [attr.aria-label]="loginPasswordVisible() ? 'Hide password' : 'Show password'"
@@ -72,12 +75,8 @@
         @if (loginError()) {
           <p class="login-error" role="alert">{{ loginError() }}</p>
         }
-        <button class="login-submit" type="submit" [disabled]="loginLoading()">
-          @if (loginLoading()) {
-            <span class="button-spinner"></span> Signing in...
-          } @else {
-            Sign in
-          }
+        <button ecButton="primary" buttonSize="lg" class="login-submit" type="submit" [disabled]="loginLoading()" [buttonLoading]="loginLoading()">
+          {{ loginLoading() ? 'Signing in...' : 'Sign in' }}
         </button>
       </form>
     </section>
@@ -237,7 +236,7 @@
             } @else if (leadChatQuotaError() && !leadChatQuota()) {
               <div>
                 <span>Daily prospects</span
-                ><button type="button" (click)="loadLeadChatQuota()">Retry</button>
+                ><button ecButton="link" buttonSize="sm" type="button" (click)="loadLeadChatQuota()">Retry</button>
               </div>
               <small>Capacity unavailable</small>
             } @else if (leadChatQuota(); as quota) {
@@ -317,6 +316,9 @@
         class="topbar border-b border-[var(--line)] bg-[var(--surface)] shadow-[0_8px_28px_color-mix(in_srgb,var(--green)_4%,transparent)] backdrop-blur-xl"
       >
         <button
+          ecButton="ghost"
+          iconOnly
+          buttonSize="lg"
           class="topbar-button mobile-menu-toggle min-h-11 min-w-11 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
           (click)="toggleSidebar()"
           aria-label="Open navigation"
@@ -341,6 +343,9 @@
         <div class="topbar-actions">
           @if (activePage() === 'prospects') {
             <button
+              ecButton="ghost"
+              iconOnly
+              buttonSize="lg"
               class="topbar-button min-h-11 min-w-11 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
               type="button"
               (click)="openProspectSearch()"
@@ -354,6 +359,9 @@
             </button>
           }
           <button
+            ecButton="ghost"
+            iconOnly
+            buttonSize="lg"
             class="theme-toggle !h-11 !w-11 !min-w-11 !justify-center !gap-0 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] !p-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
             (click)="toggleTheme()"
             [attr.aria-label]="darkMode() ? 'Use light mode' : 'Use dark mode'"
@@ -367,6 +375,9 @@
           </button>
           <div class="notification-wrap">
             <button
+              ecButton="ghost"
+              iconOnly
+              buttonSize="lg"
               class="topbar-button notification-button min-h-11 min-w-11 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
               (click)="toggleNotificationPanel()"
               [attr.aria-expanded]="notificationPanelOpen()"
@@ -391,7 +402,7 @@
                     <span>{{ unreadNotificationCount() }} unread</span>
                   </div>
                   @if (unreadNotificationCount()) {
-                    <button (click)="markAllNotificationsRead()">Mark all read</button>
+                    <button ecButton="link" buttonSize="sm" (click)="markAllNotificationsRead()">Mark all read</button>
                   }
                 </header>
                 <div class="notification-list">
@@ -410,7 +421,7 @@
                 </div>
                 @if (notifications().length) {
                   <footer>
-                    <button (click)="clearNotifications()">Clear notifications</button>
+                    <button ecButton="link" buttonSize="sm" (click)="clearNotifications()">Clear notifications</button>
                   </footer>
                 }
               </section>
@@ -467,7 +478,7 @@
           <div class="user-editor-body"><label><span>Password</span><input type="password" autocomplete="current-password" [ngModel]="idlePassword()" (ngModelChange)="idlePassword.set($event)" (keydown.enter)="unlockIdleSession()" autofocus /></label>
             @if (idleUnlockError()) { <p class="user-form-error" role="alert">{{ idleUnlockError() }}</p> }
           </div>
-          <footer class="user-editor-footer password-change-footer"><button class="secondary-button" (click)="logout()">Sign out</button><button class="apply-button" (click)="unlockIdleSession()" [disabled]="idleUnlockLoading() || !idlePassword()">{{ idleUnlockLoading() ? 'Verifying...' : 'Continue' }}</button></footer>
+          <footer class="user-editor-footer password-change-footer"><button ecButton="secondary" (click)="logout()">Sign out</button><button ecButton="primary" (click)="unlockIdleSession()" [disabled]="idleUnlockLoading() || !idlePassword()" [buttonLoading]="idleUnlockLoading()">{{ idleUnlockLoading() ? 'Verifying...' : 'Continue' }}</button></footer>
         </section>
       </div>
     } @else if (auth.user()?.mustChangePassword) {
@@ -525,16 +536,17 @@
           </div>
           <footer class="user-editor-footer password-change-footer">
             <button
-              class="secondary-button"
+              ecButton="secondary"
               (click)="logout()"
               [disabled]="passwordChangeLoading()"
             >
               Sign out
             </button>
             <button
-              class="apply-button"
+              ecButton="primary"
               (click)="changeRequiredPassword()"
               [disabled]="passwordChangeLoading()"
+              [buttonLoading]="passwordChangeLoading()"
             >
               {{ passwordChangeLoading() ? 'Changing...' : 'Change password' }}
             </button>
@@ -558,7 +570,7 @@
               <h2 id="add-user-title">Add workspace user</h2>
               <p>A temporary password will be generated securely.</p>
             </div>
-            <button class="modal-close" (click)="closeAddUserForm()" aria-label="Close Add User">
+            <button ecButton="ghost" iconOnly buttonSize="sm" (click)="closeAddUserForm()" aria-label="Close Add User">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
             </button>
           </header>
@@ -665,16 +677,17 @@
           </div>
           <footer class="user-editor-footer">
             <button
-              class="secondary-button"
+              ecButton="secondary"
               (click)="closeAddUserForm()"
               [disabled]="addUserSaving()"
             >
               Cancel
             </button>
             <button
-              class="apply-button"
+              ecButton="primary"
               (click)="createWorkspaceUser()"
               [disabled]="addUserSaving()"
+              [buttonLoading]="addUserSaving()"
             >
               {{ addUserSaving() ? 'Creating...' : 'Create user' }}
             </button>
@@ -711,10 +724,10 @@
             <p>The user must change this temporary password after signing in.</p>
           </div>
           <footer class="user-editor-footer">
-            <button class="secondary-button" (click)="copyTemporaryCredentials(credentials)">
+            <button ecButton="secondary" (click)="copyTemporaryCredentials(credentials)">
               Copy credentials
             </button>
-            <button class="apply-button" (click)="closeTemporaryCredentials()">Done</button>
+            <button ecButton="primary" (click)="closeTemporaryCredentials()">Done</button>
           </footer>
         </section>
       </div>
@@ -736,7 +749,7 @@
               <p>{{ user.email }} · {{ workspaceUserDisplayId(user.id) }}</p>
             </div>
             <button
-              class="modal-close"
+              ecButton="ghost" iconOnly buttonSize="sm"
               (click)="closeUserEditor()"
               aria-label="Close user settings"
             >
@@ -815,16 +828,17 @@
           </div>
           <footer class="user-editor-footer">
             <button
-              class="secondary-button"
+              ecButton="secondary"
               (click)="closeUserEditor()"
               [disabled]="userEditorSaving()"
             >
               Cancel
             </button>
             <button
-              class="apply-button"
+              ecButton="primary"
               (click)="saveUserSettings()"
               [disabled]="userEditorSaving()"
+              [buttonLoading]="userEditorSaving()"
             >
               {{ userEditorSaving() ? 'Saving...' : 'Save changes' }}
             </button>
@@ -872,11 +886,11 @@
               </div>
             </div>
             <div class="shared-offer-header-actions">
-              <button class="secondary-button shared-offer-new" type="button" (click)="beginNewOfferTemplate()" [disabled]="offerSaving()">
+              <button ecButton="secondary" class="shared-offer-new" type="button" (click)="beginNewOfferTemplate()" [disabled]="offerSaving()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
                 New template
               </button>
-              <button class="modal-close" type="button" (click)="closeOfferComposer()" aria-label="Close email offer">
+              <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="closeOfferComposer()" aria-label="Close email offer">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
               </button>
             </div>
@@ -934,10 +948,10 @@
                 editingOfferId() === null ? 'No offer saved yet' : 'Changes apply to future emails'
               }}</span>
               <div>
-                <button class="secondary-button" type="button" (click)="closeOfferComposer()">
+                <button ecButton="secondary" type="button" (click)="closeOfferComposer()">
                   Cancel
                 </button>
-                <button class="apply-button" type="submit" [disabled]="offerSaving()">
+                <button ecButton="primary" type="submit" [disabled]="offerSaving()" [buttonLoading]="offerSaving()">
                   {{ offerSaving() ? 'Saving…' : editingOfferId() === null ? 'Create template' : 'Save changes' }}
                 </button>
               </div>
@@ -984,7 +998,7 @@
               </div>
             </div>
             <button
-              class="modal-close"
+              ecButton="ghost" iconOnly buttonSize="sm"
               (click)="closeEmailDetails()"
               aria-label="Close email details"
             >
@@ -1081,15 +1095,16 @@
             >
             <div class="modal-footer-actions">
               @if (activePage() === 'prospects' && emailEditMode() && lead.status === 'Queued') {
-                <button class="secondary-button" (click)="cancelEmailEdit()">Cancel</button>
-                <button class="apply-button save-email-button" (click)="saveEditedEmail()">
+                <button ecButton="secondary" (click)="cancelEmailEdit()">Cancel</button>
+                <button ecButton="primary" class="save-email-button" (click)="saveEditedEmail()">
                   Save email
                 </button>
               } @else if (activePage() === 'prospects' && lead.status === 'Queued') {
                 <button
-                  class="apply-button send-email-button"
+                  ecButton="primary" class="send-email-button"
                   (click)="sendProspectEmail()"
                   [disabled]="sendingProspectId() !== null"
+                  [buttonLoading]="sendingProspectId() === lead.id"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="m22 2-7 20-4-9-9-4Z" />
@@ -1097,9 +1112,9 @@
                   </svg>
                   {{ sendingProspectId() === lead.id ? 'Sending…' : 'Send email' }}
                 </button>
-                <button class="secondary-button" (click)="closeEmailDetails()">Close</button>
+                <button ecButton="secondary" (click)="closeEmailDetails()">Close</button>
               } @else {
-                <button class="apply-button" (click)="closeEmailDetails()">Close</button>
+                <button ecButton="primary" (click)="closeEmailDetails()">Close</button>
               }
             </div>
           </footer>

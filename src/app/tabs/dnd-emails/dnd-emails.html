@@ -5,16 +5,12 @@
                   <p>{{ dndEmails().length }} recipients excluded from marketing emails.</p>
                 </div>
                 <button
-                  class="secondary-button dnd-refresh-button"
+                  ecButton="secondary" buttonSize="md" [buttonLoading]="dndEmailsLoading()"
                   type="button"
                   (click)="loadDndEmails()"
                   [disabled]="dndEmailsLoading()"
                 >
-                  @if (dndEmailsLoading()) {
-                    <span class="table-loader" aria-hidden="true"></span> Loading
-                  } @else {
-                    Refresh
-                  }
+                  {{ dndEmailsLoading() ? 'Loading' : 'Refresh' }}
                 </button>
               </div>
               <div class="table-scroll">
@@ -63,7 +59,7 @@
                                 <strong>Suppressed emails could not be loaded</strong
                                 ><span>{{ dndEmailsError() }}</span
                                 ><button
-                                  class="secondary-button"
+                                  ecButton="secondary"
                                   type="button"
                                   (click)="loadDndEmails()"
                                 >

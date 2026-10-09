@@ -74,9 +74,10 @@
                                 <div class="google-key-test">
                                   <button
                                     type="button"
-                                    class="secondary-button"
+                                    ecButton="secondary"
                                     (click)="testScraperGoogleKey(scraperGoogleKey())"
                                     [disabled]="scraperGoogleKeyTesting()"
+                                    [buttonLoading]="scraperGoogleKeyTesting()"
                                   >
                                     {{ scraperGoogleKeyTesting() ? 'Testing...' : 'Test Google key' }}
                                   </button>
@@ -243,9 +244,10 @@
                           <div class="background-services-actions">
                             <button
                               type="button"
-                              class="apply-button"
+                              ecButton="primary"
                               (click)="saveBackgroundServices()"
                               [disabled]="backgroundServicesSaving()"
+                              [buttonLoading]="backgroundServicesSaving()"
                             >
                               {{ backgroundServicesSaving() ? 'Saving...' : 'Save configuration' }}
                             </button>

@@ -6,7 +6,7 @@
                 </div>
                 <div class="data-card-actions">
                   <button
-                    class="secondary-button"
+                    ecButton="secondary"
                     type="button"
                     [disabled]="!activityLogRows().length"
                     (click)="exportActivityLogs()"
@@ -14,7 +14,7 @@
                     Export current page
                   </button>
                   <button
-                    class="refresh-button"
+                    ecButton="ghost" iconOnly buttonSize="sm"
                     type="button"
                     [disabled]="activityLogsLoading()"
                     aria-label="Refresh Activity Logs"
@@ -82,7 +82,7 @@
                   </p-select>
                 </div>
                 <button
-                  class="primary-button"
+                  ecButton="primary"
                   type="button"
                   [disabled]="activityLogsLoading()"
                   (click)="applyActivityLogFilters()"
@@ -90,7 +90,7 @@
                   Apply
                 </button>
                 <button
-                  class="secondary-button"
+                  ecButton="secondary"
                   type="button"
                   [disabled]="activityLogsLoading()"
                   (click)="resetActivityLogFilters()"
@@ -105,7 +105,7 @@
                     <strong>Activity logs could not be loaded</strong><span>Please try again.</span>
                   </div>
                   <button
-                    class="secondary-button"
+                    ecButton="secondary"
                     type="button"
                     [disabled]="activityLogsLoading()"
                     (click)="refreshActivityLogs()"
@@ -193,7 +193,7 @@
                                 <strong>No matching activity</strong
                                 ><span>Try changing or clearing the current filters.</span
                                 ><button
-                                  class="secondary-button"
+                                  ecButton="secondary"
                                   type="button"
                                   (click)="resetActivityLogFilters()"
                                 >
@@ -217,6 +217,9 @@
                 </p>
                 <div>
                   <button
+                    ecButton="ghost"
+                    iconOnly
+                    buttonSize="sm"
                     (click)="goToPreviousActivityLogPageGroup()"
                     [disabled]="activityLogsLoading() || !activityLogHasPreviousPageGroup()"
                     aria-label="Previous activity log page group"
@@ -225,6 +228,8 @@
                   </button>
                   @for (page of activityLogPageNumbers(); track page) {
                     <button
+                      ecButton="tertiary"
+                      buttonSize="sm"
                       [class.current]="page === activityLogCurrentPage()"
                       [attr.aria-current]="page === activityLogCurrentPage() ? 'page' : null"
                       [attr.aria-label]="'Activity log page ' + page"
@@ -235,6 +240,9 @@
                     </button>
                   }
                   <button
+                    ecButton="ghost"
+                    iconOnly
+                    buttonSize="sm"
                     (click)="goToNextActivityLogPageGroup()"
                     [disabled]="activityLogsLoading() || !activityLogHasNextPageGroup()"
                     aria-label="Next activity log page group"

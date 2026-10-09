@@ -2031,64 +2031,6 @@ main.scraper-main {
   gap: 8px;
 }
 
-.refresh-button {
-  display: grid;
-  width: 33px;
-  height: 33px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid #a9cec0;
-  border-radius: 8px;
-  color: #287d69;
-  background: var(--surface);
-}
-
-.refresh-button:hover:not(:disabled) {
-  border-color: var(--green);
-  color: var(--green);
-  background: var(--surface-hover);
-}
-
-.refresh-button:disabled {
-  cursor: wait;
-  opacity: 0.65;
-}
-
-.refresh-button:disabled svg {
-  animation: auth-spin 0.8s linear infinite;
-}
-
-.refresh-button svg {
-  width: 16px;
-  height: 16px;
-}
-
-.export-button {
-  display: inline-flex;
-  height: 33px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 12px;
-  border: 1px solid var(--green);
-  border-radius: 8px;
-  color: #fff;
-  background: var(--green);
-  box-shadow: 0 5px 14px color-mix(in srgb, var(--green) 18%, transparent);
-  font-size: 9px;
-  font-weight: 800;
-}
-
-.export-button:hover {
-  background: var(--green-dark);
-}
-
-.export-button svg {
-  width: 14px;
-  height: 14px;
-}
-
 .table-toolbar {
   position: fixed;
   top: 11px;
@@ -2105,38 +2047,6 @@ main.scraper-main {
 
 .filter-wrap {
   position: relative;
-}
-
-.filter-button,
-.primary-button,
-.secondary-button {
-  display: flex;
-  height: 31px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border-radius: 8px;
-  padding: 0 13px;
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.filter-button {
-  border: 1px solid var(--line-strong);
-  color: var(--text-soft);
-  background: var(--surface);
-}
-
-.filter-button:hover,
-.filter-button.active {
-  color: var(--green);
-  border-color: var(--green);
-  background: var(--green-soft);
-}
-
-.filter-button svg {
-  width: 15px;
-  height: 15px;
 }
 
 .filter-count {
@@ -2237,27 +2147,6 @@ main.scraper-main {
   display: flex;
   flex: 0 0 auto;
   gap: 5px;
-}
-
-.text-button,
-.apply-button {
-  height: 32px;
-  border-radius: 7px;
-  padding: 0 11px;
-  font-size: 9px;
-  font-weight: 700;
-}
-
-.text-button {
-  border: 0;
-  color: var(--text-soft);
-  background: transparent;
-}
-
-.apply-button {
-  border: 1px solid var(--green);
-  color: #fff;
-  background: var(--green);
 }
 
 .table-scroll {
@@ -2474,28 +2363,6 @@ main.scraper-main {
   height: 13px;
 }
 
-.primary-button {
-  border: 1px solid var(--green);
-  color: #fff;
-  background: var(--green);
-  box-shadow: 0 5px 14px color-mix(in srgb, var(--green) 20%, transparent);
-}
-
-.primary-button:hover {
-  background: var(--green-dark);
-}
-
-.secondary-button {
-  border: 1px solid var(--line-strong);
-  color: var(--text-soft);
-  background: var(--surface);
-}
-
-.secondary-button:hover {
-  color: var(--green);
-  border-color: var(--green);
-}
-
 .summary-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2569,11 +2436,6 @@ main.scraper-main {
   height: 100%;
   max-height: 100%;
   min-height: 0;
-}
-
-.activity-log-card>.data-card-title .secondary-button {
-  min-height: 42px;
-  padding-inline: 16px;
 }
 
 .activity-log-card.simple-page-card {
@@ -2659,15 +2521,6 @@ main.scraper-main {
   padding-left: 38px;
 }
 
-.activity-log-controls .primary-button,
-.activity-log-controls .secondary-button {
-  min-width: 76px;
-  height: 42px;
-  padding-inline: 16px;
-  font-size: 11px;
-  white-space: nowrap;
-}
-
 .activity-log-controls button:disabled {
   cursor: wait;
   opacity: 0.55;
@@ -2698,10 +2551,6 @@ main.scraper-main {
 .activity-log-error span {
   color: var(--text-soft);
   font-size: 10px;
-}
-
-.activity-log-error .secondary-button {
-  min-height: 36px;
 }
 
 .activity-log-card .table-scroll {
@@ -2876,11 +2725,6 @@ main.scraper-main {
 
 .activity-log-empty span {
   font-size: 10px;
-}
-
-.activity-log-empty .secondary-button {
-  min-height: 36px;
-  margin-top: 5px;
 }
 
 .stage-pill {
@@ -3538,10 +3382,6 @@ html.dark-theme[data-agency-theme] {
   font-size: 9px;
 }
 
-.background-services-actions .apply-button {
-  flex: 0 0 auto;
-}
-
 .prospects-table-card {
   display: flex;
   width: 100%;
@@ -3707,11 +3547,6 @@ html.dark-theme[data-agency-theme] {
 
 .dnd-state.is-error strong {
   color: #b74747;
-}
-
-.dnd-state .secondary-button {
-  min-height: 40px;
-  margin-top: 5px;
 }
 
 .prospects-table-card .table-scroll {
@@ -3918,15 +3753,8 @@ html.dark-theme[data-agency-theme] {
     gap: 8px !important;
   }
 
-  main.keep-topbar-space .filter-button,
   main.keep-topbar-space .lead-search {
     height: 44px !important;
-  }
-
-  main.keep-topbar-space .filter-button {
-    min-height: 44px;
-    border-radius: 10px;
-    padding-inline: 14px;
   }
 
   main.keep-topbar-space .lead-search {
@@ -4256,8 +4084,6 @@ html.dark-theme[data-agency-theme] {
 }
 
 .prospect-send-button:focus-visible,
-.prospects-table-card .refresh-button:focus-visible,
-.prospects-table-card .export-button:focus-visible,
 .prospects-table-card .contact-link:focus-visible,
 .prospects-table-card .pagination button:focus-visible,
 .prospect-table-state button:focus-visible {
@@ -4282,11 +4108,6 @@ html.dark-theme[data-agency-theme] {
   border-top-color: #fff;
 }
 
-.prospects-table-card .refresh-button,
-.prospects-table-card .export-button {
-  min-height: 40px;
-}
-
 .prospect-offer-button {
   min-height: 40px;
   gap: 7px;
@@ -4302,14 +4123,6 @@ html.dark-theme[data-agency-theme] {
   padding-inline: 10px;
   font-size: 9px;
   white-space: nowrap;
-}
-
-.prospects-table-card .refresh-button {
-  width: 40px;
-}
-
-.prospects-table-card .export-button {
-  font-size: 10px;
 }
 
 .prospects-table-card .pagination p {
@@ -4453,11 +4266,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   color: var(--text-soft);
   font-size: 10px;
   line-height: 1.5;
-}
-
-.prospect-table-state .secondary-button {
-  min-height: 40px;
-  margin-top: 5px;
 }
 
 .prospect-table-state.is-error strong {
@@ -4695,13 +4503,8 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   }
 
   .prospects-toolbar .filter-wrap,
-  .prospects-toolbar .filter-button,
   .prospects-toolbar .lead-search {
     width: 100% !important;
-  }
-
-  .prospects-toolbar .filter-button {
-    justify-content: space-between;
   }
 
   .prospects-toolbar .date-filter-panel {
@@ -4723,18 +4526,9 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
 
 @media (pointer: coarse) {
 
-  .dnd-refresh-button,
-  .dnd-state .secondary-button {
-    min-height: 44px;
-  }
-
-  .prospects-table-card .refresh-button,
-  .prospects-table-card .export-button,
-  .prospects-toolbar .filter-button,
   .prospects-toolbar .lead-search,
   .prospects-table-card .pagination button,
-  .prospect-send-button,
-  .prospect-table-state .secondary-button {
+  .prospect-send-button {
     min-height: 44px;
   }
 
@@ -5083,27 +4877,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   font-size: 16px;
 }
 
-.modal-close {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--text-soft);
-  background: var(--surface);
-}
-
-.modal-close:hover {
-  background: var(--surface-hover);
-}
-
-.modal-close svg {
-  width: 15px;
-  height: 15px;
-}
-
 .email-metadata {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -5297,12 +5070,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   gap: 8px;
 }
 
-.modal-footer-actions .secondary-button,
-.modal-footer-actions .apply-button {
-  height: 33px;
-  padding-inline: 14px;
-}
-
 .edit-email-button svg {
   width: 13px;
   height: 13px;
@@ -5331,10 +5098,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   color: var(--green);
   font-size: 9px;
   font-weight: 700;
-}
-
-.modal-footer .apply-button {
-  padding-inline: 18px;
 }
 
 @keyframes modal-fade {
@@ -5436,10 +5199,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
     grid-template-columns: minmax(220px, 1fr) 140px 170px;
   }
 
-  .activity-log-controls .primary-button,
-  .activity-log-controls .secondary-button {
-    width: 100%;
-  }
 }
 
 @media (max-width: 820px) {
@@ -5650,10 +5409,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
     padding: 16px;
   }
 
-  .background-services-actions .apply-button {
-    width: 100%;
-  }
-
   .activity-log-controls {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding-inline: 14px;
@@ -5668,17 +5423,9 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
     flex-wrap: wrap;
   }
 
-  .account-profile .secondary-button {
-    width: 100%;
-  }
-
   .user-management-heading {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .user-management-heading .secondary-button {
-    width: 100%;
   }
 
   .user-editor-fields,
@@ -5729,13 +5476,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   }
 }
 
-.offers-list-card .primary-button,
-.offer-form-actions .primary-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .content.offers-content {
   height: calc(100dvh - 54px);
   min-height: 0;
@@ -5747,13 +5487,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
 .pending-approvals-card {
   width: 100%;
   margin-inline: 0;
-}
-
-.offers-list-card .primary-button svg {
-  width: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
 }
 
 .offer-modal-backdrop {
@@ -6159,11 +5892,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   font-size: 10px;
 }
 
-.offer-empty .secondary-button {
-  min-height: 40px;
-  margin-top: 5px;
-}
-
 .offers-tabs {
   display: flex;
   flex: none;
@@ -6509,10 +6237,8 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
 }
 
 .offers-tabs button,
-.offers-list-card .primary-button,
 .offer-menu-button,
-.approve-button,
-.reject-button {
+.review-dialog button {
   min-height: 42px;
 }
 
@@ -6626,10 +6352,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
     justify-content: center;
   }
 
-  .offers-list-card .primary-button {
-    min-height: 44px;
-  }
-
   .delete-offer-dialog {
     grid-template-columns: 38px minmax(0, 1fr);
     padding: 18px;
@@ -6662,11 +6384,7 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
 @media (pointer: coarse) {
 
   .offers-tabs button,
-  .offers-list-card .primary-button,
   .offer-menu-button,
-  .approve-button,
-  .reject-button,
-  .offer-empty .secondary-button,
   .offer-composer button,
   .review-dialog button {
     min-height: 44px;
@@ -7017,11 +6735,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   color: var(--green);
   font-size: 10px;
   font-weight: 700;
-}
-
-.account-profile .secondary-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
 }
 
 .user-management-card,
@@ -8240,11 +7953,6 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
   line-height: 1.5;
 }
 
-.background-services-actions .apply-button {
-  min-height: 42px;
-  padding-inline: 16px;
-}
-
 @media (max-width: 900px) {
   .company-inbox-layout {
     grid-template-columns: 300px minmax(0, 1fr);
@@ -8411,17 +8119,8 @@ html.dark-theme .prospect-page-size-panel .p-select-option-selected {
     flex-wrap: wrap;
   }
 
-  .account-profile .secondary-button {
-    width: 100%;
-    min-height: 42px;
-  }
-
   .user-management-heading {
     align-items: flex-start;
-  }
-
-  .user-management-heading .secondary-button {
-    min-height: 42px;
   }
 
   .background-service-list,

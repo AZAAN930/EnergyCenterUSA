@@ -5,7 +5,7 @@
     <label><span>Agency name</span><input type="text" maxlength="200" [ngModel]="agencyName()" (ngModelChange)="agencyName.set($event)" /></label>
     <label><span>Agency logo</span><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" (change)="selectAgencyLogo($event)" /></label>
     @if (agencyLogoDataUrl()) {
-      <div class="agency-logo-preview"><img [src]="agencyLogoDataUrl()" alt="Agency logo preview" /><button type="button" class="secondary-button" (click)="agencyLogoDataUrl.set(null)">Remove logo</button></div>
+      <div class="agency-logo-preview"><img [src]="agencyLogoDataUrl()" alt="Agency logo preview" /><button type="button" ecButton="destructive" buttonSize="sm" (click)="agencyLogoDataUrl.set(null)">Remove logo</button></div>
     }
     <fieldset class="agency-theme-picker">
       <legend>Dashboard color theme</legend>
@@ -23,6 +23,6 @@
       </div>
     </fieldset>
     @if (agencySettingsError()) { <p class="user-form-error" role="alert">{{ agencySettingsError() }}</p> }
-    <button type="button" class="apply-button" [disabled]="agencySettingsSaving() || !agencyName().trim()" (click)="saveAgencySettings()">{{ agencySettingsSaving() ? 'Saving...' : 'Save agency setup' }}</button>
+    <button type="button" ecButton="primary" [disabled]="agencySettingsSaving() || !agencyName().trim()" [buttonLoading]="agencySettingsSaving()" (click)="saveAgencySettings()">{{ agencySettingsSaving() ? 'Saving...' : 'Save agency setup' }}</button>
   </div>
 </section>

@@ -59,7 +59,7 @@
                         </p>
                       </div>
                       <button
-                        class="modal-close"
+                        ecButton="ghost" iconOnly buttonSize="sm"
                         type="button"
                         (click)="closeOfferComposer()"
                         aria-label="Close offer form"
@@ -103,18 +103,14 @@
                       }
                       <div class="offer-form-actions">
                         <button
-                          class="secondary-button"
+                          ecButton="secondary"
                           type="button"
                           (click)="closeOfferComposer()"
                         >
                           Cancel
                         </button>
-                        <button class="primary-button" type="submit" [disabled]="offerSaving()">
-                          @if (offerSaving()) {
-                            <span class="button-spinner"></span> Saving...
-                          } @else {
-                            {{ editingOfferId() === null ? 'Create Offer' : 'Save Changes' }}
-                          }
+                        <button ecButton="primary" type="submit" [disabled]="offerSaving()" [buttonLoading]="offerSaving()">
+                          {{ offerSaving() ? 'Saving...' : editingOfferId() === null ? 'Create Offer' : 'Save Changes' }}
                         </button>
                       </div>
                     </form>
@@ -134,17 +130,18 @@
                     <p>{{ offers().length }} reusable email offers in this workspace.</p>
                   </div>
                   <div class="data-card-actions">
-                    <button class="primary-button" type="button" (click)="openOfferComposer()">
+                    <button ecButton="primary" type="button" (click)="openOfferComposer()">
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M12 5v14M5 12h14" />
                       </svg>
                       Create Offer
                     </button>
                     <button
-                      class="refresh-button"
+                      ecButton="ghost" iconOnly buttonSize="sm"
                       type="button"
                       (click)="loadOffers()"
                       [disabled]="offersLoading()"
+                      [buttonLoading]="offersLoading()"
                       aria-label="Refresh Offers"
                       title="Refresh Offers"
                     >
@@ -224,6 +221,9 @@
                           </button>
                           <div class="offer-menu-wrap">
                             <button
+                              ecButton="ghost"
+                              iconOnly
+                              buttonSize="sm"
                               class="offer-menu-button"
                               type="button"
                               [attr.aria-label]="'Actions for ' + offer.name"
@@ -244,14 +244,15 @@
                                 [id]="'offer-menu-' + offer.id"
                                 role="menu"
                               >
-                                <button type="button" role="menuitem" (click)="editOffer(offer)">
+                                <button ecButton="tertiary" buttonSize="sm" type="button" role="menuitem" (click)="editOffer(offer)">
                                   <svg viewBox="0 0 24 24" aria-hidden="true">
                                     <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
                                   </svg>
                                   Edit
                                 </button>
                                 <button
-                                  class="danger"
+                                  ecButton="destructive"
+                                  buttonSize="sm"
                                   type="button"
                                   role="menuitem"
                                   [disabled]="deletingOfferId() === offer.id"
@@ -271,7 +272,7 @@
                       <div class="offer-empty">
                         @if (offersError()) {
                           <strong>Offers could not be loaded</strong><span>Please try again.</span
-                          ><button class="secondary-button" type="button" (click)="loadOffers()">
+                          ><button ecButton="secondary" type="button" (click)="loadOffers()">
                             Try again
                           </button>
                         } @else {
@@ -296,10 +297,11 @@
                     <p>Review new and updated offers before they can be activated.</p>
                   </div>
                   <button
-                    class="refresh-button"
+                    ecButton="ghost" iconOnly buttonSize="sm"
                     type="button"
                     (click)="loadPendingOffers()"
                     [disabled]="pendingOffersLoading()"
+                    [buttonLoading]="pendingOffersLoading()"
                     aria-label="Refresh Pending Approvals"
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -341,14 +343,14 @@
                         </section>
                         <footer>
                           <button
-                            class="reject-button"
+                            ecButton="destructive"
                             type="button"
                             (click)="openOfferReview(offer, 'reject')"
                           >
                             Reject
                           </button>
                           <button
-                            class="approve-button"
+                            ecButton="success"
                             type="button"
                             (click)="openOfferReview(offer, 'approve')"
                           >
@@ -362,7 +364,7 @@
                           <strong>Approvals could not be loaded</strong
                           ><span>Please try again.</span
                           ><button
-                            class="secondary-button"
+                            ecButton="secondary"
                             type="button"
                             (click)="loadPendingOffers()"
                           >
@@ -401,7 +403,7 @@
                       </h2>
                     </div>
                     <button
-                      class="modal-close"
+                      ecButton="ghost" iconOnly buttonSize="sm"
                       type="button"
                       (click)="closeOfferReview()"
                       aria-label="Close"
@@ -426,12 +428,13 @@
                     ></textarea>
                   </label>
                   <footer>
-                    <button class="secondary-button" type="button" (click)="closeOfferReview()">
+                    <button ecButton="secondary" type="button" (click)="closeOfferReview()">
                       Cancel</button
                     ><button
-                      [class]="reviewDecision() === 'approve' ? 'approve-button' : 'reject-button'"
+                      [ecButton]="reviewDecision() === 'approve' ? 'success' : 'destructive'"
                       type="button"
                       [disabled]="reviewSaving() || !reviewReason().trim()"
+                      [buttonLoading]="reviewSaving()"
                       (click)="submitOfferReview()"
                     >
                       {{
@@ -478,23 +481,20 @@
                   </div>
                   <footer>
                     <button
-                      class="secondary-button"
+                      ecButton="secondary"
                       type="button"
                       [disabled]="deletingOfferId() !== null"
                       (click)="closeDeleteOfferDialog()"
                     >
                       Cancel</button
                     ><button
-                      class="delete-confirm-button"
+                      ecButton="destructive"
                       type="button"
                       [disabled]="deletingOfferId() !== null"
+                      [buttonLoading]="deletingOfferId() !== null"
                       (click)="deleteOffer()"
                     >
-                      @if (deletingOfferId() !== null) {
-                        <span class="button-spinner"></span> Deleting...
-                      } @else {
-                        Delete offer
-                      }
+                      {{ deletingOfferId() !== null ? 'Deleting...' : 'Delete offer' }}
                     </button>
                   </footer>
                 </section>

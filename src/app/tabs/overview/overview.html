@@ -11,7 +11,7 @@
   @if (overviewError()) {
   <div class="overview-error" role="alert">
     <span>{{ overviewError() }}</span>
-    <button type="button" (click)="refreshOverview()">Retry</button>
+      <button ecButton="secondary" type="button" (click)="refreshOverview()">Retry</button>
   </div>
   }
 
@@ -75,8 +75,8 @@
             <p class="overview-range-error">{{ overviewCustomRangeError() }}</p>
           }
           <div class="overview-range-actions">
-            <button type="button" (click)="cancelOverviewCustomRange()">Cancel</button>
-            <button type="button" (click)="applyOverviewCustomRange()">Apply</button>
+            <button ecButton="tertiary" type="button" (click)="cancelOverviewCustomRange()">Cancel</button>
+            <button ecButton="primary" type="button" (click)="applyOverviewCustomRange()">Apply</button>
           </div>
         </div>
       }
@@ -233,9 +233,9 @@
       </span>
     </div>
 
-    <button class="overview-campaign-link" type="button" (click)="openOverviewDetail('prospects')">
+          <button ecButton="tertiary" buttonSize="sm" class="overview-campaign-link" type="button" (click)="openOverviewDetail('prospects')">
       View campaigns
-      <span aria-hidden="true">→</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
     </button>
   </section>
 
@@ -526,7 +526,7 @@
         class="location-map"
         aria-label="Interactive map of prospects across the United States"
       ></div>
-      <button type="button" class="location-map-expand-hint" (click)="openExpandedMap()">
+                <button ecButton="outline" buttonSize="sm" type="button" class="location-map-expand-hint" (click)="openExpandedMap()">
           <svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5" /></svg>
           Expand map
       </button>
@@ -552,9 +552,9 @@
           </p>
         </div>
 
-        <button type="button" class="view-all-button" (click)="openOverviewDetail('prospects')">
+                  <button ecButton="tertiary" buttonSize="sm" type="button" class="view-all-button" (click)="openOverviewDetail('prospects')">
           View all
-          <span aria-hidden="true">→</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
         </button>
 
       </header>
@@ -661,7 +661,7 @@
               <p>Explore {{ overviewMapPoints().length }} prospect{{ overviewMapPoints().length === 1 ? '' : 's' }} across the United States.</p>
             </div>
           </div>
-          <button class="modal-close" type="button" (click)="closeExpandedMap()" aria-label="Close expanded map">
+          <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="closeExpandedMap()" aria-label="Close expanded map">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
           </button>
         </header>

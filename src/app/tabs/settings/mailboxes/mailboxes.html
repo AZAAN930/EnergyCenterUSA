@@ -58,8 +58,8 @@
                           <div class="mailbox-actions">
                             <span class="mailbox-security-note"><i aria-hidden="true">✓</i> Passwords are encrypted and never returned to the browser.</span>
                             <div class="mailbox-action-buttons">
-                              <button class="secondary-button" type="button" [disabled]="mailboxConnecting()" (click)="resetMailboxForm()">Cancel</button>
-                              <button class="apply-button" type="submit" [disabled]="mailboxConnecting()">{{ mailboxConnecting() ? 'Testing connections...' : 'Test and connect' }}</button>
+                              <button ecButton="secondary" type="button" [disabled]="mailboxConnecting()" (click)="resetMailboxForm()">Cancel</button>
+                              <button ecButton="primary" type="submit" [disabled]="mailboxConnecting()" [buttonLoading]="mailboxConnecting()">{{ mailboxConnecting() ? 'Testing connections...' : 'Test and connect' }}</button>
                             </div>
                           </div>
                         </form>
@@ -74,7 +74,7 @@
                               <div><span>{{ mailbox.imapHost }}:{{ mailbox.imapPort }}</span><small>IMAP</small></div>
                               <div><span>{{ mailbox.smtpHost }}:{{ mailbox.smtpPort }}</span><small>SMTP</small></div>
                               <span class="company-status">{{ mailbox.status }}</span>
-                              <button type="button" class="secondary-button" (click)="removeMailbox(mailbox)">Disconnect</button>
+                              <button type="button" ecButton="destructive" buttonSize="sm" (click)="removeMailbox(mailbox)">Disconnect</button>
                             </article>
                           } @empty {
                             <div class="mailbox-empty">

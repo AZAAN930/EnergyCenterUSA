@@ -36,7 +36,7 @@
         <input type="search" placeholder="Search replies, people, or subjects…" [ngModel]="inboxSearch()"
           (ngModelChange)="inboxSearch.set($event)" />
       </label>
-      <button class="inbox-square-button" type="button" (click)="loadInboxWorkspace()" [disabled]="inboxLoading()"
+      <button ecButton="ghost" iconOnly buttonSize="md" class="inbox-square-button" type="button" (click)="loadInboxWorkspace()" [disabled]="inboxLoading()" [buttonLoading]="inboxLoading()"
         aria-label="Refresh inbox" title="Refresh inbox">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20 11a8 8 0 1 0-2.34 5.66" />
@@ -80,7 +80,7 @@
     <div class="inbox-loading inbox-loading-center" role="status"><span></span>Opening conversation…</div>
     } @else if (activeInboxMessage(); as message) {
     <header class="thread-header">
-      <button class="thread-back" type="button" (click)="closeMessage()" aria-label="Back to conversations"><svg
+      <button ecButton="ghost" iconOnly buttonSize="sm" class="thread-back" type="button" (click)="closeMessage()" aria-label="Back to conversations"><svg
           viewBox="0 0 24 24">
           <path d="m15 18-6-6 6-6" />
         </svg></button>
@@ -132,8 +132,9 @@
         [disabled]="composeSending()" [ngModel]="replyDraft()"
         (ngModelChange)="replyDraft.set($event)"></textarea>
       <footer>
-        <button type="button" class="send-reply"
+        <button ecButton="primary" type="button" class="send-reply"
           [disabled]="!replyDraft().trim() || composeSending()"
+          [buttonLoading]="composeSending()"
           (click)="sendInlineReply()"><svg viewBox="0 0 24 24">
             <path d="m22 2-7 20-4-9-9-4 20-7Z" />
             <path d="M22 2 11 13" />

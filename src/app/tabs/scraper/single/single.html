@@ -18,15 +18,18 @@
                             </p>
                             <div class="flex gap-[9px]">
                               <button
-                                class="min-h-[44px] rounded-[9px] border border-current bg-transparent px-[15px] text-[12px] font-extrabold"
+                                ecButton="outline"
+                                buttonSize="lg"
                                 type="button"
                                 (click)="restoreLeadChatSession()"
                                 [disabled]="leadChatRecoveryLoading()"
+                                [buttonLoading]="leadChatRecoveryLoading()"
                               >
                                 Retry
                               </button>
                               <button
-                                class="min-h-[44px] rounded-[9px] border border-[var(--green)] bg-[var(--green)] px-[15px] text-[12px] font-extrabold text-white"
+                                ecButton="primary"
+                                buttonSize="lg"
                                 type="button"
                                 (click)="newLeadSearch()"
                               >
@@ -50,7 +53,7 @@
                               <p>Describe the businesses you want. ECUSA AI turns the brief into a qualified lead list.</p>
                             </div>
                             @if (leadChatHasConversation()) {
-                              <button type="button" class="lead-finder-heading__new" (click)="requestNewLeadSearch()">
+                              <button ecButton="secondary" type="button" class="lead-finder-heading__new" (click)="requestNewLeadSearch()">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
                                 New search
                               </button>
@@ -89,7 +92,7 @@
                                 @if (request.targetLeads !== null) { <span>{{ request.targetLeads }} prospects</span> }
                                 @if (request.exclusions.length) { <span>{{ request.exclusions.length }} exclusion{{ request.exclusions.length === 1 ? '' : 's' }}</span> }
                                 @if (leadChatState() === 'awaiting_confirmation') {
-                                  <button type="button" (click)="editLeadSearchPlan()">Adjust brief</button>
+                                  <button ecButton="link" buttonSize="sm" type="button" (click)="editLeadSearchPlan()">Adjust brief</button>
                                 }
                               </section>
                             }
@@ -166,6 +169,7 @@
                                       }
                                       <div class="lead-task__actions">
                                         <button
+                                          ecButton="primary"
                                           type="button"
                                           class="lead-task__primary"
                                           (click)="viewLeadSearchResults()"
@@ -308,8 +312,9 @@
                                     aria-label="Confirm lead search"
                                   >
                                     <button
+                                      ecButton="outline"
+                                      buttonSize="lg"
                                       type="button"
-                                      class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--green)] hover:bg-[var(--green-soft)] hover:text-[var(--green)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
                                       (click)="editLeadSearchPlan()"
                                     >
                                       <svg
@@ -325,8 +330,9 @@
                                       Adjust request
                                     </button>
                                     <button
+                                      ecButton="primary"
+                                      buttonSize="lg"
                                       type="button"
-                                      class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[9px] border border-[var(--green)] bg-[var(--green)] px-3.5 text-[12px] font-bold text-white transition-colors hover:border-[var(--green-dark)] hover:bg-[var(--green-dark)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)] disabled:cursor-not-allowed disabled:opacity-55"
                                       (click)="startLeadSearch()"
                                       [disabled]="leadChatQuotaExhausted()"
                                       [title]="
@@ -435,9 +441,12 @@
                                           <span class="lead-task__error" role="alert"
                                             >{{ leadChatCancelError() }}
                                             <button
+                                              ecButton="link"
+                                              buttonSize="sm"
                                               type="button"
                                               (click)="retryLeadSearchCancellation()"
                                               [disabled]="leadChatCancelling()"
+                                              [buttonLoading]="leadChatCancelling()"
                                             >
                                               Retry
                                             </button></span
@@ -445,10 +454,12 @@
                                         }
                                         @if (leadChatJobCancellable() || leadChatCancelling()) {
                                           <button
+                                            ecButton="warning"
                                             type="button"
                                             class="lead-task__cancel"
                                             (click)="requestLeadSearchCancellation()"
                                             [disabled]="leadChatCancelling()"
+                                            [buttonLoading]="leadChatCancelling()"
                                           >
                                             {{ leadChatCancelling() ? 'Cancelling…' : 'Cancel' }}
                                           </button>
@@ -458,6 +469,7 @@
                                           leadChatState() === 'cancelled'
                                         ) {
                                           <button
+                                            ecButton="primary"
                                             type="button"
                                             class="lead-task__primary"
                                             (click)="viewLeadSearchResults()"
@@ -503,10 +515,12 @@
                               </div>
                               @if (leadChatCanRetry()) {
                                 <button
-                                  class="min-h-[44px] flex-none rounded-[9px] border border-current bg-transparent px-[15px] text-[12px] font-extrabold text-inherit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
+                                  ecButton="outline"
+                                  buttonSize="lg"
                                   type="button"
                                   (click)="retryLeadChatMessage()"
                                   [disabled]="leadChatLoading()"
+                                  [buttonLoading]="leadChatLoading()"
                                 >
                                   Retry
                                 </button>
@@ -575,9 +589,13 @@
                                 name="leadChatInput"
                               ></textarea>
                               <button
+                                ecButton="primary"
+                                iconOnly
+                                buttonSize="lg"
                                 type="submit"
                                 aria-label="Send message"
                                 [disabled]="leadChatComposerLocked() || !leadChatInput().trim()"
+                                [buttonLoading]="leadChatLoading()"
                               >
                                 <svg viewBox="0 0 24 24" aria-hidden="true">
                                   <path d="m5 12 14-7-4 14-3-6-7-1Z" />
@@ -622,18 +640,21 @@
                               </p>
                               <div class="flex justify-end gap-[9px] max-[480px]:flex-col-reverse">
                                 <button
+                                  ecButton="secondary"
+                                  buttonSize="lg"
                                   type="button"
-                                  class="min-h-[44px] rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-[15px] text-[12px] font-extrabold text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)] disabled:cursor-not-allowed disabled:opacity-55"
                                   (click)="keepLeadSearchRunning()"
                                   [disabled]="leadChatCancelling()"
                                 >
                                   Keep Running
                                 </button>
                                 <button
+                                  ecButton="destructive"
+                                  buttonSize="lg"
                                   type="button"
-                                  class="min-h-[44px] rounded-[9px] border border-[#a33434] bg-[#a33434] px-[15px] text-[12px] font-extrabold text-white hover:not-disabled:bg-[#872929] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bd4b4b] disabled:cursor-not-allowed disabled:opacity-55"
                                   (click)="confirmLeadSearchCancellation()"
                                   [disabled]="leadChatCancelling()"
+                                  [buttonLoading]="leadChatCancelling()"
                                 >
                                   {{ leadChatCancelling() ? 'Cancelling...' : 'Cancel Search' }}
                                 </button>
@@ -669,15 +690,17 @@
                               </p>
                               <div class="flex justify-end gap-[9px] max-[480px]:flex-col-reverse">
                                 <button
+                                  ecButton="secondary"
+                                  buttonSize="lg"
                                   type="button"
-                                  class="min-h-[44px] rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-[15px] text-[12px] font-extrabold text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
                                   (click)="keepCurrentLeadSearch()"
                                 >
                                   Keep current search
                                 </button>
                                 <button
+                                  ecButton="primary"
+                                  buttonSize="lg"
                                   type="button"
-                                  class="min-h-[44px] rounded-[9px] border border-[var(--green)] bg-[var(--green)] px-[15px] text-[12px] font-extrabold text-white hover:bg-[var(--green-dark)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
                                   (click)="confirmNewLeadSearch()"
                                 >
                                   Start new search
@@ -702,6 +725,8 @@
                           <div class="lead-chat-recents__actions">
                             @if (leadChatHasConversation()) {
                               <button
+                                ecButton="primary"
+                                buttonSize="sm"
                                 type="button"
                                 class="lead-chat-recents__new"
                                 (click)="requestNewLeadSearch()"
@@ -752,7 +777,9 @@
                             } @else if (leadChatRecentsError()) {
                               <div class="lead-chat-recents__empty" role="alert">
                                 <span>{{ leadChatRecentsError() }}</span
-                                ><button
+                              ><button
+                                  ecButton="link"
+                                  buttonSize="sm"
                                   type="button"
                                   class="lead-chat-recents__retry"
                                   (click)="loadRecentLeadChats()"

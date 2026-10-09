@@ -5,10 +5,11 @@ import { FormsModule } from '@angular/forms';
 import { MailboxMessage, MailboxMessageSummary } from '../../mailboxes.service';
 import { ApiProspect, ProspectsService } from '../../prospects.service';
 import { TabComponentBase } from '../tab-component-base';
+import { EcButtonDirective } from '../../shared/ui/button';
 
 @Component({
   selector: 'app-inbox-tab',
-  imports: [A11yModule, CommonModule, FormsModule],
+  imports: [A11yModule, CommonModule, FormsModule, EcButtonDirective],
   templateUrl: './inbox.html',
   styleUrl: './inbox.scss',
   encapsulation: ViewEncapsulation.None,

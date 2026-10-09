@@ -17,6 +17,8 @@
                         (change)="selectScraperFile($event)"
                       />
                       <button
+                        ecButton="outline"
+                        buttonSize="lg"
                         class="scraper-file-button"
                         type="button"
                         (click)="scraperFile.click()"
@@ -26,13 +28,15 @@
                       @if (scraperFileName()) {
                         <span class="scraper-file-name">{{ scraperFileName() }}</span>
                         <button
+                          ecButton="primary"
+                          buttonSize="lg"
                           class="scraper-primary-action scraper-import-button"
                           type="button"
                           [disabled]="bulkScrapeLoading()"
+                          [buttonLoading]="bulkScrapeLoading()"
                           (click)="startBulkScrape()"
                         >
                           @if (bulkScrapeLoading()) {
-                            <span class="button-spinner"></span>
                             @if (bulkScrapeTotal()) {
                               Sending {{ bulkScrapeTotal() }} ZIPs...
                             } @else {

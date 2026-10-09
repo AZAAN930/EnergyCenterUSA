@@ -12,7 +12,7 @@
                 </div>
                 <div class="data-card-actions">
                   <button
-                    class="refresh-button min-h-11 min-w-11 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
+                    ecButton="ghost" iconOnly buttonSize="sm"
                     (click)="refreshLiveFeed()"
                     [disabled]="liveFeedLoading()"
                     aria-label="Refresh Live Feed"
@@ -23,7 +23,7 @@
                     </svg>
                   </button>
                   <button
-                    class="export-button min-h-11 rounded-xl px-4 shadow-[0_9px_22px_color-mix(in_srgb,var(--green)_20%,transparent)] transition-[background-color,box-shadow,transform] hover:-translate-y-px hover:shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_26%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
+                    ecButton="primary" buttonSize="sm"
                     (click)="exportLiveFeed()"
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -37,7 +37,7 @@
               <div class="table-toolbar !top-[5px] gap-3">
                 <div class="filter-wrap">
                   <button
-                    class="filter-button min-h-11 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
+                    ecButton="outline" buttonSize="sm"
                     [class.active]="filterOpen() || activeFilterCount()"
                     (click)="toggleFilterPanel()"
                     [attr.aria-expanded]="filterOpen()"
@@ -138,10 +138,10 @@
                       <div class="date-filter-footer">
                         <small>Select dates, then choose Done.</small>
                         <div>
-                          <button type="button" class="text-button" (click)="resetFilters()">
+                          <button type="button" ecButton="tertiary" (click)="resetFilters()">
                             Clear
                           </button>
-                          <button type="button" class="apply-button" (click)="applyFilters()">
+                          <button type="button" ecButton="primary" (click)="applyFilters()">
                             Done
                           </button>
                         </div>
@@ -192,7 +192,10 @@
                   />
                   @if (liveSearchTerm()) {
                     <button
-                      class="mr-1 grid size-8 shrink-0 self-center place-items-center rounded-lg border-0 bg-transparent text-[var(--text-soft)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--green)]"
+                      ecButton="ghost"
+                      iconOnly
+                      buttonSize="sm"
+                      class="mr-1"
                       type="button"
                       aria-label="Clear Live Feed search"
                       (click)="liveSearchTerm.set(''); applyLiveSearch()"
@@ -457,6 +460,9 @@
                 </p>
                 <div>
                   <button
+                    ecButton="ghost"
+                    iconOnly
+                    buttonSize="sm"
                     (click)="goToPage(currentPage() - 1)"
                     [disabled]="currentPage() === 1"
                     aria-label="Previous page"
@@ -464,11 +470,14 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
                   </button>
                   @for (page of pageNumbers(); track page) {
-                    <button [class.current]="page === currentPage()" (click)="goToPage(page)">
+                    <button ecButton="tertiary" buttonSize="sm" [class.current]="page === currentPage()" (click)="goToPage(page)">
                       {{ page }}
                     </button>
                   }
                   <button
+                    ecButton="ghost"
+                    iconOnly
+                    buttonSize="sm"
                     (click)="goToPage(currentPage() + 1)"
                     [disabled]="currentPage() === totalPages()"
                     aria-label="Next page"

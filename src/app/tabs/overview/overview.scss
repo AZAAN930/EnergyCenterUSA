@@ -624,8 +624,7 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
 
 
 .suppression-card:focus-visible,
-.recent-prospect-row:focus-visible,
-.view-all-button:focus-visible {
+.recent-prospect-row:focus-visible {
   outline: 2px solid var(--green);
   outline-offset: 2px;
 }
@@ -921,35 +920,7 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
 
 
 .overview-campaign-link {
-  display: inline-flex;
-  min-height: 34px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
   margin-left: 13px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  color: var(--green-dark);
-  background: transparent;
-  font: inherit;
-  font-size: 9px;
-  font-weight: 800;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-
-.overview-campaign-link:hover {
-  border-color: var(--green);
-  color: var(--green);
-  background: var(--green-soft);
-}
-
-
-.overview-campaign-link:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
 }
 
 
@@ -1950,38 +1921,6 @@ html.dark-theme .overview-date-panel .p-datepicker-day-today {
   margin-top: 3px;
 
   font-size: 10px;
-}
-
-
-.view-all-button {
-  display: inline-flex;
-
-  min-height: 34px;
-
-  align-items: center;
-
-  gap: 6px;
-
-  padding: 0 12px;
-
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-
-  color: var(--green-dark);
-  background: var(--surface);
-
-  font-family: inherit;
-  font-size: 9px;
-  font-weight: 750;
-
-  cursor: pointer;
-}
-
-
-.view-all-button:hover {
-  border-color: var(--green);
-
-  color: var(--green);
 }
 
 

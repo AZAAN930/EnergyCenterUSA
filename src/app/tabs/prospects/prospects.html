@@ -5,19 +5,19 @@
       <p>View and manage every prospect in your workspace.</p>
     </div>
     <div class="data-card-actions">
-      <button class="secondary-button campaign-hub-trigger" type="button" (click)="openCampaignManager($event.currentTarget)">
+      <button ecButton="secondary" class="campaign-hub-trigger" type="button" (click)="openCampaignManager($event.currentTarget)">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
         </svg>
         Campaigns
       </button>
-      <button type="button" class="refresh-button" (click)="refreshProspects()" [disabled]="prospectsLoading()"
+      <button type="button" ecButton="ghost" iconOnly buttonSize="sm" (click)="refreshProspects()" [disabled]="prospectsLoading()"
         aria-label="Refresh Prospects" title="Refresh Prospects">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
         </svg>
       </button>
-      <button type="button" class="export-button" (click)="exportProspects()">
+      <button type="button" ecButton="primary" buttonSize="sm" (click)="exportProspects()">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
           <path d="M5 19h14" />
@@ -31,7 +31,7 @@
     <div class="filter-wrap">
       <button
         type="button"
-        class="filter-button min-h-11 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
+        ecButton="outline" buttonSize="sm"
         [class.active]="prospectFilterOpen() || activeProspectFilterCount()" (click)="toggleProspectFilterPanel()"
         [attr.aria-expanded]="prospectFilterOpen()" aria-controls="prospect-date-filter">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -77,10 +77,10 @@
         <div class="date-filter-footer">
           <small>Select dates, then choose Apply.</small>
           <div>
-            <button type="button" class="text-button" (click)="resetProspectFilters()">
+            <button type="button" ecButton="tertiary" (click)="resetProspectFilters()">
               Clear
             </button>
-            <button type="button" class="apply-button" (click)="applyProspectFilters()">
+            <button type="button" ecButton="primary" (click)="applyProspectFilters()">
               Apply
             </button>
           </div>
@@ -113,7 +113,7 @@
         (ngModelChange)="updateProspectSearchTerm($event)" (keydown.enter)="applyProspectSearch()" />
       @if (prospectSearchTerm()) {
       <button
-        class="mr-1 grid size-8 shrink-0 self-center place-items-center rounded-lg border-0 bg-transparent text-[var(--text-soft)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--green)]"
+        ecButton="ghost" iconOnly buttonSize="sm" class="mr-1"
         type="button" aria-label="Clear Prospects search" (click)="prospectSearchTerm.set(''); applyProspectSearch()">
         <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
           <path d="m6 6 12 12M18 6 6 18" />
@@ -144,7 +144,7 @@
           [placeholder]="searchPlaceholder(prospectSearchField())" [ngModel]="prospectCommandSearchTerm()"
           (ngModelChange)="updateProspectCommandSearchTerm($event)" (keydown.enter)="searchProspectCommand()" />
         <button
-          class="rounded-lg border-0 bg-transparent p-2 text-[#68796f] hover:bg-[#edf2ee] [.dark_&]:text-[#9aaba1] [.dark_&]:hover:bg-[#1b2a20]"
+          ecButton="ghost" iconOnly buttonSize="sm"
           type="button" aria-label="Close search" (click)="closeProspectSearch()">
           <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
             <path d="m6 6 12 12M18 6 6 18" />
@@ -296,22 +296,18 @@
           </td>
           <td data-label="Action" class="prospect-action-cell">
             @if (prospect.status === 'Queued') {
-            <button type="button" class="prospect-send-button" (click)="sendProspect(prospect)"
+            <button ecButton="primary" buttonSize="sm" type="button" class="prospect-send-button" (click)="sendProspect(prospect)"
               [disabled]="sendingProspectId() !== null" [attr.aria-label]="'Send email for ' + prospect.name"
+              [buttonLoading]="sendingProspectId() === prospect.id"
               title="Send email">
-              @if (sendingProspectId() === prospect.id) {
-              <span class="button-spinner"></span>
-              Sending
-              } @else {
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="m22 2-7 20-4-9-9-4Z" />
                 <path d="M22 2 11 13" />
               </svg>
-              Send
-              }
+              {{ sendingProspectId() === prospect.id ? 'Sending' : 'Send' }}
             </button>
             } @else if (prospect.status === 'Email Opened' && prospect.phone) {
-            <a class="prospect-send-button call-now-button" [href]="'tel:' + prospect.phone"
+            <a ecButton="success" buttonSize="sm" class="prospect-send-button call-now-button" [href]="'tel:' + prospect.phone"
               [attr.aria-label]="'Call ' + prospect.name + ' now'">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -320,7 +316,7 @@
               Call now
             </a>
             } @else {
-            <button class="secondary-button view-sent-email" type="button" (click)="openEmailDetails(prospect)">
+            <button ecButton="secondary" class="view-sent-email" type="button" (click)="openEmailDetails(prospect)">
               View email
             </button>
             }
@@ -333,7 +329,7 @@
             <div class="prospect-table-state is-error" role="alert">
               <strong>Prospects could not be loaded</strong>
               <span>{{ prospectsError() }}</span>
-              <button type="button" class="secondary-button" (click)="refreshProspects()">
+              <button type="button" ecButton="secondary" (click)="refreshProspects()">
                 Try again
               </button>
             </div>
@@ -377,21 +373,21 @@
       </label>
     </div>
     <div class="prospect-pagination-pages">
-      <button type="button" (click)="goToPreviousProspectPageGroup()"
+      <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="goToPreviousProspectPageGroup()"
         [disabled]="prospectsLoading() || !prospectHasPreviousPageGroup()" aria-label="Previous prospects page group">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="m15 18-6-6 6-6" />
         </svg>
       </button>
       @for (page of prospectPageNumbers(); track page) {
-      <button type="button" [class.current]="page === prospectCurrentPage()"
+      <button ecButton="tertiary" buttonSize="sm" type="button" [class.current]="page === prospectCurrentPage()"
         [attr.aria-current]="page === prospectCurrentPage() ? 'page' : null"
         [attr.aria-label]="'Go to prospects page ' + page" (click)="goToProspectPage(page)"
         [disabled]="prospectsLoading()">
         {{ page }}
       </button>
       }
-      <button type="button" (click)="goToNextProspectPageGroup()"
+      <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="goToNextProspectPageGroup()"
         [disabled]="prospectsLoading() || !prospectHasNextPageGroup()"
         aria-label="Next prospects page group">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -413,12 +409,12 @@
       </div>
       <div class="campaign-manager-header-actions">
         @if (canManageCampaigns()) {
-        <button type="button" class="apply-button campaign-manager-new" (click)="createCampaignFromHub($event.currentTarget)">
+        <button type="button" ecButton="primary" class="campaign-manager-new" (click)="createCampaignFromHub($event.currentTarget)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           New campaign
         </button>
         }
-        <button type="button" class="campaign-wizard-close" aria-label="Close campaigns" (click)="closeCampaignManager()">
+        <button ecButton="ghost" iconOnly buttonSize="sm" type="button" class="campaign-wizard-close" aria-label="Close campaigns" (click)="closeCampaignManager()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
         </button>
       </div>
@@ -435,7 +431,7 @@
     </nav>
 
     @if (campaignManagerError() && managedCampaigns().length) {
-    <div class="campaign-manager-alert" role="alert">{{ campaignManagerError() }} <button type="button"
+    <div class="campaign-manager-alert" role="alert">{{ campaignManagerError() }} <button ecButton="link" buttonSize="sm" type="button"
         (click)="loadManagedCampaigns()">Retry</button></div>
     }
 
@@ -456,7 +452,7 @@
         </span>
         <h3>Campaigns couldn’t load</h3>
         <p>{{ campaignManagerError() }}</p>
-        <button type="button" class="secondary-button" (click)="loadManagedCampaigns()">Try again</button>
+        <button type="button" ecButton="secondary" (click)="loadManagedCampaigns()">Try again</button>
       </div>
       } @else if (!managedCampaigns().length) {
       <div class="campaign-manager-empty">
@@ -466,7 +462,7 @@
         <h3>No campaigns yet</h3>
         <p>Create your first sequence, choose its audience, and track delivery from this workspace.</p>
         @if (canManageCampaigns()) {
-        <button type="button" class="apply-button" (click)="createCampaignFromHub($event.currentTarget)">Create campaign</button>
+        <button type="button" ecButton="primary" (click)="createCampaignFromHub($event.currentTarget)">Create campaign</button>
         }
       </div>
       } @else {
@@ -568,21 +564,21 @@
         <footer class="campaign-manager-actions" aria-live="polite">
           @if (canManageCampaigns()) {
           @if (campaign.status === 'draft') {
-          <button type="button" class="apply-button" [disabled]="!!managedCampaignAction()" (click)="editManagedCampaign($event.currentTarget)">Edit campaign</button>
+          <button type="button" ecButton="primary" [disabled]="!!managedCampaignAction()" [buttonLoading]="managedCampaignAction() === 'edit'" (click)="editManagedCampaign($event.currentTarget)">Edit campaign</button>
           }
           @if (campaign.status === 'running') {
-          <button type="button" class="secondary-button" [disabled]="!!managedCampaignAction()"
+          <button type="button" ecButton="warning" [disabled]="!!managedCampaignAction()" [buttonLoading]="managedCampaignAction() === 'pause'"
             (click)="runManagedCampaignAction('pause')">Pause</button>
           }
           @if (campaign.status === 'paused') {
-          <button type="button" class="apply-button" [disabled]="!!managedCampaignAction()"
+          <button type="button" ecButton="success" [disabled]="!!managedCampaignAction()" [buttonLoading]="managedCampaignAction() === 'resume'"
             (click)="runManagedCampaignAction('resume')">Resume</button>
           }
           @if (campaign.status === 'running' || campaign.status === 'paused' || campaign.status === 'scheduled') {
-          <button type="button" class="text-button danger" [disabled]="!!managedCampaignAction()"
+          <button type="button" ecButton="destructive" [disabled]="!!managedCampaignAction()" [buttonLoading]="managedCampaignAction() === 'stop'"
             (click)="runManagedCampaignAction('stop')">Stop</button>
           }
-          <button type="button" class="secondary-button" [disabled]="!!managedCampaignAction()"
+          <button type="button" ecButton="secondary" [disabled]="!!managedCampaignAction()" [buttonLoading]="managedCampaignAction() === 'duplicate'"
             (click)="runManagedCampaignAction('duplicate')">Duplicate</button>
           } @else {
           <span class="campaign-manager-readonly">You have view-only access.</span>
@@ -638,7 +634,7 @@
           </p>
         </div>
       </div>
-      <button class="campaign-wizard-close" type="button" aria-label="Close campaign setup"
+      <button ecButton="ghost" iconOnly buttonSize="sm" class="campaign-wizard-close" type="button" aria-label="Close campaign setup"
         (click)="requestCloseCampaignWizard()">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="m6 6 12 12M18 6 6 18" />
@@ -725,7 +721,7 @@
           <strong>Audience options could not be loaded</strong>
           <p>{{ campaignAudienceError() }}</p>
         </div>
-        <button type="button" class="secondary-button" (click)="loadCampaignAudienceOptions()">
+        <button type="button" ecButton="secondary" (click)="loadCampaignAudienceOptions()">
           Try again
         </button>
       </div>
@@ -747,73 +743,59 @@
         <header class="recipient-selector-heading">
           <div>
             <h3 id="recipient-selector-title">Select recipients</h3>
-            <p>Search and filter prospects, then select the people who should receive this campaign.</p>
           </div>
-          <span>{{ campaignSelectedProspects().length }} selected</span>
         </header>
 
-        <label class="recipient-search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m16 16 5 5" /></svg>
-          <span class="sr-only">Search recipients</span>
-          <input type="search" placeholder="Search prospects, company, email, or location..."
-            [ngModel]="campaignRecipientSearch()"
-            (ngModelChange)="campaignRecipientSearch.set($event); campaignRecipientFilterChanged()" />
-        </label>
+        <div class="recipient-toolbar">
+          <label class="recipient-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m16 16 5 5" /></svg>
+            <span class="sr-only">Search recipients</span>
+            <input type="search" placeholder="Search prospects, company, email, or location..."
+              [ngModel]="campaignRecipientSearch()"
+              (ngModelChange)="campaignRecipientSearch.set($event); campaignRecipientFilterChanged()" />
+          </label>
 
-        <div class="recipient-filters" aria-label="Recipient filters">
-          <label>
-            <span class="sr-only">Category</span>
-            <select [ngModel]="campaignRecipientCategory()"
-              (ngModelChange)="campaignRecipientCategory.set($event); campaignRecipientFilterChanged()">
-              <option value="">Category</option>
-              @for (category of options.categories; track category.name) {
-              <option [value]="category.name">{{ formatCategoryLabel(category.name) }}</option>
-              }
-            </select>
-          </label>
-          <label>
-            <span class="sr-only">Location</span>
-            <select [ngModel]="campaignRecipientLocation()"
-              (ngModelChange)="campaignRecipientLocation.set($event); campaignRecipientFilterChanged()">
-              <option value="">Location</option>
-              @for (location of campaignRecipientLocations(); track location) {
-              <option [value]="location">{{ location }}</option>
-              }
-            </select>
-          </label>
-          <label>
-            <span class="sr-only">Status</span>
-            <select [ngModel]="campaignRecipientStatus()"
-              (ngModelChange)="campaignRecipientStatus.set($event); campaignRecipientFilterChanged()">
-              <option value="">Status</option>
-              <option value="Queued">Queued</option>
-              <option value="Email Sent">Email sent</option>
-              <option value="Email Opened">Email opened</option>
-            </select>
-          </label>
-          <span class="recipient-safety-filter">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6l-8-3Z" /><path d="m8.5 12 2.2 2.2 4.8-5" /></svg>
-            Eligible email only
-          </span>
-          @if (campaignRecipientSearch() || campaignRecipientCategory() || campaignRecipientLocation() || campaignRecipientStatus()) {
-          <button class="recipient-clear-filters" type="button" (click)="clearCampaignRecipientFilters()">Clear all</button>
-          }
+          <div class="recipient-filters" aria-label="Recipient filters">
+            <p-select #categoryFilter class="settings-select campaign-filter-select campaign-recipient-category-select"
+              panelStyleClass="campaign-filter-select-panel campaign-category-filter-panel" [appendTo]="'body'"
+              (onShow)="closeOtherCampaignSelects(categoryFilter)"
+              [class.has-value]="!!campaignRecipientCategory()"
+              [options]="campaignRecipientCategoryOptions()" optionLabel="label" optionValue="value"
+              placeholder="Category" ariaLabel="Filter recipients by category"
+              [ngModel]="campaignRecipientCategory()"
+              (ngModelChange)="campaignRecipientCategory.set($event ?? ''); campaignRecipientFilterChanged()" />
+            <p-select #locationFilter class="settings-select campaign-filter-select campaign-location-select"
+              panelStyleClass="campaign-filter-select-panel campaign-location-filter-panel" [appendTo]="'body'"
+              (onShow)="closeOtherCampaignSelects(locationFilter)"
+              [class.has-value]="!!campaignRecipientLocation()"
+              [options]="campaignRecipientLocations()" placeholder="Location"
+              ariaLabel="Filter recipients by location"
+              [ngModel]="campaignRecipientLocation()"
+              (ngModelChange)="campaignRecipientLocation.set($event ?? ''); campaignRecipientFilterChanged()" />
+            <p-select #statusFilter class="settings-select campaign-filter-select campaign-status-select"
+              panelStyleClass="campaign-filter-select-panel campaign-status-filter-panel" [appendTo]="'body'"
+              (onShow)="closeOtherCampaignSelects(statusFilter)"
+              [class.has-value]="!!campaignRecipientStatus()"
+              [options]="campaignRecipientStatusOptions" optionLabel="label" optionValue="value"
+              placeholder="Status" ariaLabel="Filter recipients by status"
+              [ngModel]="campaignRecipientStatus()"
+              (ngModelChange)="campaignRecipientStatus.set($event ?? ''); campaignRecipientFilterChanged()" />
+            <p-select #sortFilter class="settings-select campaign-filter-select campaign-sort-select"
+              panelStyleClass="campaign-filter-select-panel campaign-sort-filter-panel" [appendTo]="'body'"
+              (onShow)="closeOtherCampaignSelects(sortFilter)"
+              [options]="campaignRecipientSortOptions" optionLabel="label" optionValue="value"
+              ariaLabel="Sort recipients" [ngModel]="campaignRecipientSort()"
+              (ngModelChange)="campaignRecipientSort.set($event)" />
+            @if (campaignRecipientSearch() || campaignRecipientCategory() || campaignRecipientLocation() || campaignRecipientStatus()) {
+            <button ecButton="link" buttonSize="sm" class="recipient-clear-filters" type="button" (click)="clearCampaignRecipientFilters()">Clear all</button>
+            }
+          </div>
         </div>
 
         @if (campaignFilteredRecipients().length) {
-        <div class="recipient-results-bar">
-          <span>Showing {{ campaignVisibleRecipients().length }} of {{ campaignFilteredRecipients().length }} matching prospects</span>
-          <label>Sort by:
-            <select [ngModel]="campaignRecipientSort()" (ngModelChange)="campaignRecipientSort.set($event)">
-              <option value="name">Company name</option>
-              <option value="email">Email</option>
-              <option value="location">Location</option>
-            </select>
-          </label>
-        </div>
-
         <div class="recipient-table-wrap">
-          <table class="recipient-table">
+          <div class="recipient-table-scroll">
+            <table class="recipient-table">
             <thead>
               <tr>
                 <th class="recipient-check-cell">
@@ -842,18 +824,18 @@
               </tr>
               }
             </tbody>
-          </table>
+            </table>
+          </div>
+          @if (campaignRecipientPageCount() > 1) {
+          <nav class="recipient-pagination" aria-label="Recipient results pages">
+            <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="setCampaignRecipientPage(campaignRecipientPage() - 1)"
+              [disabled]="campaignRecipientPage() === 1" aria-label="Previous recipient page">‹</button>
+            <span>Page {{ campaignRecipientPage() }} of {{ campaignRecipientPageCount() }}</span>
+            <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="setCampaignRecipientPage(campaignRecipientPage() + 1)"
+              [disabled]="campaignRecipientPage() === campaignRecipientPageCount()" aria-label="Next recipient page">›</button>
+          </nav>
+          }
         </div>
-
-        @if (campaignRecipientPageCount() > 1) {
-        <nav class="recipient-pagination" aria-label="Recipient results pages">
-          <button type="button" (click)="setCampaignRecipientPage(campaignRecipientPage() - 1)"
-            [disabled]="campaignRecipientPage() === 1" aria-label="Previous recipient page">‹</button>
-          <span>Page {{ campaignRecipientPage() }} of {{ campaignRecipientPageCount() }}</span>
-          <button type="button" (click)="setCampaignRecipientPage(campaignRecipientPage() + 1)"
-            [disabled]="campaignRecipientPage() === campaignRecipientPageCount()" aria-label="Next recipient page">›</button>
-        </nav>
-        }
         } @else {
         <div class="recipient-empty-state">
           <span aria-hidden="true">
@@ -861,34 +843,10 @@
           </span>
           <h4>No matching prospects</h4>
           <p>Try clearing a filter or searching for another company, email, or location.</p>
-          <button type="button" class="secondary-button" (click)="clearCampaignRecipientFilters()">Browse all prospects</button>
+          <button type="button" ecButton="secondary" (click)="clearCampaignRecipientFilters()">Browse all prospects</button>
         </div>
         }
 
-        <section class="selected-recipient-panel" [class.empty]="!campaignSelectedProspects().length">
-          <header>
-            <strong>Selected recipients ({{ campaignSelectedProspects().length }})</strong>
-            @if (campaignSelectedProspects().length) {
-            <button type="button" (click)="campaignSelectedProspects.set([])">Clear all</button>
-            }
-          </header>
-          @if (campaignSelectedProspects().length) {
-          <div class="selected-recipient-list">
-            @for (prospect of campaignSelectedProspects(); track prospect.id) {
-            <article>
-              <span aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14M8 10h2m4 0h2M8 14h2m4 0h2M3 21h18" /></svg>
-              </span>
-              <div><strong>{{ prospect.name }}</strong><small>{{ prospect.detail }}</small></div>
-              <button type="button" (click)="removeCampaignProspect(prospect.id)"
-                [attr.aria-label]="'Remove ' + prospect.name">×</button>
-            </article>
-            }
-          </div>
-          } @else {
-          <p>Select prospects from the table to build this campaign’s recipient list.</p>
-          }
-        </section>
       </section>
 
       <div class="campaign-audience-workspace" hidden>
@@ -1052,7 +1010,7 @@
                     @for (prospect of campaignSelectedProspects(); track prospect.id) {
                     <span class="campaign-selected-prospect">
                       <span>{{ prospect.name }}</span>
-                      <button type="button" (click)="removeCampaignProspect(prospect.id)"
+                      <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="removeCampaignProspect(prospect.id)"
                         [attr.aria-label]="'Remove ' + prospect.name">×</button>
                     </span>
                     }
@@ -1226,7 +1184,7 @@
               }
             </div>
 
-            <button type="button" class="campaign-add-step" [disabled]="campaignSteps().length >= 5"
+            <button ecButton="outline" type="button" class="campaign-add-step" [disabled]="campaignSteps().length >= 5"
               (click)="addCampaignStep()">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 5v14M5 12h14" />
@@ -1265,24 +1223,24 @@
               </div>
 
               <div class="campaign-step-actions">
-                <button type="button" (click)="moveCampaignStep(-1)" [disabled]="selectedCampaignStepIndex() === 0"
+                <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="moveCampaignStep(-1)" [disabled]="selectedCampaignStepIndex() === 0"
                   title="Move email earlier" aria-label="Move email earlier">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="m6 15 6-6 6 6" />
                   </svg>
                 </button>
-                <button type="button" (click)="moveCampaignStep(1)"
+                <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="moveCampaignStep(1)"
                   [disabled]="selectedCampaignStepIndex() === campaignSteps().length - 1" title="Move email later"
                   aria-label="Move email later">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="m6 9 6 6 6-6" />
                   </svg>
                 </button>
-                <button type="button" (click)="duplicateCampaignStep()" [disabled]="campaignSteps().length >= 5"
+                <button ecButton="tertiary" buttonSize="sm" type="button" (click)="duplicateCampaignStep()" [disabled]="campaignSteps().length >= 5"
                   title="Duplicate email">
                   Duplicate
                 </button>
-                <button type="button" class="danger" (click)="removeCampaignStep()"
+                <button ecButton="destructive" buttonSize="sm" type="button" (click)="removeCampaignStep()"
                   [disabled]="campaignSteps().length === 1" title="Delete email">
                   Remove
                 </button>
@@ -1374,7 +1332,7 @@
                   (keydown.escape)="cancelCampaignLink()">
                   <div class="campaign-link-editor-heading">
                     <strong>Add a link</strong>
-                    <button type="button" (click)="cancelCampaignLink()" aria-label="Close link editor">
+                    <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="cancelCampaignLink()" aria-label="Close link editor">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
                     </button>
                   </div>
@@ -1394,8 +1352,8 @@
                   <small class="campaign-link-error" role="alert">{{ campaignLinkError() }}</small>
                   }
                   <div class="campaign-link-editor-actions">
-                    <button type="button" (click)="cancelCampaignLink()">Cancel</button>
-                    <button type="submit" class="campaign-link-apply">Add link</button>
+                    <button ecButton="tertiary" buttonSize="sm" type="button" (click)="cancelCampaignLink()">Cancel</button>
+                    <button ecButton="primary" buttonSize="sm" type="submit" class="campaign-link-apply">Add link</button>
                   </div>
                 </form>
                 }
@@ -1429,7 +1387,7 @@
                     </div>
                     }
                   </div>
-                  <button type="button" class="campaign-preview-edit-cta" (click)="setCampaignPreviewMode('edit')">
+                  <button ecButton="link" type="button" class="campaign-preview-edit-cta" (click)="setCampaignPreviewMode('edit')">
                     Click to return to editor
                   </button>
                 </div>
@@ -1680,8 +1638,8 @@
         </span>
         <input type="email" placeholder="Send test to you@company.com..." [ngModel]="campaignTestEmail()"
           (ngModelChange)="campaignTestEmail.set($event)" />
-        <button type="button" class="campaign-quick-test-btn"
-          [disabled]="campaignTestSending() || !campaignTestEmail().trim()" (click)="sendCampaignTest()">
+        <button ecButton="outline" type="button" class="campaign-quick-test-btn"
+          [disabled]="campaignTestSending() || !campaignTestEmail().trim()" [buttonLoading]="campaignTestSending()" (click)="sendCampaignTest()">
           {{ campaignTestSending() ? 'Sending…' : 'Send test' }}
         </button>
         @if (campaignTestMessage()) {
@@ -1691,31 +1649,31 @@
       }
       <div class="campaign-footer-actions">
         @if (campaignWizardStage() === 'preview') {
-        <button type="button" class="text-button" (click)="editCampaignAudience()">Back</button>
+        <button type="button" ecButton="tertiary" (click)="editCampaignAudience()">Back</button>
         } @else if (campaignWizardStage() === 'launch' && !campaignLaunchResult()) {
-        <button type="button" class="text-button" (click)="backToCampaignSettings()">
+        <button type="button" ecButton="tertiary" (click)="backToCampaignSettings()">
           Back to settings
         </button>
         } @else if (campaignWizardStage() === 'settings') {
-        <button type="button" class="text-button" (click)="backToCampaignSequence()">
+        <button type="button" ecButton="tertiary" (click)="backToCampaignSequence()">
           Back to sequence
         </button>
         } @else if (campaignWizardStage() === 'confirmed') {
-        <button type="button" class="text-button" (click)="editCampaignAudience()">
+        <button type="button" ecButton="tertiary" (click)="editCampaignAudience()">
           Back to audience
         </button>
         } @else {
-        <button type="button" class="text-button" (click)="requestCloseCampaignWizard()">
+        <button type="button" ecButton="tertiary" (click)="requestCloseCampaignWizard()">
           Cancel
         </button>
         }
 
         @if (campaignWizardStage() === 'audience') {
-        <button type="button" class="apply-button campaign-primary-action" [disabled]="
+        <button type="button" ecButton="primary" class="campaign-primary-action" [disabled]="
                 !canReviewCampaignAudience() ||
                 campaignPreviewLoading() ||
                 !campaignAudienceOptions()?.totalEligibleCount
-              " (click)="reviewCampaignAudience()">
+              " [buttonLoading]="campaignPreviewLoading()" (click)="reviewCampaignAudience()">
           @if (campaignPreviewLoading()) {
           Reviewing…
           } @else {
@@ -1723,29 +1681,31 @@
           }
         </button>
         } @else if (campaignWizardStage() === 'preview') {
-        <button type="button" class="apply-button campaign-primary-action"
+        <button type="button" ecButton="primary" class="campaign-primary-action"
           [disabled]="!campaignAudiencePreview()?.eligibleCount" (click)="confirmCampaignAudience()">
           Confirm and continue
         </button>
         } @else if (campaignWizardStage() === 'confirmed') {
-        <button type="button" class="secondary-button" (click)="saveCampaignDraft()">
+        <button type="button" ecButton="secondary" [disabled]="campaignSaveState() === 'saving'" [buttonLoading]="campaignSaveState() === 'saving'" (click)="saveCampaignDraft()">
           Save draft
         </button>
-        <button type="button" class="apply-button campaign-primary-action" (click)="reviewCampaignLaunch()">
+        <button type="button" ecButton="primary" class="campaign-primary-action" (click)="reviewCampaignLaunch()">
           Continue to settings
         </button>
         } @else if (campaignWizardStage() === 'settings') {
-        <button type="button" class="apply-button campaign-primary-action" [disabled]="campaignSaveState() === 'saving'"
+        <button type="button" ecButton="primary" class="campaign-primary-action" [disabled]="campaignSaveState() === 'saving'"
+          [buttonLoading]="campaignSaveState() === 'saving'"
           (click)="reviewCampaignSettings()">
           Review campaign
         </button>
         } @else if (campaignWizardStage() === 'launch') {
         @if (campaignLaunchResult()) {
-        <button type="button" class="apply-button campaign-primary-action" (click)="finishCampaignLaunch()">
+        <button type="button" ecButton="primary" class="campaign-primary-action" (click)="finishCampaignLaunch()">
           Done
         </button>
         } @else {
-        <button type="button" class="apply-button campaign-primary-action" [disabled]="campaignLaunchLoading()"
+        <button type="button" ecButton="primary" class="campaign-primary-action" [disabled]="campaignLaunchLoading()"
+          [buttonLoading]="campaignLaunchLoading()"
           (click)="launchCampaign()">
           {{ campaignLaunchLoading() ? 'Launching…' : 'Launch campaign' }}
         </button>
@@ -1758,21 +1718,23 @@
     <div class="campaign-discard-backdrop" role="presentation">
       <section class="campaign-discard-dialog" role="alertdialog" aria-modal="true"
         aria-labelledby="campaign-discard-title" aria-describedby="campaign-discard-description">
-        <span class="campaign-discard-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M12 8v5M12 17h.01M10.3 3.7 2.4 18a2 2 0 0 0 1.8 3h15.6a2 2 0 0 0 1.8-3L13.7 3.7a2 2 0 0 0-3.4 0Z" /></svg>
-        </span>
-        <div class="campaign-discard-copy">
-          <h3 id="campaign-discard-title">{{ editingExistingCampaign() ? 'Discard unsaved changes?' : 'Close this campaign draft?' }}</h3>
-          <p id="campaign-discard-description">
-            {{ editingExistingCampaign() ? 'Your saved draft will remain unchanged.' : 'Keep the draft for later or permanently remove it.' }}
-          </p>
+        <div class="campaign-discard-header">
+          <span class="campaign-discard-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 8v5M12 17h.01M10.3 3.7 2.4 18a2 2 0 0 0 1.8 3h15.6a2 2 0 0 0 1.8-3L13.7 3.7a2 2 0 0 0-3.4 0Z" /></svg>
+          </span>
+          <div class="campaign-discard-copy">
+            <h3 id="campaign-discard-title">{{ editingExistingCampaign() ? 'Discard unsaved changes?' : 'Close this campaign draft?' }}</h3>
+            <p id="campaign-discard-description">
+              {{ editingExistingCampaign() ? 'Your saved draft will remain unchanged.' : 'Keep the draft for later or permanently remove it.' }}
+            </p>
+          </div>
         </div>
         <div class="campaign-discard-actions">
-          <button type="button" class="secondary-button" (click)="continueEditingCampaign()">Continue editing</button>
+          <button ecButton="outline" type="button" class="campaign-discard-cancel" (click)="continueEditingCampaign()">Continue editing</button>
           @if (!editingExistingCampaign()) {
-          <button type="button" class="secondary-button" (click)="keepCampaignDraft()">Keep draft</button>
+          <button type="button" ecButton="secondary" (click)="keepCampaignDraft()">Keep draft</button>
           }
-          <button type="button" class="campaign-discard-button" (click)="discardCampaignDraft()">
+          <button ecButton="destructive" type="button" class="campaign-discard-button" (click)="discardCampaignDraft()">
             {{ editingExistingCampaign() ? 'Discard changes' : 'Delete draft' }}
           </button>
         </div>

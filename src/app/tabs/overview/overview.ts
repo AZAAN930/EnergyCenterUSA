@@ -20,6 +20,7 @@ import * as Leaflet from 'leaflet';
 import type { ProspectMapPoint } from '../../prospects.service';
 
 import { TabComponentBase } from '../tab-component-base';
+import { EcButtonDirective } from '../../shared/ui/button';
 
 const leafletRuntime = { ...Leaflet } as typeof Leaflet;
 (globalThis as typeof globalThis & { L: typeof Leaflet }).L = leafletRuntime;
@@ -34,6 +35,7 @@ const markerClusterReady = import('leaflet.markercluster');
     FormsModule,
     DatePickerModule,
     SelectModule,
+    EcButtonDirective,
   ],
 
   templateUrl: './overview.html',
