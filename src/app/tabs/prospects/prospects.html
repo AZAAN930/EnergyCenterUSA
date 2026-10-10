@@ -677,7 +677,12 @@
         <header class="recipient-selector-heading">
           <div>
             <h3 id="recipient-selector-title">Select recipients</h3>
+            <p>Your selections stay saved while you search, filter, or change pages.</p>
           </div>
+          <span class="recipient-selected-total" aria-live="polite">
+            <strong>{{ campaignSelectedProspects().length }}</strong>
+            lead{{ campaignSelectedProspects().length === 1 ? '' : 's' }} selected
+          </span>
         </header>
 
         <div class="recipient-toolbar">
@@ -777,7 +782,7 @@
               </p-select>
             </label>
             <div class="recipient-pagination-pages">
-              <span>{{ campaignSelectedProspects().length }} selected</span>
+              <span class="recipient-pagination-selection">{{ campaignSelectedProspects().length }} selected</span>
               <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="setCampaignRecipientPage(campaignRecipientPage() - 1)"
                 [disabled]="campaignRecipientPage() === 1" aria-label="Previous recipient page">‹</button>
               <span>Page {{ campaignRecipientPage() }} of {{ campaignRecipientPageCount() }}</span>
@@ -1046,6 +1051,17 @@
       }
       } @else if (campaignWizardStage() === 'preview') {
       @if (campaignAudiencePreview(); as preview) {
+
+      <header class="campaign-preview-heading">
+        <div>
+          <h3>Review your audience</h3>
+          <p>Confirm the selected leads that passed the campaign safety checks.</p>
+        </div>
+        <span aria-live="polite">
+          <strong>{{ preview.eligibleCount }}</strong> eligible of
+          {{ campaignSelectedProspects().length }} selected
+        </span>
+      </header>
 
       @if (!preview.eligibleCount) {
       <div class="campaign-message-state is-empty">
@@ -1636,7 +1652,7 @@
           @if (campaignPreviewLoading()) {
           Reviewing…
           } @else {
-          Review audience
+          Review {{ campaignSelectedProspects().length }} selected
           }
         </button>
         } @else if (campaignWizardStage() === 'preview') {

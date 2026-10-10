@@ -1103,6 +1103,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 16px;
 }
 
@@ -1126,6 +1127,20 @@
   color: var(--green);
   font-size: 11px;
   font-weight: 750;
+}
+
+.recipient-selected-total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  border: 1px solid color-mix(in srgb, var(--green) 34%, var(--line));
+  font-variant-numeric: tabular-nums;
+}
+
+.recipient-selected-total strong {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 850;
 }
 
 .recipient-search {
@@ -1424,6 +1439,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.recipient-pagination-selection {
+  color: var(--green);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .recipient-pagination button {
