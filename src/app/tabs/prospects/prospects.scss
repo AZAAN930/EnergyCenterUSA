@@ -1472,6 +1472,96 @@
   .recipient-table th:nth-child(4) { width: 55%; }
 }
 
+/* Campaign overlays consume the shared modal contract after feature-specific rules. */
+.campaign-wizard-backdrop,
+.campaign-discard-backdrop,
+.campaign-manager-backdrop {
+  background: color-mix(in srgb, var(--modal-overlay-color) var(--modal-overlay-opacity), transparent) !important;
+  backdrop-filter: blur(14px) saturate(0.78) !important;
+}
+
+.campaign-wizard,
+.campaign-discard-dialog,
+.campaign-manager {
+  border-color: var(--modal-border-color) !important;
+  background: var(--modal-surface-color) !important;
+  color: var(--text) !important;
+  box-shadow: 0 30px 90px var(--modal-shadow-color), 0 8px 24px color-mix(in srgb, var(--text) 10%, transparent) !important;
+}
+
+.campaign-wizard-header,
+.campaign-wizard-footer,
+.campaign-manager-header,
+.campaign-manager-tabs,
+.campaign-manager-detail>header,
+.campaign-manager-detail>footer,
+.campaign-discard-header,
+.campaign-discard-actions {
+  border-color: var(--modal-border-color) !important;
+  background: var(--modal-raised-surface-color) !important;
+}
+
+.campaign-wizard input,
+.campaign-wizard textarea,
+.campaign-wizard select,
+.campaign-wizard .campaign-search,
+.campaign-manager input,
+.campaign-manager textarea,
+.campaign-manager select {
+  border-color: var(--modal-border-color) !important;
+  color: var(--text) !important;
+  background: var(--modal-raised-surface-color) !important;
+}
+
+.campaign-wizard input:focus,
+.campaign-wizard textarea:focus,
+.campaign-wizard select:focus,
+.campaign-manager input:focus,
+.campaign-manager textarea:focus,
+.campaign-manager select:focus {
+  border-color: var(--green) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 15%, transparent) !important;
+}
+
+.campaign-wizard .campaign-audience-alert,
+.campaign-manager-alert {
+  border-color: color-mix(in srgb, var(--danger, #dc2626) 28%, var(--modal-border-color)) !important;
+  background: var(--modal-danger-surface) !important;
+  color: var(--modal-danger-text) !important;
+}
+
+.campaign-wizard .campaign-exclusion-bar {
+  border-color: color-mix(in srgb, var(--warning, #d97706) 30%, var(--modal-border-color)) !important;
+  background: var(--modal-warning-surface) !important;
+  color: var(--modal-warning-text) !important;
+}
+
+.campaign-discard-mark,
+.campaign-manager-empty.is-error .campaign-manager-empty-mark {
+  background: var(--modal-danger-surface) !important;
+  color: var(--modal-danger-text) !important;
+}
+
+.campaign-discard-button {
+  border-color: var(--danger, #dc2626) !important;
+  color: var(--on-danger, #fff) !important;
+  background: var(--danger, #dc2626) !important;
+}
+
+.campaign-discard-button:hover {
+  background: color-mix(in srgb, var(--danger, #dc2626) 82%, var(--text)) !important;
+}
+
+.campaign-manager-status[data-status='paused'] {
+  background: var(--modal-warning-surface) !important;
+  color: var(--modal-warning-text) !important;
+}
+
+.campaign-manager-status[data-status='cancelled'] {
+  background: var(--modal-raised-surface-color) !important;
+  color: var(--text-soft) !important;
+}
+
 .campaign-audience-cards-col {
   display: flex;
   flex-direction: column;
@@ -4868,8 +4958,8 @@ html.dark-theme .campaign-mailbox-select-panel .p-select-option-selected,
   display: grid;
   place-items: center;
   padding: 16px;
-  background: color-mix(in srgb, var(--sidebar) 72%, transparent);
-  backdrop-filter: blur(5px) saturate(0.85);
+  background: color-mix(in srgb, var(--sidebar) 68%, transparent);
+  backdrop-filter: blur(8px) saturate(0.88);
 }
 
 .campaign-manager {
@@ -4882,7 +4972,7 @@ html.dark-theme .campaign-mailbox-select-panel .p-select-option-selected,
   border-radius: 16px;
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 30px 90px rgba(4, 17, 9, 0.32), 0 8px 24px rgba(4, 17, 9, 0.12);
+  box-shadow: 0 30px 90px color-mix(in srgb, var(--text) 24%, transparent), 0 8px 24px color-mix(in srgb, var(--text) 10%, transparent);
 }
 
 .campaign-manager-header {
@@ -5483,4 +5573,81 @@ html.dark-theme .campaign-mailbox-select-panel .p-select-option-selected,
     outline: 2px solid CanvasText;
     outline-offset: -2px;
   }
+}
+
+/* Final cascade guard: no campaign modal surface may regress to a palette-specific literal. */
+.campaign-wizard-backdrop,
+.campaign-discard-backdrop,
+.campaign-manager-backdrop {
+  background: color-mix(in srgb, var(--modal-overlay-color) var(--modal-overlay-opacity), transparent) !important;
+  backdrop-filter: blur(14px) saturate(0.78) !important;
+}
+
+.campaign-wizard,
+.campaign-discard-dialog,
+.campaign-manager,
+.campaign-field-select-panel,
+.campaign-mailbox-select-panel {
+  border-color: var(--modal-border-color) !important;
+  background: var(--modal-surface-color) !important;
+  background-color: var(--surface, #101b15) !important;
+  color: var(--text) !important;
+  box-shadow: 0 30px 90px var(--modal-shadow-color), 0 8px 24px color-mix(in srgb, var(--text) 10%, transparent) !important;
+}
+
+.campaign-manager,
+.campaign-manager-header,
+.campaign-manager-tabs,
+.campaign-manager-detail>header,
+.campaign-manager-detail>footer,
+.campaign-wizard-header,
+.campaign-wizard-footer {
+  border: 0 !important;
+}
+
+.campaign-manager,
+.campaign-wizard,
+.campaign-discard-dialog {
+  border: 0 !important;
+}
+
+.campaign-wizard input,
+.campaign-wizard textarea,
+.campaign-wizard select,
+.campaign-manager input,
+.campaign-manager textarea,
+.campaign-manager select,
+.campaign-field-select-panel .p-select-filter,
+.campaign-date-picker .p-datepicker-input {
+  border-color: var(--modal-border-color) !important;
+  color: var(--text) !important;
+  background: var(--modal-raised-surface-color) !important;
+}
+
+.campaign-field-select-panel .p-select-option,
+.campaign-mailbox-select-panel .p-select-option {
+  color: var(--text) !important;
+}
+
+.campaign-field-select-panel .p-select-option:hover,
+.campaign-field-select-panel .p-select-option.p-focus,
+.campaign-mailbox-select-panel .p-select-option:hover,
+.campaign-mailbox-select-panel .p-select-option.p-focus {
+  background: var(--surface-hover) !important;
+  color: var(--text) !important;
+}
+
+.campaign-field-select-panel .p-select-option-selected,
+.campaign-mailbox-select-panel .p-select-option-selected {
+  border-color: color-mix(in srgb, var(--green) 30%, var(--modal-border-color)) !important;
+  background: color-mix(in srgb, var(--green) 14%, var(--modal-raised-surface-color)) !important;
+  color: var(--green-dark) !important;
+}
+
+/* Match the review modal's backdrop, which remains the visual reference. */
+.campaign-manager-backdrop,
+.campaign-wizard-backdrop,
+.campaign-discard-backdrop {
+  background: color-mix(in srgb, var(--sidebar) 68%, transparent) !important;
+  backdrop-filter: blur(8px) saturate(0.88) !important;
 }

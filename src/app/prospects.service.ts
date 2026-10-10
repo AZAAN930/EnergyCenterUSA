@@ -96,7 +96,7 @@ export interface ProspectDateFilters {
   updatedTo?: string;
   searchField?: 'all' | 'id' | 'name' | 'type' | 'zipcode' | 'status' | 'email';
   search?: string;
-  kpi?: 'follow-up' | 'no-response' | 'replies' | 'engaged';
+  kpi?: 'queued' | 'sent' | 'opened';
 }
 
 @Injectable({ providedIn: 'root' })

@@ -273,6 +273,7 @@ export class App {
   protected readonly selectedOwnerUserId = signal('');
   protected readonly loginLoading = signal(false);
   protected readonly idlePassword = signal('');
+  protected readonly idlePasswordVisible = signal(false);
   protected readonly idleUnlockError = signal('');
   protected readonly idleUnlockLoading = signal(false);
   private idleTimer?: number;
@@ -300,6 +301,14 @@ export class App {
   protected readonly overviewCustomToDate = computed(() =>
     this.parseOverviewDateKey(this.overviewCustomTo()),
   );
+  protected readonly overviewDefaultFromDate = computed(() => this.overviewDateBounds().from);
+  protected readonly overviewDefaultToDate = computed(() => this.overviewDateBounds().to);
+  protected readonly overviewCustomRangeApplied = computed(() => {
+    const range = this.overviewRange();
+    return range.preset === 'custom'
+      && (this.overviewCustomFrom() || range.from) === range.from
+      && (this.overviewCustomTo() || range.to) === range.to;
+  });
   protected readonly overviewCustomRangeError = signal('');
   protected readonly overviewProspects = signal<OverviewProspect[]>([]);
   private readonly overviewActivityRows = signal<OverviewActivity[]>([]);
@@ -822,7 +831,7 @@ export class App {
   protected readonly prospectNoResponseCount = signal(0);
   protected readonly prospectEngagedOpenedCount = signal(0);
   protected readonly prospectRepliesToHandleCount = signal(0);
-  protected readonly activeProspectKpi = signal<'follow-up' | 'no-response' | 'replies' | 'engaged' | null>(null);
+  protected readonly activeProspectKpi = signal<'queued' | 'sent' | 'opened' | null>(null);
   private readonly unreadProspectIds = signal<ReadonlySet<number>>(new Set());
   protected readonly unreadProspectCount = computed(() => this.unreadProspectIds().size);
   protected readonly prospectsLoading = signal(false);
@@ -1138,6 +1147,7 @@ export class App {
     this.stopCampaignSummaryPolling();
     this.auth.lockForIdle();
     this.idlePassword.set('');
+    this.idlePasswordVisible.set(false);
     this.idleUnlockError.set('');
   }
 
@@ -1496,8 +1506,9 @@ export class App {
   }
 
   protected applyOverviewCustomRange(): void {
-    const from = this.overviewCustomFrom();
-    const to = this.overviewCustomTo();
+    const bounds = this.overviewDateBounds();
+    const from = this.overviewCustomFrom() || bounds.fromKey;
+    const to = this.overviewCustomTo() || bounds.toKey;
     if (!this.parseOverviewDateKey(from) || !this.parseOverviewDateKey(to) || from > to) {
       this.overviewCustomRangeError.set('Choose a valid start and end date.');
       return;
@@ -1518,6 +1529,10 @@ export class App {
     this.overviewRangeEditorOpen.set(false);
     this.overviewCustomRangeError.set('');
     this.reloadDateRangePage();
+  }
+
+  protected toggleIdlePasswordVisibility(): void {
+    this.idlePasswordVisible.update((visible) => !visible);
   }
 
   private reloadDateRangePage(): void {
@@ -3563,7 +3578,7 @@ export class App {
     if (!this.prospectsLoading()) void this.loadProspects();
   }
 
-  protected toggleProspectKpi(kpi: 'follow-up' | 'no-response' | 'replies' | 'engaged'): void {
+  protected toggleProspectKpi(kpi: 'queued' | 'sent' | 'opened'): void {
     this.activeProspectKpi.update(current => current === kpi ? null : kpi);
     this.prospectCurrentPage.set(1);
     void this.loadProspects();

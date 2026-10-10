@@ -1,0 +1,57 @@
+/* Shared modal contract: feature styles may control layout, never overlay color. */
+:root {
+  --modal-overlay-color: var(--bg);
+  --modal-overlay-opacity: 44%;
+  --modal-surface-color: var(--surface);
+  --modal-raised-surface-color: var(--surface-soft);
+  --modal-border-color: color-mix(in srgb, var(--green) 22%, var(--sidebar));
+  --modal-shadow-color: color-mix(in srgb, var(--text) 24%, transparent);
+  --modal-warning-surface: color-mix(in srgb, var(--warning, #d97706) 10%, var(--modal-surface-color));
+  --modal-warning-text: var(--warning-dark, var(--green-dark));
+  --modal-danger-surface: color-mix(in srgb, var(--danger, #dc2626) 12%, var(--modal-surface-color));
+  --modal-danger-text: var(--danger, #dc2626);
+  --modal-radius: 16px;
+  --modal-backdrop-blur: 8px;
+}
+
+/* Every blocking overlay uses the same theme-aware visual foundation. */
+.modal-backdrop,
+.offer-modal-backdrop,
+.campaign-wizard-backdrop,
+.campaign-discard-backdrop,
+.campaign-manager-backdrop {
+  background: color-mix(in srgb, var(--modal-overlay-color) var(--modal-overlay-opacity), transparent) !important;
+  backdrop-filter: blur(14px) saturate(0.78) !important;
+}
+
+.user-editor-modal,
+.email-modal,
+.review-dialog,
+.delete-offer-dialog,
+.campaign-wizard,
+.campaign-discard-dialog,
+.campaign-manager {
+  border-color: var(--modal-border-color) !important;
+  color: var(--text) !important;
+  background: var(--modal-surface-color, var(--surface, #101b15)) !important;
+  background-color: var(--surface, #101b15) !important;
+  box-shadow: 0 30px 90px var(--modal-shadow-color), 0 8px 24px color-mix(in srgb, var(--text) 10%, transparent) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .offer-modal-backdrop,
+  .campaign-wizard-backdrop,
+  .campaign-discard-backdrop,
+  .campaign-manager-backdrop,
+  .user-editor-modal,
+  .email-modal,
+  .review-dialog,
+  .delete-offer-dialog,
+  .campaign-wizard,
+  .campaign-discard-dialog,
+  .campaign-manager {
+    animation: none !important;
+    transition: none !important;
+  }
+}

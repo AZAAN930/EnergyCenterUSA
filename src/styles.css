@@ -31,6 +31,9 @@ html {
   --green-soft: #e4f5e9;
   --lime: #9ac43c;
   --shadow: 0 14px 36px rgba(21, 56, 36, 0.1);
+  --status-queued: #446fa0;
+  --status-sent: #9b6a20;
+  --status-opened: #126b36;
 }
 html.dark-theme {
   color-scheme: dark;
@@ -50,6 +53,9 @@ html.dark-theme {
   --green-soft: #163523;
   --lime: #9ac43c;
   --shadow: 0 16px 38px rgba(0, 0, 0, 0.25);
+  --status-queued: #77acd8;
+  --status-sent: #e0ae58;
+  --status-opened: #88d8a2;
   background: #09110d;
 }
 html.dark-theme body {
@@ -605,3 +611,36 @@ button {
     padding-inline: 6px;
   }
 }
+/* Compact shell date controls. */
+.overview-custom-range-control .overview-range-editor { gap: 10px; }
+.overview-custom-range-control .overview-range-field {
+  gap: 0;
+  min-height: 36px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--green) 28%, var(--line-strong));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--green) 5%, var(--surface-soft));
+  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+.overview-custom-range-control .overview-range-field:hover {
+  border-color: color-mix(in srgb, var(--green) 52%, var(--line-strong));
+  background: color-mix(in srgb, var(--green) 8%, var(--surface-soft));
+}
+.overview-custom-range-control .overview-range-field:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 14%, transparent);
+}
+.overview-custom-range-control .overview-range-field > span {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  padding: 0 9px 0 10px;
+  border-right: 1px solid var(--line);
+  color: var(--text-soft);
+}
+.overview-custom-range-control .overview-date-picker { width: 148px !important; min-width: 148px !important; }
+.overview-custom-range-control .overview-date-input { width: 100% !important; min-width: 0 !important; max-width: none !important; padding: 0 8px 0 10px !important; background: transparent !important; }
+.overview-custom-range-control .overview-date-picker .p-datepicker { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+.overview-custom-range-control .overview-date-picker .p-datepicker,
+.overview-custom-range-control .overview-date-picker .p-datepicker-input-icon-container,
+.overview-custom-range-control .overview-date-picker .p-datepicker-dropdown { background: transparent !important; }

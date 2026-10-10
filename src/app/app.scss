@@ -3242,7 +3242,7 @@ html.dark-theme[data-agency-theme] {
   max-width: 100%;
   overflow: hidden;
   padding-bottom: 5px;
-  color: var(--text, #fff);
+  color: #f7fffa;
   font-size: 17px;
   font-weight: 850;
   letter-spacing: -0.04em;
@@ -3250,6 +3250,69 @@ html.dark-theme[data-agency-theme] {
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.password-change-modal {
+  width: min(560px, calc(100vw - 32px));
+  border-color: color-mix(in srgb, var(--green) 34%, var(--line));
+  box-shadow: 0 28px 90px color-mix(in srgb, #000 54%, transparent), 0 0 0 1px color-mix(in srgb, var(--green) 7%, transparent);
+}
+
+.password-change-modal .user-editor-header {
+  padding: 26px 28px 22px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--green) 10%, var(--surface)), var(--surface));
+}
+
+.password-change-modal .user-editor-header h2 {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+
+.password-change-modal .user-editor-header p {
+  max-width: 390px;
+  margin-top: 7px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.password-change-modal .user-editor-body {
+  padding: 26px 28px 30px;
+}
+
+.idle-password-field {
+  display: grid;
+  gap: 9px;
+}
+
+.idle-password-field > span:first-child {
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.idle-password-field .password-input-wrap input {
+  height: 46px;
+  border-color: var(--line-strong);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface-soft) 82%, var(--surface));
+  font-size: 14px;
+}
+
+.idle-password-field .password-input-wrap input:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 15%, transparent);
+}
+
+.password-change-modal .password-change-footer {
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 28px 20px;
+  background: color-mix(in srgb, var(--surface-soft) 55%, var(--surface));
+}
+
+.password-change-modal .password-change-footer button {
+  min-height: 40px;
+  border-radius: 10px;
 }
 
 .agency-brand-name::after {
@@ -3956,33 +4019,18 @@ html.dark-theme[data-agency-theme] {
 }
 
 .prospect-status.ready {
-  color: #446fa0;
-  background: #e6eff8;
+  color: var(--status-queued);
+  background: color-mix(in srgb, var(--status-queued) 16%, var(--surface-soft));
 }
 
 .prospect-status.processing {
-  color: #9b6a20;
-  background: #faf0dc;
+  color: var(--status-sent);
+  background: color-mix(in srgb, var(--status-sent) 16%, var(--surface-soft));
 }
 
 .prospect-status.opened {
-  color: #126b36;
-  background: #e2f4e8;
-}
-
-.dark .prospect-status.ready {
-  color: #77acd8;
-  background: #172e42;
-}
-
-.dark .prospect-status.processing {
-  color: #e0ae58;
-  background: #382d17;
-}
-
-.dark .prospect-status.opened {
-  color: #88d8a2;
-  background: #153422;
+  color: var(--status-opened);
+  background: color-mix(in srgb, var(--status-opened) 16%, var(--surface-soft));
 }
 
 .lead-feed-table {
@@ -4633,9 +4681,8 @@ html.dark-theme[data-agency-theme] {
   display: grid;
   place-items: center;
   padding: 22px;
-  background: rgba(3, 18, 11, 0.62);
-  backdrop-filter: blur(5px);
-  animation: modal-fade 0.18s ease;
+  background: color-mix(in srgb, var(--sidebar) 68%, transparent);
+  backdrop-filter: blur(8px) saturate(0.88);
 }
 
 .email-modal {
@@ -6298,7 +6345,7 @@ html.dark-theme[data-agency-theme] {
 
 .prospect-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin: 12px 0 10px;
 }
@@ -6306,8 +6353,8 @@ html.dark-theme[data-agency-theme] {
 .prospect-kpi-card {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
   min-width: 0;
   min-height: 92px;
   padding: 17px 18px 13px;
@@ -6315,7 +6362,6 @@ html.dark-theme[data-agency-theme] {
   border-radius: 14px;
   background: linear-gradient(145deg, color-mix(in srgb, var(--surface-soft) 92%, white 8%), var(--surface-soft));
   box-shadow: 0 12px 26px color-mix(in srgb, var(--shadow) 16%, transparent), inset 0 1px 0 color-mix(in srgb, white 9%, transparent);
-  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
 }
 
 .prospect-kpi-card:hover {
@@ -6360,9 +6406,13 @@ html.dark-theme[data-agency-theme] {
   text-transform: uppercase;
 }
 
+.prospect-kpi-heading span {
+  font-size: 10px;
+}
+
 .prospect-kpi-heading svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   flex: 0 0 auto;
   fill: none;
   stroke: currentColor;
@@ -6376,7 +6426,7 @@ html.dark-theme[data-agency-theme] {
   display: block;
   margin: 7px 0 0;
   color: var(--text);
-  font-size: 36px;
+  font-size: 52px;
   font-weight: 800;
   font-weight: 750;
   letter-spacing: -.05em;
@@ -6384,36 +6434,16 @@ html.dark-theme[data-agency-theme] {
 }
 
 .prospect-kpi-value {
-  grid-column: 1 / -1;
-  grid-row: 2;
+  grid-column: 2;
+  grid-row: 1 / 3;
   display: flex;
   align-items: center;
   justify-content: center;
   padding-left: 0;
 }
 
-.prospect-kpi-bar {
-  display: none;
-  grid-column: 1 / -1;
-  grid-row: 4;
-  height: 3px;
-  margin-top: 8px;
-  overflow: hidden;
-  border-radius: 99px;
-  background: color-mix(in srgb, var(--kpi-accent) 14%, transparent);
-}
-
-.prospect-kpi-bar i {
-  display: block;
-  height: 100%;
-  min-width: 2px;
-  border-radius: inherit;
-  background: var(--kpi-accent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--kpi-accent) 55%, transparent);
-}
-
 .prospect-kpi-card small {
-  grid-column: 1 / -1;
+  grid-column: 1;
   grid-row: 3;
   align-self: center;
   overflow: hidden;
@@ -6426,69 +6456,55 @@ html.dark-theme[data-agency-theme] {
   white-space: nowrap;
 }
 
-.prospect-kpi-followup { --kpi-accent: #f1bf4a; }
-.prospect-kpi-no-response { --kpi-accent: #e87957; }
-.prospect-kpi-replies { --kpi-accent: #a978cf; }
-.prospect-kpi-engaged { --kpi-accent: #35b9c4; }
+.prospect-kpi-queued { --kpi-accent: var(--status-queued); }
+.prospect-kpi-sent { --kpi-accent: var(--status-sent); }
+.prospect-kpi-opened { --kpi-accent: var(--status-opened); }
+
+.prospect-kpi-queued .prospect-kpi-heading svg,
+.prospect-kpi-sent .prospect-kpi-heading svg,
+.prospect-kpi-opened .prospect-kpi-heading svg { display: none; }
+.prospect-kpi-queued .prospect-kpi-heading::after { content: '◷'; }
+.prospect-kpi-sent .prospect-kpi-heading::after { content: '➤'; }
+.prospect-kpi-opened .prospect-kpi-heading::after { content: '◉'; }
+.prospect-kpi-heading::after { font-size: 20px; line-height: 1; }
 
 .overview-custom-range-control {
+  display: flex;
+  align-items: center;
   position: relative;
+  flex: 0 1 auto;
   z-index: 21;
 }
 
-.overview-custom-range-trigger {
-  min-height: 44px;
-  gap: 8px;
-  padding-inline: 12px !important;
-  color: var(--text-soft) !important;
+.overview-custom-range-control .overview-range-editor {
+  position: static;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.overview-custom-range-trigger:hover {
-  border-color: var(--line-strong) !important;
-  background: var(--surface-hover) !important;
-  color: var(--text) !important;
+::ng-deep .overview-custom-range-control .overview-range-editor p-datepicker {
+  width: 148px !important;
+  flex: 0 0 148px !important;
 }
 
-.overview-custom-range-trigger:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
+::ng-deep .overview-custom-range-control .overview-range-editor .p-datepicker-input {
+  width: 100% !important;
+  padding-right: 8px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  background: transparent !important;
 }
 
-.overview-custom-range-trigger svg {
-  width: 17px;
-  height: 17px;
-  flex: 0 0 auto;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+::ng-deep .overview-custom-range-control .overview-range-editor .p-datepicker-input-icon-container,
+::ng-deep .overview-custom-range-control .overview-range-editor .p-datepicker-dropdown {
+  background: transparent !important;
 }
 
-@media (max-width: 620px) {
-  .overview-custom-range-trigger {
-    width: 44px;
-    min-width: 44px;
-    justify-content: center;
-    padding: 0 !important;
-  }
-
-  .overview-custom-range-trigger span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .overview-custom-range-control .overview-range-editor {
-    position: fixed;
-    top: 64px;
-    right: 12px;
-    left: 12px;
-    min-width: 0;
-  }
+::ng-deep .overview-custom-range-control .overview-range-editor .p-datepicker-dropdown {
+  width: 32px !important;
 }
 
 @media (max-width: 700px) {

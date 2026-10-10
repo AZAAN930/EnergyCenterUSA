@@ -325,8 +325,39 @@
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
         </button>
+        @if (activePage() === 'overview' || activePage() === 'prospects') {
+          <div class="overview-custom-range-control">
+            <div class="overview-range-editor" role="group" aria-label="Date range filter">
+              <label class="overview-range-field">
+                <span>Start date</span>
+                <p-datepicker inputId="overview-custom-from" styleClass="overview-date-picker" inputStyleClass="overview-date-input" ariaLabel="Date range start" dateFormat="mm/dd/yy" [defaultDate]="overviewCalendarDefaultDate" [showIcon]="true" [readonlyInput]="true" iconDisplay="input" [fluid]="true" appendTo="body" [baseZIndex]="1001" panelStyleClass="overview-date-panel" [ngModel]="overviewCustomFromDate() || overviewDefaultFromDate()" (ngModelChange)="setOverviewCustomFromDate($event)" />
+              </label>
+              <label class="overview-range-field">
+                <span>End date</span>
+                <p-datepicker inputId="overview-custom-to" styleClass="overview-date-picker" inputStyleClass="overview-date-input" ariaLabel="Date range end" dateFormat="mm/dd/yy" [defaultDate]="overviewCalendarDefaultDate" [showIcon]="true" [readonlyInput]="true" iconDisplay="input" [fluid]="true" appendTo="body" [baseZIndex]="1001" panelStyleClass="overview-date-panel" [ngModel]="overviewCustomToDate() || overviewDefaultToDate()" (ngModelChange)="setOverviewCustomToDate($event)" />
+              </label>
+              @if (overviewCustomRangeError()) { <p class="overview-range-error" role="alert">{{ overviewCustomRangeError() }}</p> }
+              <div class="overview-range-actions">
+                @if (overviewCustomRangeApplied()) {
+                  <button ecButton="tertiary" type="button" (click)="clearOverviewDateRange()">Clear</button>
+                } @else {
+                  <button ecButton="primary" type="button" (click)="applyOverviewCustomRange()">Apply</button>
+                }
+              </div>
+            </div>
+          </div>
+        }
         <div class="topbar-actions">
-          @if (activePage() === 'overview' || activePage() === 'prospects') {
+          @if (activePage() === 'prospects') {
+            <button ecButton="secondary" type="button" class="topbar-button topbar-action-wide rounded-xl" (click)="openProspectCampaignManager($event.currentTarget)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 7l8 6 8-6" /></svg>
+              Campaigns
+            </button>
+            <button ecButton="primary" iconOnly type="button" class="topbar-button rounded-xl" (click)="exportProspects()" aria-label="Export Excel" title="Export Excel">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M5 19h14" /></svg>
+            </button>
+          }
+          @if (false) {
             <div class="overview-custom-range-control">
               <button
                 ecButton="secondary"
@@ -389,14 +420,6 @@
               }
             </div>
           }
-          @if (activePage() === 'prospects') {
-            <button ecButton="secondary" type="button" class="topbar-button topbar-action-wide rounded-xl" (click)="openProspectCampaignManager($event.currentTarget)">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 7l8 6 8-6" /></svg>
-              Campaigns
-            </button>
-            <button ecButton="primary" iconOnly type="button" class="topbar-button rounded-xl" (click)="exportProspects()" aria-label="Export Excel" title="Export Excel">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M5 19h14" /></svg>
-            </button>
             <button
               ecButton="ghost"
               iconOnly
@@ -412,7 +435,6 @@
                 <path d="m16 16 5 5" />
               </svg>
             </button>
-          }
           <button
             ecButton="ghost"
             iconOnly
@@ -530,7 +552,7 @@
       <div class="modal-backdrop password-change-backdrop">
         <section class="user-editor-modal password-change-modal" role="dialog" aria-modal="true" aria-labelledby="idle-session-title">
           <header class="user-editor-header"><div><span class="eyebrow">Session expired</span><h2 id="idle-session-title">Welcome back</h2><p>You were inactive for one hour. Enter your password to continue.</p></div></header>
-          <div class="user-editor-body"><label><span>Password</span><input type="password" autocomplete="current-password" [ngModel]="idlePassword()" (ngModelChange)="idlePassword.set($event)" (keydown.enter)="unlockIdleSession()" autofocus /></label>
+          <div class="user-editor-body"><label class="idle-password-field"><span>Password</span><span class="password-input-wrap"><input [type]="idlePasswordVisible() ? 'text' : 'password'" autocomplete="current-password" [ngModel]="idlePassword()" (ngModelChange)="idlePassword.set($event)" (keydown.enter)="unlockIdleSession()" autofocus /><button type="button" class="password-toggle" (click)="toggleIdlePasswordVisibility()" [attr.aria-label]="idlePasswordVisible() ? 'Hide password' : 'Show password'" [attr.title]="idlePasswordVisible() ? 'Hide password' : 'Show password'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z" />@if (idlePasswordVisible()) { <path d="m4 4 16 16" /> } @else { <circle cx="12" cy="12" r="2.5" /> }</svg></button></span></label>
             @if (idleUnlockError()) { <p class="user-form-error" role="alert">{{ idleUnlockError() }}</p> }
           </div>
           <footer class="user-editor-footer password-change-footer"><button ecButton="secondary" (click)="logout()">Sign out</button><button ecButton="primary" (click)="unlockIdleSession()" [disabled]="idleUnlockLoading() || !idlePassword()" [buttonLoading]="idleUnlockLoading()">{{ idleUnlockLoading() ? 'Verifying...' : 'Continue' }}</button></footer>
