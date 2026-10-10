@@ -653,8 +653,5 @@ button {
 .login-brand-panel .pulse-logo,
 .login-mobile-logo .pulse-logo {
   width: 180px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: #f7faf8;
 }
 @media (max-width: 900px) { .login-mobile-logo .pulse-logo { width: 160px; } }
