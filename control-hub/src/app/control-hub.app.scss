@@ -56,3 +56,30 @@ select option{background:var(--surface);color:var(--text)}
 .search{height:42px}.search hub-icon{width:17px;height:17px;flex:none}
 .login-card input,.modal input,.modal select,.drawer input,.drawer select{min-height:46px;border-radius:10px}
 .modal select,.drawer select{width:100%}
+
+/* Dialogs must remain usable on laptops and short browser viewports. */
+.modal-backdrop{padding:16px;overflow:hidden}
+.modal{
+  width:min(520px,100%);
+  max-height:calc(100dvh - 32px);
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
+}
+.modal footer{
+  position:sticky;
+  z-index:2;
+  bottom:-28px;
+  margin:25px -28px -28px;
+  padding:16px 28px 28px;
+  border-top:1px solid var(--line);
+  background:var(--surface);
+}
+.mailbox-connect{width:min(760px,100%);max-height:calc(100dvh - 32px)}
+@media(max-width:640px){
+  .modal{padding:20px}
+  .modal footer{bottom:-20px;margin:22px -20px -20px;padding:14px 20px 20px}
+  .two,.server-grid{grid-template-columns:1fr}
+  .modal footer button{flex:1;padding-inline:10px}
+}
