@@ -3,7 +3,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Backend.Data;
 
-public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Services.MailboxCredentialProtector credentialProtector)
+public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Services.MailboxCredentialProtector credentialProtector,Backend.Services.MailpoolHealthClient mailpoolHealth)
 {
   public async Task<ControlHubDashboardResponse> DashboardAsync(CancellationToken token)
   {
@@ -47,7 +47,7 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
     await r.NextResultAsync(token); var mailboxes=new List<ControlHubMailboxResponse>(); while(await r.ReadAsync(token)){var status=r.GetString(5);mailboxes.Add(new(r.GetGuid(0),r.GetGuid(1),r.GetString(2),r.GetString(3),Title(r.GetString(4)),status=="connected"?"healthy":status=="error"?"critical":"warning",status,r.GetInt32(6),r.GetInt32(7),r.IsDBNull(8)?null:r.GetFieldValue<DateTimeOffset>(8)));}
     await r.NextResultAsync(token); var providers=new List<ControlHubProviderResponse>(); while(await r.ReadAsync(token)){var google=r.GetBoolean(5);var ai=r.GetBoolean(6);providers.Add(new(r.GetString(0),r.GetString(1),Title(r.GetString(2)),Title(r.GetString(3)),r.GetString(4),google,ai,r.GetFieldValue<DateTimeOffset>(7),google&&ai?"healthy":"warning"));}
     await r.NextResultAsync(token); var activity=new List<ControlHubActivityResponse>(); while(await r.ReadAsync(token))activity.Add(new(r.GetInt64(0),r.GetFieldValue<DateTimeOffset>(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetString(6)));
-    return new(agencies,users,mailboxes,providers,activity);
+    return await mailpoolHealth.EnrichAsync(new(agencies,users,mailboxes,providers,activity,[]),token);
   }
 
   public async Task CreateCompanyAsync(CreateControlHubCompanyRequest request,Guid actor,CancellationToken token)

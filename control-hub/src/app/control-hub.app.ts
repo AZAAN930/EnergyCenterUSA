@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ControlHubApi, HubDashboard } from './control-hub.api';
-import { Agency, AuditEvent, HubPage, HubUser, Mailbox, ProviderConfig } from './control-hub.models';
+import { Agency, AuditEvent, DomainHealth, HubPage, HubUser, Mailbox, ProviderConfig } from './control-hub.models';
 import { HubIconComponent } from './hub-icon.component';
 
 @Component({selector:'hub-root',standalone:true,imports:[CommonModule,FormsModule,HubIconComponent],templateUrl:'./control-hub.app.html',styleUrl:'./control-hub.app.scss'})
@@ -10,7 +10,7 @@ export class ControlHubApp {
   readonly api=inject(ControlHubApi);
   readonly pages:{id:HubPage;label:string;icon:string}[]=[
     {id:'overview',label:'Overview',icon:'overview'},{id:'companies',label:'Companies',icon:'companies'},
-    {id:'users',label:'User Management',icon:'users'},{id:'mailboxes',label:'Mailbox Health',icon:'mailboxes'},
+    {id:'users',label:'User Management',icon:'users'},{id:'mailboxes',label:'Email Health',icon:'mailboxes'},
     {id:'providers',label:'Providers & API Keys',icon:'providers'},{id:'activity',label:'Agency Activity',icon:'activity'}];
   readonly activePage=signal<HubPage>('overview');readonly user=signal<any>(this.api.restoreUser());
   readonly loginId=signal('');readonly password=signal('');readonly passwordVisible=signal(false);readonly loginError=signal('');readonly loginBusy=signal(false);
@@ -20,7 +20,7 @@ export class ControlHubApp {
   readonly userEditorOpen=signal(false);readonly selectedUser=signal<HubUser|null>(null);readonly selectedMailbox=signal<Mailbox|null>(null);readonly providerEditorOpen=signal(false);readonly temporaryPassword=signal('');
   readonly mailboxCreateOpen=signal(false);readonly mailboxSaving=signal(false);
   readonly agencies=signal<Agency[]>([]);readonly users=signal<HubUser[]>([]);readonly mailboxes=signal<Mailbox[]>([]);
-  readonly providers=signal<ProviderConfig[]>([]);readonly activity=signal<AuditEvent[]>([]);
+  readonly domains=signal<DomainHealth[]>([]);readonly providers=signal<ProviderConfig[]>([]);readonly activity=signal<AuditEvent[]>([]);
   readonly newAgency={name:'',slug:'',plan:'Growth',emailLimit:5000,leadLimit:2500};
   readonly permissionOptions=[{code:'live_feed',label:'Overview & Live Feed'},{code:'prospects',label:'Prospects & Campaigns'},{code:'offers',label:'Offers'},{code:'scraper',label:'Prospect Finder & Inbox'},{code:'settings',label:'Settings'},{code:'settings_account',label:'Agency Setup'},{code:'settings_users',label:'User Management'}];
   readonly newUser={companyId:'',email:'',username:'',fullName:'',role:'User',dailyLeadLimit:null as number|null,modules:['live_feed','prospects','offers','scraper','settings','settings_account']};
@@ -30,14 +30,15 @@ export class ControlHubApp {
   readonly filteredAgencies=computed(()=>this.agencies().filter(x=>x.status!=='deactivated'&&this.match(x.name+' '+x.slug)&&this.healthMatches(x.health)));
   readonly filteredUsers=computed(()=>this.users().filter(x=>this.agencyMatches(x.agency)&&this.match(x.name+' '+x.email+' '+x.agency)));
   readonly filteredMailboxes=computed(()=>this.mailboxes().filter(x=>this.agencyMatches(x.agency)&&this.healthMatches(x.health)&&this.match(x.email+' '+x.agency)));
+  readonly filteredDomains=computed(()=>this.domains().filter(x=>(this.agencyFilter()==='All agencies'||x.agencies.includes(this.agencyFilter()))&&this.healthMatches(x.health)&&this.match(x.domain+' '+x.agencies.join(' '))));
   readonly filteredProviders=computed(()=>this.providers().filter(x=>this.agencyMatches(x.agency)&&this.healthMatches(x.health)&&this.match(x.agency+' '+x.discovery+' '+x.ai)));
   readonly filteredActivity=computed(()=>this.activity().filter(x=>this.agencyMatches(x.agency)&&this.match(x.actor+' '+x.action+' '+x.target+' '+x.agency)));
   readonly attentionActivity=computed(()=>this.activity().filter(x=>x.severity!=='info').slice(0,4));
   readonly activeAgencyCount=computed(()=>this.agencies().filter(x=>x.status==='active').length);
   readonly suspendedAgencyCount=computed(()=>this.agencies().filter(x=>x.status==='suspended').length);
-  readonly totals=computed(()=>({companies:this.agencies().filter(x=>x.status!=='deactivated').length,users:this.agencies().reduce((n,x)=>n+x.users,0),mailboxes:this.agencies().reduce((n,x)=>n+x.mailboxes,0),emails:this.agencies().reduce((n,x)=>n+x.emailsSent,0),leads:this.agencies().reduce((n,x)=>n+x.leadsFound,0),alerts:this.mailboxes().filter(x=>x.health!=='healthy').length+this.providers().filter(x=>x.health!=='healthy').length}));
+  readonly totals=computed(()=>({companies:this.agencies().filter(x=>x.status!=='deactivated').length,users:this.agencies().reduce((n,x)=>n+x.users,0),mailboxes:this.agencies().reduce((n,x)=>n+x.mailboxes,0),emails:this.agencies().reduce((n,x)=>n+x.emailsSent,0),leads:this.agencies().reduce((n,x)=>n+x.leadsFound,0),alerts:this.mailboxes().filter(x=>x.health!=='healthy').length+this.domains().filter(x=>x.health!=='healthy').length+this.providers().filter(x=>x.health!=='healthy').length}));
   constructor(){document.documentElement.classList.toggle('light-hub',!this.dark());if(this.user())void this.loadDashboard();}
-  private applyDashboard(data:HubDashboard){this.agencies.set(data.agencies);this.users.set(data.users);this.mailboxes.set(data.mailboxes);this.providers.set(data.providers);this.activity.set(data.activity);}
+  private applyDashboard(data:HubDashboard){this.agencies.set(data.agencies);this.users.set(data.users);this.mailboxes.set(data.mailboxes);this.domains.set(data.domains??[]);this.providers.set(data.providers);this.activity.set(data.activity);}
   async loadDashboard(){this.dataError.set('');try{this.applyDashboard(await this.api.dashboard());}catch(error){if(error instanceof Error&&error.message.includes('session expired')){this.logout();this.loginError.set(error.message);return;}this.dataError.set('Control Hub data could not be loaded. Please try again.');}}
   async login(){this.loginBusy.set(true);this.loginError.set('');try{this.user.set((await this.api.login(this.loginId(),this.password())).user);await this.loadDashboard();}catch(e){this.loginError.set(e instanceof Error?e.message:'Login failed.');}finally{this.loginBusy.set(false);}}
   logout(){this.api.logout();this.user.set(null);this.password.set('');}navigate(page:HubPage){this.activePage.set(page);this.search.set('');}

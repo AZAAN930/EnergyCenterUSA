@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
-import { Agency, AuditEvent, HubUser, Mailbox, ProviderConfig } from './control-hub.models';
+import { Agency, AuditEvent, DomainHealth, HubUser, Mailbox, ProviderConfig } from './control-hub.models';
 
 const QA_HOSTS = ['localhost', '127.0.0.1', 'controlhubqa.scalecarepros.com'];
 const IS_QA = QA_HOSTS.includes(location.hostname.toLowerCase()) || location.hostname.toLowerCase().startsWith('qa.');
@@ -18,7 +18,7 @@ function normalizedModules(role:string, modules:string[]):string[] {
 }
 
 export interface HubSession { accessToken: string; user: { id: string; username: string; fullName: string; roles: string[] } }
-export interface HubDashboard { agencies: Agency[]; users: HubUser[]; mailboxes: Mailbox[]; providers: ProviderConfig[]; activity: AuditEvent[] }
+export interface HubDashboard { agencies: Agency[]; users: HubUser[]; mailboxes: Mailbox[]; providers: ProviderConfig[]; activity: AuditEvent[]; domains:DomainHealth[] }
 export interface HubPasswordResult { dashboard:HubDashboard; temporaryPassword:string }
 
 @Injectable({ providedIn: 'root' })

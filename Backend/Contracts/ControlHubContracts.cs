@@ -5,10 +5,12 @@ public sealed record ControlHubDashboardResponse(
     IReadOnlyList<ControlHubUserResponse> Users,
     IReadOnlyList<ControlHubMailboxResponse> Mailboxes,
     IReadOnlyList<ControlHubProviderResponse> Providers,
-    IReadOnlyList<ControlHubActivityResponse> Activity);
+    IReadOnlyList<ControlHubActivityResponse> Activity,
+    IReadOnlyList<ControlHubDomainHealthResponse> Domains);
 public sealed record ControlHubAgencyResponse(Guid Id,string Name,string Slug,string Status,string Plan,int Users,int Mailboxes,int EmailsSent,int EmailLimit,int LeadsFound,int LeadLimit,string Health,string Theme);
 public sealed record ControlHubUserResponse(Guid Id,Guid CompanyId,string Username,string Name,string Email,string Agency,string Role,string Status,bool MustChangePassword,int? DailyLeadLimit,DateTimeOffset? LastLogin,string[] Modules);
-public sealed record ControlHubMailboxResponse(Guid Id,Guid CompanyId,string Email,string Agency,string Provider,string Health,string Status,int Sent,int Limit,DateTimeOffset? LastSync);
+public sealed record ControlHubMailboxResponse(Guid Id,Guid CompanyId,string Email,string Agency,string Provider,string Health,string Status,int Sent,int Limit,DateTimeOffset? LastSync,string? ProviderStatus=null,string? WarmupStatus=null,int? DeliverabilityScore=null);
+public sealed record ControlHubDomainHealthResponse(string Domain,string Health,string Status,string Spf,string Dkim,string Dmarc,int? DeliverabilityScore,DateTimeOffset CheckedAt,string[] Agencies);
 public sealed record ControlHubProviderResponse(string Id,string Agency,string Discovery,string Ai,string Model,bool GoogleKey,bool AiKey,DateTimeOffset? LastChecked,string Health);
 public sealed record ControlHubActivityResponse(long Id,DateTimeOffset Time,string Agency,string Actor,string Action,string Target,string Severity);
 public sealed record CreateControlHubCompanyRequest(string Name,string? Slug,string Plan,int EmailLimit,int LeadLimit);

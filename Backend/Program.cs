@@ -48,6 +48,7 @@ builder.Services.AddScoped<ConnectedMailboxRepository>();
 builder.Services.AddSingleton<MailboxCredentialProtector>();
 builder.Services.AddScoped<MailboxConnectionTester>();
 builder.Services.AddScoped<MailboxInboxService>();
+builder.Services.AddHttpClient<MailpoolHealthClient>(client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddScoped<LeadChatOwnershipRepository>();
 builder.Services.AddScoped<ITenantAccessReader, TenantAccessRepository>();
 builder.Services.AddScoped<ITenantContextResolver, TenantContextResolver>();
