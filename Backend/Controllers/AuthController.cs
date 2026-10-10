@@ -35,7 +35,7 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
     public async Task<ActionResult<LoginResponse>> Refresh(CancellationToken cancellationToken)
     {
         var rotated=await sessions.RotateAsync(Request.Cookies[RefreshCookie],cancellationToken);
-        if(rotated is null){DeleteRefreshCookie();return Unauthorized(new{message="Your session expired or this account was signed in elsewhere. Please enter your password."});}
+        if(rotated is null){DeleteRefreshCookie();return Unauthorized(new{message="Your session is no longer active. Please sign in again."});}
         SetRefreshCookie(rotated.Token,rotated.ExpiresAt);
         var access=tokens.CreateAccessToken(rotated.User,rotated.SessionId);
         return Ok(new LoginResponse(access.Value,access.ExpiresAt,ToResponse(rotated.User)));

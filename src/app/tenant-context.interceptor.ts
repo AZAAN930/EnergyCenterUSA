@@ -19,7 +19,7 @@ export const tenantContextInterceptor: HttpInterceptorFn = (request, next) => {
         detail: {
           message:
             error.status === 401
-              ? 'Your session ended because this account was signed in elsewhere or expired. Please sign in again.'
+              ? 'Your session is no longer active. Please sign in again.'
               : 'Your company access was suspended or revoked. Contact an administrator.',
         },
       }),

@@ -58,7 +58,7 @@ public sealed class AuthSessionRepository(SqlConnectionFactory factory, AuthRepo
     public async Task<RefreshSessionResult?> RotateAsync(string? rawToken, CancellationToken token)
     {
         if(!TryDecode(rawToken,out var id,out var secret)) return null;
-        var hash=SHA256.HashData(secret); var now=DateTimeOffset.UtcNow; var replacementId=Guid.NewGuid(); var replacementSecret=RandomNumberGenerator.GetBytes(64);
+        var hash=SHA256.HashData(secret);var now=DateTimeOffset.UtcNow;var refreshedIdle=now+IdleLifetime;
         await using var connection=factory.CreateConnection(); await connection.OpenAsync(token);
         Guid? userId=null;
         await using(var lookup=new SqlCommand("SELECT user_id FROM auth.refresh_sessions WHERE id=@id",connection))
@@ -80,27 +80,36 @@ public sealed class AuthSessionRepository(SqlConnectionFactory factory, AuthRepo
                 return null;
             }
         }
-        byte[]? storedHash=null;
-        await using(var read=new SqlCommand("SELECT token_hash FROM auth.refresh_sessions WITH (UPDLOCK,HOLDLOCK) WHERE id=@id AND user_id=@userId AND revoked_at IS NULL AND expires_at>@now AND idle_expires_at>@now",connection,transaction))
+        byte[]? storedHash=null;DateTimeOffset? expiresAt=null;
+        await using(var read=new SqlCommand("SELECT token_hash,expires_at FROM auth.refresh_sessions WITH (UPDLOCK,HOLDLOCK) WHERE id=@id AND user_id=@userId AND revoked_at IS NULL AND expires_at>@now AND idle_expires_at>@now",connection,transaction))
         {
             read.Parameters.AddWithValue("@id",id);read.Parameters.AddWithValue("@userId",userId.Value);read.Parameters.AddWithValue("@now",now);
-            storedHash=await read.ExecuteScalarAsync(token) as byte[];
+            await using var reader=await read.ExecuteReaderAsync(token);
+            if(await reader.ReadAsync(token))
+            {
+                storedHash=(byte[])reader[0];
+                expiresAt=reader.GetFieldValue<DateTimeOffset>(1);
+            }
         }
-        if(storedHash is null){await transaction.RollbackAsync(token);return null;}
+        if(storedHash is null||expiresAt is null){await transaction.RollbackAsync(token);return null;}
         if(!CryptographicOperations.FixedTimeEquals(hash,storedHash)){await transaction.RollbackAsync(token);return null;}
-        await using(var revoke=new SqlCommand("UPDATE auth.refresh_sessions SET revoked_at=COALESCE(revoked_at,@now),replaced_by=CASE WHEN id=@id THEN @replacement ELSE replaced_by END WHERE user_id=@userId",connection,transaction))
-        { revoke.Parameters.AddWithValue("@now",now);revoke.Parameters.AddWithValue("@replacement",replacementId);revoke.Parameters.AddWithValue("@id",id);revoke.Parameters.AddWithValue("@userId",userId.Value);await revoke.ExecuteNonQueryAsync(token); }
-        await using(var insert=new SqlCommand("INSERT auth.refresh_sessions(id,user_id,token_hash,expires_at,idle_expires_at) VALUES(@id,@userId,@hash,@expires,@idle)",connection,transaction))
+        // Tabs and the Control Hub share this secure cookie. Keep the logical
+        // session ID stable during refresh so they do not invalidate each other.
+        // Any other session for the same user is still displaced.
+        await using(var revokeOthers=new SqlCommand("UPDATE auth.refresh_sessions SET revoked_at=COALESCE(revoked_at,@now) WHERE user_id=@userId AND id<>@id",connection,transaction))
         {
-            insert.Parameters.AddWithValue("@id",replacementId);insert.Parameters.AddWithValue("@userId",userId.Value);
-            insert.Parameters.Add("@hash",System.Data.SqlDbType.Binary,32).Value=SHA256.HashData(replacementSecret);
-            insert.Parameters.AddWithValue("@expires",now+AbsoluteLifetime);insert.Parameters.AddWithValue("@idle",now+IdleLifetime);
-            await insert.ExecuteNonQueryAsync(token);
+            revokeOthers.Parameters.AddWithValue("@now",now);revokeOthers.Parameters.AddWithValue("@userId",userId.Value);revokeOthers.Parameters.AddWithValue("@id",id);
+            await revokeOthers.ExecuteNonQueryAsync(token);
+        }
+        await using(var extend=new SqlCommand("UPDATE auth.refresh_sessions SET idle_expires_at=CASE WHEN expires_at<@idle THEN expires_at ELSE @idle END WHERE id=@id",connection,transaction))
+        {
+            extend.Parameters.AddWithValue("@idle",refreshedIdle);extend.Parameters.AddWithValue("@id",id);
+            await extend.ExecuteNonQueryAsync(token);
         }
         await transaction.CommitAsync(token);
         var user=await users.GetActiveByIdAsync(userId.Value,token);
         if(user is null){await RevokeAllAsync(userId.Value,token);return null;}
-        return new(replacementId,Encode(replacementId,replacementSecret),now+AbsoluteLifetime,user);
+        return new(id,rawToken!,expiresAt.Value,user);
     }
 
     public async Task<bool> IsActiveAsync(Guid sessionId,Guid userId,CancellationToken token)
