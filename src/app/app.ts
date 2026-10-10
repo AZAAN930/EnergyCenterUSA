@@ -723,10 +723,7 @@ export class App {
   ];
   protected readonly availableUserStatuses: UserAccountStatus[] = ['Active', 'Suspended'];
   protected readonly availableUserModules: UserModule[] = [
-    'Live Feed',
     'Prospects',
-    'Offers',
-    'Offer Approvals',
     'Prospect Finder',
     'Activity Logs',
     'Settings',

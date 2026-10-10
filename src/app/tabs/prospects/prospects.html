@@ -1703,3 +1703,12 @@
   </section>
 </div>
 }
+@if (campaignConfirmation(); as dialog) {
+<div class="campaign-confirm-backdrop" role="presentation" (click)="resolveCampaignConfirmation(false)">
+  <section class="campaign-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="campaign-confirm-title" aria-describedby="campaign-confirm-message" (click)="$event.stopPropagation()">
+    <span class="campaign-confirm-icon" aria-hidden="true">!</span>
+    <div><span class="campaign-confirm-eyebrow">CONFIRM ACTION</span><h3 id="campaign-confirm-title">{{ dialog.title }}</h3><p id="campaign-confirm-message">{{ dialog.message }}</p></div>
+    <footer><button type="button" ecButton="outline" (click)="resolveCampaignConfirmation(false)">Cancel</button><button type="button" ecButton="destructive" (click)="resolveCampaignConfirmation(true)">{{ dialog.confirmLabel }}</button></footer>
+  </section>
+</div>
+}

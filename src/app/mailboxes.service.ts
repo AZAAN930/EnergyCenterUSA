@@ -15,6 +15,12 @@ export interface ConnectedMailbox {
 export interface MailboxMessageSummary { id:number; from:string; subject:string; preview:string; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
 export interface MailboxMessage { id:number; from:string; to:string[]; cc:string[]; subject:string; body:string; htmlBody:string|null; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
 export interface SendMailboxMessageRequest { to:string[]; cc:string[]; subject:string; body:string; replyToMessageId:number|null; }
+export interface ConnectMailboxRequest {
+  emailAddress:string; senderName:string; imapHost:string; imapPort:number; imapSecurity:'ssl_tls'|'starttls';
+  imapUsername:string; imapPassword:string; smtpHost:string; smtpPort:number; smtpSecurity:'ssl_tls'|'starttls';
+  useImapCredentials:boolean; smtpUsername:string; smtpPassword:string; dailySendingLimit:number;
+}
+export interface UpdateMailboxRequest { dailySendingLimit:number; status:'connected'|'disabled'; }
 
 export class MailboxRequestError extends Error {
   constructor(message:string,readonly status:number){super(message);this.name='MailboxRequestError';}
@@ -28,7 +34,8 @@ export class ConnectedMailboxesService {
   list(): Promise<ConnectedMailbox[]> {
     return this.send(this.http.get<ConnectedMailbox[]>(this.apiUrl, { headers: this.headers() }));
   }
-  messages(mailboxId:string):Promise<MailboxMessageSummary[]>{return this.send(this.http.get<MailboxMessageSummary[]>(`${API_BASE_URL}/inbox/${mailboxId}/messages`,{headers:this.headers()}));}
+  connect(request:ConnectMailboxRequest):Promise<ConnectedMailbox>{return this.send(this.http.post<ConnectedMailbox>(this.apiUrl,request,{headers:this.headers()}));}
+  update(mailboxId:string,request:UpdateMailboxRequest):Promise<void>{return this.send(this.http.patch<void>(`${this.apiUrl}/${mailboxId}`,request,{headers:this.headers()}));}  messages(mailboxId:string):Promise<MailboxMessageSummary[]>{return this.send(this.http.get<MailboxMessageSummary[]>(`${API_BASE_URL}/inbox/${mailboxId}/messages`,{headers:this.headers()}));}
   message(mailboxId:string,messageId:number):Promise<MailboxMessage>{return this.send(this.http.get<MailboxMessage>(`${API_BASE_URL}/inbox/${mailboxId}/messages/${messageId}`,{headers:this.headers()}));}
   sendMessage(mailboxId:string,request:SendMailboxMessageRequest):Promise<void>{return this.send(this.http.post<void>(`${API_BASE_URL}/inbox/${mailboxId}/messages`,request,{headers:this.headers()}));}
 

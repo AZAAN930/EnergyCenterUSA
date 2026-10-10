@@ -12,10 +12,7 @@ const API = IS_LOCAL
       ? 'https://qa.ecusabackend.scalecarepros.com/api'
       : 'https://ecusabackend.scalecarepros.com/api';
 const MANAGEABLE_MODULES = [
-  'live_feed',
   'prospects',
-  'offers',
-  'offer_approvals',
   'scraper',
   'activity_logs',
   'settings',

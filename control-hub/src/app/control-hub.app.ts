@@ -18,16 +18,14 @@ export class ControlHubApp {
   readonly activityModule=signal('All modules');readonly activityFrom=signal('');readonly activityTo=signal('');
   readonly dark=signal(localStorage.getItem('control-hub-mode')!=='light');readonly sidebarCollapsed=signal(false);
   readonly createOpen=signal(false);readonly selectedAgency=signal<Agency|null>(null);readonly dataError=signal('');
+  readonly confirmation=signal<{title:string;message:string;confirmLabel:string;danger:boolean;resolve:(confirmed:boolean)=>void}|null>(null);
   readonly userEditorOpen=signal(false);readonly selectedUser=signal<HubUser|null>(null);readonly selectedMailbox=signal<Mailbox|null>(null);readonly providerEditorOpen=signal(false);readonly temporaryPassword=signal('');
   readonly mailboxCreateOpen=signal(false);readonly mailboxSaving=signal(false);readonly reconnectingMailboxId=signal<string|null>(null);
   readonly agencies=signal<Agency[]>([]);readonly users=signal<HubUser[]>([]);readonly mailboxes=signal<Mailbox[]>([]);readonly campaignCapacity=signal<CampaignCapacity[]>([]);
   readonly domains=signal<DomainHealth[]>([]);readonly providers=signal<ProviderConfig[]>([]);readonly activity=signal<AuditEvent[]>([]);
   readonly newAgency={name:'',slug:'',plan:'Growth',emailLimit:5000,leadLimit:2500};
   readonly permissionOptions=[
-    {code:'live_feed',label:'Live Feed'},
     {code:'prospects',label:'Overview, Prospects & DND Emails'},
-    {code:'offers',label:'Offers'},
-    {code:'offer_approvals',label:'Offer Approvals'},
     {code:'scraper',label:'Prospect Finder & Inbox'},
     {code:'activity_logs',label:'Activity Logs'},
     {code:'settings',label:'Settings'},
@@ -36,7 +34,7 @@ export class ControlHubApp {
     {code:'settings_mailboxes',label:'Settings: Connected Mailboxes'},
     {code:'settings_background_services',label:'Settings: Background Services'},
   ];
-  readonly newUser={companyId:'',email:'',username:'',fullName:'',role:'User',dailyLeadLimit:null as number|null,modules:['live_feed','prospects','offers','scraper','settings','settings_account']};
+  readonly newUser={companyId:'',email:'',username:'',fullName:'',role:'User',dailyLeadLimit:null as number|null,modules:['prospects','scraper','settings','settings_account']};
   readonly providerForm={discoveryProvider:'google_only',intentProvider:'groq',primaryModel:'',googlePlacesApiKey:'',primaryApiKey:''};
   readonly newMailbox={companyId:'',emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100};
   readonly agencyNames=computed(()=>['All agencies',...this.agencies().filter(x=>x.status!=='deactivated').map(x=>x.name)]);
@@ -58,7 +56,8 @@ export class ControlHubApp {
   readonly totals=computed(()=>({companies:this.agencies().filter(x=>x.status!=='deactivated').length,users:this.agencies().reduce((n,x)=>n+x.users,0),mailboxes:this.agencies().reduce((n,x)=>n+x.mailboxes,0),emails:this.agencies().reduce((n,x)=>n+x.emailsSent,0),leads:this.agencies().reduce((n,x)=>n+x.leadsFound,0),alerts:this.mailboxes().filter(x=>x.health!=='healthy').length+this.domains().filter(x=>x.health!=='healthy').length+this.providers().filter(x=>x.health!=='healthy').length}));
   constructor(){document.documentElement.classList.toggle('light-hub',!this.dark());if(this.user())void this.loadDashboard();}
   private applyDashboard(data:HubDashboard){this.agencies.set(data.agencies);this.users.set(data.users);this.mailboxes.set(data.mailboxes);this.campaignCapacity.set(data.campaignCapacity??[]);this.domains.set(data.domains??[]);this.providers.set(data.providers);this.activity.set(data.activity);}
-  async loadDashboard(){this.dataError.set('');try{this.applyDashboard(await this.api.dashboard());}catch(error){if(error instanceof Error&&error.message.includes('session expired')){this.logout();this.loginError.set(error.message);return;}this.dataError.set('Control Hub data could not be loaded. Please try again.');}}
+  private requestConfirmation(title:string,message:string,confirmLabel:string,danger=true):Promise<boolean>{return new Promise(resolve=>this.confirmation.set({title,message,confirmLabel,danger,resolve}));}
+  resolveConfirmation(confirmed:boolean){const request=this.confirmation();if(!request)return;this.confirmation.set(null);request.resolve(confirmed);}  async loadDashboard(){this.dataError.set('');try{this.applyDashboard(await this.api.dashboard());}catch(error){if(error instanceof Error&&error.message.includes('session expired')){this.logout();this.loginError.set(error.message);return;}this.dataError.set('Control Hub data could not be loaded. Please try again.');}}
   async login(){this.loginBusy.set(true);this.loginError.set('');try{this.user.set((await this.api.login(this.loginId(),this.password())).user);await this.loadDashboard();}catch(e){this.loginError.set(e instanceof Error?e.message:'Login failed.');}finally{this.loginBusy.set(false);}}
   logout(){this.api.logout();this.user.set(null);this.password.set('');}navigate(page:HubPage){this.activePage.set(page);this.search.set('');}
   toggleMode(){this.dark.update(x=>!x);document.documentElement.classList.toggle('light-hub',!this.dark());localStorage.setItem('control-hub-mode',this.dark()?'dark':'light');}
@@ -72,7 +71,7 @@ export class ControlHubApp {
   async createAgency(){if(!this.newAgency.name.trim())return;try{this.applyDashboard(await this.api.createCompany({...this.newAgency,slug:this.newAgency.slug.trim()||this.newAgency.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}));this.createOpen.set(false);Object.assign(this.newAgency,{name:'',slug:'',plan:'Growth',emailLimit:5000,leadLimit:2500});}catch{this.dataError.set('Company could not be created. Check the slug and limits.');}}
   async saveAgency(a:Agency){try{this.applyDashboard(await this.api.updateCompany(a));this.selectedAgency.set(null);}catch{this.dataError.set('Company settings could not be saved.');}}
   async toggleAgency(a:Agency){a.status=a.status==='active'?'suspended':'active';await this.saveAgency(a);}
-  async archiveAgency(a:Agency){if(!confirm(`Archive ${a.name}? Its data will be retained, but the workspace will be disabled.`))return;try{this.applyDashboard(await this.api.archiveCompany(a.id));this.selectedAgency.set(null);}catch{this.dataError.set('Company could not be archived.');}}
+  async archiveAgency(a:Agency){if(!await this.requestConfirmation('Archive company?',` will be disabled, but its data will be retained.`,'Archive company'))return;try{this.applyDashboard(await this.api.archiveCompany(a.id));this.selectedAgency.set(null);}catch{this.dataError.set('Company could not be archived.');}}
   enterWorkspace(a:Agency){if(a.status!=='active'){this.dataError.set('Activate this company before entering its workspace.');return;}window.open(location.hostname==='localhost'?'http://localhost:4200':'https://qa.ecusa.scalecarepros.com','_blank','noopener');}
   openCompanySection(a:Agency,page:HubPage){this.navigate(page);this.agencyFilter.set(a.name);this.selectedAgency.set(null);}
   openNewUser(){this.selectedUser.set(null);this.temporaryPassword.set('');this.newUser.companyId=this.agencies().find(x=>x.status==='active')?.id??'';this.userEditorOpen.set(true);}
@@ -85,8 +84,8 @@ export class ControlHubApp {
     if(selected===user)this.selectedUser.set({...selected,modules});
   }
   async saveUser(){try{const editing=this.selectedUser();if(editing)this.applyDashboard(await this.api.updateUser(editing));else{const result=await this.api.createUser(this.newUser);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);return;}this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be saved. Check all fields and uniqueness.');}}
-  async archiveUser(u:HubUser){if(!confirm(`Suspend ${u.name}?`))return;try{this.applyDashboard(await this.api.archiveUser(u));this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be suspended.');}}
-  async resetUserPassword(u:HubUser){if(!confirm(`Generate a new temporary password for ${u.name}?`))return;try{const result=await this.api.resetUserPassword(u);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);}catch{this.dataError.set('Password reset failed.');}}
+  async archiveUser(u:HubUser){if(!await this.requestConfirmation('Suspend user?',` will lose access until reactivated.`,'Suspend user'))return;try{this.applyDashboard(await this.api.archiveUser(u));this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be suspended.');}}
+  async resetUserPassword(u:HubUser){if(!await this.requestConfirmation('Reset password?',`Generate a new temporary password for .`,'Reset password',false))return;try{const result=await this.api.resetUserPassword(u);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);}catch{this.dataError.set('Password reset failed.');}}
   private resetMailboxForm(){Object.assign(this.newMailbox,{companyId:'',emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100});this.reconnectingMailboxId.set(null);}
   openNewMailbox(){this.resetMailboxForm();this.newMailbox.companyId=this.agencies().find(x=>x.status==='active'&&(this.agencyFilter()==='All agencies'||x.name===this.agencyFilter()))?.id??'';this.mailboxCreateOpen.set(true);}
   reconnectMailbox(m:Mailbox){Object.assign(this.newMailbox,{companyId:m.companyId,emailAddress:m.email,senderName:m.senderName,imapHost:m.imapHost,imapPort:m.imapPort,imapSecurity:m.imapSecurity,imapUsername:m.imapUsername,imapPassword:'',smtpHost:m.smtpHost,smtpPort:m.smtpPort,smtpSecurity:m.smtpSecurity,useImapCredentials:m.useImapCredentials,smtpUsername:m.smtpUsername??'',smtpPassword:'',dailySendingLimit:m.limit});this.reconnectingMailboxId.set(m.id);this.selectedMailbox.set(null);this.mailboxCreateOpen.set(true);}
@@ -95,10 +94,10 @@ export class ControlHubApp {
   editMailbox(m:Mailbox){this.selectedMailbox.set({...m});}
   private apiError(error:unknown,fallback:string){const message=(error as {error?:{message?:unknown}})?.error?.message;return typeof message==='string'&&message.trim()?message:fallback;}
   async saveMailbox(m:Mailbox){try{this.applyDashboard(await this.api.updateMailbox(m));this.selectedMailbox.set(null);}catch(error){this.dataError.set(this.apiError(error,'Mailbox settings could not be saved.'));}}
-  async archiveMailbox(m:Mailbox){const impact=m.affectedProspects?` ${m.affectedProspects} prospect${m.affectedProspects===1?'':'s'} across ${m.affectedCampaigns} campaign${m.affectedCampaigns===1?'':'s'} will wait; existing conversations will keep this sender.`:' Existing history will be retained.';if(!confirm(`Disconnect ${m.email} from ${m.agency}?${impact}`))return;try{this.applyDashboard(await this.api.archiveMailbox(m));this.selectedMailbox.set(null);}catch(error){this.dataError.set(this.apiError(error,'Mailbox could not be disconnected.'));}}
+  async archiveMailbox(m:Mailbox){const impact=m.affectedProspects?` ${m.affectedProspects} prospect${m.affectedProspects===1?'':'s'} across ${m.affectedCampaigns} campaign${m.affectedCampaigns===1?'':'s'} will wait; existing conversations will keep this sender.`:' Existing history will be retained.';if(!await this.requestConfirmation('Disconnect mailbox?',` will stop sending for .`,'Disconnect mailbox'))return;try{this.applyDashboard(await this.api.archiveMailbox(m));this.selectedMailbox.set(null);}catch(error){this.dataError.set(this.apiError(error,'Mailbox could not be disconnected.'));}}
   async removeMailbox(m:Mailbox){
     const impact=m.affectedProspects?` It is referenced by ${m.affectedCampaigns} campaign${m.affectedCampaigns===1?'':'s'} and may need to be disconnected instead.`:'';
-    if(!confirm(`Permanently remove ${m.email} from ${m.agency}? This cannot be undone.${impact}`))return;
+    if(!await this.requestConfirmation('Remove mailbox permanently?',` will be removed from . This cannot be undone.`,'Remove mailbox'))return;
     try{this.applyDashboard(await this.api.removeMailbox(m));this.selectedMailbox.set(null);}
     catch(error){this.dataError.set(this.apiError(error,'Mailbox could not be removed. Disconnect it if campaign history still references it.'));}
   }

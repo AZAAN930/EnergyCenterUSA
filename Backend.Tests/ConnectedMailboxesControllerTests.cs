@@ -26,6 +26,7 @@ public sealed class ConnectedMailboxesControllerTests
 
     [Theory]
     [InlineData(nameof(ConnectedMailboxesController.Connect))]
+    [InlineData(nameof(ConnectedMailboxesController.Update))]
     [InlineData(nameof(ConnectedMailboxesController.Delete))]
     public void Mailbox_configuration_is_super_admin_only(string action)
     {

@@ -66,12 +66,12 @@ public sealed class ConnectedMailboxRepository(
                     id,company_id,provider,email_address,sender_name,
                     imap_host,imap_port,imap_security,imap_username,imap_password_encrypted,
                     smtp_host,smtp_port,smtp_security,use_imap_credentials,smtp_username,
-                    smtp_password_encrypted,status,tested_at,created_by)
+                    smtp_password_encrypted,status,tested_at,created_by,daily_sending_limit)
                 VALUES(
                     @mailboxId,@companyId,'mailpool',@email,@senderName,
                     @imapHost,@imapPort,@imapSecurity,@imapUsername,@imapPassword,
                     @smtpHost,@smtpPort,@smtpSecurity,@useImapCredentials,@smtpUsername,
-                    @smtpPassword,'connected',SYSUTCDATETIME(),@createdBy);
+                    @smtpPassword,'connected',SYSUTCDATETIME(),@createdBy,@dailySendingLimit);
             END
             ELSE
             BEGIN
@@ -82,7 +82,7 @@ public sealed class ConnectedMailboxRepository(
                     smtp_host=@smtpHost,smtp_port=@smtpPort,smtp_security=@smtpSecurity,
                     use_imap_credentials=@useImapCredentials,smtp_username=@smtpUsername,
                     smtp_password_encrypted=@smtpPassword,status='connected',
-                    tested_at=SYSUTCDATETIME(),updated_at=SYSUTCDATETIME()
+                    tested_at=SYSUTCDATETIME(),daily_sending_limit=@dailySendingLimit,updated_at=SYSUTCDATETIME()
                 WHERE id=@mailboxId AND company_id=@companyId;
             END;
 
@@ -130,12 +130,54 @@ public sealed class ConnectedMailboxRepository(
             "@smtpPassword",
             smtpPassword is null ? DBNull.Value : credentialProtector.Protect(smtpPassword));
         command.Parameters.AddWithValue("@createdBy", createdBy);
+        command.Parameters.AddWithValue("@dailySendingLimit", request.DailySendingLimit);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
             throw new InvalidOperationException("SQL Server did not return the connected mailbox.");
         return Read(reader);
     }
 
+    public async Task<bool> UpdateAsync(
+        Guid id,
+        UpdateConnectedMailboxRequest request,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            IF NOT EXISTS(
+                SELECT 1 FROM app_config.mailpool_mailboxes
+                WHERE id=@id AND company_id=@companyId AND status<>'removed')
+            BEGIN SELECT CAST(0 AS bit); RETURN; END;
+            IF @status='disabled' AND EXISTS(
+                SELECT 1
+                FROM lead_management.campaign_mailboxes selected
+                JOIN lead_management.campaigns campaign
+                  ON campaign.company_id=selected.company_id AND campaign.id=selected.campaign_id
+                WHERE selected.company_id=@companyId AND selected.mailbox_id=@id
+                  AND selected.is_active=1 AND campaign.status='running'
+                  AND NOT EXISTS(
+                    SELECT 1
+                    FROM lead_management.campaign_mailboxes alternative
+                    JOIN app_config.mailpool_mailboxes mailbox
+                      ON mailbox.company_id=alternative.company_id AND mailbox.id=alternative.mailbox_id
+                     AND mailbox.status='connected'
+                    WHERE alternative.company_id=selected.company_id
+                      AND alternative.campaign_id=selected.campaign_id
+                      AND alternative.is_active=1 AND alternative.mailbox_id<>@id))
+                THROW 51020,'Pause or stop the affected campaign before disabling its last usable mailbox.',1;
+            UPDATE app_config.mailpool_mailboxes
+            SET daily_sending_limit=@limit,status=@status,updated_at=SYSUTCDATETIME()
+            WHERE id=@id AND company_id=@companyId;
+            SELECT CAST(1 AS bit);
+            """;
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue("@id", id);
+        AddCompany(command);
+        command.Parameters.AddWithValue("@limit", request.DailySendingLimit);
+        command.Parameters.AddWithValue("@status", request.Status);
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken) ?? false);
+    }
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
         const string sql =

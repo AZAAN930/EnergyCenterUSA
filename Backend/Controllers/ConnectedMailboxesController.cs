@@ -30,6 +30,8 @@ public sealed class ConnectedMailboxesController(
         CancellationToken cancellationToken)
     {
         var error = Validate(request);
+        if (request.DailySendingLimit is < 1 or > 100000)
+            return BadRequest(new { message = "Daily sending limit must be between 1 and 100,000." });
         if (error is not null) return BadRequest(new { message = error });
         if (!AuthenticatedUserIdentity.TryGetUserId(User, out var userId)) return Unauthorized();
 
@@ -70,6 +72,27 @@ public sealed class ConnectedMailboxesController(
         }
     }
 
+    [HttpPatch("{id:guid}")]
+    [Authorize(Roles = "super_admin")]
+    public async Task<IActionResult> Update(
+        Guid id,
+        UpdateConnectedMailboxRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.DailySendingLimit is < 1 or > 100000
+            || request.Status is not ("connected" or "disabled"))
+            return BadRequest(new { message = "Enter a valid daily limit and mailbox status." });
+        try
+        {
+            return await repository.UpdateAsync(id, request, cancellationToken)
+                ? NoContent()
+                : NotFound();
+        }
+        catch (SqlException exception) when (exception.Number == 51020)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>

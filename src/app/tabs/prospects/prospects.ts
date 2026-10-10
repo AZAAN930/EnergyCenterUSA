@@ -34,6 +34,7 @@ type CampaignEditorStep = CampaignStep & {
   delayUnit: CampaignDelayUnit;
 };
 type CampaignProspectSelection = { id: number; name: string; detail: string };
+type CampaignConfirmation = { title: string; message: string; confirmLabel: string; resolve: (confirmed: boolean) => void };
 
 const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
 
@@ -76,6 +77,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly managedCampaignDetails = signal<CampaignDraft | null>(null);
   protected readonly campaignDetailsLoading = signal(false);
   protected readonly managedCampaignAction = signal('');
+  protected readonly campaignConfirmation = signal<CampaignConfirmation | null>(null);
   protected readonly campaignMenuId = signal<number | null>(null);
   protected readonly managedCampaignFilters: { label: string; value: CampaignManagerFilter }[] = [
     { label: 'All', value: 'all' },
@@ -366,9 +368,19 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     }
   }
 
+  private requestCampaignConfirmation(title: string, message: string, confirmLabel: string): Promise<boolean> {
+    return new Promise(resolve => this.campaignConfirmation.set({ title, message, confirmLabel, resolve }));
+  }
+
+  protected resolveCampaignConfirmation(confirmed: boolean): void {
+    const request = this.campaignConfirmation();
+    if (!request) return;
+    this.campaignConfirmation.set(null);
+    request.resolve(confirmed);
+  }
   protected async runManagedCampaignAction(action:'pause'|'resume'|'stop'|'duplicate'): Promise<void> {
     const campaign=this.selectedManagedCampaign();if(!campaign||this.managedCampaignAction())return;
-    if(action==='stop'&&!window.confirm(`Stop “${campaign.name}”? No further emails will be sent.`))return;
+    if(action==='stop'&&!await this.requestCampaignConfirmation('Stop campaign?',`No further emails will be sent from “${campaign.name}”.`,'Stop campaign'))return;
     this.managedCampaignAction.set(action);this.campaignManagerError.set('');
     try {
       if(action==='duplicate'){
@@ -390,7 +402,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected async removeManagedCampaign(campaign: CampaignSummary, event: Event): Promise<void> {
     event.stopPropagation();
     this.campaignMenuId.set(null);
-    if (!window.confirm('Remove "' + campaign.name + '"? This campaign and its sending history will be permanently deleted.')) return;
+    if (!await this.requestCampaignConfirmation('Remove campaign permanently?', `“${campaign.name}” and its sending history will be permanently deleted. This cannot be undone.`,'Remove campaign')) return;
     this.managedCampaignAction.set('remove-' + campaign.id);
     this.campaignManagerError.set('');
     try {
