@@ -1,12 +1,12 @@
 @if (auth.checkingSession()) {
   <div class="auth-loading" aria-label="Loading your session">
-    <span class="pulse-wordmark" aria-label="Pulse">Pulse</span>
+    <img class="pulse-logo" src="pulse-logo.png" alt="Pulse" />
     <span class="auth-spinner"></span>
   </div>
 } @else if (!auth.user()) {
   <main class="login-page">
     <section class="login-brand-panel">
-      <span class="pulse-wordmark" aria-label="Pulse">Pulse</span>
+      <img class="pulse-logo" src="pulse-logo.png" alt="Pulse" />
       <div>
         <p>The lead engine for energy growth.</p>
         <h1>Turn every lead into measurable growth.</h1>
@@ -16,7 +16,7 @@
     <section class="login-form-panel">
       <form class="login-card" (ngSubmit)="login()">
         <div class="login-mobile-logo">
-          <span class="pulse-wordmark" aria-label="Pulse">Pulse</span>
+          <img class="pulse-logo" src="pulse-logo.png" alt="Pulse" />
         </div>
         <p class="login-eyebrow">Welcome back</p>
         <h2>Sign in to your workspace</h2>
