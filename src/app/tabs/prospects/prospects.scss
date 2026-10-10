@@ -3469,11 +3469,11 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 }
 
 .campaign-mailbox-pill {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
   height: 40px;
-  padding: 0 4px 0 14px;
+  padding: 0 4px 0 0;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface-soft);
@@ -3486,13 +3486,16 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 }
 
 .mailbox-pill-label {
+  position: absolute;
+  z-index: 1;
+  left: 14px;
   font-size: 10px;
   font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-soft);
+  pointer-events: none;
   user-select: none;
-  flex-shrink: 0;
 }
 
 .campaign-mailbox-select {
@@ -3511,7 +3514,7 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 }
 
 .campaign-mailbox-select .p-multiselect-label {
-  padding: 0 8px !important;
+  padding: 0 8px 0 66px !important;
   color: var(--text) !important;
   font-size: 12px !important;
   font-weight: 600 !important;
@@ -3545,22 +3548,15 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 
 /* Bespoke Executive Mailbox Dropdown Panel */
 .campaign-mailbox-select-panel {
-  min-width: 410px !important;
-  max-width: 480px !important;
+  max-width: min(480px, calc(100vw - 24px)) !important;
   margin-top: 6px !important;
   padding: 6px !important;
   border-radius: 12px !important;
-  border: 1px solid var(--line) !important;
-  background: var(--surface) !important;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid var(--modal-border-color) !important;
+  background: var(--modal-surface-color) !important;
+  color: var(--text) !important;
+  box-shadow: 0 18px 42px var(--modal-shadow-color) !important;
   backdrop-filter: blur(16px) !important;
-}
-
-html.dark-theme .campaign-mailbox-select-panel,
-.app-shell.dark .campaign-mailbox-select-panel {
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  background: #111a14 !important;
-  box-shadow: 0 20px 42px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
 }
 
 .campaign-mailbox-select-panel .p-multiselect-list {
@@ -3586,23 +3582,10 @@ html.dark-theme .campaign-mailbox-select-panel,
   color: var(--text) !important;
 }
 
-html.dark-theme .campaign-mailbox-select-panel .p-multiselect-option:hover,
-.app-shell.dark .campaign-mailbox-select-panel .p-multiselect-option:hover {
-  background: #19271e !important;
-  color: #fff !important;
-}
-
 .campaign-mailbox-select-panel .p-multiselect-option-selected {
-  background: color-mix(in srgb, var(--green) 12%, var(--surface-soft)) !important;
-  color: var(--green) !important;
-  border-color: color-mix(in srgb, var(--green) 25%, transparent) !important;
-}
-
-html.dark-theme .campaign-mailbox-select-panel .p-multiselect-option-selected,
-.app-shell.dark .campaign-mailbox-select-panel .p-multiselect-option-selected {
-  background: rgba(34, 197, 94, 0.12) !important;
-  color: #4ade80 !important;
-  border-color: rgba(34, 197, 94, 0.25) !important;
+  background: color-mix(in srgb, var(--green) 14%, var(--modal-raised-surface-color)) !important;
+  color: var(--green-dark) !important;
+  border-color: color-mix(in srgb, var(--green) 30%, var(--modal-border-color)) !important;
 }
 
 .campaign-mailbox-item-row {
@@ -5709,7 +5692,7 @@ html.dark-theme .campaign-mailbox-select-panel .p-multiselect-option-selected,
 .campaign-mailbox-select-panel {
   border-color: var(--modal-border-color) !important;
   background: var(--modal-surface-color) !important;
-  background-color: var(--surface, #101b15) !important;
+  background-color: var(--surface) !important;
   color: var(--text) !important;
   box-shadow: 0 30px 90px var(--modal-shadow-color), 0 8px 24px color-mix(in srgb, var(--text) 10%, transparent) !important;
 }

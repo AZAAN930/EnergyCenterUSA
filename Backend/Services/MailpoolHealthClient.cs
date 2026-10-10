@@ -28,7 +28,7 @@ public sealed class MailpoolHealthClient(HttpClient http, IConfiguration configu
         var enrichedMailboxes = dashboard.Mailboxes.Select(mailbox =>
         {
             if (!mailboxHealth.TryGetValue(mailbox.Email, out var remote))
-                return mailbox with { Health = "warning", ProviderStatus = "Mailpool data unavailable" };
+                return mailbox;
             return mailbox with
             {
                 Health = remote.Health,
