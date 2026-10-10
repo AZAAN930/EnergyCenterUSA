@@ -52,19 +52,22 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
     public async Task<IReadOnlyList<CampaignMailboxScan>> GetMailboxScansAsync(CancellationToken token)
     {
         const string sql="""
-            SELECT mailbox.company_id,mailbox.id,COALESCE(cursor.last_uid,0)
+            SELECT mailbox.company_id,mailbox.id,COALESCE(mailbox_cursor.last_uid,0)
             FROM app_config.mailpool_mailboxes mailbox
-            LEFT JOIN lead_management.campaign_mailbox_cursors cursor ON cursor.company_id=mailbox.company_id AND cursor.mailbox_id=mailbox.id
+            LEFT JOIN lead_management.campaign_mailbox_cursors mailbox_cursor ON mailbox_cursor.company_id=mailbox.company_id AND mailbox_cursor.mailbox_id=mailbox.id
             WHERE mailbox.status='connected' AND EXISTS(
                 SELECT 1
-                FROM lead_management.campaigns campaign
-                WHERE campaign.company_id=mailbox.company_id
-                  AND campaign.mailbox_id=mailbox.id
+                FROM lead_management.campaign_enrollments enrollment
+                JOIN lead_management.campaigns campaign
+                  ON campaign.company_id=enrollment.company_id AND campaign.id=enrollment.campaign_id
+                WHERE enrollment.company_id=mailbox.company_id
+                  AND enrollment.mailbox_id=mailbox.id
                   AND campaign.status IN ('running','paused','completed','cancelled')
                   AND EXISTS(
                       SELECT 1 FROM lead_management.campaign_messages message
                       WHERE message.company_id=campaign.company_id
                         AND message.campaign_id=campaign.id
+                        AND message.enrollment_id=enrollment.id
                         AND message.status='sent'));
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);
@@ -80,7 +83,7 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             FROM lead_management.campaign_enrollments enrollment
             JOIN lead_management.campaigns campaign ON campaign.company_id=enrollment.company_id AND campaign.id=enrollment.campaign_id
             JOIN lead_management.prospects prospect ON prospect.company_id=enrollment.company_id AND prospect.id=enrollment.prospect_id
-            WHERE enrollment.company_id=@companyId AND enrollment.status IN ('active','completed') AND campaign.mailbox_id=@mailboxId AND campaign.launched_at<=@receivedAt
+            WHERE enrollment.company_id=@companyId AND enrollment.status IN ('active','completed') AND enrollment.mailbox_id=@mailboxId AND campaign.launched_at<=@receivedAt
               AND ((@messageIds IS NOT NULL AND EXISTS(
                     SELECT 1 FROM lead_management.campaign_messages message
                     JOIN OPENJSON(@messageIds) ids ON ids.[value]=message.provider_message_id
@@ -114,55 +117,163 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
     {
         const string sql = """
             DECLARE @now datetimeoffset=SYSUTCDATETIME(),@leaseToken uniqueidentifier=NEWID();
-            ;WITH due AS (
-                SELECT TOP (@batchSize) message.id
-                FROM lead_management.campaign_messages message WITH (UPDLOCK,READPAST,ROWLOCK)
-                JOIN lead_management.campaign_enrollments enrollment ON enrollment.company_id=message.company_id AND enrollment.id=message.enrollment_id
-                JOIN lead_management.campaigns campaign ON campaign.company_id=message.company_id AND campaign.id=message.campaign_id
-                JOIN auth.companies company ON company.id=message.company_id AND company.status='active'
-                JOIN app_config.mailpool_mailboxes mailbox ON mailbox.id=campaign.mailbox_id AND mailbox.company_id=message.company_id AND mailbox.status='connected'
-                WHERE message.scheduled_at<=@now AND message.attempt_count<20
-                  AND (message.status='pending' OR (message.status='processing' AND message.lease_until<@now))
-                  AND enrollment.status='active' AND campaign.status='running'
-                  AND campaign.daily_send_limit > (
-                    SELECT COUNT_BIG(*)
-                    FROM lead_management.campaign_messages sent
-                    JOIN lead_management.campaigns sent_campaign
-                      ON sent_campaign.company_id=sent.company_id AND sent_campaign.id=sent.campaign_id
-                    WHERE sent.company_id=message.company_id
-                      AND sent_campaign.mailbox_id=campaign.mailbox_id
-                      AND sent.status='sent'
-                      AND sent.sent_at>=DATEADD(day,-1,@now)
-                  )
-                  AND company.daily_email_limit > (
-                    SELECT COUNT_BIG(*)
-                    FROM lead_management.campaign_messages company_sent
-                    WHERE company_sent.company_id=message.company_id
-                      AND company_sent.status='sent'
-                      AND company_sent.sent_at>=CONVERT(date,@now)
-                  )
+            DECLARE @enrollmentId bigint,@mailboxId uniqueidentifier;
+
+            SELECT TOP (1) @enrollmentId=enrollment.id,@mailboxId=eligible.mailbox_id
+            FROM lead_management.campaign_messages message WITH (UPDLOCK,READPAST,ROWLOCK)
+            JOIN lead_management.campaign_enrollments enrollment WITH (UPDLOCK,ROWLOCK)
+              ON enrollment.company_id=message.company_id AND enrollment.id=message.enrollment_id
+            JOIN lead_management.campaigns campaign WITH (UPDLOCK,HOLDLOCK)
+              ON campaign.company_id=message.company_id AND campaign.id=message.campaign_id
+            JOIN auth.companies company WITH (UPDLOCK,HOLDLOCK) ON company.id=message.company_id AND company.status='active'
+            CROSS APPLY (
+                SELECT TOP (1) selected.mailbox_id
+                FROM lead_management.campaign_mailboxes selected WITH (UPDLOCK,HOLDLOCK)
+                JOIN app_config.mailpool_mailboxes mailbox WITH (UPDLOCK,HOLDLOCK)
+                  ON mailbox.company_id=selected.company_id AND mailbox.id=selected.mailbox_id
+                 AND mailbox.status='connected'
+                OUTER APPLY (
+                    SELECT MAX(CASE
+                        WHEN used.status='sent' THEN used.sent_at
+                        WHEN used.status='processing' AND used.lease_until>=@now THEN used.updated_at
+                    END) last_used_at
+                    FROM lead_management.campaign_messages used
+                    JOIN lead_management.campaign_enrollments used_enrollment
+                      ON used_enrollment.company_id=used.company_id
+                     AND used_enrollment.campaign_id=used.campaign_id
+                     AND used_enrollment.id=used.enrollment_id
+                    WHERE used.company_id=message.company_id
+                      AND used_enrollment.mailbox_id=selected.mailbox_id
+                ) usage
+                WHERE selected.company_id=message.company_id AND selected.campaign_id=message.campaign_id
+                  AND selected.is_active=1
                   AND mailbox.daily_sending_limit > (
                     SELECT COUNT_BIG(*)
-                    FROM lead_management.campaign_messages mailbox_sent
-                    JOIN lead_management.campaigns mailbox_campaign
-                      ON mailbox_campaign.company_id=mailbox_sent.company_id
-                     AND mailbox_campaign.id=mailbox_sent.campaign_id
-                    WHERE mailbox_sent.company_id=message.company_id
-                      AND mailbox_campaign.mailbox_id=campaign.mailbox_id
-                      AND mailbox_sent.status='sent'
-                      AND mailbox_sent.sent_at>=CONVERT(date,@now)
-                  )
+                    FROM lead_management.campaign_messages used
+                    JOIN lead_management.campaign_enrollments used_enrollment
+                      ON used_enrollment.company_id=used.company_id
+                     AND used_enrollment.campaign_id=used.campaign_id
+                     AND used_enrollment.id=used.enrollment_id
+                    WHERE used.company_id=message.company_id AND used_enrollment.mailbox_id=selected.mailbox_id
+                      AND (used.status='sent' AND used.sent_at>=CONVERT(date,@now)
+                        OR used.status='processing' AND used.lease_until>=@now))
                   AND (campaign.min_send_interval_seconds=0 OR NOT EXISTS(
                     SELECT 1
                     FROM lead_management.campaign_messages recent
-                    JOIN lead_management.campaigns recent_campaign
-                      ON recent_campaign.company_id=recent.company_id AND recent_campaign.id=recent.campaign_id
-                    WHERE recent.company_id=message.company_id
-                      AND recent_campaign.mailbox_id=campaign.mailbox_id
-                      AND recent.status='sent'
-                      AND recent.sent_at>=DATEADD(second,-campaign.min_send_interval_seconds,@now)
+                    JOIN lead_management.campaign_enrollments recent_enrollment
+                      ON recent_enrollment.company_id=recent.company_id
+                     AND recent_enrollment.campaign_id=recent.campaign_id
+                     AND recent_enrollment.id=recent.enrollment_id
+                    WHERE recent.company_id=message.company_id AND recent_enrollment.mailbox_id=selected.mailbox_id
+                      AND (recent.status='sent' AND recent.sent_at>=DATEADD(second,-campaign.min_send_interval_seconds,@now)
+                        OR recent.status='processing' AND recent.lease_until>=@now)))
+                ORDER BY CASE WHEN usage.last_used_at IS NULL THEN 0 ELSE 1 END,
+                         usage.last_used_at,selected.selection_order
+            ) eligible
+            WHERE enrollment.mailbox_id IS NULL AND enrollment.status='active'
+              AND campaign.status='running' AND message.status='pending'
+              AND message.scheduled_at<=@now AND message.attempt_count<20
+              AND campaign.daily_send_limit > (
+                SELECT COUNT_BIG(*) FROM lead_management.campaign_messages used
+                WHERE used.company_id=message.company_id AND used.campaign_id=message.campaign_id
+                  AND (used.status='sent' AND used.sent_at>=CONVERT(date,@now)
+                    OR used.status='processing' AND used.lease_until>=@now))
+              AND company.daily_email_limit > (
+                SELECT COUNT_BIG(*) FROM lead_management.campaign_messages used
+                WHERE used.company_id=message.company_id
+                  AND (used.status='sent' AND used.sent_at>=CONVERT(date,@now)
+                    OR used.status='processing' AND used.lease_until>=@now))
+            ORDER BY message.scheduled_at,message.id;
+
+            IF @enrollmentId IS NOT NULL
+                UPDATE lead_management.campaign_enrollments
+                SET mailbox_id=@mailboxId
+                WHERE id=@enrollmentId AND mailbox_id IS NULL;
+
+            ;WITH candidates AS (
+                SELECT message.id,message.company_id,message.campaign_id,enrollment.mailbox_id,
+                       campaign.daily_send_limit,campaign.min_send_interval_seconds,
+                       company.daily_email_limit,mailbox.daily_sending_limit,
+                       ROW_NUMBER() OVER(PARTITION BY message.company_id ORDER BY message.scheduled_at,message.id) company_rank,
+                       ROW_NUMBER() OVER(PARTITION BY message.company_id,message.campaign_id ORDER BY message.scheduled_at,message.id) campaign_rank,
+                       ROW_NUMBER() OVER(PARTITION BY message.company_id,enrollment.mailbox_id ORDER BY message.scheduled_at,message.id) mailbox_rank,
+                       message.scheduled_at
+                FROM lead_management.campaign_messages message WITH (UPDLOCK,READPAST,ROWLOCK)
+                JOIN lead_management.campaign_enrollments enrollment ON enrollment.company_id=message.company_id AND enrollment.id=message.enrollment_id
+                JOIN lead_management.campaigns campaign WITH (UPDLOCK,HOLDLOCK) ON campaign.company_id=message.company_id AND campaign.id=message.campaign_id
+                JOIN auth.companies company WITH (UPDLOCK,HOLDLOCK) ON company.id=message.company_id AND company.status='active'
+                JOIN lead_management.campaign_mailboxes selected_mailbox
+                  ON selected_mailbox.company_id=message.company_id AND selected_mailbox.campaign_id=message.campaign_id
+                 AND selected_mailbox.mailbox_id=enrollment.mailbox_id
+                JOIN app_config.mailpool_mailboxes mailbox WITH (UPDLOCK,HOLDLOCK) ON mailbox.id=enrollment.mailbox_id AND mailbox.company_id=message.company_id AND mailbox.status='connected'
+                WHERE message.scheduled_at<=@now AND message.attempt_count<20
+                  AND (message.status='pending' OR (message.status='processing' AND message.lease_until<@now))
+                  AND enrollment.status='active' AND campaign.status='running'
+            ), due AS (
+                SELECT TOP (@batchSize) candidate.id
+                FROM candidates candidate
+                WHERE candidate.campaign_rank <= candidate.daily_send_limit - (
+                    SELECT COUNT_BIG(*)
+                    FROM lead_management.campaign_messages sent
+                    WHERE sent.company_id=candidate.company_id AND sent.campaign_id=candidate.campaign_id
+                      AND (sent.status='sent' AND sent.sent_at>=CONVERT(date,@now)
+                        OR sent.status='processing' AND sent.lease_until>=@now)
+                  )
+                  AND candidate.company_rank <= candidate.daily_email_limit - (
+                    SELECT COUNT_BIG(*)
+                    FROM lead_management.campaign_messages company_sent
+                    WHERE company_sent.company_id=candidate.company_id
+                      AND (company_sent.status='sent' AND company_sent.sent_at>=CONVERT(date,@now)
+                        OR company_sent.status='processing' AND company_sent.lease_until>=@now)
+                  )
+                  AND candidate.mailbox_rank <= candidate.daily_sending_limit - (
+                    SELECT COUNT_BIG(*)
+                    FROM lead_management.campaign_messages mailbox_sent
+                    JOIN lead_management.campaign_enrollments mailbox_enrollment
+                      ON mailbox_enrollment.company_id=mailbox_sent.company_id
+                     AND mailbox_enrollment.campaign_id=mailbox_sent.campaign_id
+                     AND mailbox_enrollment.id=mailbox_sent.enrollment_id
+                    WHERE mailbox_sent.company_id=candidate.company_id
+                      AND mailbox_enrollment.mailbox_id=candidate.mailbox_id
+                      AND (mailbox_sent.status='sent' AND mailbox_sent.sent_at>=CONVERT(date,@now)
+                        OR mailbox_sent.status='processing' AND mailbox_sent.lease_until>=@now)
+                  )
+                  AND candidate.campaign_rank <= (
+                    SELECT COALESCE(SUM(selected.daily_sending_limit),0)
+                    FROM lead_management.campaign_mailboxes campaign_mailbox
+                    JOIN app_config.mailpool_mailboxes selected
+                      ON selected.company_id=campaign_mailbox.company_id AND selected.id=campaign_mailbox.mailbox_id
+                     AND selected.status='connected'
+                    WHERE campaign_mailbox.company_id=candidate.company_id AND campaign_mailbox.campaign_id=candidate.campaign_id
+                      AND campaign_mailbox.is_active=1
+                  ) - (
+                    SELECT COUNT_BIG(*)
+                    FROM lead_management.campaign_messages selected_sent
+                    JOIN lead_management.campaign_enrollments selected_enrollment
+                      ON selected_enrollment.company_id=selected_sent.company_id
+                     AND selected_enrollment.campaign_id=selected_sent.campaign_id
+                     AND selected_enrollment.id=selected_sent.enrollment_id
+                    JOIN lead_management.campaign_mailboxes campaign_mailbox
+                      ON campaign_mailbox.company_id=selected_sent.company_id
+                     AND campaign_mailbox.campaign_id=candidate.campaign_id
+                     AND campaign_mailbox.mailbox_id=selected_enrollment.mailbox_id
+                    WHERE selected_sent.company_id=candidate.company_id
+                      AND campaign_mailbox.is_active=1
+                      AND (selected_sent.status='sent' AND selected_sent.sent_at>=CONVERT(date,@now)
+                        OR selected_sent.status='processing' AND selected_sent.lease_until>=@now)
+                  )
+                  AND (candidate.min_send_interval_seconds=0 OR NOT EXISTS(
+                    SELECT 1
+                    FROM lead_management.campaign_messages recent
+                    JOIN lead_management.campaign_enrollments recent_enrollment
+                      ON recent_enrollment.company_id=recent.company_id AND recent_enrollment.campaign_id=recent.campaign_id AND recent_enrollment.id=recent.enrollment_id
+                    WHERE recent.company_id=candidate.company_id
+                      AND recent_enrollment.mailbox_id=candidate.mailbox_id
+                      AND (recent.status='sent'
+                           AND recent.sent_at>=DATEADD(second,-candidate.min_send_interval_seconds,@now)
+                        OR recent.status='processing' AND recent.lease_until>=@now)
                   ))
-                ORDER BY message.scheduled_at,message.id
+                ORDER BY candidate.scheduled_at,candidate.id
             )
             UPDATE message SET status='processing',lease_token=@leaseToken,
                 lease_until=DATEADD(second,@leaseSeconds,@now),attempt_count=attempt_count+1,
@@ -172,20 +283,31 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             """;
         await using var connection=factory.CreateConnection();
         await connection.OpenAsync(token);
-        await using var command=new SqlCommand(sql,connection);
-        command.Parameters.AddWithValue("@batchSize",batchSize);
-        command.Parameters.AddWithValue("@leaseSeconds",checked((int)leaseDuration.TotalSeconds));
-        await using var reader=await command.ExecuteReaderAsync(token);
-        var claims=new List<CampaignMessageClaim>();
-        while(await reader.ReadAsync(token)) claims.Add(new(reader.GetInt64(0),reader.GetGuid(1)));
-        return claims;
+        await using var transaction=(SqlTransaction)await connection.BeginTransactionAsync(token);
+        try
+        {
+            await using var command=new SqlCommand(sql,connection,transaction);
+            command.Parameters.AddWithValue("@batchSize",batchSize);
+            command.Parameters.AddWithValue("@leaseSeconds",checked((int)leaseDuration.TotalSeconds));
+            await using var reader=await command.ExecuteReaderAsync(token);
+            var claims=new List<CampaignMessageClaim>();
+            while(await reader.ReadAsync(token)) claims.Add(new(reader.GetInt64(0),reader.GetGuid(1)));
+            await reader.CloseAsync();
+            await transaction.CommitAsync(token);
+            return claims;
+        }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw;
+        }
     }
 
     public async Task<CampaignMessageDelivery?> GetDeliveryAsync(CampaignMessageClaim claim,CancellationToken token)
     {
         const string sql="""
             SELECT message.id,message.company_id,message.enrollment_id,message.campaign_id,
-                   campaign.mailbox_id,campaign.status,enrollment.status,
+                   enrollment.mailbox_id,campaign.status,enrollment.status,
                    prospect.id,prospect.display_id,prospect.name,prospect.type,prospect.phone,
                    prospect.normalized_email,prospect.address,prospect.website,prospect.zipcode,
                    prospect.status,prospect.created_at,prospect.updated_at,prospect.email_opted_out,

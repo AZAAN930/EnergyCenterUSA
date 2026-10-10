@@ -113,6 +113,8 @@ public sealed class CampaignsRepository(
             DECLARE @newId bigint=(SELECT id FROM @copy);
             INSERT lead_management.campaign_steps(company_id,campaign_id,position,delay_minutes,subject,html_body,plain_text_body)
             SELECT company_id,@newId,position,delay_minutes,subject,html_body,plain_text_body FROM lead_management.campaign_steps WHERE company_id=@companyId AND campaign_id=@id AND @newId IS NOT NULL;
+            INSERT lead_management.campaign_mailboxes(company_id,campaign_id,mailbox_id,selection_order)
+            SELECT company_id,@newId,mailbox_id,selection_order FROM lead_management.campaign_mailboxes WHERE company_id=@companyId AND campaign_id=@id AND is_active=1 AND @newId IS NOT NULL;
             SELECT id,name,status,mailbox_id,sending_timezone,sending_days,sending_start_time,sending_end_time,daily_send_limit,min_send_interval_seconds,track_opens,track_links,audience_type,created_at,updated_at FROM @copy;
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var transaction=(SqlTransaction)await connection.BeginTransactionAsync(token);
@@ -152,10 +154,11 @@ public sealed class CampaignsRepository(
 
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
-        await using var command = new SqlCommand(sql, connection);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = new SqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("@companyId", tenant.CompanyId);
         command.Parameters.AddWithValue("@ownerUserId", tenant.UserId);
-        command.Parameters.AddWithValue("@mailboxId", request.MailboxId);
+        command.Parameters.AddWithValue("@mailboxId", request.MailboxIds[0]);
         command.Parameters.AddWithValue("@name", request.Name.Trim());
         command.Parameters.AddWithValue("@audienceType", request.Audience.AudienceType);
         command.Parameters.Add("@audienceDefinition", SqlDbType.NVarChar, -1).Value = audienceDefinition;
@@ -169,8 +172,8 @@ public sealed class CampaignsRepository(
         command.Parameters.AddWithValue("@trackLinks", request.TrackLinks);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken)) return null;
-        return new(
+        if (!await reader.ReadAsync(cancellationToken)) { await transaction.RollbackAsync(cancellationToken); return null; }
+        var created = new CampaignDraftResponse(
             reader.GetInt64(0),
             reader.GetString(1),
             reader.GetString(2),
@@ -186,20 +189,53 @@ public sealed class CampaignsRepository(
             reader.GetString(12),
             reader.GetFieldValue<DateTimeOffset>(13),
             reader.GetFieldValue<DateTimeOffset>(14));
+        await reader.CloseAsync();
+        const string mailboxSql = """
+            INSERT lead_management.campaign_mailboxes(company_id,campaign_id,mailbox_id,selection_order)
+            SELECT @companyId,@campaignId,mailbox.id,selected.[key]+1
+            FROM OPENJSON(@mailboxIds) selected
+            JOIN app_config.mailpool_mailboxes mailbox
+              ON mailbox.id=TRY_CONVERT(uniqueidentifier,selected.value)
+             AND mailbox.company_id=@companyId AND mailbox.status='connected';
+            SELECT @@ROWCOUNT;
+            """;
+        await using var mailboxCommand = new SqlCommand(mailboxSql, connection, transaction);
+        mailboxCommand.Parameters.AddWithValue("@companyId", tenant.CompanyId);
+        mailboxCommand.Parameters.AddWithValue("@campaignId", created.Id);
+        mailboxCommand.Parameters.Add("@mailboxIds", SqlDbType.NVarChar, -1).Value = JsonSerializer.Serialize(request.MailboxIds);
+        if (Convert.ToInt32(await mailboxCommand.ExecuteScalarAsync(cancellationToken)) != request.MailboxIds.Count)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return null;
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return created;
     }
 
     public async Task<CampaignDetailsResponse?> GetAsync(long id, CancellationToken token)
     {
         var tenant = tenantAccessor.RequireCurrent();
         const string sql = """
-            SELECT id,name,status,mailbox_id,sending_timezone,sending_days,sending_start_time,sending_end_time,daily_send_limit,min_send_interval_seconds,track_opens,track_links,audience_type,created_at,updated_at,audience_definition
-            FROM lead_management.campaigns
-            WHERE id=@id AND company_id=@companyId;
+            SELECT campaign.id,campaign.name,campaign.status,campaign.mailbox_id,campaign.sending_timezone,
+                   campaign.sending_days,campaign.sending_start_time,campaign.sending_end_time,campaign.daily_send_limit,
+                   campaign.min_send_interval_seconds,campaign.track_opens,campaign.track_links,campaign.audience_type,
+                   campaign.created_at,campaign.updated_at,campaign.audience_definition,
+                   (SELECT COUNT(*) FROM lead_management.campaign_messages message
+                    WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
+                      AND (message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())
+                        OR message.status='processing' AND message.lease_until>=SYSUTCDATETIME()))
+            FROM lead_management.campaigns campaign
+            WHERE campaign.id=@id AND campaign.company_id=@companyId;
 
             SELECT id,position,delay_minutes,subject,html_body,plain_text_body
             FROM lead_management.campaign_steps
             WHERE campaign_id=@id AND company_id=@companyId
             ORDER BY position;
+
+            SELECT mailbox_id
+            FROM lead_management.campaign_mailboxes
+            WHERE campaign_id=@id AND company_id=@companyId AND is_active=1
+            ORDER BY selection_order;
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
@@ -210,9 +246,9 @@ public sealed class CampaignsRepository(
         if (!await reader.ReadAsync(token)) return null;
         var storedAudience=JsonSerializer.Deserialize<StoredAudience>(reader.GetString(15),new JsonSerializerOptions(JsonSerializerDefaults.Web))??new(reader.GetString(12),null,null,null);
         var details = new CampaignDetailsResponse(
-            reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetGuid(3),
+            reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetGuid(3), [],
             reader.GetString(4), reader.GetByte(5), reader.GetTimeSpan(6).ToString(@"hh\:mm"),
-            reader.GetTimeSpan(7).ToString(@"hh\:mm"), reader.GetInt32(8), reader.GetInt32(9), reader.GetBoolean(10), reader.GetBoolean(11), reader.GetString(12),
+            reader.GetTimeSpan(7).ToString(@"hh\:mm"), reader.GetInt32(8), reader.GetInt32(16), reader.GetInt32(9), reader.GetBoolean(10), reader.GetBoolean(11), reader.GetString(12),
             reader.GetFieldValue<DateTimeOffset>(13), reader.GetFieldValue<DateTimeOffset>(14),
             new(storedAudience.AudienceType,storedAudience.Category,storedAudience.Filters,storedAudience.Categories), []);
         if (!await reader.NextResultAsync(token)) return details;
@@ -220,11 +256,15 @@ public sealed class CampaignsRepository(
         while (await reader.ReadAsync(token))
             steps.Add(new(reader.GetInt64(0), reader.GetByte(1), reader.GetInt32(2),
                 reader.GetString(3), reader.GetString(4), reader.GetString(5)));
-        return details with { Steps = steps };
+        if (!await reader.NextResultAsync(token)) return details with { Steps = steps, MailboxIds = [details.MailboxId] };
+        var mailboxIds = new List<Guid>();
+        while (await reader.ReadAsync(token)) mailboxIds.Add(reader.GetGuid(0));
+        return details with { Steps = steps, MailboxIds = mailboxIds.Count == 0 ? [details.MailboxId] : mailboxIds };
     }
 
     public async Task<CampaignDetailsResponse?> UpdateAsync(
-        long id, UpdateCampaignRequest request, CampaignAudienceFilters? effectiveFilters, CancellationToken token)
+        long id, UpdateCampaignRequest request, CampaignAudienceFilters? effectiveFilters,
+        bool canManageDailyLimit, CancellationToken token)
     {
         var tenant = tenantAccessor.RequireCurrent();
         await using var connection = factory.CreateConnection();
@@ -233,7 +273,8 @@ public sealed class CampaignsRepository(
         const string updateSql = """
             UPDATE campaign SET name=@name,mailbox_id=mailbox.id,sending_timezone=@timezone,
                 sending_days=@sendingDays,sending_start_time=@sendingStartTime,sending_end_time=@sendingEndTime,
-                daily_send_limit=@dailySendLimit,min_send_interval_seconds=@minSendIntervalSeconds,
+                daily_send_limit=CASE WHEN @canManageDailyLimit=1 THEN @dailySendLimit ELSE campaign.daily_send_limit END,
+                min_send_interval_seconds=@minSendIntervalSeconds,
                 track_opens=@trackOpens,track_links=@trackLinks,
                 audience_type=COALESCE(@audienceType,campaign.audience_type),
                 audience_definition=COALESCE(@audienceDefinition,campaign.audience_definition),
@@ -251,18 +292,103 @@ public sealed class CampaignsRepository(
             update.Parameters.AddWithValue("@companyId", tenant.CompanyId);
             update.Parameters.AddWithValue("@userId", tenant.UserId);
             update.Parameters.AddWithValue("@name", request.Name.Trim());
-            update.Parameters.AddWithValue("@mailboxId", request.MailboxId);
+            update.Parameters.AddWithValue("@mailboxId", request.MailboxIds[0]);
             update.Parameters.AddWithValue("@timezone", request.SendingTimezone.Trim());
             update.Parameters.AddWithValue("@sendingDays", request.SendingDays);
             update.Parameters.AddWithValue("@sendingStartTime", TimeOnly.Parse(request.SendingStartTime).ToTimeSpan());
             update.Parameters.AddWithValue("@sendingEndTime", TimeOnly.Parse(request.SendingEndTime).ToTimeSpan());
             update.Parameters.AddWithValue("@dailySendLimit", request.DailySendLimit);
+            update.Parameters.AddWithValue("@canManageDailyLimit", canManageDailyLimit);
             update.Parameters.AddWithValue("@minSendIntervalSeconds", request.MinSendIntervalSeconds);
             update.Parameters.AddWithValue("@trackOpens", request.TrackOpens);
             update.Parameters.AddWithValue("@trackLinks", request.TrackLinks);
             update.Parameters.AddWithValue("@audienceType",(object?)request.Audience?.AudienceType??DBNull.Value);
             update.Parameters.Add("@audienceDefinition",SqlDbType.NVarChar,-1).Value=request.Audience is null?DBNull.Value:JsonSerializer.Serialize(new{audienceType=request.Audience.AudienceType,category=request.Audience.Category,categories=request.Audience.Categories,filters=effectiveFilters},new JsonSerializerOptions(JsonSerializerDefaults.Web));
             if (await update.ExecuteNonQueryAsync(token) != 1)
+            {
+                await transaction.RollbackAsync(token);
+                return null;
+            }
+        }
+        const string replaceMailboxesSql = """
+            DECLARE @selected table(mailbox_id uniqueidentifier PRIMARY KEY,selection_order int NOT NULL);
+            INSERT @selected(mailbox_id,selection_order)
+            SELECT mailbox.id,selected.[key]+1
+            FROM OPENJSON(@mailboxIds) selected
+            JOIN app_config.mailpool_mailboxes mailbox
+              ON mailbox.id=TRY_CONVERT(uniqueidentifier,selected.value)
+             AND mailbox.company_id=@companyId AND mailbox.status='connected';
+
+            DECLARE @selectedCount int=@@ROWCOUNT,@campaignStatus varchar(20);
+            SELECT @campaignStatus=status FROM lead_management.campaigns
+            WHERE company_id=@companyId AND id=@campaignId;
+
+            IF @campaignStatus='paused' AND @canReassign=0
+               AND (EXISTS(
+                    SELECT mailbox_id FROM lead_management.campaign_mailboxes WHERE company_id=@companyId AND campaign_id=@campaignId AND is_active=1
+                    EXCEPT SELECT mailbox_id FROM @selected)
+                 OR EXISTS(
+                    SELECT mailbox_id FROM @selected
+                    EXCEPT SELECT mailbox_id FROM lead_management.campaign_mailboxes WHERE company_id=@companyId AND campaign_id=@campaignId AND is_active=1))
+            BEGIN
+                SELECT -1;
+                RETURN;
+            END;
+
+            UPDATE lead_management.campaign_mailboxes
+            SET selection_order=selection_order+1000000
+            WHERE company_id=@companyId AND campaign_id=@campaignId;
+
+            INSERT lead_management.campaign_mailboxes(company_id,campaign_id,mailbox_id,selection_order,is_active)
+            SELECT @companyId,@campaignId,selected.mailbox_id,selected.selection_order,1
+            FROM @selected selected
+            WHERE NOT EXISTS(
+                SELECT 1 FROM lead_management.campaign_mailboxes existing
+                WHERE existing.company_id=@companyId AND existing.campaign_id=@campaignId
+                  AND existing.mailbox_id=selected.mailbox_id);
+
+            UPDATE existing SET selection_order=selected.selection_order,is_active=1
+            FROM lead_management.campaign_mailboxes existing
+            JOIN @selected selected ON selected.mailbox_id=existing.mailbox_id
+            WHERE existing.company_id=@companyId AND existing.campaign_id=@campaignId;
+
+            UPDATE existing SET is_active=0
+            FROM lead_management.campaign_mailboxes existing
+            WHERE existing.company_id=@companyId AND existing.campaign_id=@campaignId
+              AND NOT EXISTS(SELECT 1 FROM @selected selected WHERE selected.mailbox_id=existing.mailbox_id);
+
+            IF @campaignStatus='paused' AND @canReassign=1
+                UPDATE enrollment SET mailbox_id=NULL
+                FROM lead_management.campaign_enrollments enrollment
+                JOIN lead_management.campaign_mailboxes removed
+                  ON removed.company_id=enrollment.company_id
+                 AND removed.campaign_id=enrollment.campaign_id
+                 AND removed.mailbox_id=enrollment.mailbox_id
+                 AND removed.is_active=0
+                WHERE enrollment.company_id=@companyId AND enrollment.campaign_id=@campaignId
+                  AND NOT EXISTS(
+                    SELECT 1 FROM lead_management.campaign_messages message
+                    WHERE message.company_id=enrollment.company_id AND message.enrollment_id=enrollment.id
+                      AND message.status='sent')
+                  AND NOT EXISTS(
+                    SELECT 1 FROM lead_management.campaign_messages message
+                    WHERE message.company_id=enrollment.company_id AND message.enrollment_id=enrollment.id
+                      AND message.status='processing');
+
+            IF @campaignStatus='draft'
+                DELETE existing
+                FROM lead_management.campaign_mailboxes existing
+                WHERE existing.company_id=@companyId AND existing.campaign_id=@campaignId
+                  AND existing.is_active=0;
+            SELECT @selectedCount;
+            """;
+        await using (var replace = new SqlCommand(replaceMailboxesSql, connection, (SqlTransaction)transaction))
+        {
+            replace.Parameters.AddWithValue("@companyId", tenant.CompanyId);
+            replace.Parameters.AddWithValue("@campaignId", id);
+            replace.Parameters.AddWithValue("@canReassign", canManageDailyLimit);
+            replace.Parameters.Add("@mailboxIds", SqlDbType.NVarChar, -1).Value = JsonSerializer.Serialize(request.MailboxIds);
+            if (Convert.ToInt32(await replace.ExecuteScalarAsync(token)) != request.MailboxIds.Count)
             {
                 await transaction.RollbackAsync(token);
                 return null;

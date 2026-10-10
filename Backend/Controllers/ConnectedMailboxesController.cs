@@ -24,7 +24,7 @@ public sealed class ConnectedMailboxesController(
         Ok(await repository.GetAllAsync(cancellationToken));
 
     [HttpPost]
-    [Authorize(Policy = "settings:mailboxes")]
+    [Authorize(Roles = "super_admin")]
     public async Task<ActionResult<ConnectedMailboxResponse>> Connect(
         ConnectConnectedMailboxRequest request,
         CancellationToken cancellationToken)
@@ -52,7 +52,7 @@ public sealed class ConnectedMailboxesController(
         }
         catch (SqlException exception) when (exception.Number is 2601 or 2627)
         {
-            return Conflict(new { message = "That mailbox is already connected to this company." });
+            return Conflict(new { message = "That mailbox is already assigned to a company." });
         }
         catch (AuthenticationException)
         {
@@ -71,7 +71,7 @@ public sealed class ConnectedMailboxesController(
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = "settings:mailboxes")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
         await repository.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();
 

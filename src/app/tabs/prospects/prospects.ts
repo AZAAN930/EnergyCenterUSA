@@ -142,7 +142,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly campaignId = signal<number | null>(null);
   protected readonly campaignName = signal('');
   protected readonly campaignMailboxes = signal<ConnectedMailbox[]>([]);
-  protected readonly campaignMailboxId = signal('');
+  protected readonly campaignMailboxIds = signal<string[]>([]);
   protected readonly campaignSendingTimezone = signal(
     Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   );
@@ -151,6 +151,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly campaignSendingStartTime = signal('09:00');
   protected readonly campaignSendingEndTime = signal('17:00');
   protected readonly campaignDailySendLimit = signal(50);
+  protected readonly campaignUsedToday = signal(0);
   protected readonly campaignMinSendIntervalSeconds = signal(60);
   protected readonly campaignTrackOpens = signal(false);
   protected readonly campaignTrackLinks = signal(false);
@@ -178,11 +179,34 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly selectedCampaignStep = computed(
     () => this.campaignSteps()[this.selectedCampaignStepIndex()] ?? null,
   );
-  protected readonly campaignMailboxAddress = computed(
-    () =>
-      this.campaignMailboxes().find((mailbox) => mailbox.id === this.campaignMailboxId())
-        ?.emailAddress ?? 'No mailbox selected',
+  protected readonly selectedCampaignMailboxes = computed(() => {
+    const selected = new Set(this.campaignMailboxIds());
+    return this.campaignMailboxes().filter((mailbox) => selected.has(mailbox.id));
+  });
+  protected readonly campaignMailboxAddress = computed(() => {
+    const mailboxes = this.selectedCampaignMailboxes();
+    if (!mailboxes.length) return 'No mailboxes selected';
+    return mailboxes.length === 1 ? mailboxes[0].emailAddress : `${mailboxes.length} mailboxes selected`;
+  });
+  protected readonly campaignMailboxCapacity = computed(() =>
+    this.selectedCampaignMailboxes().reduce(
+      (total, mailbox) => total + Math.max(0, mailbox.dailySendingLimit - mailbox.usedToday), 0,
+    ),
   );
+  protected readonly campaignCompanyRemainingCapacity = computed(() => {
+    const mailbox = this.campaignMailboxes()[0];
+    return mailbox
+      ? Math.max(0, mailbox.companyDailySendingLimit - mailbox.companyUsedToday)
+      : 0;
+  });
+  protected readonly campaignRemainingCapacity = computed(() =>
+    Math.max(0, this.campaignDailySendLimit() - this.campaignUsedToday()),
+  );
+  protected readonly campaignEffectiveCapacity = computed(() => Math.min(
+    this.campaignRemainingCapacity(),
+    this.campaignCompanyRemainingCapacity(),
+    this.campaignMailboxCapacity(),
+  ));
   protected readonly campaignAudienceSummary = computed(() => {
     if (this.selectedCampaignAudience() === 'all_eligible') return 'Everyone eligible';
     if (this.selectedCampaignAudience() === 'custom') return 'Custom audience';
@@ -397,15 +421,16 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       this.resetCampaignWizard();
       this.editingExistingCampaign.set(true);
       this.campaignId.set(details.id);this.campaignName.set(details.name);
-      this.campaignMailboxId.set(details.mailboxId);this.campaignSendingTimezone.set(details.sendingTimezone);
+      this.campaignMailboxIds.set(details.mailboxIds?.length ? details.mailboxIds : [details.mailboxId]);this.campaignSendingTimezone.set(details.sendingTimezone);
       this.campaignSendingDays.set(details.sendingDays ?? 31);
       this.campaignSendingStartTime.set(details.sendingStartTime ?? '09:00');
       this.campaignSendingEndTime.set(details.sendingEndTime ?? '17:00');
       this.campaignDailySendLimit.set(details.dailySendLimit ?? 50);
+      this.campaignUsedToday.set(details.usedToday ?? 0);
       this.campaignMinSendIntervalSeconds.set(details.minSendIntervalSeconds ?? 60);
       this.campaignTrackOpens.set(details.trackOpens ?? false);
       this.campaignTrackLinks.set(details.trackLinks ?? false);
-      this.campaignMailboxes.set(mailboxes);
+      this.campaignMailboxes.set(mailboxes.filter((mailbox) => mailbox.status === 'connected'));
       this.campaignAudienceOptions.set(options);
       this.campaignRecipientPreview.set(recipients);
       const audience=details.audience??{audienceType:details.audienceType};
@@ -687,7 +712,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
         (mailbox) => mailbox.status === 'connected',
       );
       this.campaignMailboxes.set(mailboxes);
-      this.campaignMailboxId.set(mailboxes[0]?.id ?? '');
+      this.campaignMailboxIds.set(mailboxes[0] ? [mailboxes[0].id] : []);
       if (mailboxes.length) await this.saveCampaignDraft();
       else this.showToast('Connect a sending mailbox before saving this campaign.');
     } catch (error) {
@@ -844,9 +869,9 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   }
 
   protected async saveCampaignDraft(): Promise<boolean> {
-    const mailboxId = this.campaignMailboxId();
+    const mailboxIds = this.campaignMailboxIds();
     const name = this.campaignName().trim();
-    if (!mailboxId || !name || !this.campaignStepsReady()) return false;
+    if (!mailboxIds.length || !name || !this.campaignStepsReady()) return false;
     if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
     this.campaignSaveState.set('saving');
     try {
@@ -854,7 +879,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       if (id === null) {
         const created = await this.campaignsApi.create({
           name,
-          mailboxId,
+          mailboxIds,
           sendingTimezone: this.campaignSendingTimezone(),
           sendingDays: this.campaignSendingDays(),
           sendingStartTime: this.campaignSendingStartTime(),
@@ -870,7 +895,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       }
       await this.campaignsApi.update(id, {
         name,
-        mailboxId,
+        mailboxIds,
         sendingTimezone: this.campaignSendingTimezone(),
         sendingDays: this.campaignSendingDays(),
         sendingStartTime: this.campaignSendingStartTime(),
@@ -1154,11 +1179,12 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.campaignId.set(null);
     this.campaignName.set('');
     this.campaignMailboxes.set([]);
-    this.campaignMailboxId.set('');
+    this.campaignMailboxIds.set([]);
     this.campaignSendingDays.set(31);
     this.campaignSendingStartTime.set('09:00');
     this.campaignSendingEndTime.set('17:00');
     this.campaignDailySendLimit.set(50);
+    this.campaignUsedToday.set(0);
     this.campaignMinSendIntervalSeconds.set(60);
     this.campaignTrackOpens.set(false);
     this.campaignTrackLinks.set(false);

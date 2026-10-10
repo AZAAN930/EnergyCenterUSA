@@ -14,12 +14,26 @@ public sealed class ConnectedMailboxRepository(
         CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT id,company_id,email_address,sender_name,imap_host,imap_port,imap_security,
-                   imap_username,smtp_host,smtp_port,smtp_security,use_imap_credentials,
-                   smtp_username,status,tested_at,created_at
-            FROM app_config.mailpool_mailboxes
-            WHERE company_id=@companyId
-            ORDER BY email_address,id;
+            SELECT mailbox.id,mailbox.company_id,mailbox.email_address,mailbox.sender_name,
+                   mailbox.imap_host,mailbox.imap_port,mailbox.imap_security,
+                   mailbox.imap_username,mailbox.smtp_host,mailbox.smtp_port,mailbox.smtp_security,
+                   mailbox.use_imap_credentials,mailbox.smtp_username,mailbox.status,
+                   mailbox.tested_at,mailbox.created_at,mailbox.daily_sending_limit,
+                   (SELECT COUNT(*) FROM lead_management.campaign_messages message
+                    JOIN lead_management.campaign_enrollments enrollment
+                      ON enrollment.id=message.enrollment_id AND enrollment.campaign_id=message.campaign_id AND enrollment.company_id=message.company_id
+                    WHERE enrollment.mailbox_id=mailbox.id
+                      AND (message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())
+                        OR message.status='processing' AND message.lease_until>=SYSUTCDATETIME())),
+                   company.daily_email_limit,
+                   (SELECT COUNT(*) FROM lead_management.campaign_messages company_message
+                    WHERE company_message.company_id=mailbox.company_id
+                      AND (company_message.status='sent' AND company_message.sent_at>=CONVERT(date,SYSUTCDATETIME())
+                        OR company_message.status='processing' AND company_message.lease_until>=SYSUTCDATETIME()))
+            FROM app_config.mailpool_mailboxes mailbox
+            JOIN auth.companies company ON company.id=mailbox.company_id
+            WHERE mailbox.company_id=@companyId
+            ORDER BY mailbox.email_address,mailbox.id;
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -76,8 +90,20 @@ public sealed class ConnectedMailboxRepository(
 
             SELECT id,company_id,email_address,sender_name,imap_host,imap_port,imap_security,
                    imap_username,smtp_host,smtp_port,smtp_security,use_imap_credentials,
-                   smtp_username,status,tested_at,created_at
-            FROM app_config.mailpool_mailboxes
+                   smtp_username,status,tested_at,created_at,daily_sending_limit,
+                   (SELECT COUNT(*) FROM lead_management.campaign_messages message
+                    JOIN lead_management.campaign_enrollments enrollment
+                      ON enrollment.id=message.enrollment_id AND enrollment.campaign_id=message.campaign_id AND enrollment.company_id=message.company_id
+                    WHERE enrollment.mailbox_id=mailbox.id
+                      AND (message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())
+                        OR message.status='processing' AND message.lease_until>=SYSUTCDATETIME())),
+                   company.daily_email_limit,
+                   (SELECT COUNT(*) FROM lead_management.campaign_messages company_message
+                    WHERE company_message.company_id=mailbox.company_id
+                      AND (company_message.status='sent' AND company_message.sent_at>=CONVERT(date,SYSUTCDATETIME())
+                        OR company_message.status='processing' AND company_message.lease_until>=SYSUTCDATETIME()))
+            FROM app_config.mailpool_mailboxes mailbox
+            JOIN auth.companies company ON company.id=mailbox.company_id
             WHERE id=@mailboxId AND company_id=@companyId;
             """;
         var id = Guid.NewGuid();
@@ -225,5 +251,6 @@ public sealed class ConnectedMailboxRepository(
         reader.GetString(4), reader.GetInt32(5), reader.GetString(6), reader.GetString(7),
         reader.GetString(8), reader.GetInt32(9), reader.GetString(10), reader.GetBoolean(11),
         reader.IsDBNull(12) ? null : reader.GetString(12), reader.GetString(13),
-        reader.GetFieldValue<DateTimeOffset>(14), reader.GetFieldValue<DateTimeOffset>(15));
+        reader.GetFieldValue<DateTimeOffset>(14), reader.GetFieldValue<DateTimeOffset>(15),
+        reader.GetInt32(16), reader.GetInt32(17), reader.GetInt32(18), reader.GetInt32(19));
 }

@@ -83,7 +83,7 @@ public sealed class CampaignsControllerTests
     public async Task Create_rejects_an_empty_campaign_name_before_database_access()
     {
         var result = await Controller().Create(
-            new(" ", Guid.NewGuid(), "UTC", new("all_eligible")),
+            new(" ", [Guid.NewGuid()], "UTC", new("all_eligible")),
             CancellationToken.None);
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
@@ -93,10 +93,20 @@ public sealed class CampaignsControllerTests
     public async Task Create_rejects_an_unknown_timezone_before_database_access()
     {
         var result = await Controller().Create(
-            new("Campaign", Guid.NewGuid(), "Not/A-Time-Zone", new("all_eligible")),
+            new("Campaign", [Guid.NewGuid()], "Not/A-Time-Zone", new("all_eligible")),
             CancellationToken.None);
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Company_admin_receives_403_when_configuring_a_campaign_limit()
+    {
+        var result=await Controller().Create(
+            new("Campaign",[Guid.NewGuid()],"UTC",new("all_eligible"),DailySendLimit:51),
+            CancellationToken.None);
+
+        Assert.IsType<ForbidResult>(result.Result);
     }
 
     [Fact]
@@ -106,7 +116,7 @@ public sealed class CampaignsControllerTests
             .Select(_ => new CampaignStepRequest(0, "Subject", "<p>Body</p>", "Body"))
             .ToArray();
         var result = await Controller().Update(
-            1, new("Campaign", Guid.NewGuid(), "UTC", steps), CancellationToken.None);
+            1, new("Campaign", [Guid.NewGuid()], "UTC", steps), CancellationToken.None);
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
@@ -116,7 +126,7 @@ public sealed class CampaignsControllerTests
     {
         var body=new string('a',500_001);
         var result=await Controller().Update(
-            1,new("Campaign",Guid.NewGuid(),"UTC",[new(0,"Subject",body,"Body")]),CancellationToken.None);
+            1,new("Campaign",[Guid.NewGuid()],"UTC",[new(0,"Subject",body,"Body")]),CancellationToken.None);
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }

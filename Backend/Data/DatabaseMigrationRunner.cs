@@ -19,6 +19,8 @@ public sealed class DatabaseMigrationRunner(
         "031_platform_audit_logs.sql",
         "029_sync_campaign_prospect_status.sql",
         "030_campaign_message_content_snapshot.sql",
+        "032_multi_mailbox_campaign_foundation.sql",
+        "033_campaign_mailbox_lifecycle.sql",
     ];
 
     public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)

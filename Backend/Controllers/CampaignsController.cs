@@ -69,8 +69,10 @@ public sealed class CampaignsController(
             return BadRequest(new { message = "Campaign name is required." });
         if (request.Name.Trim().Length > 200)
             return BadRequest(new { message = "Campaign name cannot exceed 200 characters." });
-        if (request.MailboxId == Guid.Empty)
-            return BadRequest(new { message = "A connected sending mailbox is required." });
+        if (request.MailboxIds is null || request.MailboxIds.Count == 0 || request.MailboxIds.Any(id => id == Guid.Empty))
+            return BadRequest(new { message = "Choose at least one connected sending mailbox." });
+        if (request.MailboxIds.Distinct().Count() != request.MailboxIds.Count)
+            return BadRequest(new { message = "Each sending mailbox can only be selected once." });
         if (string.IsNullOrWhiteSpace(request.SendingTimezone)
             || request.SendingTimezone.Trim().Length > 100)
             return BadRequest(new { message = "A valid sending timezone is required." });
@@ -88,6 +90,8 @@ public sealed class CampaignsController(
         }
         var scheduleError = ValidateSchedule(request.SendingDays, request.SendingStartTime, request.SendingEndTime, request.DailySendLimit, request.MinSendIntervalSeconds);
         if (scheduleError is not null) return BadRequest(new { message = scheduleError });
+        var tenant=tenantAccessor.RequireCurrent();
+        if(!tenant.IsSuperAdmin&&request.DailySendLimit!=50)return Forbid();
 
         var validation = NormalizeAudience(request.Audience);
         if (validation.Error is not null) return BadRequest(new { message = validation.Error });
@@ -95,7 +99,7 @@ public sealed class CampaignsController(
         {
             Name = request.Name.Trim(),
             SendingTimezone = request.SendingTimezone.Trim(),
-            DailySendLimit = tenantAccessor.RequireCurrent().IsSuperAdmin ? request.DailySendLimit : 50,
+            DailySendLimit = tenant.IsSuperAdmin ? request.DailySendLimit : 50,
             Audience = validation.Audience!
         };
         var campaign = await campaigns.CreateDraftAsync(
@@ -152,17 +156,24 @@ public sealed class CampaignsController(
     {
         var error = ValidateDraft(request);
         if (error is not null) return BadRequest(new { message = error });
+        var tenant=tenantAccessor.RequireCurrent();
+        if(!tenant.IsSuperAdmin)
+        {
+            var existing=await campaigns.GetAsync(id,cancellationToken);
+            if(existing is null)return NotFound();
+            if(request.DailySendLimit!=existing.DailySendLimit)return Forbid();
+        }
         var audience=request.Audience is null?null:NormalizeAudience(request.Audience);
         if(audience?.Error is not null)return BadRequest(new{message=audience.Error});
         var sanitized=request with
         {
-            DailySendLimit = tenantAccessor.RequireCurrent().IsSuperAdmin ? request.DailySendLimit : 50,
             Audience=audience?.Audience,
             Steps=request.Steps.Select(step=>step with{HtmlBody=CampaignEmailHtml.Sanitize(step.HtmlBody)}).ToArray()
         };
-        var updated = await campaigns.UpdateAsync(id, sanitized, audience?.Filters, cancellationToken);
+        var updated = await campaigns.UpdateAsync(
+            id, sanitized, audience?.Filters, tenant.IsSuperAdmin, cancellationToken);
         return updated is null
-            ? Conflict(new { message = "Only draft or paused campaigns can be edited, and the sending mailbox must be connected." })
+            ? Conflict(new { message = "Only draft or paused campaigns can be edited. A Super Admin must change mailbox selection on a paused campaign, and every selected mailbox must be connected." })
             : Ok(updated);
     }
 
@@ -202,8 +213,9 @@ public sealed class CampaignsController(
         {
             var details = await campaigns.GetAsync(id, cancellationToken);
             if (details is null) return NotFound(new { message = "The campaign draft was not found." });
-            if (await mailboxes.GetConnectionSettingsAsync(details.MailboxId, cancellationToken) is null)
-                return Conflict(new { message = "Reconnect the sending mailbox before launching." });
+            foreach (var mailboxId in details.MailboxIds)
+                if (await mailboxes.GetConnectionSettingsAsync(mailboxId, cancellationToken) is null)
+                    return Conflict(new { message = "Reconnect every selected sending mailbox before launching." });
         }
         catch (CryptographicException)
         {
@@ -225,7 +237,10 @@ public sealed class CampaignsController(
     {
         if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 200)
             return "Campaign name is required and cannot exceed 200 characters.";
-        if (request.MailboxId == Guid.Empty) return "Choose a connected sending mailbox.";
+        if (request.MailboxIds is null || request.MailboxIds.Count == 0 || request.MailboxIds.Any(id => id == Guid.Empty))
+            return "Choose at least one connected sending mailbox.";
+        if (request.MailboxIds.Distinct().Count() != request.MailboxIds.Count)
+            return "Each sending mailbox can only be selected once.";
         if (string.IsNullOrWhiteSpace(request.SendingTimezone)
             || request.SendingTimezone.Trim().Length > 100)
             return "Choose a valid sending timezone.";

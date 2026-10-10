@@ -1352,34 +1352,34 @@
             </div>
             <div class="campaign-settings-mailbox-row">
               <div>
-                <strong>From mailbox</strong>
+                <strong>Sending mailboxes</strong>
+                <small>Choose one or more assigned inboxes for this campaign.</small>
               </div>
-              <div class="campaign-mailbox-pill">
-                <span class="mailbox-pill-label">From:</span>
-                <p-select class="campaign-mailbox-select" panelStyleClass="campaign-mailbox-select-panel"
+              <div class="campaign-mailbox-control">
+                <div class="campaign-mailbox-pill">
+                <span class="mailbox-pill-label">From</span>
+                <p-multiselect class="campaign-mailbox-select" panelStyleClass="campaign-mailbox-select-panel"
                   [appendTo]="'body'" [options]="campaignMailboxes()" optionLabel="emailAddress" optionValue="id"
-                  placeholder="Choose mailbox" ariaLabel="Campaign sending mailbox" [ngModel]="campaignMailboxId()"
-                  (ngModelChange)="campaignMailboxId.set($event); campaignFieldChanged()">
-                  <ng-template #selectedItem let-selectedOption>
-                    <span class="campaign-mailbox-selected-label">{{ selectedOption?.emailAddress || 'Choose mailbox'
-                      }}</span>
-                  </ng-template>
+                  placeholder="Choose mailboxes" ariaLabel="Campaign sending mailboxes" [showToggleAll]="true"
+                  [filter]="campaignMailboxes().length > 6" filterBy="emailAddress,senderName"
+                  [maxSelectedLabels]="1" selectedItemsLabel="{0} mailboxes selected"
+                  [ngModel]="campaignMailboxIds()"
+                  (ngModelChange)="campaignMailboxIds.set($event); campaignFieldChanged()">
                   <ng-template #item let-mailbox>
                     <div class="campaign-mailbox-item-row">
                       <div class="mailbox-item-details">
                         <span class="mailbox-item-email">{{ mailbox.emailAddress }}</span>
-                        @if (mailbox.senderName) {
-                        <small class="mailbox-item-sender">{{ mailbox.senderName }}</small>
-                        }
+                        <small class="mailbox-item-sender">{{ mailbox.senderName || 'No sender name' }} · {{ mailbox.usedToday }} / {{ mailbox.dailySendingLimit }} used today</small>
                       </div>
-                      @if (mailbox.id === campaignMailboxId()) {
-                      <svg class="mailbox-item-check" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M20 6 9 17l-5-5" />
-                      </svg>
-                      }
+                      <span class="campaign-mailbox-status">Connected</span>
                     </div>
                   </ng-template>
-                </p-select>
+                </p-multiselect>
+                </div>
+                <div class="campaign-mailbox-capacity" aria-live="polite">
+                  <span>{{ campaignMailboxIds().length }} selected</span>
+                  <strong>{{ campaignEffectiveCapacity() }} sends available today</strong>
+                </div>
               </div>
             </div>
             <div class="campaign-schedule-controls">
@@ -1417,7 +1417,7 @@
               </label>
               <label class="campaign-schedule-field campaign-limit-field">
                 <span>Daily cap</span>
-                <input type="number" min="1" max="1000" [disabled]="!canManageCampaignSendLimit()" [ngModel]="campaignDailySendLimit()"
+                <input type="number" min="1" max="1000" [readOnly]="!canManageCampaignSendLimit()" [ngModel]="campaignDailySendLimit()"
                   (ngModelChange)="campaignDailySendLimit.set(+$event); campaignFieldChanged()" />
                 @if (!canManageCampaignSendLimit()) { <small>Managed by Super Admin</small> }
               </label>
@@ -1429,6 +1429,12 @@
                   <em>sec</em>
                 </div>
               </label>
+            </div>
+            <div class="campaign-capacity-breakdown" aria-label="Effective daily sending capacity">
+              <span>Campaign remaining <strong>{{ campaignRemainingCapacity() }}</strong></span>
+              <span>Company remaining <strong>{{ campaignCompanyRemainingCapacity() }}</strong></span>
+              <span>Selected inboxes remaining <strong>{{ campaignMailboxCapacity() }}</strong></span>
+              <span class="effective">Effective today <strong>{{ campaignEffectiveCapacity() }}</strong></span>
             </div>
           </section>
 

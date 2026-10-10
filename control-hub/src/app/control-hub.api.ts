@@ -1,13 +1,16 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
-import { Agency, AuditEvent, DomainHealth, HubUser, Mailbox, ProviderConfig } from './control-hub.models';
+import { Agency, AuditEvent, CampaignCapacity, DomainHealth, HubUser, Mailbox, ProviderConfig } from './control-hub.models';
 
-const QA_HOSTS = ['localhost', '127.0.0.1', 'controlhubqa.scalecarepros.com'];
-const IS_QA = QA_HOSTS.includes(location.hostname.toLowerCase()) || location.hostname.toLowerCase().startsWith('qa.');
-const API = IS_QA
-    ? 'https://qa.ecusabackend.scalecarepros.com/api'
-    : 'https://ecusabackend.scalecarepros.com/api';
+const HOST = location.hostname.toLowerCase();
+const IS_LOCAL = HOST === 'localhost' || HOST === '127.0.0.1';
+const IS_QA = HOST === 'controlhubqa.scalecarepros.com' || HOST.startsWith('qa.');
+const API = IS_LOCAL
+    ? 'http://localhost:5080/api'
+    : IS_QA
+      ? 'https://qa.ecusabackend.scalecarepros.com/api'
+      : 'https://ecusabackend.scalecarepros.com/api';
 const MANAGEABLE_MODULES = [
   'live_feed',
   'prospects',
@@ -30,13 +33,13 @@ function normalizedModules(role:string, modules:string[]):string[] {
 }
 
 export interface HubSession { accessToken: string; user: { id: string; username: string; fullName: string; roles: string[] } }
-export interface HubDashboard { agencies: Agency[]; users: HubUser[]; mailboxes: Mailbox[]; providers: ProviderConfig[]; activity: AuditEvent[]; domains:DomainHealth[] }
+export interface HubDashboard { agencies: Agency[]; users: HubUser[]; mailboxes: Mailbox[]; providers: ProviderConfig[]; activity: AuditEvent[]; domains:DomainHealth[]; campaignCapacity:CampaignCapacity[] }
 export interface HubPasswordResult { dashboard:HubDashboard; temporaryPassword:string }
 
 @Injectable({ providedIn: 'root' })
 export class ControlHubApi {
   readonly integrationMode = 'Live platform management API';
-  readonly environmentName = IS_QA ? 'QA' : 'Production';
+  readonly environmentName = IS_LOCAL ? 'Local' : IS_QA ? 'QA' : 'Production';
   private token = sessionStorage.getItem('ecusa-control-hub-token');
   constructor(private http: HttpClient) {}
   private options() { return { headers: new HttpHeaders({ Authorization: `Bearer ${this.token}` }) }; }

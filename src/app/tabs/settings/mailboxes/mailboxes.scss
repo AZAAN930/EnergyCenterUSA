@@ -1,1 +1,7 @@
 /* Nested tab styles inherit shared workspace tokens. */
+.mailbox-admin-notice{display:flex;align-items:flex-start;gap:11px;margin:18px;padding:14px 15px;border:1px solid color-mix(in srgb,var(--green) 24%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--green) 6%,var(--surface))}
+.mailbox-admin-notice>span{display:grid;width:24px;height:24px;flex:none;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--green) 15%,var(--surface));color:var(--green);font-size:11px;font-weight:800}
+.mailbox-admin-notice div{display:grid;gap:4px}.mailbox-admin-notice strong{font-size:11px}.mailbox-admin-notice p{margin:0;color:var(--text-soft);font-size:10px;line-height:1.55}
+.mailbox-row.mailbox-row-readonly{grid-template-columns:minmax(190px,1.4fr) minmax(150px,1fr) minmax(150px,1fr) 110px auto}.mailbox-limit span{font-variant-numeric:tabular-nums;font-weight:750}
+@media(max-width:980px){.mailbox-row.mailbox-row-readonly{grid-template-columns:1fr 1fr}}
+@media(max-width:650px){.mailbox-row.mailbox-row-readonly{grid-template-columns:1fr}}

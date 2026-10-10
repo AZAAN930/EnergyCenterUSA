@@ -52,7 +52,7 @@ public sealed record CampaignAudiencePreviewResponse(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CreateCampaignRequest(
     string Name,
-    Guid MailboxId,
+    IReadOnlyList<Guid> MailboxIds,
     string SendingTimezone,
     CampaignAudienceRequest Audience,
     byte SendingDays = 31,
@@ -90,7 +90,7 @@ public sealed record CampaignStepRequest(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UpdateCampaignRequest(
     string Name,
-    Guid MailboxId,
+    IReadOnlyList<Guid> MailboxIds,
     string SendingTimezone,
     IReadOnlyList<CampaignStepRequest> Steps,
     CampaignAudienceRequest? Audience = null,
@@ -115,11 +115,13 @@ public sealed record CampaignDetailsResponse(
     string Name,
     string Status,
     Guid MailboxId,
+    IReadOnlyList<Guid> MailboxIds,
     string SendingTimezone,
     byte SendingDays,
     string SendingStartTime,
     string SendingEndTime,
     int DailySendLimit,
+    int UsedToday,
     int MinSendIntervalSeconds,
     bool TrackOpens,
     bool TrackLinks,

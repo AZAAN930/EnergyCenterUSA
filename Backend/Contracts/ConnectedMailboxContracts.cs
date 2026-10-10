@@ -17,7 +17,11 @@ public sealed record ConnectedMailboxResponse(
     string? SmtpUsername,
     string Status,
     DateTimeOffset TestedAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    int DailySendingLimit,
+    int UsedToday,
+    int CompanyDailySendingLimit,
+    int CompanyUsedToday);
 
 public sealed record ConnectConnectedMailboxRequest(
     string EmailAddress,

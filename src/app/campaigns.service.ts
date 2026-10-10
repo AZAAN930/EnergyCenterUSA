@@ -69,11 +69,13 @@ export interface CampaignDraft {
   name: string;
   status: CampaignStatus;
   mailboxId: string;
+  mailboxIds?: string[];
   sendingTimezone: string;
   sendingDays: number;
   sendingStartTime: string;
   sendingEndTime: string;
   dailySendLimit: number;
+  usedToday?: number;
   minSendIntervalSeconds: number;
   trackOpens: boolean;
   trackLinks: boolean;
@@ -125,7 +127,7 @@ export interface CampaignResults extends Omit<CampaignSummary, 'id' | 'mailboxId
 
 export interface CreateCampaignRequest {
   name: string;
-  mailboxId: string;
+  mailboxIds: string[];
   sendingTimezone: string;
   audience: CampaignAudienceRequest;
   sendingDays?: number;
@@ -139,7 +141,7 @@ export interface CreateCampaignRequest {
 
 export interface UpdateCampaignRequest {
   name: string;
-  mailboxId: string;
+  mailboxIds: string[];
   sendingTimezone: string;
   steps: CampaignStep[];
   audience?: CampaignAudienceRequest;

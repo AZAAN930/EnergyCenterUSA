@@ -6,11 +6,20 @@ public sealed record ControlHubDashboardResponse(
     IReadOnlyList<ControlHubMailboxResponse> Mailboxes,
     IReadOnlyList<ControlHubProviderResponse> Providers,
     IReadOnlyList<ControlHubActivityResponse> Activity,
-    IReadOnlyList<ControlHubDomainHealthResponse> Domains);
+    IReadOnlyList<ControlHubDomainHealthResponse> Domains,
+    IReadOnlyList<ControlHubCampaignCapacityResponse> CampaignCapacity);
 public sealed record ControlHubAgencyResponse(Guid Id,string Name,string Slug,string Status,string Plan,int Users,int Mailboxes,int EmailsSent,int EmailLimit,int LeadsFound,int LeadLimit,string Health,string Theme);
 public sealed record ControlHubUserResponse(Guid Id,Guid CompanyId,string Username,string Name,string Email,string Agency,string Role,string Status,bool MustChangePassword,int? DailyLeadLimit,DateTimeOffset? LastLogin,string[] Modules);
-public sealed record ControlHubMailboxResponse(Guid Id,Guid CompanyId,string Email,string Agency,string Provider,string Health,string Status,int Sent,int Limit,DateTimeOffset? LastSync,string? ProviderStatus=null,string? WarmupStatus=null,int? DeliverabilityScore=null);
+public sealed record ControlHubMailboxResponse(
+    Guid Id,Guid CompanyId,string Email,string Agency,string Provider,string Health,string Status,
+    int Sent,int Limit,DateTimeOffset? LastSync,string? ProviderStatus=null,string? WarmupStatus=null,
+    int? DeliverabilityScore=null,string SenderName="",string ImapHost="",int ImapPort=0,
+    string ImapSecurity="",string ImapUsername="",string SmtpHost="",int SmtpPort=0,
+    string SmtpSecurity="",bool UseImapCredentials=true,string? SmtpUsername=null,
+    int AffectedCampaigns=0,int AffectedProspects=0);
 public sealed record ControlHubDomainHealthResponse(string Domain,string Health,string Status,string Spf,string Dkim,string Dmarc,int? DeliverabilityScore,DateTimeOffset CheckedAt,string[] Agencies);
+public sealed record ControlHubCampaignCapacityResponse(long Id,Guid CompanyId,string Agency,string Name,string Status,long SentToday,int Limit,long CompanySentToday,int CompanyLimit,long WaitingProspects,IReadOnlyList<ControlHubCampaignMailboxCapacityResponse> Mailboxes);
+public sealed record ControlHubCampaignMailboxCapacityResponse(Guid Id,string Email,string Status,bool Selected,long SentToday,int Limit,long CampaignSentToday,long AssignedProspects,long WaitingProspects);
 public sealed record ControlHubProviderResponse(string Id,string Agency,string Discovery,string Ai,string Model,bool GoogleKey,bool AiKey,DateTimeOffset? LastChecked,string Health);
 public sealed record ControlHubActivityResponse(long Id,DateTimeOffset Time,string Agency,string Actor,string Module,string Action,string Target,string Severity);
 public sealed record CreateControlHubCompanyRequest(string Name,string? Slug,string Plan,int EmailLimit,int LeadLimit);

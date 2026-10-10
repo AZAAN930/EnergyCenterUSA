@@ -22,8 +22,61 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
       WHERE NOT EXISTS(SELECT 1 FROM auth.user_roles ur JOIN auth.roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code='super_admin')
       ORDER BY c.name,u.full_name;
       SELECT m.id,c.id,m.email_address,c.name,m.provider,m.status,
-        (SELECT COUNT(*) FROM lead_management.campaign_messages msg JOIN lead_management.campaigns cp ON cp.company_id=msg.company_id AND cp.id=msg.campaign_id WHERE cp.mailbox_id=m.id AND msg.status='sent' AND msg.sent_at>=CONVERT(date,SYSUTCDATETIME())),
-        m.daily_sending_limit,m.tested_at FROM app_config.mailpool_mailboxes m JOIN auth.companies c ON c.id=m.company_id ORDER BY c.name,m.email_address;
+        (SELECT COUNT(*) FROM lead_management.campaign_messages msg
+         JOIN lead_management.campaign_enrollments enrollment
+           ON enrollment.company_id=msg.company_id AND enrollment.campaign_id=msg.campaign_id AND enrollment.id=msg.enrollment_id
+         WHERE enrollment.mailbox_id=m.id AND msg.status='sent' AND msg.sent_at>=CONVERT(date,SYSUTCDATETIME())),
+        m.daily_sending_limit,m.tested_at,m.sender_name,m.imap_host,m.imap_port,m.imap_security,
+        m.imap_username,m.smtp_host,m.smtp_port,m.smtp_security,m.use_imap_credentials,m.smtp_username,
+        (SELECT COUNT(DISTINCT enrollment.campaign_id)
+         FROM lead_management.campaign_enrollments enrollment
+         JOIN lead_management.campaigns campaign ON campaign.company_id=enrollment.company_id AND campaign.id=enrollment.campaign_id
+         WHERE enrollment.company_id=m.company_id AND enrollment.mailbox_id=m.id
+           AND enrollment.status='active' AND campaign.status IN('running','paused')),
+        (SELECT COUNT(*) FROM lead_management.campaign_enrollments enrollment
+         JOIN lead_management.campaigns campaign ON campaign.company_id=enrollment.company_id AND campaign.id=enrollment.campaign_id
+         WHERE enrollment.company_id=m.company_id AND enrollment.mailbox_id=m.id
+           AND enrollment.status='active' AND campaign.status IN('running','paused'))
+      FROM app_config.mailpool_mailboxes m JOIN auth.companies c ON c.id=m.company_id ORDER BY c.name,m.email_address;
+      SELECT campaign.id,company.id,company.name,campaign.name,campaign.status,
+        (SELECT COUNT_BIG(*) FROM lead_management.campaign_messages message
+         WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
+           AND message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())),
+        campaign.daily_send_limit,
+        (SELECT COUNT_BIG(*) FROM lead_management.campaign_messages message
+         WHERE message.company_id=campaign.company_id
+           AND message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())),
+        company.daily_email_limit,mailbox.id,mailbox.email_address,mailbox.status,selected.is_active,
+        (SELECT COUNT_BIG(*) FROM lead_management.campaign_messages message
+         JOIN lead_management.campaign_enrollments enrollment
+           ON enrollment.company_id=message.company_id AND enrollment.campaign_id=message.campaign_id AND enrollment.id=message.enrollment_id
+         WHERE message.company_id=campaign.company_id AND enrollment.mailbox_id=mailbox.id
+           AND message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())),
+        mailbox.daily_sending_limit,
+        (SELECT COUNT_BIG(*) FROM lead_management.campaign_messages message
+         JOIN lead_management.campaign_enrollments enrollment
+           ON enrollment.company_id=message.company_id AND enrollment.campaign_id=message.campaign_id AND enrollment.id=message.enrollment_id
+         WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
+           AND enrollment.mailbox_id=mailbox.id AND message.status='sent'
+           AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())),
+        (SELECT COUNT_BIG(*) FROM lead_management.campaign_enrollments enrollment
+         WHERE enrollment.company_id=campaign.company_id AND enrollment.campaign_id=campaign.id
+           AND enrollment.mailbox_id=mailbox.id AND enrollment.status='active'),
+        (SELECT COUNT_BIG(*) FROM lead_management.campaign_enrollments enrollment
+         WHERE enrollment.company_id=campaign.company_id AND enrollment.campaign_id=campaign.id
+           AND enrollment.mailbox_id=mailbox.id AND enrollment.status='active' AND mailbox.status<>'connected')
+      FROM lead_management.campaigns campaign
+      JOIN auth.companies company ON company.id=campaign.company_id
+      JOIN lead_management.campaign_mailboxes selected
+        ON selected.company_id=campaign.company_id AND selected.campaign_id=campaign.id
+      JOIN app_config.mailpool_mailboxes mailbox
+        ON mailbox.company_id=selected.company_id AND mailbox.id=selected.mailbox_id
+      WHERE campaign.status IN('scheduled','running','paused')
+        AND (selected.is_active=1 OR EXISTS(
+          SELECT 1 FROM lead_management.campaign_enrollments enrollment
+          WHERE enrollment.company_id=selected.company_id AND enrollment.campaign_id=selected.campaign_id
+            AND enrollment.mailbox_id=selected.mailbox_id AND enrollment.status='active'))
+      ORDER BY company.name,campaign.name,selected.is_active DESC,selected.selection_order;
       SELECT TOP(1) CONVERT(varchar(10),s.id),N'Platform default',s.discovery_provider,s.intent_provider,COALESCE(s.primary_model,N''),
         CONVERT(bit,CASE WHEN NULLIF(s.google_places_api_key,N'') IS NULL THEN 0 ELSE 1 END),
         CONVERT(bit,CASE WHEN NULLIF(s.primary_api_key,N'') IS NULL THEN 0 ELSE 1 END),s.updated_at
@@ -63,10 +116,12 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
     await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(sql,c); await using var r=await cmd.ExecuteReaderAsync(token);
     var agencies=new List<ControlHubAgencyResponse>(); while(await r.ReadAsync(token)){var status=r.GetString(3);agencies.Add(new(r.GetGuid(0),r.GetString(1),r.GetString(2),status,Title(r.GetString(4)),r.GetInt32(5),r.GetInt32(6),r.GetInt32(7),r.GetInt32(8),r.GetInt32(9),r.GetInt32(10),status=="active"?"healthy":"critical",Title(r.GetString(11))));}
     await r.NextResultAsync(token); var users=new List<ControlHubUserResponse>(); while(await r.ReadAsync(token))users.Add(new(r.GetGuid(0),r.GetGuid(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetString(6)=="company_admin"?"Admin":"User",Title(r.GetString(7)),r.GetBoolean(8),r.IsDBNull(9)?null:r.GetInt32(9),r.IsDBNull(10)?null:r.GetFieldValue<DateTimeOffset>(10),r.GetString(11).Split(',',StringSplitOptions.RemoveEmptyEntries)));
-    await r.NextResultAsync(token); var mailboxes=new List<ControlHubMailboxResponse>(); while(await r.ReadAsync(token)){var status=r.GetString(5);mailboxes.Add(new(r.GetGuid(0),r.GetGuid(1),r.GetString(2),r.GetString(3),Title(r.GetString(4)),status=="connected"?"healthy":status=="error"?"critical":"warning",status,r.GetInt32(6),r.GetInt32(7),r.IsDBNull(8)?null:r.GetFieldValue<DateTimeOffset>(8)));}
+    await r.NextResultAsync(token); var mailboxes=new List<ControlHubMailboxResponse>(); while(await r.ReadAsync(token)){var status=r.GetString(5);mailboxes.Add(new(r.GetGuid(0),r.GetGuid(1),r.GetString(2),r.GetString(3),Title(r.GetString(4)),status=="connected"?"healthy":status=="error"?"critical":"warning",status,r.GetInt32(6),r.GetInt32(7),r.IsDBNull(8)?null:r.GetFieldValue<DateTimeOffset>(8),SenderName:r.GetString(9),ImapHost:r.GetString(10),ImapPort:r.GetInt32(11),ImapSecurity:r.GetString(12),ImapUsername:r.GetString(13),SmtpHost:r.GetString(14),SmtpPort:r.GetInt32(15),SmtpSecurity:r.GetString(16),UseImapCredentials:r.GetBoolean(17),SmtpUsername:r.IsDBNull(18)?null:r.GetString(18),AffectedCampaigns:r.GetInt32(19),AffectedProspects:r.GetInt32(20)));}
+    await r.NextResultAsync(token); var capacityRows=new List<CampaignCapacityRow>(); while(await r.ReadAsync(token))capacityRows.Add(new(r.GetInt64(0),r.GetGuid(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetInt64(5),r.GetInt32(6),r.GetInt64(7),r.GetInt32(8),r.GetGuid(9),r.GetString(10),r.GetString(11),r.GetBoolean(12),r.GetInt64(13),r.GetInt32(14),r.GetInt64(15),r.GetInt64(16),r.GetInt64(17)));
+    var capacity=capacityRows.GroupBy(row=>row.CampaignId).Select(group=>{var first=group.First();var boxes=group.Select(row=>new ControlHubCampaignMailboxCapacityResponse(row.MailboxId,row.MailboxEmail,row.MailboxStatus,row.Selected,row.MailboxSentToday,row.MailboxLimit,row.CampaignMailboxSentToday,row.AssignedProspects,row.WaitingProspects)).ToArray();return new ControlHubCampaignCapacityResponse(first.CampaignId,first.CompanyId,first.Agency,first.Campaign,first.Status,first.CampaignSentToday,first.CampaignLimit,first.CompanySentToday,first.CompanyLimit,boxes.Sum(box=>box.WaitingProspects),boxes);}).ToArray();
     await r.NextResultAsync(token); var providers=new List<ControlHubProviderResponse>(); while(await r.ReadAsync(token)){var google=r.GetBoolean(5);var ai=r.GetBoolean(6);providers.Add(new(r.GetString(0),r.GetString(1),Title(r.GetString(2)),Title(r.GetString(3)),r.GetString(4),google,ai,r.GetFieldValue<DateTimeOffset>(7),google&&ai?"healthy":"warning"));}
     await r.NextResultAsync(token); var activity=new List<ControlHubActivityResponse>(); while(await r.ReadAsync(token))activity.Add(new(r.GetInt64(0),r.GetFieldValue<DateTimeOffset>(1),r.GetString(2),r.GetString(3),Title(r.GetString(4)),Title(r.GetString(5)),r.GetString(6),r.GetString(7)));
-    return await mailpoolHealth.EnrichAsync(new(agencies,users,mailboxes,providers,activity,[]),token);
+    return await mailpoolHealth.EnrichAsync(new(agencies,users,mailboxes,providers,activity,[],capacity),token);
   }
 
   public async Task CreateCompanyAsync(CreateControlHubCompanyRequest request,Guid actor,CancellationToken token)
@@ -82,19 +137,68 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
   {var admin=request.Role.Equals("Admin",StringComparison.OrdinalIgnoreCase);const string sql="UPDATE u SET is_active=@active,daily_prospect_limit=@limit,updated_at=SYSUTCDATETIME() FROM auth.users u JOIN auth.company_memberships cm ON cm.user_id=u.id AND cm.company_id=@company WHERE u.id=@id; IF @@ROWCOUNT=0 RETURN; UPDATE auth.company_memberships SET role=@role,status=CASE WHEN @active=1 THEN 'active' ELSE 'suspended' END,updated_at=SYSUTCDATETIME() WHERE company_id=@company AND user_id=@id; DELETE FROM auth.user_roles WHERE user_id=@id; INSERT auth.user_roles(user_id,role_id) SELECT @id,id FROM auth.roles WHERE code=@roleCode; DELETE FROM auth.user_modules WHERE user_id=@id; INSERT auth.user_modules(user_id,module_code) SELECT @id,code FROM auth.modules WHERE code IN(SELECT value FROM STRING_SPLIT(@modules,','));";await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand(sql,c);cmd.Parameters.AddWithValue("@id",id);cmd.Parameters.AddWithValue("@company",request.CompanyId);cmd.Parameters.AddWithValue("@active",request.IsActive);cmd.Parameters.AddWithValue("@limit",(object?)request.DailyLeadLimit??DBNull.Value);cmd.Parameters.AddWithValue("@role",admin?"company_admin":"manager");cmd.Parameters.AddWithValue("@roleCode",admin?"admin":"manager");cmd.Parameters.AddWithValue("@modules",string.Join(',',request.Modules));return await cmd.ExecuteNonQueryAsync(token)>0;}
   public async Task<bool> ArchiveUserAsync(Guid id,Guid companyId,CancellationToken token){await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand("UPDATE auth.company_memberships SET status='suspended',updated_at=SYSUTCDATETIME() WHERE company_id=@company AND user_id=@id; IF NOT EXISTS(SELECT 1 FROM auth.company_memberships WHERE user_id=@id AND status='active') UPDATE auth.users SET is_active=0,updated_at=SYSUTCDATETIME() WHERE id=@id;",c);cmd.Parameters.AddWithValue("@id",id);cmd.Parameters.AddWithValue("@company",companyId);return await cmd.ExecuteNonQueryAsync(token)>0;}
   public async Task<bool> ResetUserPasswordAsync(Guid id,string password,CancellationToken token){await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand("UPDATE auth.users SET password_hash=@hash,must_change_password=1,failed_login_attempts=0,locked_until=NULL,updated_at=SYSUTCDATETIME() WHERE id=@id",c);cmd.Parameters.AddWithValue("@id",id);cmd.Parameters.AddWithValue("@hash",BCrypt.Net.BCrypt.HashPassword(password,12));return await cmd.ExecuteNonQueryAsync(token)==1;}
-  public async Task<bool> UpdateMailboxAsync(Guid id,UpdateControlHubMailboxRequest request,CancellationToken token){await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand("UPDATE app_config.mailpool_mailboxes SET daily_sending_limit=@limit,status=@status,updated_at=SYSUTCDATETIME() WHERE id=@id",c);cmd.Parameters.AddWithValue("@id",id);cmd.Parameters.AddWithValue("@limit",request.DailySendingLimit);cmd.Parameters.AddWithValue("@status",request.Status);return await cmd.ExecuteNonQueryAsync(token)==1;}
+  public Task<bool> UpdateMailboxAsync(Guid id,UpdateControlHubMailboxRequest request,CancellationToken token)=>SetMailboxStateAsync(id,request.DailySendingLimit,request.Status,token);
   public async Task CreateMailboxAsync(CreateControlHubMailboxRequest request,Guid actor,CancellationToken token)
   {const string sql="""
-    INSERT app_config.mailpool_mailboxes(id,company_id,provider,email_address,sender_name,
-      imap_host,imap_port,imap_security,imap_username,imap_password_encrypted,
-      smtp_host,smtp_port,smtp_security,use_imap_credentials,smtp_username,smtp_password_encrypted,
-      status,tested_at,created_by,daily_sending_limit)
-    SELECT @id,c.id,'mailpool',@email,@sender,@imapHost,@imapPort,@imapSecurity,@imapUser,@imapPassword,
-      @smtpHost,@smtpPort,@smtpSecurity,@shared,@smtpUser,@smtpPassword,'connected',SYSUTCDATETIME(),@actor,@limit
-    FROM auth.companies c WHERE c.id=@company AND c.status='active';
-    IF @@ROWCOUNT=0 THROW 51004,'Active company was not found.',1;
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    DECLARE @existingId uniqueidentifier,@existingCompany uniqueidentifier;
+    SELECT @existingId=id,@existingCompany=company_id
+    FROM app_config.mailpool_mailboxes WITH(UPDLOCK,HOLDLOCK)
+    WHERE email_address=@email;
+    IF @existingId IS NOT NULL AND @existingCompany<>@company
+      THROW 51014,'That mailbox is already assigned to another company.',1;
+    IF NOT EXISTS(SELECT 1 FROM auth.companies WHERE id=@company AND status='active')
+      THROW 51004,'Active company was not found.',1;
+    IF @existingId IS NULL
+      INSERT app_config.mailpool_mailboxes(id,company_id,provider,email_address,sender_name,
+        imap_host,imap_port,imap_security,imap_username,imap_password_encrypted,
+        smtp_host,smtp_port,smtp_security,use_imap_credentials,smtp_username,smtp_password_encrypted,
+        status,tested_at,created_by,daily_sending_limit)
+      VALUES(@id,@company,'mailpool',@email,@sender,@imapHost,@imapPort,@imapSecurity,@imapUser,@imapPassword,
+        @smtpHost,@smtpPort,@smtpSecurity,@shared,@smtpUser,@smtpPassword,'connected',SYSUTCDATETIME(),@actor,@limit);
+    ELSE
+      UPDATE app_config.mailpool_mailboxes
+      SET sender_name=@sender,imap_host=@imapHost,imap_port=@imapPort,imap_security=@imapSecurity,
+        imap_username=@imapUser,imap_password_encrypted=@imapPassword,smtp_host=@smtpHost,
+        smtp_port=@smtpPort,smtp_security=@smtpSecurity,use_imap_credentials=@shared,
+        smtp_username=@smtpUser,smtp_password_encrypted=@smtpPassword,status='connected',
+        daily_sending_limit=@limit,tested_at=SYSUTCDATETIME(),updated_at=SYSUTCDATETIME()
+      WHERE id=@existingId AND company_id=@company;
+    COMMIT TRANSACTION;
     """;var shared=request.UseImapCredentials;await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand(sql,c);cmd.Parameters.AddWithValue("@id",Guid.NewGuid());cmd.Parameters.AddWithValue("@company",request.CompanyId);cmd.Parameters.AddWithValue("@email",request.EmailAddress.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@sender",request.SenderName.Trim());cmd.Parameters.AddWithValue("@imapHost",request.ImapHost.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@imapPort",request.ImapPort);cmd.Parameters.AddWithValue("@imapSecurity",request.ImapSecurity);cmd.Parameters.AddWithValue("@imapUser",request.ImapUsername.Trim());cmd.Parameters.AddWithValue("@imapPassword",credentialProtector.Protect(request.ImapPassword));cmd.Parameters.AddWithValue("@smtpHost",request.SmtpHost.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@smtpPort",request.SmtpPort);cmd.Parameters.AddWithValue("@smtpSecurity",request.SmtpSecurity);cmd.Parameters.AddWithValue("@shared",shared);cmd.Parameters.AddWithValue("@smtpUser",shared?DBNull.Value:(object)request.SmtpUsername!.Trim());cmd.Parameters.AddWithValue("@smtpPassword",shared?DBNull.Value:(object)credentialProtector.Protect(request.SmtpPassword!));cmd.Parameters.AddWithValue("@actor",actor);cmd.Parameters.AddWithValue("@limit",request.DailySendingLimit);await cmd.ExecuteNonQueryAsync(token);}
-  public async Task<bool> ArchiveMailboxAsync(Guid id,CancellationToken token){await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand("UPDATE app_config.mailpool_mailboxes SET status='disabled',updated_at=SYSUTCDATETIME() WHERE id=@id",c);cmd.Parameters.AddWithValue("@id",id);return await cmd.ExecuteNonQueryAsync(token)==1;}
+  public Task<bool> ArchiveMailboxAsync(Guid id,CancellationToken token)=>SetMailboxStateAsync(id,null,"disabled",token);
+  private async Task<bool> SetMailboxStateAsync(Guid id,int? limit,string status,CancellationToken token)
+  {
+    const string sql="""
+      IF NOT EXISTS(SELECT 1 FROM app_config.mailpool_mailboxes WHERE id=@id)
+      BEGIN SELECT CAST(0 AS bit); RETURN; END;
+      IF @status='disabled' AND EXISTS(
+        SELECT 1
+        FROM lead_management.campaign_mailboxes selected
+        JOIN lead_management.campaigns campaign
+          ON campaign.company_id=selected.company_id AND campaign.id=selected.campaign_id
+        WHERE selected.mailbox_id=@id AND selected.is_active=1 AND campaign.status='running'
+          AND NOT EXISTS(
+            SELECT 1
+            FROM lead_management.campaign_mailboxes alternative
+            JOIN app_config.mailpool_mailboxes mailbox
+              ON mailbox.company_id=alternative.company_id AND mailbox.id=alternative.mailbox_id
+             AND mailbox.status='connected'
+            WHERE alternative.company_id=selected.company_id
+              AND alternative.campaign_id=selected.campaign_id
+              AND alternative.is_active=1 AND alternative.mailbox_id<>@id))
+        THROW 51020,'Pause or stop the affected campaign before disabling its last usable mailbox.',1;
+      UPDATE app_config.mailpool_mailboxes
+      SET daily_sending_limit=COALESCE(@limit,daily_sending_limit),status=@status,updated_at=SYSUTCDATETIME()
+      WHERE id=@id;
+      SELECT CAST(1 AS bit);
+      """;
+    await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand(sql,c);
+    cmd.Parameters.AddWithValue("@id",id);cmd.Parameters.AddWithValue("@limit",(object?)limit??DBNull.Value);cmd.Parameters.AddWithValue("@status",status);
+    return (bool)(await cmd.ExecuteScalarAsync(token)??false);
+  }
   public async Task UpdateProviderAsync(UpdateControlHubProviderRequest request,Guid actor,CancellationToken token){const string sql="UPDATE app_config.scraper_configuration SET discovery_provider=@discovery,intent_provider=@intent,primary_model=@model,google_places_api_key=COALESCE(NULLIF(@google,''),google_places_api_key),primary_api_key=COALESCE(NULLIF(@primary,''),primary_api_key),updated_by=@actor,updated_at=SYSUTCDATETIME() WHERE id=1";await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand(sql,c);cmd.Parameters.AddWithValue("@discovery",request.DiscoveryProvider);cmd.Parameters.AddWithValue("@intent",request.IntentProvider);cmd.Parameters.AddWithValue("@model",(object?)request.PrimaryModel??DBNull.Value);cmd.Parameters.AddWithValue("@google",request.GooglePlacesApiKey??"");cmd.Parameters.AddWithValue("@primary",request.PrimaryApiKey??"");cmd.Parameters.AddWithValue("@actor",actor);await cmd.ExecuteNonQueryAsync(token);}
+  private sealed record CampaignCapacityRow(long CampaignId,Guid CompanyId,string Agency,string Campaign,string Status,long CampaignSentToday,int CampaignLimit,long CompanySentToday,int CompanyLimit,Guid MailboxId,string MailboxEmail,string MailboxStatus,bool Selected,long MailboxSentToday,int MailboxLimit,long CampaignMailboxSentToday,long AssignedProspects,long WaitingProspects);
   private static string Title(string value)=>string.Join(' ',value.Split('_','-',StringSplitOptions.RemoveEmptyEntries).Select(x=>char.ToUpperInvariant(x[0])+x[1..]));
 }

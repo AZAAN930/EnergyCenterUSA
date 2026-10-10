@@ -598,21 +598,7 @@ export class App {
   protected readonly backgroundServicesError = signal('');
   protected readonly mailboxes = signal<ConnectedMailbox[]>([]);
   protected readonly mailboxesLoading = signal(false);
-  protected readonly mailboxConnecting = signal(false);
   protected readonly mailboxError = signal('');
-  protected readonly mailboxEmail = signal('');
-  protected readonly mailboxSenderName = signal('');
-  protected readonly mailboxImapHost = signal('');
-  protected readonly mailboxImapPort = signal(993);
-  protected readonly mailboxImapSecurity = signal<'ssl_tls' | 'starttls'>('ssl_tls');
-  protected readonly mailboxImapUsername = signal('');
-  protected readonly mailboxImapPassword = signal('');
-  protected readonly mailboxSmtpHost = signal('');
-  protected readonly mailboxSmtpPort = signal(587);
-  protected readonly mailboxSmtpSecurity = signal<'ssl_tls' | 'starttls'>('starttls');
-  protected readonly mailboxUseImapCredentials = signal(true);
-  protected readonly mailboxSmtpUsername = signal('');
-  protected readonly mailboxSmtpPassword = signal('');
   protected readonly inboxMessages = signal<MailboxMessageSummary[]>([]);
   protected readonly unreadInboxCount = computed(
     () => this.inboxMessages().filter((message) => !message.isRead).length,
@@ -3058,59 +3044,6 @@ export class App {
   private replyAddress(value: string): string {
     const match = value.match(/<([^>]+)>/);
     return (match?.[1] ?? value).trim();
-  }
-
-  protected async connectMailbox(): Promise<void> {
-    if (this.mailboxConnecting()) return;
-    this.mailboxConnecting.set(true);
-    this.mailboxError.set('');
-    try {
-      const mailbox = await this.mailboxesApi.connect({
-        emailAddress: this.mailboxEmail().trim(),
-        senderName: this.mailboxSenderName().trim(),
-        imapHost: this.mailboxImapHost().trim(),
-        imapPort: Number(this.mailboxImapPort()),
-        imapSecurity: this.mailboxImapSecurity(),
-        imapUsername: this.mailboxImapUsername().trim(),
-        imapPassword: this.mailboxImapPassword(),
-        smtpHost: this.mailboxSmtpHost().trim(),
-        smtpPort: Number(this.mailboxSmtpPort()),
-        smtpSecurity: this.mailboxSmtpSecurity(),
-        useImapCredentials: this.mailboxUseImapCredentials(),
-        smtpUsername: this.mailboxUseImapCredentials() ? null : this.mailboxSmtpUsername().trim(),
-        smtpPassword: this.mailboxUseImapCredentials() ? null : this.mailboxSmtpPassword(),
-      });
-      this.mailboxes.update((items) => [...items, mailbox].sort((a, b) => a.emailAddress.localeCompare(b.emailAddress)));
-      this.mailboxEmail.set(''); this.mailboxSenderName.set('');
-      this.mailboxImapUsername.set(''); this.mailboxImapPassword.set('');
-      this.mailboxSmtpUsername.set(''); this.mailboxSmtpPassword.set('');
-      this.showToast('Mailbox tested and connected');
-    } catch (error) {
-      this.mailboxError.set(error instanceof Error ? error.message : 'Mailbox connection failed.');
-    } finally { this.mailboxConnecting.set(false); }
-  }
-
-  protected async removeMailbox(mailbox: ConnectedMailbox): Promise<void> {
-    if (!window.confirm(`Disconnect ${mailbox.emailAddress} from this company?`)) return;
-    this.mailboxError.set('');
-    try {
-      await this.mailboxesApi.remove(mailbox.id);
-      this.mailboxes.update((items) => items.filter((item) => item.id !== mailbox.id));
-      this.showToast('Mailbox disconnected');
-    } catch (error) {
-      this.mailboxError.set(error instanceof Error ? error.message : 'Mailbox could not be removed.');
-    }
-  }
-
-  protected resetMailboxForm(): void {
-    if (this.mailboxConnecting()) return;
-    this.mailboxEmail.set(''); this.mailboxSenderName.set('');
-    this.mailboxImapHost.set(''); this.mailboxImapPort.set(993);
-    this.mailboxImapSecurity.set('ssl_tls'); this.mailboxImapUsername.set('');
-    this.mailboxImapPassword.set(''); this.mailboxSmtpHost.set('');
-    this.mailboxSmtpPort.set(587); this.mailboxSmtpSecurity.set('starttls');
-    this.mailboxUseImapCredentials.set(true); this.mailboxSmtpUsername.set('');
-    this.mailboxSmtpPassword.set(''); this.mailboxError.set('');
   }
 
   private applyBackgroundServicesConfiguration(
