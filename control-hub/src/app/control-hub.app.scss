@@ -22,3 +22,37 @@
 .login-theme-toggle{position:absolute;z-index:2;right:28px;top:24px;display:grid;width:44px;height:44px;place-items:center;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font-size:20px;box-shadow:0 8px 25px #0002}.login-theme-toggle:hover{border-color:var(--accent);color:var(--accent)}
 .mailbox-connect{width:min(760px,94vw);max-height:90vh;overflow:auto}.mailbox-connect h3{margin:18px 0 0;font:800 13px Manrope}.server-grid{display:grid;grid-template-columns:1fr 110px 150px;gap:12px}.modal label.check-row{display:flex;grid-column:1/-1;flex-direction:row;align-items:center;gap:9px}.check-row input{width:auto;height:auto;accent-color:var(--accent)}
 .mailbox-card footer{align-items:center;gap:10px}.mailbox-actions{display:flex;gap:6px;margin-left:auto}.mailbox-actions button{padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--surface2);color:var(--text)}
+
+/* Keep Control Hub visually consistent with the customer product. */
+:host,:host *{font-family:var(--font-ui)!important}
+:host{font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{transition:border-color .16s ease,background-color .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease}
+button:not(:disabled):active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:2px}
+select{
+  min-width:150px;
+  appearance:none;
+  -webkit-appearance:none;
+  padding-right:42px;
+  background-color:var(--input);
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;
+  background-size:5px 5px,5px 5px;
+  background-repeat:no-repeat;
+  cursor:pointer;
+}
+select:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background-color:var(--surface2)}
+select option{background:var(--surface);color:var(--text)}
+.icon-btn,.login-theme-toggle,.collapse{display:grid;place-items:center}
+.icon-btn hub-icon,.login-theme-toggle hub-icon,.collapse hub-icon{width:18px;height:18px}
+.collapsed .collapse hub-icon{transform:rotate(180deg)}
+.collapse hub-icon{transition:transform .2s ease}
+.signout{display:flex;align-items:center;gap:10px}.signout hub-icon{width:17px;height:17px}
+.primary hub-icon,.enter hub-icon{width:16px;height:16px}
+.company-card footer .enter{display:flex;align-items:center;justify-content:center;gap:7px}
+.lock-icon hub-icon{width:23px;height:23px}
+.security-note hub-icon{width:18px;height:18px}
+.toolbar select{height:42px;border-radius:10px}
+.search{height:42px}.search hub-icon{width:17px;height:17px;flex:none}
+.login-card input,.modal input,.modal select,.drawer input,.drawer select{min-height:46px;border-radius:10px}
+.modal select,.drawer select{width:100%}

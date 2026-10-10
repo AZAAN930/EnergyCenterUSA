@@ -20,8 +20,11 @@
             "polyfills": ["zone.js"],
             "tsConfig": "control-hub/tsconfig.app.json",
             "inlineStyleLanguage": "scss",
-            "assets": [{ "glob": "**/*", "input": "control-hub/public" }],
-            "styles": ["control-hub/src/styles.scss"]
+            "assets": [
+              { "glob": "**/*", "input": "control-hub/public" },
+              { "glob": "**/*", "input": "public/fonts", "output": "/fonts" }
+            ],
+            "styles": ["src/typography.css", "control-hub/src/styles.scss"]
           },
           "configurations": {
             "production": {
