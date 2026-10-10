@@ -78,7 +78,12 @@ export class ControlHubApp {
   openNewUser(){this.selectedUser.set(null);this.temporaryPassword.set('');this.newUser.companyId=this.agencies().find(x=>x.status==='active')?.id??'';this.userEditorOpen.set(true);}
   manageUsers(){const first=this.filteredUsers()[0];if(first)this.editUser(first);else this.openNewUser();}
   editUser(u:HubUser){this.selectedUser.set({...u});this.temporaryPassword.set('');this.userEditorOpen.set(true);}
-  togglePermission(user:{modules:string[]},code:string,enabled:boolean){user.modules=enabled?[...new Set([...user.modules,code])]:user.modules.filter(x=>x!==code);}
+  togglePermission(user:{modules:string[]},code:string,enabled:boolean){
+    const modules=enabled?[...new Set([...user.modules,code])]:user.modules.filter(x=>x!==code);
+    user.modules=modules;
+    const selected=this.selectedUser();
+    if(selected===user)this.selectedUser.set({...selected,modules});
+  }
   async saveUser(){try{const editing=this.selectedUser();if(editing)this.applyDashboard(await this.api.updateUser(editing));else{const result=await this.api.createUser(this.newUser);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);return;}this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be saved. Check all fields and uniqueness.');}}
   async archiveUser(u:HubUser){if(!confirm(`Suspend ${u.name}?`))return;try{this.applyDashboard(await this.api.archiveUser(u));this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be suspended.');}}
   async resetUserPassword(u:HubUser){if(!confirm(`Generate a new temporary password for ${u.name}?`))return;try{const result=await this.api.resetUserPassword(u);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);}catch{this.dataError.set('Password reset failed.');}}

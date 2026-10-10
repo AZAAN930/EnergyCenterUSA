@@ -439,15 +439,40 @@ public sealed class CampaignsRepository(
     {
         var tenant = tenantAccessor.RequireCurrent();
         const string sql = """
-            DELETE step
-            FROM lead_management.campaign_steps step
-            JOIN lead_management.campaigns campaign
-              ON campaign.company_id=step.company_id AND campaign.id=step.campaign_id
-            WHERE campaign.id=@id AND campaign.company_id=@companyId
-              AND campaign.owner_user_id=@userId AND campaign.status='draft';
-            DELETE lead_management.campaigns
-            WHERE id=@id AND company_id=@companyId AND owner_user_id=@userId AND status='draft';
-            SELECT @@ROWCOUNT;
+            SET XACT_ABORT ON;
+            BEGIN TRANSACTION;
+
+            IF NOT EXISTS(
+                SELECT 1
+                FROM lead_management.campaigns WITH(UPDLOCK,HOLDLOCK)
+                WHERE id=@id AND company_id=@companyId AND owner_user_id=@userId)
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT 0;
+                RETURN;
+            END;
+
+            DELETE FROM lead_management.campaign_tracking_events
+            WHERE campaign_id=@id AND company_id=@companyId;
+
+            DELETE FROM lead_management.campaign_messages
+            WHERE campaign_id=@id AND company_id=@companyId;
+
+            DELETE FROM lead_management.campaign_enrollments
+            WHERE campaign_id=@id AND company_id=@companyId;
+
+            DELETE FROM lead_management.campaign_mailboxes
+            WHERE campaign_id=@id AND company_id=@companyId;
+
+            DELETE FROM lead_management.campaign_steps
+            WHERE campaign_id=@id AND company_id=@companyId;
+
+            DELETE FROM lead_management.campaigns
+            WHERE id=@id AND company_id=@companyId AND owner_user_id=@userId;
+
+            DECLARE @deleted int=@@ROWCOUNT;
+            COMMIT TRANSACTION;
+            SELECT @deleted;
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
@@ -457,7 +482,6 @@ public sealed class CampaignsRepository(
         command.Parameters.AddWithValue("@userId", tenant.UserId);
         return Convert.ToInt32(await command.ExecuteScalarAsync(token)) == 1;
     }
-
     public async Task<CampaignTestMessage?> GetTestMessageAsync(
         long id, int position, CancellationToken token)
     {

@@ -95,3 +95,38 @@ select option{background:var(--surface);color:var(--text)}
 @media(max-width:1100px){.domain-grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:760px){.domain-grid{grid-template-columns:1fr}.health-subhead{align-items:start;flex-direction:column;gap:5px}}
 
 .mailbox-actions .remove-action,.modal footer .remove-action{background:color-mix(in srgb,var(--danger) 8%,var(--surface2));font-weight:800}
+
+/* User management: spacious, readable account and permission editor. */
+.user-management-backdrop{padding:24px}
+.modal.user-management-modal{width:min(920px,calc(100vw - 48px));height:min(820px,calc(100dvh - 48px));max-height:none;display:flex;flex-direction:column;padding:0;overflow:hidden;border-radius:18px}
+.user-modal-header{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:26px 30px 20px;border-bottom:1px solid var(--line);background:var(--surface)}
+.user-modal-header h2{margin:5px 0 5px;font-size:24px}
+.user-modal-header p{margin:0;color:var(--muted);font-size:12px}
+.user-modal-close{display:grid;flex:0 0 38px;width:38px;height:38px;place-items:center;border:1px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--muted);font-size:24px;line-height:1}
+.user-modal-close:hover{border-color:var(--accent);color:var(--text)}
+.user-modal-content{min-height:0;display:grid;grid-template-columns:minmax(260px,.72fr) minmax(420px,1.28fr);gap:18px;padding:22px 30px;overflow:auto;background:var(--bg)}
+.user-account-panel,.user-permission-panel{align-self:start;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.user-section-heading{display:flex;align-items:flex-start;gap:11px;margin-bottom:18px}
+.user-section-heading>span{display:grid;flex:0 0 28px;width:28px;height:28px;place-items:center;border-radius:8px;background:color-mix(in srgb,var(--accent) 16%,var(--surface2));color:var(--accent);font-size:11px;font-weight:900}
+.user-section-heading h3{margin:1px 0 4px;font-size:15px}
+.user-section-heading p{margin:0;color:var(--muted);font-size:10px;line-height:1.45}
+.user-field-grid{display:grid;grid-template-columns:1fr;gap:14px}
+.user-field-grid label{display:grid;gap:7px;margin:0;color:var(--muted);font-size:10px;font-weight:800}
+.user-field-grid label>span{color:var(--text);font-size:10px}
+.user-field-grid label>small{color:var(--muted);font-size:9px;font-weight:500;line-height:1.45}
+.user-field-grid input,.user-field-grid select{width:100%;min-height:44px;margin:0;padding-inline:12px;border-radius:9px}
+.permission-editor.user-permission-panel{display:block;margin:0}
+.permission-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.permission-editor .permission-option{min-height:66px;display:flex;align-items:center;gap:11px;margin:0;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface2);cursor:pointer}
+.permission-editor .permission-option:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 5%,var(--surface2))}
+.permission-editor .permission-option.selected{border-color:color-mix(in srgb,var(--accent) 65%,var(--line));background:color-mix(in srgb,var(--accent) 10%,var(--surface2));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 15%,transparent)}
+.permission-editor .permission-option.disabled{cursor:default;opacity:.72}
+.permission-editor .permission-option input{flex:0 0 18px;width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
+.permission-editor .permission-option>span{display:grid;gap:4px;min-width:0}
+.permission-editor .permission-option b{color:var(--text);font-size:10px;line-height:1.3}
+.permission-editor .permission-option small{color:var(--muted);font-size:8px;font-weight:500}
+.modal.user-management-modal .user-modal-footer{position:static;z-index:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:16px 30px 20px;border-top:1px solid var(--line);background:var(--surface)}
+.user-modal-footer>button:last-child{min-width:150px}
+.destructive-user-actions{display:flex;gap:8px}
+.user-management-modal>.temporary-secret{margin:28px 30px;flex:1;align-content:center}
+@media(max-width:800px){.user-management-backdrop{padding:12px}.modal.user-management-modal{width:100%;height:calc(100dvh - 24px)}.user-modal-header{padding:20px}.user-modal-content{grid-template-columns:1fr;padding:16px 20px}.permission-grid{grid-template-columns:1fr}.modal.user-management-modal .user-modal-footer{padding:14px 20px;align-items:stretch;flex-direction:column}.destructive-user-actions{display:grid;grid-template-columns:1fr 1fr}.user-modal-footer>button:last-child{width:100%}}

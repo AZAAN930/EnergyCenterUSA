@@ -10,7 +10,7 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
     const string sql="""
       SELECT c.id,c.name,c.slug,c.status,c.plan_code,
         (SELECT COUNT(*) FROM auth.company_memberships x WHERE x.company_id=c.id AND x.status='active'),
-        (SELECT COUNT(*) FROM app_config.mailpool_mailboxes x WHERE x.company_id=c.id AND x.status<>'disabled'),
+        (SELECT COUNT(*) FROM app_config.mailpool_mailboxes x WHERE x.company_id=c.id AND x.status='connected'),
         (SELECT COUNT(*) FROM lead_management.campaign_messages x WHERE x.company_id=c.id AND x.status='sent' AND x.sent_at>=CONVERT(date,SYSUTCDATETIME())),
         c.daily_email_limit,
         (SELECT COUNT(*) FROM lead_management.prospects x WHERE x.company_id=c.id AND x.created_at>=CONVERT(date,SYSUTCDATETIME())),
@@ -37,7 +37,8 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
          JOIN lead_management.campaigns campaign ON campaign.company_id=enrollment.company_id AND campaign.id=enrollment.campaign_id
          WHERE enrollment.company_id=m.company_id AND enrollment.mailbox_id=m.id
            AND enrollment.status='active' AND campaign.status IN('running','paused'))
-      FROM app_config.mailpool_mailboxes m JOIN auth.companies c ON c.id=m.company_id ORDER BY c.name,m.email_address;
+      FROM app_config.mailpool_mailboxes m JOIN auth.companies c ON c.id=m.company_id
+      WHERE m.status<>'removed' ORDER BY c.name,m.email_address;
       SELECT campaign.id,company.id,company.name,campaign.name,campaign.status,
         (SELECT COUNT_BIG(*) FROM lead_management.campaign_messages message
          WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
@@ -169,7 +170,7 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
     """;var shared=request.UseImapCredentials;await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand(sql,c);cmd.Parameters.AddWithValue("@id",Guid.NewGuid());cmd.Parameters.AddWithValue("@company",request.CompanyId);cmd.Parameters.AddWithValue("@email",request.EmailAddress.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@sender",request.SenderName.Trim());cmd.Parameters.AddWithValue("@imapHost",request.ImapHost.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@imapPort",request.ImapPort);cmd.Parameters.AddWithValue("@imapSecurity",request.ImapSecurity);cmd.Parameters.AddWithValue("@imapUser",request.ImapUsername.Trim());cmd.Parameters.AddWithValue("@imapPassword",credentialProtector.Protect(request.ImapPassword));cmd.Parameters.AddWithValue("@smtpHost",request.SmtpHost.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@smtpPort",request.SmtpPort);cmd.Parameters.AddWithValue("@smtpSecurity",request.SmtpSecurity);cmd.Parameters.AddWithValue("@shared",shared);cmd.Parameters.AddWithValue("@smtpUser",shared?DBNull.Value:(object)request.SmtpUsername!.Trim());cmd.Parameters.AddWithValue("@smtpPassword",shared?DBNull.Value:(object)credentialProtector.Protect(request.SmtpPassword!));cmd.Parameters.AddWithValue("@actor",actor);cmd.Parameters.AddWithValue("@limit",request.DailySendingLimit);await cmd.ExecuteNonQueryAsync(token);}
   public Task<bool> ArchiveMailboxAsync(Guid id,CancellationToken token)=>SetMailboxStateAsync(id,null,"disabled",token);
   public async Task<bool> RemoveMailboxAsync(Guid id,CancellationToken token)
-  {await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand("DELETE app_config.mailpool_mailboxes WHERE id=@id",c);cmd.Parameters.AddWithValue("@id",id);return await cmd.ExecuteNonQueryAsync(token)==1;}
+  {await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand("UPDATE app_config.mailpool_mailboxes SET status='removed',updated_at=SYSUTCDATETIME() WHERE id=@id AND status<>'removed'",c);cmd.Parameters.AddWithValue("@id",id);return await cmd.ExecuteNonQueryAsync(token)==1;}
   private async Task<bool> SetMailboxStateAsync(Guid id,int? limit,string status,CancellationToken token)
   {
     const string sql="""

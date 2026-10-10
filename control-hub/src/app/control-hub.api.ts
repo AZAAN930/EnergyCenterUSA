@@ -64,8 +64,8 @@ export class ControlHubApi {
   createCompany(request:{name:string;slug:string;plan:string;emailLimit:number;leadLimit:number}){return this.request(()=>this.http.post<HubDashboard>(`${API}/control-hub/companies`,request,this.options()));}
   updateCompany(agency:Agency){return this.request(()=>this.http.patch<HubDashboard>(`${API}/control-hub/companies/${agency.id}`,{name:agency.name,slug:agency.slug,status:agency.status,plan:agency.plan,emailLimit:agency.emailLimit,leadLimit:agency.leadLimit},this.options()));}
   archiveCompany(id:string){return this.request(()=>this.http.delete<HubDashboard>(`${API}/control-hub/companies/${id}`,this.options()));}
-  createUser(request:any){return this.request(()=>this.http.post<HubPasswordResult>(`${API}/control-hub/users`,{...request,modules:normalizedModules(request.role,request.modules)},this.options()));}
-  updateUser(user:HubUser){return this.request(()=>this.http.patch<HubDashboard>(`${API}/control-hub/users/${user.id}`,{companyId:user.companyId,role:user.role,isActive:user.status==='Active',dailyLeadLimit:user.dailyLeadLimit,modules:normalizedModules(user.role,user.modules)},this.options()));}
+  createUser(request:any){return this.request(()=>this.http.post<HubPasswordResult>(`${API}/control-hub/users`,{...request,dailyLeadLimit:null,modules:normalizedModules(request.role,request.modules)},this.options()));}
+  updateUser(user:HubUser){return this.request(()=>this.http.patch<HubDashboard>(`${API}/control-hub/users/${user.id}`,{companyId:user.companyId,role:user.role,isActive:user.status==='Active',dailyLeadLimit:null,modules:normalizedModules(user.role,user.modules)},this.options()));}
   archiveUser(user:HubUser){return this.request(()=>this.http.delete<HubDashboard>(`${API}/control-hub/users/${user.id}?companyId=${user.companyId}`,this.options()));}
   resetUserPassword(user:HubUser){return this.request(()=>this.http.post<HubPasswordResult>(`${API}/control-hub/users/${user.id}/reset-password`,{},this.options()));}
   createMailbox(request:any){return this.request(()=>this.http.post<HubDashboard>(`${API}/control-hub/mailboxes`,request,this.options()));}

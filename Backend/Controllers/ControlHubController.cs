@@ -13,7 +13,7 @@ namespace Backend.Controllers;
 public sealed class ControlHubController(ControlHubRepository repository,Backend.Services.MailboxConnectionTester mailboxTester):ControllerBase
 {
   private static readonly HashSet<string> AllowedUserModules = new(StringComparer.Ordinal)
-    {"live_feed","prospects","offers","scraper","settings","settings_account","settings_users"};
+    {"live_feed","prospects","offers","offer_approvals","scraper","activity_logs","settings","settings_account","settings_users","settings_mailboxes","settings_background_services"};
   [HttpGet("dashboard")]
   public async Task<ActionResult<ControlHubDashboardResponse>> Dashboard(CancellationToken token)=>Ok(await repository.DashboardAsync(token));
 
@@ -42,11 +42,11 @@ public sealed class ControlHubController(ControlHubRepository repository,Backend
 
   [HttpPost("users")]
   public async Task<IActionResult> CreateUser(CreateControlHubUserRequest request,CancellationToken token)
-  {if(!TryActor(out var actor))return Unauthorized();if(!ValidUser(request.Email,request.Username,request.FullName,request.Role,request.DailyLeadLimit)||!ValidModules(request.Role,request.Modules))return BadRequest(new{message="Enter a valid company, user identity, role, limit, and permissions."});var password=TemporaryPassword();try{await repository.CreateUserAsync(request,password,actor,token);return Ok(new ControlHubTemporaryPasswordResponse(await repository.DashboardAsync(token),password));}catch(Microsoft.Data.SqlClient.SqlException e)when(e.Number is 2601 or 2627){return Conflict(new{message="That email or username already exists."});}}
+  {if(!TryActor(out var actor))return Unauthorized();if(!ValidUser(request.Email,request.Username,request.FullName,request.Role,request.DailyLeadLimit)||!ValidModules(request.Role,request.Modules))return BadRequest(new{message="Enter a valid company, user identity, role, and permissions."});var password=TemporaryPassword();try{await repository.CreateUserAsync(request,password,actor,token);return Ok(new ControlHubTemporaryPasswordResponse(await repository.DashboardAsync(token),password));}catch(Microsoft.Data.SqlClient.SqlException e)when(e.Number is 2601 or 2627){return Conflict(new{message="That email or username already exists."});}}
 
   [HttpPatch("users/{id:guid}")]
   public async Task<IActionResult> UpdateUser(Guid id,UpdateControlHubUserRequest request,CancellationToken token)
-  {if(!TryActor(out var actor))return Unauthorized();if(id==actor)return BadRequest(new{message="Manage your own Super Admin account from the main security settings."});if(request.Role is not("Admin" or "User")||request.DailyLeadLimit is <=0 or >100000||!ValidModules(request.Role,request.Modules))return BadRequest(new{message="Select a valid role, limit, and permissions."});return await repository.UpdateUserAsync(id,request,token)?Ok(await repository.DashboardAsync(token)):NotFound();}
+  {if(!TryActor(out var actor))return Unauthorized();if(id==actor)return BadRequest(new{message="Manage your own Super Admin account from the main security settings."});if(request.Role is not("Admin" or "User")||request.DailyLeadLimit is <=0 or >100000||!ValidModules(request.Role,request.Modules))return BadRequest(new{message="Select a valid role and permissions."});return await repository.UpdateUserAsync(id,request,token)?Ok(await repository.DashboardAsync(token)):NotFound();}
 
   [HttpDelete("users/{id:guid}")]
   public async Task<IActionResult> ArchiveUser(Guid id,[FromQuery]Guid companyId,CancellationToken token){if(!TryActor(out var actor))return Unauthorized();if(id==actor)return BadRequest(new{message="You cannot suspend your own Super Admin account."});return await repository.ArchiveUserAsync(id,companyId,token)?Ok(await repository.DashboardAsync(token)):NotFound();}

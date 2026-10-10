@@ -390,11 +390,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected async removeManagedCampaign(campaign: CampaignSummary, event: Event): Promise<void> {
     event.stopPropagation();
     this.campaignMenuId.set(null);
-    if (campaign.status !== 'draft') {
-      this.campaignManagerError.set('Only draft campaigns can be removed. Stop an active campaign first.');
-      return;
-    }
-    if (!window.confirm('Remove "' + campaign.name + '"? This draft will be permanently deleted.')) return;
+    if (!window.confirm('Remove "' + campaign.name + '"? This campaign and its sending history will be permanently deleted.')) return;
     this.managedCampaignAction.set('remove-' + campaign.id);
     this.campaignManagerError.set('');
     try {
