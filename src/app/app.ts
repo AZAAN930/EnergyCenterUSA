@@ -440,6 +440,7 @@ export class App {
   private readonly overviewCacheTtlMs = 30_000;
   protected readonly sidebarCollapsed = signal(false);
   protected readonly mobileMenuOpen = signal(false);
+  protected readonly companySwitcherOpen = signal(false);
   protected readonly darkMode = signal(false);
   protected readonly filterOpen = signal(false);
   protected readonly liveOpenedFrom = signal('');
@@ -1323,6 +1324,7 @@ export class App {
     this.activePage.set(page);
     window.sessionStorage.setItem(this.activePageStorageKey, page);
     this.mobileMenuOpen.set(false);
+    this.companySwitcherOpen.set(false);
     this.notificationPanelOpen.set(false);
     if (page === 'overview') {
       void this.loadOverview();
@@ -1749,8 +1751,14 @@ export class App {
 
   @HostListener('document:click', ['$event'])
   protected closeOverviewRangeOnOutsideClick(event: MouseEvent): void {
-    if (!this.overviewRangeEditorOpen()) return;
     const target = event.target;
+    if (
+      this.companySwitcherOpen() &&
+      !(target instanceof Element && target.closest('.company-switcher'))
+    ) {
+      this.companySwitcherOpen.set(false);
+    }
+    if (!this.overviewRangeEditorOpen()) return;
     if (target instanceof Element && target.closest('.overview-custom-range-control, .overview-date-panel')) return;
     this.overviewRangeEditorOpen.set(false);
     this.overviewCustomRangeError.set('');
@@ -1798,6 +1806,7 @@ export class App {
   }
 
   protected toggleSidebar(): void {
+    this.companySwitcherOpen.set(false);
     if (window.innerWidth <= 820) {
       this.mobileMenuOpen.update((value) => !value);
       return;
@@ -3390,6 +3399,41 @@ export class App {
     } finally {
       this.companyAdminLoading.set(false);
     }
+  }
+
+  protected toggleCompanySwitcher(event: MouseEvent): void {
+    event.stopPropagation();
+    if (this.currentUserRole() !== 'Super Admin' || this.companyAdminLoading()) return;
+    if (this.sidebarCollapsed()) this.sidebarCollapsed.set(false);
+    this.companySwitcherOpen.update((open) => !open);
+  }
+
+  protected async switchCompanyFromSidebar(companyId: string): Promise<void> {
+    if (this.currentUserRole() !== 'Super Admin' || this.companyAdminLoading()) return;
+    const company = this.tenantContext.availableCompanies().find((item) => item.id === companyId);
+    if (!company) {
+      this.companySwitcherOpen.set(false);
+      this.showToast('That company is no longer available');
+      return;
+    }
+    if (company.id === this.tenantContext.current()?.companyId) {
+      this.companySwitcherOpen.set(false);
+      return;
+    }
+
+    this.companyAdminLoading.set(true);
+    this.companySwitcherOpen.set(false);
+    try {
+      await this.tenantContext.switchCompany(company.id);
+      this.reloadWorkspace();
+    } catch (error) {
+      this.showToast(error instanceof Error ? error.message : 'Company could not be changed');
+      this.companyAdminLoading.set(false);
+    }
+  }
+
+  protected reloadWorkspace(): void {
+    window.location.reload();
   }
 
   protected filterByUser(ownerUserId: string): void {

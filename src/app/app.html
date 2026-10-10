@@ -92,6 +92,70 @@
       [class.mobile-open]="mobileMenuOpen()"
     >
       <div class="brand-row">
+        @if (currentUserRole() === 'Super Admin') {
+          <div class="company-switcher" [class.open]="companySwitcherOpen()">
+            <button
+              type="button"
+              class="company-switcher-trigger rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
+              aria-haspopup="listbox"
+              [attr.aria-expanded]="companySwitcherOpen()"
+              [attr.aria-label]="'Switch company. Currently viewing ' + agencyName()"
+              [disabled]="companyAdminLoading()"
+              (click)="toggleCompanySwitcher($event)"
+            >
+              <span class="company-switcher-mark" aria-hidden="true">
+                @if (agencyLogoDataUrl()) {
+                  <img [src]="agencyLogoDataUrl()" alt="" />
+                } @else {
+                  <span>{{ agencyName().slice(0, 2).toUpperCase() }}</span>
+                }
+              </span>
+              <span class="company-switcher-copy">
+                <small>Company</small>
+                <strong>{{ agencyName() }}</strong>
+              </span>
+              @if (companyAdminLoading()) {
+                <span class="company-switcher-spinner" aria-hidden="true"></span>
+              } @else {
+                <svg class="company-switcher-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m7 9 5 5 5-5" />
+                </svg>
+              }
+            </button>
+            @if (companySwitcherOpen()) {
+              <div class="company-switcher-menu" role="listbox" aria-label="Available companies">
+                <div class="company-switcher-heading">
+                  <span>Switch company</span>
+                  <small>{{ tenantContext.availableCompanies().length }} available</small>
+                </div>
+                <div class="company-switcher-options">
+                  @for (company of tenantContext.availableCompanies(); track company.id) {
+                    <button
+                      type="button"
+                      role="option"
+                      [attr.aria-selected]="company.id === tenantContext.current()?.companyId"
+                      [class.current]="company.id === tenantContext.current()?.companyId"
+                      [disabled]="companyAdminLoading()"
+                      (click)="switchCompanyFromSidebar(company.id)"
+                    >
+                      <span class="company-option-mark" aria-hidden="true">{{ company.name.slice(0, 2).toUpperCase() }}</span>
+                      <span>
+                        <strong>{{ company.name }}</strong>
+                        <small>{{ company.id === tenantContext.current()?.companyId ? 'Currently viewing' : 'Open workspace' }}</small>
+                      </span>
+                      @if (company.id === tenantContext.current()?.companyId) {
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
+                      }
+                    </button>
+                  } @empty {
+                    <p class="company-switcher-empty">No active companies are available.</p>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+        @if (currentUserRole() !== 'Super Admin') {
         <button
           class="brand-button rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#77d693]"
           (click)="navigateTo('overview')"
@@ -105,6 +169,7 @@
             <span class="compact-logo agency-brand-initials">{{ agencyName().slice(0, 2).toUpperCase() }}</span>
           }
         </button>
+        }
         <button
           class="sidebar-collapse min-h-11 min-w-11 rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
           (click)="toggleSidebar()"
