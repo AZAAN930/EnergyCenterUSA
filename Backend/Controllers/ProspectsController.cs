@@ -156,7 +156,7 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
             return BadRequest(new { message = "Created date From cannot be after To." });
         if (updatedFrom > updatedTo)
             return BadRequest(new { message = "Updated date From cannot be after To." });
-        if (!string.IsNullOrWhiteSpace(kpi) && kpi is not ("follow-up" or "no-response" or "replies" or "engaged"))
+        if (!string.IsNullOrWhiteSpace(kpi) && kpi is not ("queued" or "sent" or "opened"))
             return BadRequest(new { message = "Unknown prospect KPI filter." });
 
         var normalizedSearch = search?.Trim();

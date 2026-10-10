@@ -31,7 +31,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/typography.css", "src/styles.css"]
+            "styles": ["src/typography.css", "src/styles.css", "src/app/shared/ui/modal/modal.css"]
           },
           "configurations": {
             "production": {
@@ -84,7 +84,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/typography.css", "src/styles.css"]
+            "styles": ["src/typography.css", "src/styles.css", "src/app/shared/ui/modal/modal.css"]
           }
         }
       }
