@@ -13,7 +13,7 @@ export class ControlHubApp {
     {id:'users',label:'User Management',icon:'users'},{id:'mailboxes',label:'Mailbox Health',icon:'mailboxes'},
     {id:'providers',label:'Providers & API Keys',icon:'providers'},{id:'activity',label:'Agency Activity',icon:'activity'}];
   readonly activePage=signal<HubPage>('overview');readonly user=signal<any>(this.api.restoreUser());
-  readonly loginId=signal('');readonly password=signal('');readonly loginError=signal('');readonly loginBusy=signal(false);
+  readonly loginId=signal('');readonly password=signal('');readonly passwordVisible=signal(false);readonly loginError=signal('');readonly loginBusy=signal(false);
   readonly search=signal('');readonly agencyFilter=signal('All agencies');readonly healthFilter=signal('All health');
   readonly dark=signal(localStorage.getItem('control-hub-mode')!=='light');readonly sidebarCollapsed=signal(false);
   readonly createOpen=signal(false);readonly selectedAgency=signal<Agency|null>(null);readonly dataError=signal('');
