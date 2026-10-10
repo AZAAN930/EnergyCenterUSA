@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { fakeAsync, flushMicrotasks, TestBed, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
+import { By } from '@angular/platform-browser';
 import { ActivityLogsService } from './activity-logs.service';
 import { App } from './app';
 import { AuthService, AuthUser } from './auth.service';
@@ -15,6 +16,7 @@ import { ApiProspect, ProspectOverviewResponse, ProspectsService } from './prosp
 import { OffersService } from './offers.service';
 import { WorkspaceUsersService } from './workspace-users.service';
 import { ActiveTenantContext, TenantContextService } from './tenant-context.service';
+import { ProspectsTab } from './tabs/prospects/prospects';
 
 const authenticatedUser: AuthUser = {
   id: '00000000-0000-0000-0000-000000000001',
@@ -75,6 +77,9 @@ const prospectsMock = {
     queuedCount: 1,
     sentCount: 0,
     openedCount: 0,
+    campaignSentCount: 0,
+    campaignOpenCount: 0,
+    campaignReplyCount: 0,
     mapPoints: [],
     omittedCount: 1,
     categories: [],
@@ -369,12 +374,16 @@ describe('App', () => {
       queuedCount: 0,
       sentCount: 1,
       openedCount: 0,
+      campaignSentCount: 0,
+      campaignOpenCount: 0,
+      campaignReplyCount: 0,
       mapPoints: [
         {
           id: 7,
           name: 'Filtered prospect',
           type: 'Plumber',
           address: null,
+          website: null,
           zipcode: '43215',
           status: 'Email Sent',
           latitude: 39.96,
@@ -1366,6 +1375,53 @@ describe('App', () => {
       'Review your audience',
     );
     expect(compiled.querySelector('.campaign-wizard')?.textContent).toContain('ScaleCarepros.com');
+  });
+
+  it('selects campaign recipients across pages and supports production page sizes', async () => {
+    spyOn(campaignsMock, 'previewAudience').and.resolveTo({
+      eligibleCount: 45,
+      exclusions: { invalidEmailCount: 0, unsubscribedCount: 0, alreadyEnrolledCount: 0 },
+      prospects: Array.from({ length: 45 }, (_, index) => ({
+        id: index + 1,
+        displayId: `EC-${index + 1}`,
+        name: `Prospect ${String(index + 1).padStart(2, '0')}`,
+        type: index % 2 ? 'Commercial' : 'Solar',
+        email: `prospect${index + 1}@example.com`,
+      })),
+    });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('button[title="Prospects"]')?.click();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('.campaign-hub-trigger')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('.campaign-manager-new')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const prospectsTab = fixture.debugElement.query(By.directive(ProspectsTab)).componentInstance as any;
+    expect(prospectsTab.campaignRecipientPageSize()).toBe(20);
+    expect(prospectsTab.campaignVisibleRecipients().length).toBe(20);
+    expect(prospectsTab.campaignRecipientPageCount()).toBe(3);
+
+    prospectsTab.toggleAllCampaignRecipients();
+    expect(prospectsTab.campaignSelectedProspects().length).toBe(45);
+    expect(prospectsTab.campaignRecipientAllSelected()).toBeTrue();
+
+    prospectsTab.setCampaignRecipientPage(3);
+    expect(prospectsTab.campaignVisibleRecipients().length).toBe(5);
+    prospectsTab.toggleCampaignRecipient(prospectsTab.campaignVisibleRecipients()[0]);
+    expect(prospectsTab.campaignSelectedProspects().length).toBe(44);
+    expect(prospectsTab.campaignRecipientSelectionPartial()).toBeTrue();
+
+    prospectsTab.setCampaignRecipientPageSize(50);
+    expect(prospectsTab.campaignRecipientPage()).toBe(1);
+    expect(prospectsTab.campaignVisibleRecipients().length).toBe(45);
+    expect(prospectsTab.campaignSelectedProspects().length).toBe(44);
   });
 
   it('uses one wide multi-select search for a custom campaign audience', async () => {

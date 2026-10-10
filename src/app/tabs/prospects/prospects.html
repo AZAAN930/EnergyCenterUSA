@@ -718,8 +718,10 @@
             <thead>
               <tr>
                 <th class="recipient-check-cell">
-                  <input type="checkbox" aria-label="Select all visible prospects"
-                    [checked]="campaignRecipientPageSelected()" (change)="toggleCampaignRecipientPage()" />
+                  <input type="checkbox" aria-label="Select all matching prospects"
+                    [checked]="campaignRecipientAllSelected()"
+                    [indeterminate]="campaignRecipientSelectionPartial()"
+                    (change)="toggleAllCampaignRecipients()" />
                 </th>
                 <th>Company name</th>
                 <th>Category</th>
@@ -745,15 +747,29 @@
             </tbody>
             </table>
           </div>
-          @if (campaignRecipientPageCount() > 1) {
           <nav class="recipient-pagination" aria-label="Recipient results pages">
-            <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="setCampaignRecipientPage(campaignRecipientPage() - 1)"
-              [disabled]="campaignRecipientPage() === 1" aria-label="Previous recipient page">‹</button>
-            <span>Page {{ campaignRecipientPage() }} of {{ campaignRecipientPageCount() }}</span>
-            <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="setCampaignRecipientPage(campaignRecipientPage() + 1)"
-              [disabled]="campaignRecipientPage() === campaignRecipientPageCount()" aria-label="Next recipient page">›</button>
+            <label class="prospect-page-size recipient-page-size">
+              <span>Rows per page</span>
+              <p-select #recipientPageSize class="prospect-page-size-select"
+                panelStyleClass="prospect-page-size-panel" [appendTo]="'body'"
+                (onShow)="closeOtherCampaignSelects(recipientPageSize)"
+                [options]="campaignRecipientPageSizeOptions" [ngModel]="campaignRecipientPageSize()"
+                (ngModelChange)="setCampaignRecipientPageSize($event)"
+                ariaLabel="Campaign recipients per page">
+                <ng-template #item let-size>
+                  <div class="flex min-h-7 w-full items-center px-2.5 text-[10px] font-medium">{{ size }}</div>
+                </ng-template>
+              </p-select>
+            </label>
+            <div class="recipient-pagination-pages">
+              <span>{{ campaignSelectedProspects().length }} selected</span>
+              <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="setCampaignRecipientPage(campaignRecipientPage() - 1)"
+                [disabled]="campaignRecipientPage() === 1" aria-label="Previous recipient page">‹</button>
+              <span>Page {{ campaignRecipientPage() }} of {{ campaignRecipientPageCount() }}</span>
+              <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="setCampaignRecipientPage(campaignRecipientPage() + 1)"
+                [disabled]="campaignRecipientPage() === campaignRecipientPageCount()" aria-label="Next recipient page">›</button>
+            </div>
           </nav>
-          }
         </div>
         } @else {
         <div class="recipient-empty-state">

@@ -108,7 +108,8 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly campaignRecipientStatus = signal('');
   protected readonly campaignRecipientSort = signal<'name' | 'email' | 'location'>('name');
   protected readonly campaignRecipientPage = signal(1);
-  protected readonly campaignRecipientPageSize = 10;
+  protected readonly campaignRecipientPageSize = signal(20);
+  protected readonly campaignRecipientPageSizeOptions = [20, 50, 100];
   protected readonly campaignRecipientStatusOptions = [
     { label: 'Queued', value: 'Queued' },
     { label: 'Email sent', value: 'Email Sent' },
@@ -249,12 +250,22 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       });
   });
   protected readonly campaignRecipientPageCount = computed(() =>
-    Math.max(1, Math.ceil(this.campaignFilteredRecipients().length / this.campaignRecipientPageSize)),
+    Math.max(1, Math.ceil(this.campaignFilteredRecipients().length / this.campaignRecipientPageSize())),
   );
   protected readonly campaignVisibleRecipients = computed(() => {
     const start = (Math.min(this.campaignRecipientPage(), this.campaignRecipientPageCount()) - 1)
-      * this.campaignRecipientPageSize;
-    return this.campaignFilteredRecipients().slice(start, start + this.campaignRecipientPageSize);
+      * this.campaignRecipientPageSize();
+    return this.campaignFilteredRecipients().slice(start, start + this.campaignRecipientPageSize());
+  });
+  protected readonly campaignRecipientAllSelected = computed(() => {
+    const recipients = this.campaignFilteredRecipients();
+    return recipients.length > 0
+      && recipients.every((prospect) => this.campaignProspectSelected(prospect.id));
+  });
+  protected readonly campaignRecipientSelectionPartial = computed(() => {
+    const recipients = this.campaignFilteredRecipients();
+    const selectedCount = recipients.filter((prospect) => this.campaignProspectSelected(prospect.id)).length;
+    return selectedCount > 0 && selectedCount < recipients.length;
   });
 
   public async openCampaignManager(trigger: EventTarget|null): Promise<void> {
@@ -561,27 +572,21 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     );
   }
 
-  protected toggleCampaignRecipientPage(): void {
-    const visible = this.campaignVisibleRecipients();
-    const allSelected = visible.length > 0 && visible.every((prospect) => this.campaignProspectSelected(prospect.id));
-    if (allSelected) {
-      const visibleIds = new Set(visible.map((prospect) => prospect.id));
-      this.campaignSelectedProspects.update((selected) => selected.filter((item) => !visibleIds.has(item.id)));
+  protected toggleAllCampaignRecipients(): void {
+    const recipients = this.campaignFilteredRecipients();
+    if (this.campaignRecipientAllSelected()) {
+      const recipientIds = new Set(recipients.map((prospect) => prospect.id));
+      this.campaignSelectedProspects.update((selected) => selected.filter((item) => !recipientIds.has(item.id)));
       return;
     }
     this.campaignSelectedProspects.update((selected) => {
       const selectedIds = new Set(selected.map((item) => item.id));
-      return [...selected, ...visible.filter((prospect) => !selectedIds.has(prospect.id)).map((prospect) => ({
+      return [...selected, ...recipients.filter((prospect) => !selectedIds.has(prospect.id)).map((prospect) => ({
         id: prospect.id,
         name: prospect.name,
         detail: [prospect.email, this.campaignProspectLocation(prospect)].filter(Boolean).join(' · '),
       }))];
     });
-  }
-
-  protected campaignRecipientPageSelected(): boolean {
-    const visible = this.campaignVisibleRecipients();
-    return visible.length > 0 && visible.every((prospect) => this.campaignProspectSelected(prospect.id));
   }
 
   protected clearCampaignRecipientFilters(): void {
@@ -598,6 +603,12 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
 
   protected setCampaignRecipientPage(page: number): void {
     this.campaignRecipientPage.set(Math.max(1, Math.min(page, this.campaignRecipientPageCount())));
+  }
+
+  protected setCampaignRecipientPageSize(pageSize: number): void {
+    if (!this.campaignRecipientPageSizeOptions.includes(pageSize as 20 | 50 | 100)) return;
+    this.campaignRecipientPageSize.set(pageSize);
+    this.campaignRecipientPage.set(1);
   }
 
   protected campaignProspectLocation(prospect: CampaignAudienceProspect): string {
@@ -1125,6 +1136,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.campaignRecipientStatus.set('');
     this.campaignRecipientSort.set('name');
     this.campaignRecipientPage.set(1);
+    this.campaignRecipientPageSize.set(20);
     this.campaignAudienceError.set('');
     this.selectedCampaignAudience.set(null);
     this.expandedAudienceSection.set(null);

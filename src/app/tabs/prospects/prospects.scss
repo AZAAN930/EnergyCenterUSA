@@ -1409,7 +1409,7 @@
 .recipient-pagination {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 8px;
   flex: 0 0 43px;
   padding: 7px 10px;
@@ -1418,6 +1418,12 @@
   color: var(--text-soft);
   font-size: 10.5px;
   line-height: 1;
+}
+
+.recipient-pagination-pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .recipient-pagination button {
