@@ -7,7 +7,7 @@ namespace Backend.Services;
 public sealed class MailpoolHealthClient(HttpClient http, IConfiguration configuration, ILogger<MailpoolHealthClient> logger)
 {
     private readonly bool enabled = configuration.GetValue<bool?>("Mailpool:Enabled") ?? false;
-    private readonly string baseUrl = (configuration["Mailpool:BaseUrl"] ?? "https://app.mailpool.ai/v1/api").TrimEnd('/');
+    private readonly string baseUrl = (configuration["Mailpool:BaseUrl"] ?? "https://app.mailpool.io/v1/api").TrimEnd('/');
     private readonly string apiKey = configuration["Mailpool:ApiKey"] ?? "";
 
     public async Task<ControlHubDashboardResponse> EnrichAsync(ControlHubDashboardResponse dashboard, CancellationToken token)
@@ -15,9 +15,10 @@ public sealed class MailpoolHealthClient(HttpClient http, IConfiguration configu
         if (!enabled || string.IsNullOrWhiteSpace(apiKey)) return dashboard;
         try
         {
-            var domainsTask = GetAsync("domains", token);
-            var mailboxesTask = GetAsync("mailboxes", token);
-            await Task.WhenAll(domainsTask, mailboxesTask);
+            var localDomains = dashboard.Mailboxes.Select(mailbox => EmailDomain(mailbox.Email)).Where(domain => domain.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var mailboxesTask = GetAsync("mailboxes?page=1&limit=100", token);
+            var domainTasks = localDomains.Select(domain => GetAsync($"domains/info?domain={Uri.EscapeDataString(domain)}", token)).ToArray();
+            await Task.WhenAll(domainTasks.Append(mailboxesTask));
             var mailboxHealth = ParseMailboxes(await mailboxesTask);
             var enrichedMailboxes = dashboard.Mailboxes.Select(mailbox =>
             {
@@ -36,7 +37,8 @@ public sealed class MailpoolHealthClient(HttpClient http, IConfiguration configu
                 .Where(item => item.Domain.Length > 0)
                 .GroupBy(item => item.Domain, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.Select(item => item.Agency).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray(), StringComparer.OrdinalIgnoreCase);
-            var domains = ParseDomains(await domainsTask, agenciesByDomain);
+            var domains = domainTasks.Select((task,index) => ParseDomain(task.Result, localDomains[index], agenciesByDomain)).ToArray();
+            logger.LogInformation("Mailpool health loaded for {MailboxCount} mailboxes and {DomainCount} domains.", mailboxHealth.Count, domains.Length);
             return dashboard with { Mailboxes = enrichedMailboxes, Domains = domains };
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException)
@@ -75,20 +77,26 @@ public sealed class MailpoolHealthClient(HttpClient http, IConfiguration configu
         }
     }
 
-    private static ControlHubDomainHealthResponse[] ParseDomains(JsonDocument document, IReadOnlyDictionary<string,string[]> agencies)
+    private static ControlHubDomainHealthResponse ParseDomain(JsonDocument document, string requestedDomain, IReadOnlyDictionary<string,string[]> agencies)
     {
         using (document)
         {
-            return Items(document.RootElement, "domains").Select(item =>
-            {
-                var domain = Text(item, "domain", "domain_name", "domainName", "name") ?? "";
-                var status = Text(item, "status", "state", "domain_status") ?? "unknown";
-                var score = Number(item, "deliverability_score", "deliverabilityScore", "health_score", "healthScore", "score");
-                return new ControlHubDomainHealthResponse(domain, Health(status, score), status,
-                    Check(item,"spf","spf_status","spfStatus"), Check(item,"dkim","dkim_status","dkimStatus"), Check(item,"dmarc","dmarc_status","dmarcStatus"),
-                    score, DateTimeOffset.UtcNow, agencies.TryGetValue(domain,out var names)?names:[]);
-            }).Where(item => item.Domain.Length > 0).OrderBy(item => item.Domain).ToArray();
+            var item = SingleItem(document.RootElement);
+            var domain = Text(item, "domain", "domain_name", "domainName", "name") ?? requestedDomain;
+            var status = Text(item, "status", "state", "domain_status") ?? "unknown";
+            var score = Number(item, "deliverability_score", "deliverabilityScore", "health_score", "healthScore", "score");
+            return new ControlHubDomainHealthResponse(domain, Health(status, score), status,
+                Check(item,"spf","spf_status","spfStatus"), Check(item,"dkim","dkim_status","dkimStatus"), Check(item,"dmarc","dmarc_status","dmarcStatus"),
+                score, DateTimeOffset.UtcNow, agencies.TryGetValue(domain,out var names)?names:[]);
         }
+    }
+
+    private static JsonElement SingleItem(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object) return root;
+        foreach (var name in new[] { "data", "domain", "result", "record" })
+            if (Try(root,name,out var value) && value.ValueKind == JsonValueKind.Object) return value;
+        return root;
     }
 
     private static IEnumerable<JsonElement> Items(JsonElement root, string resource)
