@@ -5753,3 +5753,28 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
   background: color-mix(in srgb, var(--sidebar) 68%, transparent) !important;
   backdrop-filter: blur(8px) saturate(0.88) !important;
 }
+
+.campaign-name-stage {
+  width: min(520px, 100%);
+  min-height: 300px;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  margin: 0 auto;
+  text-align: center;
+}
+.campaign-name-stage .campaign-wizard-mark { margin: 0 auto 6px; }
+.campaign-name-stage h3 { margin: 0; font-size: 22px; }
+.campaign-name-stage p { margin: 0 auto 14px; color: var(--text-soft); }
+.campaign-name-stage label { display: grid; gap: 8px; text-align: left; color: var(--text); font-size: 11px; font-weight: 700; }
+.campaign-name-stage input { width: 100%; min-height: 48px; padding: 0 14px; font-size: 14px; }
+.campaign-name-stage > small { color: var(--text-faint); text-align: right; }
+.campaign-manager-row-wrap { position: relative; display: flex; border: 1px solid transparent; border-radius: 12px; }
+.campaign-manager-row-wrap.active { border-color: var(--green); background: var(--surface); box-shadow: 0 8px 22px rgba(17,70,36,.09); }
+.campaign-manager-row-wrap .campaign-manager-row { padding-right: 40px; border: 0; box-shadow: none; }
+.campaign-row-menu-button { position: absolute; top: 8px; right: 6px; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--text-soft); font-size: 20px; cursor: pointer; }
+.campaign-row-menu-button:hover { background: var(--surface-hover); color: var(--text); }
+.campaign-row-menu { position: absolute; z-index: 5; top: 36px; right: 6px; min-width: 145px; padding: 5px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); box-shadow: 0 12px 30px rgba(0,0,0,.18); }
+.campaign-row-menu button { width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; }
+.campaign-row-menu button.danger { color: var(--red, #c83d4d); }
+.campaign-row-menu button:hover { background: var(--surface-hover); }

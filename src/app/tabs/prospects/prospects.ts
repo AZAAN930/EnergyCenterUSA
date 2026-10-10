@@ -76,6 +76,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly managedCampaignDetails = signal<CampaignDraft | null>(null);
   protected readonly campaignDetailsLoading = signal(false);
   protected readonly managedCampaignAction = signal('');
+  protected readonly campaignMenuId = signal<number | null>(null);
   protected readonly managedCampaignFilters: { label: string; value: CampaignManagerFilter }[] = [
     { label: 'All', value: 'all' },
     { label: 'Active', value: 'active' },
@@ -94,8 +95,8 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
 
   protected readonly campaignWizardOpen = signal(false);
   protected readonly editingExistingCampaign = signal(false);
-  protected readonly campaignWizardStage = signal<'audience' | 'preview' | 'confirmed' | 'settings' | 'launch'>(
-    'audience',
+  protected readonly campaignWizardStage = signal<'name' | 'audience' | 'preview' | 'confirmed' | 'settings' | 'launch'>(
+    'name',
   );
   protected readonly campaignDiscardOpen = signal(false);
   protected readonly campaignAudienceLoading = signal(false);
@@ -381,6 +382,30 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     finally { this.managedCampaignAction.set(''); }
   }
 
+  protected toggleCampaignMenu(id: number, event: Event): void {
+    event.stopPropagation();
+    this.campaignMenuId.update(openId => openId === id ? null : id);
+  }
+
+  protected async removeManagedCampaign(campaign: CampaignSummary, event: Event): Promise<void> {
+    event.stopPropagation();
+    this.campaignMenuId.set(null);
+    if (campaign.status !== 'draft') {
+      this.campaignManagerError.set('Only draft campaigns can be removed. Stop an active campaign first.');
+      return;
+    }
+    if (!window.confirm('Remove "' + campaign.name + '"? This draft will be permanently deleted.')) return;
+    this.managedCampaignAction.set('remove-' + campaign.id);
+    this.campaignManagerError.set('');
+    try {
+      await this.campaignsApi.delete(campaign.id);
+      await this.loadManagedCampaigns();
+    } catch (error) {
+      this.campaignManagerError.set(error instanceof Error ? error.message : 'The campaign could not be removed.');
+    } finally {
+      this.managedCampaignAction.set('');
+    }
+  }
   protected managedCampaignStatusLabel(status:CampaignStatus): string {
     return status==='cancelled'?'Stopped':status[0].toUpperCase()+status.slice(1);
   }
@@ -462,6 +487,13 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.campaignTrigger = trigger instanceof HTMLElement ? trigger : null;
     this.resetCampaignWizard();
     this.campaignWizardOpen.set(true);
+  }
+
+  protected async continueFromCampaignName(): Promise<void> {
+    const name = this.campaignName().trim();
+    if (!name) return;
+    this.campaignName.set(name);
+    this.campaignWizardStage.set('audience');
     await this.loadCampaignAudienceOptions();
   }
 
@@ -704,7 +736,6 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       await this.saveCampaignDraft();
       return;
     }
-    this.campaignName.set(`Email campaign · ${new Date().toLocaleDateString()}`);
     this.campaignSteps.set([this.newCampaignStep(1)]);
     this.selectedCampaignStepIndex.set(0);
     try {
@@ -1150,7 +1181,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   }
 
   private resetCampaignWizard(): void {
-    this.campaignWizardStage.set('audience');
+    this.campaignWizardStage.set('name');
     this.editingExistingCampaign.set(false);
     this.campaignDiscardOpen.set(false);
     this.campaignAudienceOptions.set(null);

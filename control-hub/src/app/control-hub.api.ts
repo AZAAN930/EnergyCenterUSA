@@ -71,5 +71,6 @@ export class ControlHubApi {
   createMailbox(request:any){return this.request(()=>this.http.post<HubDashboard>(`${API}/control-hub/mailboxes`,request,this.options()));}
   updateMailbox(mailbox:Mailbox){return this.request(()=>this.http.patch<HubDashboard>(`${API}/control-hub/mailboxes/${mailbox.id}`,{dailySendingLimit:mailbox.limit,status:mailbox.status},this.options()));}
   archiveMailbox(mailbox:Mailbox){return this.request(()=>this.http.delete<HubDashboard>(`${API}/control-hub/mailboxes/${mailbox.id}`,this.options()));}
+  removeMailbox(mailbox:Mailbox){return this.request(()=>this.http.delete<HubDashboard>(`${API}/control-hub/mailboxes/${mailbox.id}/permanent`,this.options()));}
   updateProvider(request:any){return this.request(()=>this.http.put<HubDashboard>(`${API}/control-hub/provider`,request,this.options()));}
 }

@@ -91,6 +91,12 @@ export class ControlHubApp {
   private apiError(error:unknown,fallback:string){const message=(error as {error?:{message?:unknown}})?.error?.message;return typeof message==='string'&&message.trim()?message:fallback;}
   async saveMailbox(m:Mailbox){try{this.applyDashboard(await this.api.updateMailbox(m));this.selectedMailbox.set(null);}catch(error){this.dataError.set(this.apiError(error,'Mailbox settings could not be saved.'));}}
   async archiveMailbox(m:Mailbox){const impact=m.affectedProspects?` ${m.affectedProspects} prospect${m.affectedProspects===1?'':'s'} across ${m.affectedCampaigns} campaign${m.affectedCampaigns===1?'':'s'} will wait; existing conversations will keep this sender.`:' Existing history will be retained.';if(!confirm(`Disconnect ${m.email} from ${m.agency}?${impact}`))return;try{this.applyDashboard(await this.api.archiveMailbox(m));this.selectedMailbox.set(null);}catch(error){this.dataError.set(this.apiError(error,'Mailbox could not be disconnected.'));}}
+  async removeMailbox(m:Mailbox){
+    const impact=m.affectedProspects?` It is referenced by ${m.affectedCampaigns} campaign${m.affectedCampaigns===1?'':'s'} and may need to be disconnected instead.`:'';
+    if(!confirm(`Permanently remove ${m.email} from ${m.agency}? This cannot be undone.${impact}`))return;
+    try{this.applyDashboard(await this.api.removeMailbox(m));this.selectedMailbox.set(null);}
+    catch(error){this.dataError.set(this.apiError(error,'Mailbox could not be removed. Disconnect it if campaign history still references it.'));}
+  }
   manageMailboxes(){const first=this.filteredMailboxes()[0];if(first)this.selectedMailbox.set({...first});else this.dataError.set('No mailbox is assigned to the selected company. Connect one from Control Hub.');}
   openProvider(){const p=this.providers()[0];if(p){this.providerForm.discoveryProvider=p.discovery.toLowerCase().includes('serper')?'serper_google':'google_only';this.providerForm.intentProvider=p.ai.toLowerCase();this.providerForm.primaryModel=p.model;}this.providerForm.googlePlacesApiKey='';this.providerForm.primaryApiKey='';this.providerEditorOpen.set(true);}
   async saveProvider(){try{this.applyDashboard(await this.api.updateProvider(this.providerForm));this.providerEditorOpen.set(false);}catch{this.dataError.set('Provider configuration could not be saved.');}}

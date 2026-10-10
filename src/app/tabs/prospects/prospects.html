@@ -393,16 +393,16 @@
         </div>
         } @else {
         @for (campaign of visibleManagedCampaigns(); track campaign.id) {
-        <button type="button" class="campaign-manager-row" [class.active]="selectedManagedCampaignId() === campaign.id"
-          (click)="selectManagedCampaign(campaign.id)">
-          <span>
-            <strong>{{ campaign.name }}</strong>
-            <small>{{ campaign.emailCount }} {{ campaign.emailCount === 1 ? 'email' : 'emails' }} · {{
-              campaign.mailboxEmail }}</small>
-          </span>
-          <span class="campaign-manager-row-meta"><b>{{ managedCampaignStatusLabel(campaign.status) }}</b><small>{{
-              campaign.updatedAt | date: 'MMM d' }}</small></span>
-        </button>
+        <div class="campaign-manager-row-wrap" [class.active]="selectedManagedCampaignId() === campaign.id">
+          <button type="button" class="campaign-manager-row" (click)="selectManagedCampaign(campaign.id)">
+            <span><strong>{{ campaign.name }}</strong><small>{{ campaign.emailCount }} {{ campaign.emailCount === 1 ? 'email' : 'emails' }} · {{ campaign.mailboxEmail }}</small></span>
+            <span class="campaign-manager-row-meta"><b>{{ managedCampaignStatusLabel(campaign.status) }}</b><small>{{ campaign.updatedAt | date: 'MMM d' }}</small></span>
+          </button>
+          @if (canManageCampaigns()) {
+          <button type="button" class="campaign-row-menu-button" aria-label="Campaign actions" [attr.aria-expanded]="campaignMenuId() === campaign.id" (click)="toggleCampaignMenu(campaign.id, $event)">⋮</button>
+          @if (campaignMenuId() === campaign.id) {<div class="campaign-row-menu"><button type="button" class="danger" [disabled]="managedCampaignAction() === 'remove-' + campaign.id" (click)="removeManagedCampaign(campaign, $event)">Remove campaign</button></div>}
+          }
+        </div>
         }
         }
       </aside>
@@ -530,9 +530,12 @@
           </svg>
         </span>
         <div>
-          <h2 id="campaign-wizard-title">Create email campaign</h2>
+          <h2 id="campaign-wizard-title">{{ editingExistingCampaign() ? 'Edit Campaign' : 'Add Campaign' }}</h2>
           <p id="campaign-wizard-description">
             @switch (campaignWizardStage()) {
+            @case ('name') {
+            Give your campaign a clear name before choosing its audience.
+            }
             @case ('audience') {
             Choose who should receive this campaign.
             }
@@ -562,20 +565,24 @@
     </header>
 
     <div class="campaign-wizard-progress" aria-label="Campaign setup progress">
+      <div class="progress-step" [class.active]="campaignWizardStage() === 'name'" [class.completed]="campaignWizardStage() !== 'name'">
+        <span class="step-num">@if (campaignWizardStage() !== 'name') { ✓ } @else { 1 }</span><span class="step-label">Name</span>
+      </div>
+      <i class="progress-line" [class.filled]="campaignWizardStage() !== 'name'" aria-hidden="true"></i>
       <div class="progress-step" [class.active]="campaignWizardStage() === 'audience'"
-        [class.completed]="campaignWizardStage() !== 'audience'">
+        [class.completed]="campaignWizardStage() !== 'name' && campaignWizardStage() !== 'audience'">
         <span class="step-num">
-          @if (campaignWizardStage() !== 'audience') {
+          @if (campaignWizardStage() !== 'name' && campaignWizardStage() !== 'audience') {
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="m5 12 4 4L19 6" />
           </svg>
           } @else {
-          1
+          2
           }
         </span>
         <span class="step-label">Audience</span>
       </div>
-      <i class="progress-line" [class.filled]="campaignWizardStage() !== 'audience'" aria-hidden="true"></i>
+      <i class="progress-line" [class.filled]="campaignWizardStage() !== 'name' && campaignWizardStage() !== 'audience'" aria-hidden="true"></i>
       <div class="progress-step" [class.active]="campaignWizardStage() === 'preview'" [class.completed]="
             campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'
           ">
@@ -585,7 +592,7 @@
             <path d="m5 12 4 4L19 6" />
           </svg>
           } @else {
-          2
+          3
           }
         </span>
         <span class="step-label">Review</span>
@@ -601,7 +608,7 @@
             <path d="m5 12 4 4L19 6" />
           </svg>
           } @else {
-          3
+          4
           }
         </span>
         <span class="step-label">Sequence</span>
@@ -612,13 +619,13 @@
         <span class="step-num">
           @if (campaignWizardStage() === 'launch') {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
-          } @else { 4 }
+          } @else { 5 }
         </span>
         <span class="step-label">Settings</span>
       </div>
       <i class="progress-line" [class.filled]="campaignWizardStage() === 'launch'" aria-hidden="true"></i>
       <div class="progress-step" [class.active]="campaignWizardStage() === 'launch'">
-        <span class="step-num">5</span>
+        <span class="step-num">6</span>
         <span class="step-label">Launch</span>
       </div>
     </div>
@@ -626,7 +633,15 @@
     <div class="campaign-wizard-body" [class.is-audience-stage]="campaignWizardStage() === 'audience'"
       [class.is-sequence-stage]="campaignWizardStage() === 'confirmed'"
       aria-live="polite">
-      @if (campaignWizardStage() === 'audience') {
+      @if (campaignWizardStage() === 'name') {
+      <section class="campaign-name-stage" aria-labelledby="campaign-name-heading">
+        <span class="campaign-wizard-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg></span>
+        <h3 id="campaign-name-heading">Name your campaign</h3>
+        <p>Use a name your team will recognize in the campaign list and reports.</p>
+        <label>Campaign name<input maxlength="200" placeholder="e.g. October homeowner outreach" autofocus [ngModel]="campaignName()" (ngModelChange)="campaignName.set($event)" (keydown.enter)="$event.preventDefault(); continueFromCampaignName()" /></label>
+        <small>{{ campaignName().trim().length }}/200 characters</small>
+      </section>
+      } @else if (campaignWizardStage() === 'audience') {
       @if (campaignAudienceLoading()) {
       <div class="campaign-loading-state" role="status">
         <span class="campaign-spinner" aria-hidden="true"></span>
@@ -1610,7 +1625,9 @@
         </button>
         }
 
-        @if (campaignWizardStage() === 'audience') {
+        @if (campaignWizardStage() === 'name') {
+        <button type="button" ecButton="primary" class="campaign-primary-action" [disabled]="!campaignName().trim()" (click)="continueFromCampaignName()">Continue</button>
+        } @else if (campaignWizardStage() === 'audience') {
         <button type="button" ecButton="primary" class="campaign-primary-action" [disabled]="
                 !canReviewCampaignAudience() ||
                 campaignPreviewLoading() ||

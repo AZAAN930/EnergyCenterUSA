@@ -65,6 +65,9 @@ public sealed class ControlHubController(ControlHubRepository repository,Backend
   [HttpDelete("mailboxes/{id:guid}")]
   public async Task<IActionResult> ArchiveMailbox(Guid id,CancellationToken token)
   {try{return await repository.ArchiveMailboxAsync(id,token)?Ok(await repository.DashboardAsync(token)):NotFound();}catch(Microsoft.Data.SqlClient.SqlException e)when(e.Number==51020){return Conflict(new{message=e.Message});}}
+  [HttpDelete("mailboxes/{id:guid}/permanent")]
+  public async Task<IActionResult> RemoveMailbox(Guid id,CancellationToken token)
+  {try{return await repository.RemoveMailboxAsync(id,token)?Ok(await repository.DashboardAsync(token)):NotFound();}catch(Microsoft.Data.SqlClient.SqlException e)when(e.Number==547){return Conflict(new{message="This mailbox is referenced by campaign history. Disconnect it instead, or remove the related campaigns first."});}}
 
   [HttpPut("provider")]
   public async Task<IActionResult> UpdateProvider(UpdateControlHubProviderRequest request,CancellationToken token){if(!TryActor(out var actor))return Unauthorized();if(request.DiscoveryProvider is not("google_only" or "serper_google")||request.IntentProvider is not("groq" or "gemini" or "ollama"))return BadRequest(new{message="Select supported discovery and AI providers."});await repository.UpdateProviderAsync(request,actor,token);return Ok(await repository.DashboardAsync(token));}
