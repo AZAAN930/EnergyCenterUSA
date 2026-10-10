@@ -82,10 +82,20 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => poli
     .WithOrigins(builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? ["http://localhost:4200", "http://localhost:4300"])
     .AllowAnyHeader()
     .AllowAnyMethod()
+    .WithExposedHeaders("Retry-After")
     .AllowCredentials()));
 builder.Services.AddRateLimiter(options =>
 {
   options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+  options.OnRejected = (context, _) =>
+  {
+    if (context.Lease.TryGetMetadata(
+        System.Threading.RateLimiting.MetadataName.RetryAfter,
+        out var retryAfter))
+      context.HttpContext.Response.Headers.RetryAfter =
+          Math.Max(1,(int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+    return ValueTask.CompletedTask;
+  };
   options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
       RateLimitPartition.GetFixedWindowLimiter(
           context.User.FindFirst("tenant_company_id")?.Value is { } companyId
@@ -99,6 +109,24 @@ builder.Services.AddRateLimiter(options =>
           }));
   options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
       context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+      _ => new FixedWindowRateLimiterOptions
+      {
+        PermitLimit = 10,
+        Window = TimeSpan.FromMinutes(1),
+        QueueLimit = 0
+      }));
+  options.AddPolicy("session-refresh", context => RateLimitPartition.GetFixedWindowLimiter(
+      context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+      _ => new FixedWindowRateLimiterOptions
+      {
+        PermitLimit = 120,
+        Window = TimeSpan.FromMinutes(1),
+        QueueLimit = 0
+      }));
+  options.AddPolicy("password-setup", context => RateLimitPartition.GetFixedWindowLimiter(
+      context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+          ?? context.Connection.RemoteIpAddress?.ToString()
+          ?? "unknown",
       _ => new FixedWindowRateLimiterOptions
       {
         PermitLimit = 10,

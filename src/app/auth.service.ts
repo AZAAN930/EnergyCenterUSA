@@ -74,7 +74,11 @@ export class AuthService {
         throw new Error('Cannot reach the login service. Make sure the backend API is running.');
       }
       if (error instanceof HttpErrorResponse && error.status === 429) {
-        throw new Error('Too many login attempts. Please wait a minute and try again.');
+        const retryAfter = Number(error.headers.get('Retry-After'));
+        const wait = Number.isFinite(retryAfter) && retryAfter > 0
+          ? ` Try again in ${Math.ceil(retryAfter)} seconds.`
+          : ' Please wait a minute and try again.';
+        throw new Error(`Too many sign-in attempts from this network.${wait}`);
       }
       throw new Error('The username/email or password is incorrect.');
     }

@@ -31,7 +31,7 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
 
     [HttpPost("refresh")]
     [AllowAnonymous]
-    [EnableRateLimiting("login")]
+    [EnableRateLimiting("session-refresh")]
     public async Task<ActionResult<LoginResponse>> Refresh(CancellationToken cancellationToken)
     {
         var rotated=await sessions.RotateAsync(Request.Cookies[RefreshCookie],cancellationToken);
@@ -113,7 +113,7 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
     [HttpPost("complete-temporary-password")]
     [Authorize]
     [TenantNeutral]
-    [EnableRateLimiting("login")]
+    [EnableRateLimiting("password-setup")]
     public async Task<ActionResult<LoginResponse>> CompleteTemporaryPassword(
         CompleteTemporaryPasswordRequest request,CancellationToken cancellationToken)
     {
