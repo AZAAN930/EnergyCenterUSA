@@ -18,11 +18,13 @@ public sealed class JwtTokenServiceTests
             ["Jwt:ExpiryMinutes"]="15"
         }).Build();
         var user=new AuthUser(Guid.NewGuid(),"user@example.test","user","Test User",["user"],[],false);
+        var sessionId=Guid.NewGuid();
 
-        var result=new JwtTokenService(configuration).CreateAccessToken(user);
+        var result=new JwtTokenService(configuration).CreateAccessToken(user,sessionId);
         var token=new JwtSecurityTokenHandler().ReadJwtToken(result.Value);
 
         Assert.NotNull(token.Payload.Expiration);
+        Assert.Equal(sessionId.ToString(),token.Claims.Single(claim=>claim.Type==JwtTokenService.SessionIdClaim).Value);
         Assert.InRange(result.ExpiresAt,DateTimeOffset.UtcNow.AddMinutes(14),DateTimeOffset.UtcNow.AddMinutes(16));
     }
 }

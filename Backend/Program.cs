@@ -1,3 +1,5 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using Backend.Data;
@@ -31,6 +33,8 @@ builder.Services.AddSingleton<DatabaseMigrationRunner>();
 builder.Services.AddScoped<ControlHubRepository>();
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<AuthSessionRepository>();
+builder.Services.AddScoped<IAuthSessionValidator>(services =>
+    services.GetRequiredService<AuthSessionRepository>());
 builder.Services.AddScoped<ProspectsRepository>();
 builder.Services.AddScoped<CampaignsRepository>();
 builder.Services.AddScoped<CampaignMessageRepository>();
@@ -134,6 +138,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                   && context.HttpContext.Request.Path.StartsWithSegments("/hubs/leads"))
             context.Token = accessToken;
           return Task.CompletedTask;
+        },
+        OnTokenValidated = async context =>
+        {
+          var sessionValue = context.Principal?.FindFirst(JwtTokenService.SessionIdClaim)?.Value;
+          var userValue = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
+              ?? context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+          if (!Guid.TryParse(sessionValue, out var sessionId)
+              || !Guid.TryParse(userValue, out var userId))
+          {
+            context.Fail("This session is no longer active.");
+            return;
+          }
+          var sessions = context.HttpContext.RequestServices.GetRequiredService<IAuthSessionValidator>();
+          if (!await sessions.IsActiveAsync(sessionId,userId,context.HttpContext.RequestAborted))
+            context.Fail("This session is no longer active.");
         }
       };
     });

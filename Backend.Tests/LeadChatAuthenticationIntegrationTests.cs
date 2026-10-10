@@ -44,7 +44,7 @@ public sealed class LeadChatAuthenticationIntegrationTests
             ["user"],
             ["scraper"],
             false);
-        var token = new JwtTokenService(application.JwtConfiguration).Create(user);
+        var token = new JwtTokenService(application.JwtConfiguration).Create(user,Guid.NewGuid());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var response = await client.PostAsJsonAsync(
@@ -75,7 +75,7 @@ public sealed class LeadChatAuthenticationIntegrationTests
             ["user"],
             ["scraper"],
             false);
-        var token = new JwtTokenService(application.JwtConfiguration).Create(user);
+        var token = new JwtTokenService(application.JwtConfiguration).Create(user,Guid.NewGuid());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var response = await client.PostAsJsonAsync(
@@ -113,8 +113,10 @@ public sealed class LeadChatAuthenticationIntegrationTests
             {
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<IUserDailyProspectLimitReader>();
+                services.RemoveAll<IAuthSessionValidator>();
                 services.RemoveAll<ITenantContextResolver>();
                 services.AddSingleton<IUserDailyProspectLimitReader>(new UnlimitedProspectLimitReader());
+                services.AddSingleton<IAuthSessionValidator>(new ActiveSessionValidator());
                 services.AddSingleton<ITenantContextResolver>(new TestTenantContextResolver());
                 services.AddHttpClient("lead-engine")
                     .ConfigurePrimaryHttpMessageHandler(() => LeadEngine);
@@ -127,6 +129,14 @@ public sealed class LeadChatAuthenticationIntegrationTests
         public Task<int?> GetDailyProspectLimitAsync(Guid id, CancellationToken token)
         {
             return Task.FromResult<int?>(null);
+        }
+    }
+
+    private sealed class ActiveSessionValidator : IAuthSessionValidator
+    {
+        public Task<bool> IsActiveAsync(Guid sessionId,Guid userId,CancellationToken token)
+        {
+            return Task.FromResult(true);
         }
     }
 

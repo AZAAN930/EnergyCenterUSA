@@ -8,11 +8,12 @@ namespace Backend.Security;
 
 public sealed class JwtTokenService(IConfiguration configuration)
 {
+    public const string SessionIdClaim = "session_id";
     public sealed record AccessToken(string Value, DateTimeOffset ExpiresAt);
 
-    public string Create(AuthUser user) => CreateAccessToken(user).Value;
+    public string Create(AuthUser user,Guid sessionId) => CreateAccessToken(user,sessionId).Value;
 
-    public AccessToken CreateAccessToken(AuthUser user)
+    public AccessToken CreateAccessToken(AuthUser user,Guid sessionId)
     {
         var expiresAt = DateTimeOffset.UtcNow.AddMinutes(
             Math.Clamp(configuration.GetValue<int?>("Jwt:ExpiryMinutes") ?? 15, 5, 15));
@@ -21,6 +22,7 @@ public sealed class JwtTokenService(IConfiguration configuration)
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
             new(JwtRegisteredClaimNames.Email, user.Email),
+            new(SessionIdClaim, sessionId.ToString()),
             new("username", user.Username),
             new("name", user.FullName),
             new("must_change_password", user.MustChangePassword.ToString().ToLowerInvariant())
