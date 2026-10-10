@@ -12,39 +12,49 @@ public sealed class MailpoolHealthClient(HttpClient http, IConfiguration configu
 
     public async Task<ControlHubDashboardResponse> EnrichAsync(ControlHubDashboardResponse dashboard, CancellationToken token)
     {
-        if (!enabled || string.IsNullOrWhiteSpace(apiKey)) return dashboard;
-        try
+        if (!enabled || string.IsNullOrWhiteSpace(apiKey))
         {
-            var localDomains = dashboard.Mailboxes.Select(mailbox => EmailDomain(mailbox.Email)).Where(domain => domain.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var mailboxesTask = GetAsync("mailboxes?page=1&limit=100", token);
-            var domainTasks = localDomains.Select(domain => GetAsync($"domains/info?domain={Uri.EscapeDataString(domain)}", token)).ToArray();
-            await Task.WhenAll(domainTasks.Append(mailboxesTask));
-            var mailboxHealth = ParseMailboxes(await mailboxesTask);
-            var enrichedMailboxes = dashboard.Mailboxes.Select(mailbox =>
-            {
-                if (!mailboxHealth.TryGetValue(mailbox.Email, out var remote)) return mailbox;
-                return mailbox with
-                {
-                    Health = remote.Health,
-                    ProviderStatus = remote.Status,
-                    WarmupStatus = remote.Warmup,
-                    DeliverabilityScore = remote.Score,
-                    LastSync = DateTimeOffset.UtcNow
-                };
-            }).ToArray();
-            var agenciesByDomain = enrichedMailboxes
-                .Select(mailbox => (Domain: EmailDomain(mailbox.Email), mailbox.Agency))
-                .Where(item => item.Domain.Length > 0)
-                .GroupBy(item => item.Domain, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(group => group.Key, group => group.Select(item => item.Agency).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray(), StringComparer.OrdinalIgnoreCase);
-            var domains = domainTasks.Select((task,index) => ParseDomain(task.Result, localDomains[index], agenciesByDomain)).ToArray();
-            logger.LogInformation("Mailpool health loaded for {MailboxCount} mailboxes and {DomainCount} domains.", mailboxHealth.Count, domains.Length);
-            return dashboard with { Mailboxes = enrichedMailboxes, Domains = domains };
+            logger.LogWarning("Mailpool health is disabled or its API key is missing.");
+            return dashboard;
         }
+
+        var localDomains = dashboard.Mailboxes.Select(mailbox => EmailDomain(mailbox.Email)).Where(domain => domain.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var mailboxDocumentTask = TryGetAsync("mailboxes?page=1&limit=100", "mailbox list", token);
+        var domainTasks = localDomains.Select(domain => TryGetAsync($"domains/info?domain={Uri.EscapeDataString(domain)}", $"domain {domain}", token)).ToArray();
+        await Task.WhenAll(domainTasks.Append(mailboxDocumentTask));
+
+        var mailboxDocument = await mailboxDocumentTask;
+        var mailboxHealth = mailboxDocument is null ? new Dictionary<string, RemoteMailbox>(StringComparer.OrdinalIgnoreCase) : ParseMailboxes(mailboxDocument);
+        var enrichedMailboxes = dashboard.Mailboxes.Select(mailbox =>
+        {
+            if (!mailboxHealth.TryGetValue(mailbox.Email, out var remote))
+                return mailbox with { Health = "warning", ProviderStatus = "Mailpool data unavailable" };
+            return mailbox with
+            {
+                Health = remote.Health,
+                ProviderStatus = remote.Status,
+                WarmupStatus = remote.Warmup,
+                DeliverabilityScore = remote.Score,
+                LastSync = DateTimeOffset.UtcNow
+            };
+        }).ToArray();
+        var agenciesByDomain = enrichedMailboxes
+            .Select(mailbox => (Domain: EmailDomain(mailbox.Email), mailbox.Agency))
+            .Where(item => item.Domain.Length > 0)
+            .GroupBy(item => item.Domain, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Select(item => item.Agency).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray(), StringComparer.OrdinalIgnoreCase);
+        var domains = domainTasks.Select((task,index) => task.Result is null ? null : ParseDomain(task.Result, localDomains[index], agenciesByDomain)).OfType<ControlHubDomainHealthResponse>().ToArray();
+        logger.LogInformation("Mailpool health loaded for {MailboxCount} mailboxes and {DomainCount} domains.", mailboxHealth.Count, domains.Length);
+        return dashboard with { Mailboxes = enrichedMailboxes, Domains = domains };
+    }
+
+    private async Task<JsonDocument?> TryGetAsync(string resource, string label, CancellationToken token)
+    {
+        try { return await GetAsync(resource, token); }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException)
         {
-            logger.LogWarning(error, "Mailpool health could not be loaded; local mailbox status will be used.");
-            return dashboard;
+            logger.LogWarning(error, "Mailpool {Label} health request failed.", label);
+            return null;
         }
     }
 
