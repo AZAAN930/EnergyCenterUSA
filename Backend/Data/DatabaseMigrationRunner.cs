@@ -22,6 +22,7 @@ public sealed class DatabaseMigrationRunner(
         "032_multi_mailbox_campaign_foundation.sql",
         "033_campaign_mailbox_lifecycle.sql",
         "034_removed_mailbox_state.sql",
+        "035_dnd_module.sql",
     ];
 
     public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)

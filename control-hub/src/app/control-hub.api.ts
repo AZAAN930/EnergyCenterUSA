@@ -13,6 +13,7 @@ const API = IS_LOCAL
       : 'https://ecusabackend.scalecarepros.com/api';
 const MANAGEABLE_MODULES = [
   'prospects',
+  'dnd',
   'scraper',
   'activity_logs',
   'settings',

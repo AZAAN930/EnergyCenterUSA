@@ -1236,6 +1236,119 @@ svg {
   to { transform: rotate(360deg); }
 }
 
+.company-switcher-menu {
+  position: absolute;
+  z-index: 80;
+  top: calc(100% + 9px);
+  left: 0;
+  width: 228px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--green) 34%, rgba(255, 255, 255, 0.1));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sidebar) 94%, #000);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.36);
+}
+
+.company-switcher-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 13px 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.company-switcher-heading span {
+  color: #edf7f0;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.company-switcher-heading small {
+  color: #769181;
+  font-size: 8px;
+}
+
+.company-switcher-options {
+  max-height: min(320px, calc(100vh - 130px));
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.company-switcher-options > button {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  border: 0;
+  border-radius: 9px;
+  color: #b9ccc0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.company-switcher-options > button:hover,
+.company-switcher-options > button:focus-visible {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+
+.company-switcher-options > button.current {
+  color: #fff;
+  background: color-mix(in srgb, var(--green) 20%, transparent);
+}
+
+.company-switcher-options > button > span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+
+.company-switcher-options strong,
+.company-switcher-options small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.company-switcher-options strong {
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.company-switcher-options small {
+  margin-top: 2px;
+  color: #789585;
+  font-size: 8px;
+}
+
+.company-option-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 8px;
+}
+
+.company-switcher-options svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  color: var(--green);
+}
+
+.company-switcher-empty {
+  margin: 0;
+  padding: 18px 12px;
+  color: #789585;
+  font-size: 9px;
+  line-height: 1.5;
+  text-align: center;
+}
+
 .brand-button {
   display: flex;
   min-width: 0;
@@ -1620,6 +1733,9 @@ nav {
 
 .sidebar.collapsed .brand-logo,
 .sidebar.collapsed .agency-brand-name,
+.sidebar.collapsed .company-switcher-copy,
+.sidebar.collapsed .company-switcher-chevron,
+.sidebar.collapsed .company-switcher-spinner,
 .sidebar.collapsed .nav-label,
 .sidebar.collapsed .nav-text,
 .sidebar.collapsed .nav-count,
@@ -1655,6 +1771,22 @@ nav {
 .sidebar.collapsed .brand-row {
   flex-direction: column;
   gap: 9px;
+}
+
+.sidebar.collapsed .company-switcher {
+  flex: 0 0 auto;
+}
+
+.sidebar.collapsed .company-switcher-trigger {
+  width: 42px;
+  height: 42px;
+  justify-content: center;
+  padding: 3px;
+}
+
+.sidebar.collapsed .company-switcher-mark {
+  width: 34px;
+  height: 34px;
 }
 
 .sidebar.collapsed .brand-button {

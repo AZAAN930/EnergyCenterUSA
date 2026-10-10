@@ -15,7 +15,11 @@ import { LeadChatRequestError, LeadChatService } from './lead-chat.service';
 import { ApiProspect, ProspectOverviewResponse, ProspectsService } from './prospects.service';
 import { OffersService } from './offers.service';
 import { WorkspaceUsersService } from './workspace-users.service';
-import { ActiveTenantContext, TenantContextService } from './tenant-context.service';
+import {
+  ActiveTenantContext,
+  TenantCompanyOption,
+  TenantContextService,
+} from './tenant-context.service';
 import { ProspectsTab } from './tabs/prospects/prospects';
 
 const authenticatedUser: AuthUser = {
@@ -24,13 +28,14 @@ const authenticatedUser: AuthUser = {
   username: 'test.user',
   fullName: 'Test User',
   roles: ['super_admin'],
-  modules: ['live_feed', 'prospects', 'scraper', 'activity_logs', 'settings'],
+  modules: ['live_feed', 'prospects', 'dnd', 'scraper', 'activity_logs', 'settings'],
   mustChangePassword: false,
 };
 
 const authMock = {
   user: signal<AuthUser | null>(authenticatedUser),
   checkingSession: signal(false),
+  idleLocked: signal(false),
   restoreSession: async () => undefined,
   login: async () => authenticatedUser,
   changePassword: async () => ({ ...authenticatedUser, mustChangePassword: false }),
@@ -205,7 +210,7 @@ const tenantContextMock = {
     theme: 'emerald',
   }),
   companies: signal([]),
-  availableCompanies: signal([]),
+  availableCompanies: signal<TenantCompanyOption[]>([]),
   initialize: async () => {
     const user = authMock.user() ?? authenticatedUser;
     const isSuperAdmin = user.roles.includes('super_admin');
@@ -224,6 +229,7 @@ const tenantContextMock = {
     return context;
   },
   getCompanies: async () => [],
+  switchCompany: jasmine.createSpy('switchCompany'),
   enterCompany: async () => tenantContextMock.current(),
   createCompany: async () => {
     throw new Error('Not used in this test.');
@@ -295,6 +301,9 @@ describe('App', () => {
   beforeEach(async () => {
     authMock.user.set(authenticatedUser);
     window.sessionStorage.clear();
+    tenantContextMock.availableCompanies.set([]);
+    tenantContextMock.switchCompany.calls.reset();
+    tenantContextMock.switchCompany.and.resolveTo(tenantContextMock.current());
     leadChatMock.sendMessage.calls.reset();
     leadChatMock.getConversation.calls.reset();
     leadChatMock.getJob.calls.reset();
@@ -339,6 +348,48 @@ describe('App', () => {
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
   });
+
+  it('lets a Super Admin switch companies from the sidebar and reloads the workspace', fakeAsync(() => {
+    const nextCompanyId = '00000000-0000-0000-0000-000000000200';
+    tenantContextMock.availableCompanies.set([
+      {
+        id: tenantContextMock.current().companyId,
+        name: tenantContextMock.current().companyName,
+        slug: tenantContextMock.current().companySlug,
+        role: null,
+      },
+      { id: nextCompanyId, name: 'Pulse North', slug: 'pulse-north', role: null },
+    ]);
+    tenantContextMock.switchCompany.and.callFake(async (companyId: string) => ({
+      ...tenantContextMock.current(),
+      companyId,
+      companyName: companyId === nextCompanyId ? 'Pulse North' : 'Energy Center USA',
+    }));
+
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    flushMicrotasks();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const trigger = compiled.querySelector<HTMLButtonElement>('.company-switcher-trigger');
+
+    expect(trigger).toBeTruthy();
+    trigger?.click();
+    fixture.detectChanges();
+    expect(compiled.querySelector('.company-switcher-menu')?.textContent).toContain('Pulse North');
+
+    const app = fixture.componentInstance as unknown as {
+      switchCompanyFromSidebar(companyId: string): Promise<void>;
+      reloadWorkspace(): void;
+    };
+    const reload = spyOn(app, 'reloadWorkspace');
+    void app.switchCompanyFromSidebar(nextCompanyId);
+    flushMicrotasks();
+
+    expect(tenantContextMock.switchCompany).toHaveBeenCalledOnceWith(nextCompanyId);
+    expect(reload).toHaveBeenCalled();
+    fixture.destroy();
+  }));
 
   it('exposes the agency palette to overlays mounted under body', () => {
     const fixture = TestBed.createComponent(App);

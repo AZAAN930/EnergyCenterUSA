@@ -101,6 +101,7 @@ type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
 type UserModule =
   | 'Live Feed'
   | 'Prospects'
+  | 'DND'
   | 'Offers'
   | 'Offer Approvals'
   | 'Prospect Finder'
@@ -585,8 +586,10 @@ export class App {
   protected readonly canViewDndEmails = computed(
     () =>
       this.currentUserRole() === 'Super Admin' ||
-      this.tenantContext.current()?.permissions.includes('suppression.read') ||
-      false,
+      (
+        (this.auth.user()?.modules?.includes('dnd') ?? false) &&
+        (this.tenantContext.current()?.permissions.includes('suppression.read') ?? false)
+      ),
   );
   protected readonly scraperServiceName = signal('Scraper Service');
   protected readonly sendEmailServiceName = signal('Send Email Service');
@@ -683,7 +686,7 @@ export class App {
   protected readonly addUserRole = signal<UserRole>('User');
   protected readonly addUserStatus = signal<UserAccountStatus>('Active');
   protected readonly addUserDailyProspectLimit = signal<number | null>(null);
-  protected readonly addUserModules = signal<UserModule[]>(['Live Feed', 'Prospects']);
+  protected readonly addUserModules = signal<UserModule[]>(['Prospects', 'DND']);
   protected readonly offers = signal<Offer[]>([]);
   protected readonly dndEmails = signal<DndEmail[]>([]);
   protected readonly dndEmailsLoading = signal(false);
@@ -725,6 +728,7 @@ export class App {
   protected readonly availableUserStatuses: UserAccountStatus[] = ['Active', 'Suspended'];
   protected readonly availableUserModules: UserModule[] = [
     'Prospects',
+    'DND',
     'Prospect Finder',
     'Activity Logs',
     'Settings',
@@ -1243,6 +1247,7 @@ export class App {
     const moduleCodes: Record<UserModule, string> = {
       'Live Feed': 'live_feed',
       Prospects: 'prospects',
+      DND: 'dnd',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',
       'Prospect Finder': 'scraper',
@@ -1262,7 +1267,7 @@ export class App {
       overview: 'Prospects',
       'live-feed': 'Live Feed',
       prospects: 'Prospects',
-      'dnd-emails': 'Prospects',
+      'dnd-emails': 'DND',
       offers: 'Offers',
       'inbox-placement': 'Prospect Finder',
       scraper: 'Prospect Finder',
@@ -2652,6 +2657,11 @@ export class App {
 
   @HostListener('document:keydown', ['$event'])
   protected handleProspectSearchShortcut(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && this.companySwitcherOpen()) {
+      event.preventDefault();
+      this.companySwitcherOpen.set(false);
+      return;
+    }
     const target = event.target as HTMLElement | null;
     const isTyping = target?.matches('input, textarea, select') || target?.isContentEditable;
     if (event.key === '/' && this.activePage() === 'prospects' && !isTyping) {
@@ -3228,7 +3238,7 @@ export class App {
     this.addUserRole.set('User');
     this.addUserStatus.set('Active');
     this.addUserDailyProspectLimit.set(null);
-    this.addUserModules.set(['Live Feed', 'Prospects']);
+    this.addUserModules.set(['Prospects', 'DND', 'Prospect Finder']);
     this.addUserError.set('');
     this.addUserOpen.set(true);
   }
@@ -3479,6 +3489,7 @@ export class App {
     const codes: Record<UserModule, string> = {
       'Live Feed': 'live_feed',
       Prospects: 'prospects',
+      DND: 'dnd',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',
       'Prospect Finder': 'scraper',
@@ -3496,7 +3507,7 @@ export class App {
     if (role === 'Super Admin' || role === 'Admin') {
       return [...this.availableUserModules, ...this.availableSettingsModules];
     }
-    return ['Prospects', 'Prospect Finder'];
+    return ['Prospects', 'DND', 'Prospect Finder'];
   }
 
   protected userCanReceiveModule(module: UserModule): boolean {
@@ -3658,6 +3669,7 @@ export class App {
     const moduleLabels: Record<string, UserModule> = {
       live_feed: 'Live Feed',
       prospects: 'Prospects',
+      dnd: 'DND',
       offers: 'Offers',
       offer_approvals: 'Offer Approvals',
       scraper: 'Prospect Finder',

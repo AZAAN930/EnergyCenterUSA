@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize(Policy="suppression.read")]
+[Authorize(Policy="module:dnd")]
 [Route("api/dnd-emails")]
 public sealed class DndEmailsController(DndEmailsRepository repository):ControllerBase
 {
