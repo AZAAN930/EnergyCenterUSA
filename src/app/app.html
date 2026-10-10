@@ -1,12 +1,12 @@
 @if (auth.checkingSession()) {
   <div class="auth-loading" aria-label="Loading your session">
-    <img src="energy-center-logo.webp" alt="Energy Center USA" />
+    <span class="pulse-wordmark" aria-label="Pulse">Pulse</span>
     <span class="auth-spinner"></span>
   </div>
 } @else if (!auth.user()) {
   <main class="login-page">
     <section class="login-brand-panel">
-      <img src="energy-center-logo.webp" alt="Energy Center USA" />
+      <span class="pulse-wordmark" aria-label="Pulse">Pulse</span>
       <div>
         <p>The lead engine for energy growth.</p>
         <h1>Turn every lead into measurable growth.</h1>
@@ -16,7 +16,7 @@
     <section class="login-form-panel">
       <form class="login-card" (ngSubmit)="login()">
         <div class="login-mobile-logo">
-          <img src="energy-center-logo.webp" alt="Energy Center USA" />
+          <span class="pulse-wordmark" aria-label="Pulse">Pulse</span>
         </div>
         <p class="login-eyebrow">Welcome back</p>
         <h2>Sign in to your workspace</h2>
@@ -29,7 +29,7 @@
             autocomplete="username"
             [ngModel]="loginIdentifier()"
             (ngModelChange)="loginIdentifier.set($event)"
-            placeholder="name@energycenter.com"
+            placeholder="name@pulse.com"
             [disabled]="loginLoading()"
           />
         </label>

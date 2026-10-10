@@ -644,3 +644,27 @@ button {
 .overview-custom-range-control .overview-date-picker .p-datepicker,
 .overview-custom-range-control .overview-date-picker .p-datepicker-input-icon-container,
 .overview-custom-range-control .overview-date-picker .p-datepicker-dropdown { background: transparent !important; }
+.pulse-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #0d2e21;
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+}
+.pulse-wordmark::before {
+  content: 'P';
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: #159447;
+  color: #fff;
+  font-size: 23px;
+  letter-spacing: 0;
+}
+.login-brand-panel .pulse-wordmark { color: #fff; font-size: 36px; }
+.login-brand-panel .pulse-wordmark::before { background: #48df83; color: #062014; }
+@media (max-width: 900px) { .login-mobile-logo .pulse-wordmark { font-size: 28px; } }

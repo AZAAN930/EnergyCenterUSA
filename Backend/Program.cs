@@ -236,7 +236,7 @@ app.MapGet("/", (IWebHostEnvironment environment) =>
 
 app.MapOpenApi();
 app.MapScalarApiReference("/scalar", options => options
-    .WithTitle("ECUSA API")
+    .WithTitle("Pulse API")
     .WithTheme(ScalarTheme.Moon)
     .AddPreferredSecuritySchemes(["Bearer"]));
 

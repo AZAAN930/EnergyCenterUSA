@@ -50,7 +50,7 @@
                           <header class="lead-finder-heading">
                             <div>
                               <h1>Prospect Finder</h1>
-                              <p>Describe the businesses you want. ECUSA AI turns the brief into a qualified lead list.</p>
+                              <p>Describe the businesses you want. Pulse AI turns the brief into a qualified lead list.</p>
                             </div>
                             @if (leadChatHasConversation()) {
                               <button ecButton="secondary" type="button" class="lead-finder-heading__new" (click)="requestNewLeadSearch()">
@@ -116,7 +116,7 @@
                                       </svg>
                                     </span>
                                     <div class="lead-task__content">
-                                      <span class="lead-task__author">ECUSA AI</span>
+                                      <span class="lead-task__author">Pulse AI</span>
                                       <div class="lead-task__status">
                                         <strong>{{ chatMessage.text }}</strong>
                                       </div>
@@ -197,7 +197,7 @@
                                     }
                                     <div class="lead-chat-message__content">
                                       <span class="lead-chat-message__author">{{
-                                        chatMessage.role === 'user' ? 'You' : 'ECUSA AI'
+                                        chatMessage.role === 'user' ? 'You' : 'Pulse AI'
                                       }}</span>
                                       <p>{{ chatMessage.text }}</p>
                                     </div>
@@ -377,7 +377,7 @@
                                       </svg>
                                     </span>
                                     <div class="lead-task__content">
-                                      <span class="lead-task__author">ECUSA AI</span>
+                                      <span class="lead-task__author">Pulse AI</span>
                                       <div
                                         class="lead-task__status"
                                         role="status"
@@ -486,7 +486,7 @@
                                 <div
                                   class="lead-ai-typing"
                                   role="status"
-                                  aria-label="ECUSA AI is responding"
+                                  aria-label="Pulse AI is responding"
                                 >
                                   <span class="lead-ai-typing__avatar" aria-hidden="true"
                                     ><svg viewBox="0 0 24 24">
@@ -498,7 +498,7 @@
                                   <span class="lead-ai-typing__bubble" aria-hidden="true"
                                     ><i></i><i></i><i></i
                                   ></span>
-                                  <span class="sr-only">ECUSA AI is responding</span>
+                                  <span class="sr-only">Pulse AI is responding</span>
                                 </div>
                               }
                             </div>

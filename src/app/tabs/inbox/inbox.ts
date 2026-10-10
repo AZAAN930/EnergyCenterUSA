@@ -45,7 +45,7 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
   protected readonly activeMailboxEmail = computed(() =>
     this.mailboxes().find((mailbox: { id: string; emailAddress: string }) => mailbox.id === this.selectedInboxMailboxId())?.emailAddress ?? '',
   );
-  protected readonly displayMailboxEmail = computed(() => this.activeMailboxEmail() || 'azaan@energycenterusa.com');
+  protected readonly displayMailboxEmail = computed(() => this.activeMailboxEmail() || 'mailbox@pulse.local');
 
   protected closeMessage(): void {
     this.leadSnapshotRequestId++;

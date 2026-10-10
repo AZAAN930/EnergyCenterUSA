@@ -12,10 +12,6 @@
   background: #f4f7f5;
 }
 
-.auth-loading img {
-  width: 190px;
-}
-
 .auth-spinner,
 .button-spinner {
   width: 22px;
@@ -52,11 +48,6 @@
   background:
     radial-gradient(circle at 10% 10%, #1f744b 0, transparent 42%),
     linear-gradient(145deg, #082a1e, #061a13);
-}
-
-.login-brand-panel img {
-  width: min(230px, 70%);
-  filter: brightness(0) invert(1);
 }
 
 .login-brand-panel p {
@@ -1079,9 +1070,6 @@
     margin-bottom: 30px;
   }
 
-  .login-mobile-logo img {
-    width: 180px;
-  }
 }
 
 .app-shell {
