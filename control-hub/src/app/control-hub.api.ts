@@ -8,6 +8,14 @@ const IS_QA = QA_HOSTS.includes(location.hostname.toLowerCase()) || location.hos
 const API = IS_QA
     ? 'https://qa.ecusabackend.scalecarepros.com/api'
     : 'https://ecusabackend.scalecarepros.com/api';
+const MANAGEABLE_MODULES = ['live_feed', 'prospects', 'offers', 'scraper', 'settings', 'settings_account', 'settings_users'];
+
+function normalizedModules(role:string, modules:string[]):string[] {
+  if (role === 'Admin') return [...MANAGEABLE_MODULES];
+  const selected = MANAGEABLE_MODULES.filter(module => modules.includes(module));
+  if (selected.some(module => module.startsWith('settings_')) && !selected.includes('settings')) selected.push('settings');
+  return selected;
+}
 
 export interface HubSession { accessToken: string; user: { id: string; username: string; fullName: string; roles: string[] } }
 export interface HubDashboard { agencies: Agency[]; users: HubUser[]; mailboxes: Mailbox[]; providers: ProviderConfig[]; activity: AuditEvent[] }
@@ -41,8 +49,8 @@ export class ControlHubApi {
   createCompany(request:{name:string;slug:string;plan:string;emailLimit:number;leadLimit:number}){return this.request(()=>this.http.post<HubDashboard>(`${API}/control-hub/companies`,request,this.options()));}
   updateCompany(agency:Agency){return this.request(()=>this.http.patch<HubDashboard>(`${API}/control-hub/companies/${agency.id}`,{name:agency.name,slug:agency.slug,status:agency.status,plan:agency.plan,emailLimit:agency.emailLimit,leadLimit:agency.leadLimit},this.options()));}
   archiveCompany(id:string){return this.request(()=>this.http.delete<HubDashboard>(`${API}/control-hub/companies/${id}`,this.options()));}
-  createUser(request:any){return this.request(()=>this.http.post<HubPasswordResult>(`${API}/control-hub/users`,request,this.options()));}
-  updateUser(user:HubUser){return this.request(()=>this.http.patch<HubDashboard>(`${API}/control-hub/users/${user.id}`,{companyId:user.companyId,role:user.role,isActive:user.status==='Active',dailyLeadLimit:user.dailyLeadLimit,modules:user.modules},this.options()));}
+  createUser(request:any){return this.request(()=>this.http.post<HubPasswordResult>(`${API}/control-hub/users`,{...request,modules:normalizedModules(request.role,request.modules)},this.options()));}
+  updateUser(user:HubUser){return this.request(()=>this.http.patch<HubDashboard>(`${API}/control-hub/users/${user.id}`,{companyId:user.companyId,role:user.role,isActive:user.status==='Active',dailyLeadLimit:user.dailyLeadLimit,modules:normalizedModules(user.role,user.modules)},this.options()));}
   archiveUser(user:HubUser){return this.request(()=>this.http.delete<HubDashboard>(`${API}/control-hub/users/${user.id}?companyId=${user.companyId}`,this.options()));}
   resetUserPassword(user:HubUser){return this.request(()=>this.http.post<HubPasswordResult>(`${API}/control-hub/users/${user.id}/reset-password`,{},this.options()));}
   createMailbox(request:any){return this.request(()=>this.http.post<HubDashboard>(`${API}/control-hub/mailboxes`,request,this.options()));}
