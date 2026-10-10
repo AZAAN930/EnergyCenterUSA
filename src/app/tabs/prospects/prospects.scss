@@ -3545,8 +3545,8 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 
 /* Bespoke Executive Mailbox Dropdown Panel */
 .campaign-mailbox-select-panel {
-  min-width: 290px !important;
-  max-width: 380px !important;
+  min-width: 410px !important;
+  max-width: 480px !important;
   margin-top: 6px !important;
   padding: 6px !important;
   border-radius: 12px !important;
@@ -3563,14 +3563,14 @@ html.dark-theme .campaign-mailbox-select-panel,
   box-shadow: 0 20px 42px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
 }
 
-.campaign-mailbox-select-panel .p-select-list {
+.campaign-mailbox-select-panel .p-multiselect-list {
   display: flex !important;
   flex-direction: column !important;
   gap: 3px !important;
   padding: 0 !important;
 }
 
-.campaign-mailbox-select-panel .p-select-option {
+.campaign-mailbox-select-panel .p-multiselect-option {
   padding: 8px 12px !important;
   border-radius: 8px !important;
   min-height: 40px !important;
@@ -3580,26 +3580,26 @@ html.dark-theme .campaign-mailbox-select-panel,
   border: 1px solid transparent !important;
 }
 
-.campaign-mailbox-select-panel .p-select-option:hover,
-.campaign-mailbox-select-panel .p-select-option.p-focus:not(.p-select-option-selected) {
+.campaign-mailbox-select-panel .p-multiselect-option:hover,
+.campaign-mailbox-select-panel .p-multiselect-option.p-focus:not(.p-multiselect-option-selected) {
   background: color-mix(in srgb, var(--surface-soft) 85%, transparent) !important;
   color: var(--text) !important;
 }
 
-html.dark-theme .campaign-mailbox-select-panel .p-select-option:hover,
-.app-shell.dark .campaign-mailbox-select-panel .p-select-option:hover {
+html.dark-theme .campaign-mailbox-select-panel .p-multiselect-option:hover,
+.app-shell.dark .campaign-mailbox-select-panel .p-multiselect-option:hover {
   background: #19271e !important;
   color: #fff !important;
 }
 
-.campaign-mailbox-select-panel .p-select-option-selected {
+.campaign-mailbox-select-panel .p-multiselect-option-selected {
   background: color-mix(in srgb, var(--green) 12%, var(--surface-soft)) !important;
   color: var(--green) !important;
   border-color: color-mix(in srgb, var(--green) 25%, transparent) !important;
 }
 
-html.dark-theme .campaign-mailbox-select-panel .p-select-option-selected,
-.app-shell.dark .campaign-mailbox-select-panel .p-select-option-selected {
+html.dark-theme .campaign-mailbox-select-panel .p-multiselect-option-selected,
+.app-shell.dark .campaign-mailbox-select-panel .p-multiselect-option-selected {
   background: rgba(34, 197, 94, 0.12) !important;
   color: #4ade80 !important;
   border-color: rgba(34, 197, 94, 0.25) !important;
@@ -3616,6 +3616,7 @@ html.dark-theme .campaign-mailbox-select-panel .p-select-option-selected,
 .mailbox-item-details {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-width: 0;
   gap: 2px;
 }
@@ -3647,14 +3648,24 @@ html.dark-theme .campaign-mailbox-select-panel .p-select-option-selected,
   color: var(--green);
 }
 
-.campaign-mailbox-status {
+.campaign-mailbox-meta {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
   flex-shrink: 0;
-  border-radius: 999px;
-  padding: 3px 7px;
-  background: color-mix(in srgb, var(--green) 12%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.campaign-mailbox-meta b {
   color: var(--green);
   font-size: 9px;
   font-weight: 700;
+  text-transform: capitalize;
+}
+
+.campaign-mailbox-meta small {
+  color: var(--text-soft);
+  font-size: 9px;
 }
 
 .campaign-save-status {
@@ -5733,20 +5744,20 @@ html.dark-theme .campaign-mailbox-select-panel .p-select-option-selected,
 }
 
 .campaign-field-select-panel .p-select-option,
-.campaign-mailbox-select-panel .p-select-option {
+.campaign-mailbox-select-panel .p-multiselect-option {
   color: var(--text) !important;
 }
 
 .campaign-field-select-panel .p-select-option:hover,
 .campaign-field-select-panel .p-select-option.p-focus,
-.campaign-mailbox-select-panel .p-select-option:hover,
-.campaign-mailbox-select-panel .p-select-option.p-focus {
+.campaign-mailbox-select-panel .p-multiselect-option:hover,
+.campaign-mailbox-select-panel .p-multiselect-option.p-focus {
   background: var(--surface-hover) !important;
   color: var(--text) !important;
 }
 
 .campaign-field-select-panel .p-select-option-selected,
-.campaign-mailbox-select-panel .p-select-option-selected {
+.campaign-mailbox-select-panel .p-multiselect-option-selected {
   border-color: color-mix(in srgb, var(--green) 30%, var(--modal-border-color)) !important;
   background: color-mix(in srgb, var(--green) 14%, var(--modal-raised-surface-color)) !important;
   color: var(--green-dark) !important;

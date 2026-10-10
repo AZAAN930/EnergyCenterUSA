@@ -1369,9 +1369,9 @@
                     <div class="campaign-mailbox-item-row">
                       <div class="mailbox-item-details">
                         <span class="mailbox-item-email">{{ mailbox.emailAddress }}</span>
-                        <small class="mailbox-item-sender">{{ mailbox.senderName || 'No sender name' }} · {{ mailbox.usedToday }} / {{ mailbox.dailySendingLimit }} used today</small>
+                        <small class="mailbox-item-sender">{{ mailbox.senderName || 'No sender name' }}</small>
                       </div>
-                      <span class="campaign-mailbox-status">Connected</span>
+                      <span class="campaign-mailbox-meta"><b>{{ mailbox.status }}</b><small>{{ mailbox.usedToday }} / {{ mailbox.dailySendingLimit }} used today</small></span>
                     </div>
                   </ng-template>
                 </p-multiselect>
