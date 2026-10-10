@@ -6,6 +6,7 @@ import {
   HostListener,
   NgZone,
   ViewEncapsulation,
+  ViewChild,
   computed,
   effect,
   inject,
@@ -188,13 +189,6 @@ interface LiveFeedDateFilters {
   createdTo: string;
 }
 
-interface ProspectDateFilters {
-  createdFrom: string;
-  createdTo: string;
-  updatedFrom: string;
-  updatedTo: string;
-}
-
 interface LeadChatUiMessage {
   role: LeadChatRole;
   text: string;
@@ -245,7 +239,12 @@ interface LeadChatProgressSnapshot {
   encapsulation: ViewEncapsulation.None,
 })
 export class App {
+  @ViewChild(ProspectsTab) private prospectsTab?: ProspectsTab;
   protected readonly self = this;
+
+  protected openProspectCampaignManager(trigger: EventTarget | null): void {
+    void this.prospectsTab?.openCampaignManager(trigger);
+  }
   protected readonly auth = inject(AuthService);
   private readonly prospectsApi = inject(ProspectsService);
   private readonly dndEmailsApi = inject(DndEmailsService);
@@ -289,9 +288,11 @@ export class App {
   protected readonly activePage = signal<Page>('overview');
   private readonly overviewRange = signal<OverviewRange>({ preset: '30' });
   protected readonly overviewRangeSelection = signal<OverviewRangePreset>('30');
+  protected readonly overviewCustomRangeActive = computed(() => this.overviewRange().preset === 'custom');
   protected readonly overviewRangeEditorOpen = signal(false);
   protected readonly overviewCustomFrom = signal('');
   protected readonly overviewCustomTo = signal('');
+  protected readonly overviewCalendarDefaultDate = new Date();
   protected readonly overviewCustomFromDate = computed(() =>
     this.parseOverviewDateKey(this.overviewCustomFrom()),
   );
@@ -305,6 +306,9 @@ export class App {
   protected readonly overviewQueued = signal(0);
   protected readonly overviewSent = signal(0);
   protected readonly overviewOpened = signal(0);
+  private readonly overviewCampaignSent = signal(0);
+  private readonly overviewCampaignOpened = signal(0);
+  private readonly overviewCampaignReplies = signal(0);
   protected readonly overviewCampaigns = signal<CampaignSummary[]>([]);
   protected readonly overviewCampaignsLoading = signal(true);
   private overviewCampaignsLoadedAt = 0;
@@ -312,8 +316,8 @@ export class App {
   protected readonly overviewCampaignSummary = computed(() => {
     const campaigns = this.overviewCampaigns();
     const active = campaigns.filter((campaign) => ['scheduled', 'running', 'paused'].includes(campaign.status));
-    const sentCount = campaigns.reduce((total, campaign) => total + campaign.sentCount, 0);
-    const openCount = campaigns.reduce((total, campaign) => total + (campaign.openCount ?? 0), 0);
+    const sentCount = this.overviewCampaignSent();
+    const openCount = this.overviewCampaignOpened();
     const nextSendAt = campaigns
       .filter((campaign) => campaign.status === 'running' || campaign.status === 'scheduled')
       .map((campaign) => campaign.nextSendAt)
@@ -324,7 +328,7 @@ export class App {
       sentCount,
       openCount,
       openRate: sentCount ? Math.min(100, Math.round((openCount / sentCount) * 100)) : 0,
-      replyCount: campaigns.reduce((total, campaign) => total + campaign.replyCount, 0),
+      replyCount: this.overviewCampaignReplies(),
       nextSendAt,
     };
   });
@@ -448,17 +452,6 @@ export class App {
   ] satisfies ReadonlyArray<{ label: string; value: LiveFeedSearchField }>;
   protected readonly liveSearchTerm = signal('');
   private liveSearchTimer: ReturnType<typeof setTimeout> | undefined;
-  protected readonly prospectFilterOpen = signal(false);
-  protected readonly prospectCreatedFrom = signal('');
-  protected readonly prospectCreatedTo = signal('');
-  protected readonly prospectUpdatedFrom = signal('');
-  protected readonly prospectUpdatedTo = signal('');
-  private readonly appliedProspectDateFilters = signal<ProspectDateFilters>({
-    createdFrom: '',
-    createdTo: '',
-    updatedFrom: '',
-    updatedTo: '',
-  });
   protected readonly prospectSearchField = signal<LeadSearchField>('all');
   protected readonly prospectSearchFields = [
     { label: 'ID', value: 'id' },
@@ -824,6 +817,11 @@ export class App {
   protected readonly liveFeedError = signal('');
   protected readonly prospectRows = signal<ProspectRow[]>([]);
   protected readonly prospectTotalCount = signal(0);
+  protected readonly prospectFollowUpNeededCount = signal(0);
+  protected readonly prospectNoResponseCount = signal(0);
+  protected readonly prospectEngagedOpenedCount = signal(0);
+  protected readonly prospectRepliesToHandleCount = signal(0);
+  protected readonly activeProspectKpi = signal<'follow-up' | 'no-response' | 'replies' | 'engaged' | null>(null);
   private readonly unreadProspectIds = signal<ReadonlySet<number>>(new Set());
   protected readonly unreadProspectCount = computed(() => this.unreadProspectIds().size);
   protected readonly prospectsLoading = signal(false);
@@ -891,14 +889,6 @@ export class App {
   );
 
   protected readonly filteredProspectRows = computed(() => this.prospectRows());
-
-  protected readonly activeProspectFilterCount = computed(() => {
-    const filters = this.appliedProspectDateFilters();
-    return (
-      Number(Boolean(filters.createdFrom || filters.createdTo)) +
-      Number(Boolean(filters.updatedFrom || filters.updatedTo))
-    );
-  });
 
   protected readonly prospectTotalPages = computed(() =>
     Math.max(1, Math.ceil(this.prospectTotalCount() / this.prospectPageSize())),
@@ -1083,7 +1073,9 @@ export class App {
       }
       this.loginPassword.set('');
       this.loginPasswordVisible.set(false);
-      this.navigateTo(this.firstAccessiblePage());
+      // Workspace loading may finish after the user has already switched tabs.
+      // Preserve an accessible tab selected during login instead of restoring Overview.
+      if (!this.canAccessPage(this.activePage())) this.navigateTo(this.firstAccessiblePage());
     } catch (error) {
       this.loginError.set(error instanceof Error ? error.message : 'Login failed.');
     } finally {
@@ -1483,7 +1475,6 @@ export class App {
   protected selectOverviewRange(value: string): void {
     if (!['7', '30', '90', 'custom'].includes(value)) return;
     const preset = value as OverviewRangePreset;
-    this.overviewRangeSelection.set(preset);
 
     if (preset === 'custom') {
       const bounds = this.overviewDateBounds();
@@ -1494,10 +1485,13 @@ export class App {
       return;
     }
 
+    this.overviewRangeSelection.set(preset);
     this.overviewRange.set({ preset });
+    this.overviewCustomFrom.set('');
+    this.overviewCustomTo.set('');
     this.overviewRangeEditorOpen.set(false);
     this.overviewCustomRangeError.set('');
-    void this.loadOverview();
+    this.reloadDateRangePage();
   }
 
   protected applyOverviewCustomRange(): void {
@@ -1512,13 +1506,23 @@ export class App {
     this.overviewRangeSelection.set('custom');
     this.overviewRangeEditorOpen.set(false);
     this.overviewCustomRangeError.set('');
-    void this.loadOverview();
+    this.reloadDateRangePage();
   }
 
-  protected cancelOverviewCustomRange(): void {
-    this.overviewRangeSelection.set(this.overviewRange().preset);
+  protected clearOverviewDateRange(): void {
+    this.overviewRange.set({ preset: '30' });
+    this.overviewRangeSelection.set('30');
+    this.overviewCustomFrom.set('');
+    this.overviewCustomTo.set('');
     this.overviewRangeEditorOpen.set(false);
     this.overviewCustomRangeError.set('');
+    this.reloadDateRangePage();
+  }
+
+  private reloadDateRangePage(): void {
+    this.prospectCurrentPage.set(1);
+    if (this.activePage() === 'overview') void this.loadOverview();
+    if (this.activePage() === 'prospects') void this.loadProspects();
   }
 
   protected setOverviewCustomFrom(value: string): void {
@@ -1563,6 +1567,9 @@ export class App {
     this.overviewQueued.set(data.queuedCount);
     this.overviewSent.set(data.sentCount);
     this.overviewOpened.set(data.openedCount);
+    this.overviewCampaignSent.set(data.campaignSentCount ?? 0);
+    this.overviewCampaignOpened.set(data.campaignOpenCount ?? 0);
+    this.overviewCampaignReplies.set(data.campaignReplyCount ?? 0);
     this.overviewMapPoints.set(data.mapPoints);
     this.overviewMapOmitted.set(data.omittedCount);
     this.overviewCategoryRows.set(data.categories ?? []);
@@ -1571,6 +1578,22 @@ export class App {
 
   private clearOverviewCache(): void {
     this.overviewCache.clear();
+  }
+
+  private clearOverviewData(): void {
+    this.overviewProspects.set([]);
+    this.overviewActivityRows.set([]);
+    this.overviewTotal.set(0);
+    this.overviewQueued.set(0);
+    this.overviewSent.set(0);
+    this.overviewOpened.set(0);
+    this.overviewCampaignSent.set(0);
+    this.overviewCampaignOpened.set(0);
+    this.overviewCampaignReplies.set(0);
+    this.overviewMapPoints.set([]);
+    this.overviewMapOmitted.set(0);
+    this.overviewCategoryRows.set([]);
+    this.overviewCityRows.set([]);
   }
 
   private resetOverviewCache(): void {
@@ -1594,14 +1617,12 @@ export class App {
       if (!force && isFresh) return Promise.resolve();
     }
 
-    const existing = this.overviewInFlight.get(key);
-    if (existing) return existing;
-
     const requestSequence = ++this.overviewLoadSequence;
     // Keep the shared overview loader visible while a stale/forced range is refreshed.
     // Otherwise the old range remains visible during the request and looks like a
     // partially-applied filter.
     if (!cached || !isFresh || force) this.overviewLoading.set(true);
+    if (!cached) this.clearOverviewData();
     this.overviewError.set('');
     const bounds = this.overviewDateBounds();
     const ownerUserId = this.selectedOwnerUserId() || undefined;
@@ -1703,6 +1724,37 @@ export class App {
     this.agencyLogoDataUrl.set(logo);
     this.agencyTheme.set(theme);
     document.documentElement.dataset['agencyTheme'] = theme;
+    const companyId = this.tenantContext.selectedCompanyId;
+    if (companyId) window.sessionStorage.setItem(`ecusa-agency-theme:${companyId}`, theme);
+  }
+
+  protected toggleOverviewCustomRange(): void {
+    if (this.overviewRangeEditorOpen()) {
+      this.overviewRangeEditorOpen.set(false);
+      this.overviewCustomRangeError.set('');
+      return;
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const currentRange = this.overviewDateBounds();
+    const from = this.overviewCustomRangeActive()
+      ? currentRange.fromKey
+      : this.overviewDateKey(new Date(today.getFullYear(), today.getMonth(), 1));
+    const to = this.overviewCustomRangeActive() ? currentRange.toKey : this.overviewDateKey(today);
+    this.overviewCustomFrom.set(from);
+    this.overviewCustomTo.set(to);
+    this.overviewCustomRangeError.set('');
+    this.overviewRangeEditorOpen.set(true);
+  }
+
+  @HostListener('document:click', ['$event'])
+  protected closeOverviewRangeOnOutsideClick(event: MouseEvent): void {
+    if (!this.overviewRangeEditorOpen()) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('.overview-custom-range-control, .overview-date-panel')) return;
+    this.overviewRangeEditorOpen.set(false);
+    this.overviewCustomRangeError.set('');
   }
 
   private firstAccessibleSettingsTab(): SettingsTab {
@@ -2479,10 +2531,6 @@ export class App {
     this.filterOpen.update((value) => !value);
   }
 
-  protected toggleProspectFilterPanel(): void {
-    this.prospectFilterOpen.update((value) => !value);
-  }
-
   protected selectLiveSearchField(field: LiveFeedSearchField): void {
     this.liveSearchField.set(field);
     if (this.liveSearchTerm().trim()) this.applyLiveSearch();
@@ -2617,42 +2665,6 @@ export class App {
     return `Search by ${label}...`;
   }
 
-  protected applyProspectFilters(): void {
-    if (!this.isValidDateRange(this.prospectCreatedFrom(), this.prospectCreatedTo())) {
-      this.showToast('Created date From cannot be after To');
-      return;
-    }
-    if (!this.isValidDateRange(this.prospectUpdatedFrom(), this.prospectUpdatedTo())) {
-      this.showToast('Updated date From cannot be after To');
-      return;
-    }
-    this.appliedProspectDateFilters.set({
-      createdFrom: this.prospectCreatedFrom(),
-      createdTo: this.prospectCreatedTo(),
-      updatedFrom: this.prospectUpdatedFrom(),
-      updatedTo: this.prospectUpdatedTo(),
-    });
-    this.prospectCurrentPage.set(1);
-    this.prospectFilterOpen.set(false);
-    void this.loadProspects();
-  }
-
-  protected resetProspectFilters(): void {
-    this.prospectCreatedFrom.set('');
-    this.prospectCreatedTo.set('');
-    this.prospectUpdatedFrom.set('');
-    this.prospectUpdatedTo.set('');
-    this.appliedProspectDateFilters.set({
-      createdFrom: '',
-      createdTo: '',
-      updatedFrom: '',
-      updatedTo: '',
-    });
-    this.prospectCurrentPage.set(1);
-    this.prospectFilterOpen.set(false);
-    void this.loadProspects();
-  }
-
   protected toggleEmailNotifications(): void {
     this.emailNotifications.update((value) => !value);
   }
@@ -2687,7 +2699,7 @@ export class App {
     const canInsertDirectly =
       this.prospectCurrentPage() === 1 &&
       !this.prospectSearchTerm().trim() &&
-      !Object.values(this.appliedProspectDateFilters()).some(Boolean);
+      this.overviewRange().preset !== 'custom';
     const alreadyVisible = this.prospectRows().some((prospect) => prospect.id === event.record.id);
     if (canInsertDirectly && !alreadyVisible) {
       this.prospectRows.update((prospects) =>
@@ -2936,8 +2948,10 @@ export class App {
       this.lastPolledMailboxId = selected;
       this.knownInboxMessageIds = new Set(messages.map((message) => message.id));
       const opened = this.selectedInboxMessage();
-      if (opened && !messages.some((message) => message.id === opened.id))
+      const openedStillExists = !!opened && messages.some((message) => message.id === opened.id);
+      if (opened && !openedStillExists)
         this.selectedInboxMessage.set(null);
+      if (!openedStillExists && messages[0]) void this.openInboxMessage(messages[0]);
       if (newUnread.length) this.notifyNewInboxMessages(newUnread);
     } catch (error) {
       if (error instanceof MailboxRequestError && error.status === 409) this.stopInboxPolling();
@@ -3548,6 +3562,12 @@ export class App {
     if (!this.prospectsLoading()) void this.loadProspects();
   }
 
+  protected toggleProspectKpi(kpi: 'follow-up' | 'no-response' | 'replies' | 'engaged'): void {
+    this.activeProspectKpi.update(current => current === kpi ? null : kpi);
+    this.prospectCurrentPage.set(1);
+    void this.loadProspects();
+  }
+
   protected goToProspectPage(page: number): void {
     if (!this.prospectsLoading() && page >= 1 && page <= this.prospectTotalPages()) {
       this.prospectCurrentPage.set(page);
@@ -3943,23 +3963,26 @@ export class App {
     this.prospectsLoading.set(true);
     this.prospectsError.set('');
     try {
-      const filters = this.appliedProspectDateFilters();
+      const bounds = this.overviewDateBounds();
       const result = await this.prospectsApi.getPage(
         this.prospectCurrentPage(),
         this.prospectPageSize(),
         {
-          createdFrom: filters.createdFrom || undefined,
-          createdTo: filters.createdTo || undefined,
-          updatedFrom: filters.updatedFrom || undefined,
-          updatedTo: filters.updatedTo || undefined,
+          createdFrom: bounds.fromKey,
+          createdTo: bounds.toKey,
           searchField: this.prospectSearchField(),
           search: this.prospectSearchTerm().trim() || undefined,
+          kpi: this.activeProspectKpi() ?? undefined,
           ownerUserId: this.selectedOwnerUserId() || undefined,
         },
       );
       if (requestSequence === this.prospectLoadSequence) {
         this.prospectRows.set(result.items.map((item) => this.mapProspect(item)));
         this.prospectTotalCount.set(result.totalCount);
+        this.prospectFollowUpNeededCount.set(result.followUpNeededCount);
+        this.prospectNoResponseCount.set(result.noResponseCount);
+        this.prospectEngagedOpenedCount.set(result.engagedOpenedCount);
+        this.prospectRepliesToHandleCount.set(result.repliesToHandleCount);
       }
     } catch {
       if (requestSequence === this.prospectLoadSequence) {

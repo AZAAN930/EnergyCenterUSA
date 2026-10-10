@@ -1,3 +1,5 @@
+@use '../../shared/ui/date-range-editor';
+
 /* Campaign builder extension; shared shell tokens remain in app.scss. */
 .campaign-wizard-backdrop {
   position: fixed;

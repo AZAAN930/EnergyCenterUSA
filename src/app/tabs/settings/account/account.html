@@ -1,28 +1,52 @@
 <section id="settings-account-panel" class="settings-card settings-section-card account-card" role="tabpanel" aria-labelledby="settings-account-tab" tabindex="0">
-  <h2>Agency Setup</h2>
-  <p>Brand this workspace for everyone in your agency.</p>
-  <div class="agency-setup-form">
-    <label><span>Agency name</span><input type="text" maxlength="200" [ngModel]="agencyName()" (ngModelChange)="agencyName.set($event)" /></label>
-    <label><span>Agency logo</span><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" (change)="selectAgencyLogo($event)" /></label>
-    @if (agencyLogoDataUrl()) {
-      <div class="agency-logo-preview"><img [src]="agencyLogoDataUrl()" alt="Agency logo preview" /><button type="button" ecButton="destructive" buttonSize="sm" (click)="agencyLogoDataUrl.set(null)">Remove logo</button></div>
-    }
-    <fieldset class="agency-theme-picker">
-      <legend>Dashboard color theme</legend>
-      <p>Click a palette to preview it. Save Agency Setup to apply it for everyone.</p>
-      <div class="agency-theme-grid">
-        @for (theme of agencyThemeOptions; track theme.value) {
-          <button type="button" class="agency-theme-card" [class.selected]="agencyTheme() === theme.value" (click)="previewAgencyTheme(theme.value)">
-            <span class="theme-swatches" aria-hidden="true">
-              @for (color of theme.colors; track color) { <i [style.background]="color"></i> }
-            </span>
-            <strong>{{ theme.label }}</strong>
-            @if (agencyTheme() === theme.value) { <span class="theme-selected-mark">Selected</span> }
-          </button>
-        }
+  @if (!agencyName()) {
+    <div class="agency-setup-skeleton" role="status" aria-label="Loading agency setup">
+      <span class="skeleton-line skeleton-kicker"></span><span class="skeleton-line skeleton-title"></span><span class="skeleton-line skeleton-copy"></span>
+      <span class="skeleton-line skeleton-field"></span><span class="skeleton-line skeleton-field"></span><span class="skeleton-line skeleton-themes"></span>
+    </div>
+  } @else {
+    <header class="agency-setup-header">
+      <div>
+        <span class="agency-setup-eyebrow">Workspace identity</span>
+        <h2>Agency Setup</h2>
+        <p>Shape the brand every teammate sees across this workspace.</p>
       </div>
-    </fieldset>
-    @if (agencySettingsError()) { <p class="user-form-error" role="alert">{{ agencySettingsError() }}</p> }
-    <button type="button" ecButton="primary" [disabled]="agencySettingsSaving() || !agencyName().trim()" [buttonLoading]="agencySettingsSaving()" (click)="saveAgencySettings()">{{ agencySettingsSaving() ? 'Saving...' : 'Save agency setup' }}</button>
-  </div>
+      <span class="agency-setup-status"><i></i>Live preview</span>
+    </header>
+    <div class="agency-setup-form">
+      <section class="agency-brand-preview" aria-label="Brand preview">
+        <span class="agency-setup-eyebrow">Preview</span>
+        <div class="agency-preview-mark">
+          @if (agencyLogoDataUrl()) { <img [src]="agencyLogoDataUrl()" [alt]="agencyName() + ' logo preview'" /> }
+          @else { <span>{{ agencyName().slice(0, 2).toUpperCase() }}</span> }
+        </div>
+        <strong>{{ agencyName() }}</strong>
+        <small>Your logo and name appear in the workspace navigation and sent-email surfaces.</small>
+      </section>
+      <div class="agency-setup-fields">
+        <label><span>Agency name</span><small>The name customers and teammates will recognize.</small><input type="text" maxlength="200" [ngModel]="agencyName()" (ngModelChange)="agencyName.set($event)" /></label>
+        <div class="agency-upload-field">
+          <span>Agency logo</span><small>PNG, JPG, WEBP, or SVG · up to 1 MB</small>
+          <label class="agency-upload-dropzone" for="agency-logo-upload">
+            <span class="agency-upload-icon" aria-hidden="true">↑</span><span><strong>{{ agencyLogoDataUrl() ? 'Replace logo' : 'Upload logo' }}</strong><small>Choose a clear horizontal mark</small></span>
+          </label>
+          <input id="agency-logo-upload" class="agency-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" (change)="selectAgencyLogo($event)" />
+          @if (agencyLogoDataUrl()) { <button type="button" class="agency-remove-logo" (click)="agencyLogoDataUrl.set(null)">Remove current logo</button> }
+        </div>
+      </div>
+      <fieldset class="agency-theme-picker">
+        <legend>Dashboard color theme</legend><p>Preview a palette instantly. Save to apply it for everyone in this workspace.</p>
+        <div class="agency-theme-grid">
+          @for (theme of agencyThemeOptions; track theme.value) {
+            <button type="button" class="agency-theme-card" [class.selected]="agencyTheme() === theme.value" [attr.aria-pressed]="agencyTheme() === theme.value" (click)="previewAgencyTheme(theme.value)">
+              <span class="theme-swatches" aria-hidden="true">@for (color of theme.colors; track color) { <i [style.background]="color"></i> }</span><strong>{{ theme.label }}</strong>
+              @if (agencyTheme() === theme.value) { <span class="theme-selected-mark">Selected</span> }
+            </button>
+          }
+        </div>
+      </fieldset>
+      @if (agencySettingsError()) { <p class="user-form-error agency-settings-error" role="alert">{{ agencySettingsError() }}</p> }
+      <button type="button" ecButton="primary" class="agency-save-button" [disabled]="agencySettingsSaving() || !agencyName().trim()" [buttonLoading]="agencySettingsSaving()" (click)="saveAgencySettings()">{{ agencySettingsSaving() ? 'Saving workspace brand…' : 'Save agency setup' }}</button>
+    </div>
+  }
 </section>

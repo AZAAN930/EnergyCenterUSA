@@ -151,6 +151,11 @@
   </section>
 
   <aside class="inbox-inspector" aria-label="Lead details">
+    <section class="inbox-recipient-only" aria-label="Recipient">
+      @if (activeInboxMessage(); as message) {
+      <strong>{{ senderName(message.from) }}</strong>
+      }
+    </section>
     @if (activeInboxMessage(); as message) {
     <section class="inspector-section lead-profile">
       @if (leadSnapshotLoading()) {

@@ -64,6 +64,9 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     const tenant=this.tenantContext.current();
     return !!tenant&&(tenant.isSuperAdmin||tenant.permissions.includes('prospects.update'));
   });
+  protected readonly canManageCampaignSendLimit = computed(() =>
+    this.tenantContext.current()?.isSuperAdmin === true,
+  );
   protected readonly campaignManagerLoading = signal(false);
   protected readonly campaignManagerError = signal('');
   protected readonly managedCampaigns = signal<CampaignSummary[]>([]);
@@ -254,7 +257,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     return this.campaignFilteredRecipients().slice(start, start + this.campaignRecipientPageSize);
   });
 
-  protected async openCampaignManager(trigger: EventTarget|null): Promise<void> {
+  public async openCampaignManager(trigger: EventTarget|null): Promise<void> {
     this.campaignManagerTrigger=trigger instanceof HTMLElement?trigger:null;
     this.campaignManagerOpen.set(true);this.campaignManagerError.set('');
     this.startCampaignManagerRefresh();
@@ -370,7 +373,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
 
   protected async editManagedCampaign(trigger:EventTarget|null): Promise<void> {
     const campaign=this.selectedManagedCampaign();
-    if(!campaign||campaign.status!=='draft')return;
+    if(!campaign||!['draft','paused'].includes(campaign.status))return;
     this.campaignTrigger=trigger instanceof HTMLElement?trigger:this.campaignManagerTrigger;
     this.campaignManagerError.set('');this.managedCampaignAction.set('edit');
     try {

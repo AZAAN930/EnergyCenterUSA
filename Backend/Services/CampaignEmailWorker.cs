@@ -96,7 +96,7 @@ public sealed class CampaignEmailWorker(
                 html=CampaignTracking.Apply(html,trackingId,TrackingBaseUrl(),delivery.TrackOpens,trackLinks);
             var sender=scope.ServiceProvider.GetRequiredService<MailboxInboxService>();
             var providerMessageId=await sender.SendAsync(mailbox,new SendMailboxMessageRequest([delivery.Email],null,subject,plainText,null,html,delivery.PreviousProviderMessageId,oneClickUrl),token);
-            await repository.MarkSentAsync(claim,providerMessageId,trackingToken,token);
+            await repository.MarkSentAsync(claim,providerMessageId,trackingToken,subject,html,token);
             logger.LogInformation("Campaign message {MessageId} sent for campaign {CampaignId} at step {StepPosition}.",claim.MessageId,delivery.CampaignId,delivery.Position);
         }
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}

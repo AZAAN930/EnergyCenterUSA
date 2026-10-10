@@ -1,93 +1,13 @@
-<section class="data-card prospects-table-card">
-  <div class="data-card-title">
-    <div>
-      <h2>All Prospects</h2>
-      <p>View and manage every prospect in your workspace.</p>
-    </div>
-    <div class="data-card-actions">
-      <button ecButton="secondary" class="campaign-hub-trigger" type="button" (click)="openCampaignManager($event.currentTarget)">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
-        </svg>
-        Campaigns
-      </button>
-      <button type="button" ecButton="ghost" iconOnly buttonSize="sm" (click)="refreshProspects()" [disabled]="prospectsLoading()"
-        aria-label="Refresh Prospects" title="Refresh Prospects">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
-        </svg>
-      </button>
-      <button type="button" ecButton="primary" buttonSize="sm" (click)="exportProspects()">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
-          <path d="M5 19h14" />
-        </svg>
-        Export Excel
-      </button>
-    </div>
+<div class="prospects-tab-layout">
+<div class="prospect-kpi-grid" aria-label="Prospect outreach KPIs">
+    <article class="prospect-kpi-card prospect-kpi-followup" [class.is-active]="activeProspectKpi() === 'follow-up'" role="button" tabindex="0" (click)="toggleProspectKpi('follow-up')" (keydown.enter)="toggleProspectKpi('follow-up')"><div class="prospect-kpi-tab"></div><div class="prospect-kpi-heading"><span>Follow-up Needed</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H4z"/><path d="M8 21h8M12 17v4M8 9h8M8 12h5"/></svg></div><div class="prospect-kpi-value"><strong>{{ prospectFollowUpNeededCount() }}</strong></div><small>Opened and awaiting action</small><div class="prospect-kpi-bar"><i></i></div></article>
+    <article class="prospect-kpi-card prospect-kpi-no-response" [class.is-active]="activeProspectKpi() === 'no-response'" role="button" tabindex="0" (click)="toggleProspectKpi('no-response')" (keydown.enter)="toggleProspectKpi('no-response')"><div class="prospect-kpi-tab"></div><div class="prospect-kpi-heading"><span>No Response</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6M8 21h8"/></svg></div><div class="prospect-kpi-value"><strong>{{ prospectNoResponseCount() }}</strong></div><small>Sent but not opened or replied</small><div class="prospect-kpi-bar"><i></i></div></article>
+    <article class="prospect-kpi-card prospect-kpi-replies" [class.is-active]="activeProspectKpi() === 'replies'" role="button" tabindex="0" (click)="toggleProspectKpi('replies')" (keydown.enter)="toggleProspectKpi('replies')"><div class="prospect-kpi-tab"></div><div class="prospect-kpi-heading"><span>Replies to Handle</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l-2 2v-5a8 8 0 1 1 17-5Z"/><path d="M8 11h8M8 14h5"/></svg></div><div class="prospect-kpi-value"><strong>{{ prospectRepliesToHandleCount() }}</strong></div><small>Prospects with a campaign reply</small><div class="prospect-kpi-bar"><i></i></div></article>
+    <article class="prospect-kpi-card prospect-kpi-engaged" [class.is-active]="activeProspectKpi() === 'engaged'" role="button" tabindex="0" (click)="toggleProspectKpi('engaged')" (keydown.enter)="toggleProspectKpi('engaged')"><div class="prospect-kpi-tab"></div><div class="prospect-kpi-heading"><span>Engaged / Opened</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2 2.2 3 4.8 3 8s-1 5.8-3 8c-2-2.2-3-4.8-3-8s1-5.8 3-8Z"/></svg></div><div class="prospect-kpi-value"><strong>{{ prospectEngagedOpenedCount() }}</strong></div><small>Prospects who opened an email</small><div class="prospect-kpi-bar"><i></i></div></article>
   </div>
 
+<section class="data-card prospects-table-card">
   <div class="table-toolbar prospects-toolbar !top-[5px] gap-3">
-    <div class="filter-wrap">
-      <button
-        type="button"
-        ecButton="outline" buttonSize="sm"
-        [class.active]="prospectFilterOpen() || activeProspectFilterCount()" (click)="toggleProspectFilterPanel()"
-        [attr.aria-expanded]="prospectFilterOpen()" aria-controls="prospect-date-filter">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z" />
-        </svg>
-        Date filters
-        @if (activeProspectFilterCount()) {
-        <span class="filter-count">{{ activeProspectFilterCount() }}</span>
-        }
-        <svg class="filter-chevron" viewBox="0 0 24 24" aria-hidden="true">
-          <path [attr.d]="prospectFilterOpen() ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'" />
-        </svg>
-      </button>
-      @if (prospectFilterOpen()) {
-      <div id="prospect-date-filter" class="date-filter-panel !w-[min(440px,calc(100vw-24px))]" role="dialog"
-        aria-label="Prospect date filters">
-        <section class="date-filter-section">
-          <h3>CREATED DATE</h3>
-          <div class="date-filter-range">
-            <label><span>FROM</span><p-datepicker inputId="prospect-created-from" ariaLabel="Prospect created date from"
-                placeholder="Select date" dateFormat="yy-mm-dd" dataType="string" [showIcon]="true" iconDisplay="input"
-                [fluid]="true" appendTo="body" [baseZIndex]="1000" [ngModel]="prospectCreatedFrom()"
-                (ngModelChange)="prospectCreatedFrom.set($event || '')" /></label>
-            <label><span>TO</span><p-datepicker inputId="prospect-created-to" ariaLabel="Prospect created date to"
-                placeholder="Select date" dateFormat="yy-mm-dd" dataType="string" [showIcon]="true" iconDisplay="input"
-                [fluid]="true" appendTo="body" [baseZIndex]="1000" [ngModel]="prospectCreatedTo()"
-                (ngModelChange)="prospectCreatedTo.set($event || '')" /></label>
-          </div>
-        </section>
-        <section class="date-filter-section">
-          <h3>UPDATED DATE</h3>
-          <div class="date-filter-range">
-            <label><span>FROM</span><p-datepicker inputId="prospect-updated-from" ariaLabel="Prospect updated date from"
-                placeholder="Select date" dateFormat="yy-mm-dd" dataType="string" [showIcon]="true" iconDisplay="input"
-                [fluid]="true" appendTo="body" [baseZIndex]="1000" [ngModel]="prospectUpdatedFrom()"
-                (ngModelChange)="prospectUpdatedFrom.set($event || '')" /></label>
-            <label><span>TO</span><p-datepicker inputId="prospect-updated-to" ariaLabel="Prospect updated date to"
-                placeholder="Select date" dateFormat="yy-mm-dd" dataType="string" [showIcon]="true" iconDisplay="input"
-                [fluid]="true" appendTo="body" [baseZIndex]="1000" [ngModel]="prospectUpdatedTo()"
-                (ngModelChange)="prospectUpdatedTo.set($event || '')" /></label>
-          </div>
-        </section>
-        <div class="date-filter-footer">
-          <small>Select dates, then choose Apply.</small>
-          <div>
-            <button type="button" ecButton="tertiary" (click)="resetProspectFilters()">
-              Clear
-            </button>
-            <button type="button" ecButton="primary" (click)="applyProspectFilters()">
-              Apply
-            </button>
-          </div>
-        </div>
-      </div>
-      }
-    </div>
     <div class="lead-search !hidden !h-9 !w-[clamp(260px,28vw,400px)] rounded-lg border border-[var(--line-strong)] bg-[var(--surface)]"
       role="search" aria-label="Search Prospects">
       <p-select
@@ -333,15 +253,15 @@
                 Try again
               </button>
             </div>
-            } @else if (prospectSearchTerm() || activeProspectFilterCount()) {
+            } @else if (prospectSearchTerm()) {
             <div class="prospect-table-state">
               <strong>No matching prospects</strong>
-              <span>Adjust your search or clear the active filters.</span>
+              <span>Adjust your search or choose another date range.</span>
             </div>
             } @else {
             <div class="prospect-table-state">
-              <strong>No prospects yet</strong>
-              <span>New prospects will appear here when they become available.</span>
+              <strong>No prospects in this date range</strong>
+              <span>Choose another date range to see more prospects.</span>
             </div>
             }
           </td>
@@ -563,7 +483,7 @@
 
         <footer class="campaign-manager-actions" aria-live="polite">
           @if (canManageCampaigns()) {
-          @if (campaign.status === 'draft') {
+          @if (campaign.status === 'draft' || campaign.status === 'paused') {
           <button type="button" ecButton="primary" [disabled]="!!managedCampaignAction()" [buttonLoading]="managedCampaignAction() === 'edit'" (click)="editManagedCampaign($event.currentTarget)">Edit campaign</button>
           }
           @if (campaign.status === 'running') {
@@ -1482,8 +1402,9 @@
               </label>
               <label class="campaign-schedule-field campaign-limit-field">
                 <span>Daily cap</span>
-                <input type="number" min="1" max="1000" [ngModel]="campaignDailySendLimit()"
+                <input type="number" min="1" max="1000" [disabled]="!canManageCampaignSendLimit()" [ngModel]="campaignDailySendLimit()"
                   (ngModelChange)="campaignDailySendLimit.set(+$event); campaignFieldChanged()" />
+                @if (!canManageCampaignSendLimit()) { <small>Managed by Super Admin</small> }
               </label>
               <label class="campaign-schedule-field campaign-limit-field">
                 <span>Min gap</span>

@@ -95,6 +95,7 @@ public sealed class CampaignsController(
         {
             Name = request.Name.Trim(),
             SendingTimezone = request.SendingTimezone.Trim(),
+            DailySendLimit = tenantAccessor.RequireCurrent().IsSuperAdmin ? request.DailySendLimit : 50,
             Audience = validation.Audience!
         };
         var campaign = await campaigns.CreateDraftAsync(
@@ -153,10 +154,15 @@ public sealed class CampaignsController(
         if (error is not null) return BadRequest(new { message = error });
         var audience=request.Audience is null?null:NormalizeAudience(request.Audience);
         if(audience?.Error is not null)return BadRequest(new{message=audience.Error});
-        var sanitized=request with{Audience=audience?.Audience,Steps=request.Steps.Select(step=>step with{HtmlBody=CampaignEmailHtml.Sanitize(step.HtmlBody)}).ToArray()};
+        var sanitized=request with
+        {
+            DailySendLimit = tenantAccessor.RequireCurrent().IsSuperAdmin ? request.DailySendLimit : 50,
+            Audience=audience?.Audience,
+            Steps=request.Steps.Select(step=>step with{HtmlBody=CampaignEmailHtml.Sanitize(step.HtmlBody)}).ToArray()
+        };
         var updated = await campaigns.UpdateAsync(id, sanitized, audience?.Filters, cancellationToken);
         return updated is null
-            ? NotFound(new { message = "The draft campaign or connected mailbox was not found." })
+            ? Conflict(new { message = "Only draft or paused campaigns can be edited, and the sending mailbox must be connected." })
             : Ok(updated);
     }
 

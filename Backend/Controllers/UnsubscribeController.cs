@@ -11,6 +11,34 @@ namespace Backend.Controllers;
 [Route("api/unsubscribe")]
 public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory,IDataProtectionProvider dataProtection,CampaignMessageRepository campaigns) : ControllerBase
 {
+    [HttpGet("branding")]
+    [EnableRateLimiting("public-unsubscribe")]
+    public async Task<IActionResult> Branding([FromQuery] string? tenant, CancellationToken cancellationToken)
+    {
+        if (!TryGetCompanyId(tenant, out var companyId))
+            return BadRequest(new { message = "Use the unsubscribe link included in your email." });
+
+        await using var connection = connectionFactory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        const string sql = """
+            SELECT name, logo_data_url, dashboard_theme
+            FROM auth.companies
+            WHERE id=@companyId AND status <> 'deactivated';
+            """;
+        await using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue("@companyId", companyId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            return NotFound(new { message = "This unsubscribe link is no longer available." });
+
+        return Ok(new
+        {
+            name = reader.GetString(0),
+            logoDataUrl = reader.IsDBNull(1) ? null : reader.GetString(1),
+            theme = reader.IsDBNull(2) ? "emerald" : reader.GetString(2)
+        });
+    }
+
     [HttpPost("direct")]
     [EnableRateLimiting("public-unsubscribe")]
     public async Task<IActionResult> Direct(
@@ -42,15 +70,8 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
         string? reason,
         CancellationToken cancellationToken)
     {
-        Guid companyId;
-        try
-        {
-            companyId=Guid.Parse(dataProtection.CreateProtector("ECUSA.Unsubscribe.Company.v1").Unprotect(tenantToken??string.Empty));
-        }
-        catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
-        {
+        if (!TryGetCompanyId(tenantToken, out var companyId))
             return BadRequest(new { message = "Use the unsubscribe link included in your email." });
-        }
 
         await using var connection = connectionFactory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -96,6 +117,20 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
         await campaigns.StopByEmailAsync(companyId,email,"unsubscribed","Recipient unsubscribed from marketing email.",cancellationToken);
 
         return Ok(new { message = "This email address has been unsubscribed successfully." });
+    }
+
+    private bool TryGetCompanyId(string? tenantToken, out Guid companyId)
+    {
+        companyId = Guid.Empty;
+        try
+        {
+            companyId = Guid.Parse(dataProtection.CreateProtector("ECUSA.Unsubscribe.Company.v1").Unprotect(tenantToken ?? string.Empty));
+            return companyId != Guid.Empty;
+        }
+        catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
+        {
+            return false;
+        }
     }
 
     private static bool IsEmail(string value)

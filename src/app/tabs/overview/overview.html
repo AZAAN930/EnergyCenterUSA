@@ -37,49 +37,6 @@
         ariaLabel="Overview date range"
       />
 
-      @if (overviewRangeEditorOpen()) {
-        <div class="overview-range-editor" role="dialog" aria-label="Choose a custom overview date range">
-          <label>
-            <span>From</span>
-            <p-datepicker
-              inputId="overview-custom-from"
-              ariaLabel="Overview start date"
-              dateFormat="mm/dd/yy"
-              [showIcon]="true"
-              iconDisplay="input"
-              [fluid]="true"
-              appendTo="body"
-              [baseZIndex]="1001"
-              panelStyleClass="overview-date-panel"
-              [ngModel]="overviewCustomFromDate()"
-              (ngModelChange)="setOverviewCustomFromDate($event)"
-            />
-          </label>
-          <label>
-            <span>To</span>
-            <p-datepicker
-              inputId="overview-custom-to"
-              ariaLabel="Overview end date"
-              dateFormat="mm/dd/yy"
-              [showIcon]="true"
-              iconDisplay="input"
-              [fluid]="true"
-              appendTo="body"
-              [baseZIndex]="1001"
-              panelStyleClass="overview-date-panel"
-              [ngModel]="overviewCustomToDate()"
-              (ngModelChange)="setOverviewCustomToDate($event)"
-            />
-          </label>
-          @if (overviewCustomRangeError()) {
-            <p class="overview-range-error">{{ overviewCustomRangeError() }}</p>
-          }
-          <div class="overview-range-actions">
-            <button ecButton="tertiary" type="button" (click)="cancelOverviewCustomRange()">Cancel</button>
-            <button ecButton="primary" type="button" (click)="applyOverviewCustomRange()">Apply</button>
-          </div>
-        </div>
-      }
     </div>
 
     <span class="overview-welcome-accent" aria-hidden="true">
@@ -152,13 +109,13 @@
 
         <strong>
           {{
-          overviewCampaignsLoading()
+          overviewLoading()
           ? '—'
           : overviewCampaignSummary().sentCount
           }}
         </strong>
 
-        <small>Across all campaigns</small>
+        <small>Sent in {{ overviewRangeSummary() }}</small>
       </span>
 
       <span class="overview-kpi-art" aria-hidden="true"></span>
@@ -178,13 +135,13 @@
 
         <strong>
           {{
-          overviewCampaignsLoading()
+          overviewLoading()
           ? '—'
           : overviewCampaignSummary().openRate + '%'
           }}
         </strong>
 
-        <small>Across all campaigns</small>
+        <small>Opened in {{ overviewRangeSummary() }}</small>
       </span>
 
       <span class="overview-kpi-art" aria-hidden="true"></span>
@@ -209,7 +166,7 @@
       </span>
       <span>
         <small>Emails sent</small>
-        <strong>{{ overviewCampaignsLoading() ? '—' : overviewCampaignSummary().sentCount }}</strong>
+        <strong>{{ overviewLoading() ? '—' : overviewCampaignSummary().sentCount }}</strong>
       </span>
     </div>
 
@@ -219,7 +176,7 @@
       </span>
       <span>
         <small>Replies</small>
-        <strong>{{ overviewCampaignsLoading() ? '—' : overviewCampaignSummary().replyCount }}</strong>
+        <strong>{{ overviewLoading() ? '—' : overviewCampaignSummary().replyCount }}</strong>
       </span>
     </div>
 
@@ -409,6 +366,41 @@
       </footer>
     </article>
 
+  </section>
+
+
+  <!-- =====================================================
+       BOTTOM ROW
+       ===================================================== -->
+  <section class="overview-bottom-grid">
+
+    <!-- Location -->
+    <article class="overview-card location-panel">
+
+      <header class="panel-header location-header">
+        <div>
+          <h2>Prospects by location</h2>
+        </div>
+      </header>
+
+
+      <div
+        #locationMap
+        class="location-map"
+        aria-label="Interactive map of prospects across the United States"
+      ></div>
+      <button ecButton="outline" buttonSize="sm" type="button" class="location-map-expand-hint" (click)="openExpandedMap()">
+        <svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5" /></svg>
+        Expand map
+      </button>
+      @if (!overviewLoading() && !overviewMapPoints().length) {
+        <div class="location-map-state">No prospects with coordinates in this period.</div>
+      }
+      @if (overviewMapOmitted()) {
+        <p class="location-map-note">{{ overviewMapOmitted() }} prospect{{ overviewMapOmitted() === 1 ? '' : 's' }} not shown because coordinates were unavailable or the map limit was reached.</p>
+      }
+    </article>
+
 
     <!-- Right column -->
     <aside class="overview-side-column">
@@ -505,136 +497,6 @@
 
   </section>
 
-
-  <!-- =====================================================
-       BOTTOM ROW
-       ===================================================== -->
-  <section class="overview-bottom-grid">
-
-    <!-- Location -->
-    <article class="overview-card location-panel">
-
-      <header class="panel-header location-header">
-        <div>
-          <h2>Prospects by location</h2>
-        </div>
-      </header>
-
-
-      <div
-        #locationMap
-        class="location-map"
-        aria-label="Interactive map of prospects across the United States"
-      ></div>
-                <button ecButton="outline" buttonSize="sm" type="button" class="location-map-expand-hint" (click)="openExpandedMap()">
-          <svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5" /></svg>
-          Expand map
-      </button>
-      @if (!overviewLoading() && !overviewMapPoints().length) {
-        <div class="location-map-state">No prospects with coordinates in this period.</div>
-      }
-      @if (overviewMapOmitted()) {
-        <p class="location-map-note">{{ overviewMapOmitted() }} prospect{{ overviewMapOmitted() === 1 ? '' : 's' }} omitted because coordinates were unavailable.</p>
-      }
-    </article>
-
-
-    <!-- Recent prospects -->
-    <section class="overview-card recent-prospects">
-
-      <header class="recent-header">
-
-        <div>
-          <h2>Recently added prospects</h2>
-
-          <p>
-            The newest prospects in this reporting window.
-          </p>
-        </div>
-
-                  <button ecButton="tertiary" buttonSize="sm" type="button" class="view-all-button" (click)="openOverviewDetail('prospects')">
-          View all
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-        </button>
-
-      </header>
-
-
-      <div class="recent-table-head" aria-hidden="true">
-        <span>Prospect</span>
-        <span>Type</span>
-        <span>ZIP</span>
-        <span>Status</span>
-        <span>Added at</span>
-        <span></span>
-      </div>
-
-
-      <div class="recent-prospect-list">
-
-        @for (
-        prospect of overviewRecentProspects();
-        track prospect.id
-        ) {
-
-        <button type="button" class="recent-prospect-row" (click)="openOverviewDetail('prospects')">
-
-          <span class="recent-prospect-name">
-
-            <span class="recent-prospect-avatar">
-              {{
-              prospect.name
-              .slice(0, 1)
-              .toUpperCase()
-              }}
-            </span>
-
-            <strong>
-              {{ prospect.name }}
-            </strong>
-
-          </span>
-
-
-          <span class="recent-prospect-type">
-            {{ prospect.type || 'Business prospect' }}
-          </span>
-
-
-          <span class="recent-prospect-location">
-            {{ prospect.zipcode || '—' }}
-          </span>
-
-
-          <span class="recent-prospect-status" [attr.data-status]="prospect.status">
-            {{ prospect.status }}
-          </span>
-
-
-          <time>
-            {{ formatDateTime(prospect.createdAt) }}
-          </time>
-
-
-          <span class="recent-arrow" aria-hidden="true">
-            ›
-          </span>
-
-        </button>
-
-        } @empty {
-
-        <div class="recent-prospects-empty">
-          No prospects were added in this period.
-        </div>
-
-        }
-
-      </div>
-
-    </section>
-
-  </section>
 
   @if (expandedMapOpen()) {
     <div

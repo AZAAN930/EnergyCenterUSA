@@ -25,7 +25,11 @@ public sealed record ProspectsPageResponse(
     IReadOnlyList<ProspectResponse> Items,
     long TotalCount,
     int Page,
-    int PageSize);
+    int PageSize,
+    long FollowUpNeededCount,
+    long NoResponseCount,
+    long EngagedOpenedCount,
+    long RepliesToHandleCount);
 
 public sealed record ProspectMapPointResponse(
     long Id,
@@ -34,6 +38,7 @@ public sealed record ProspectMapPointResponse(
     string Status,
     string Zipcode,
     string? Address,
+    string? Website,
     double Latitude,
     double Longitude);
 
@@ -67,6 +72,9 @@ public sealed record ProspectOverviewResponse(
     long QueuedCount,
     long SentCount,
     long OpenedCount,
+    long CampaignSentCount,
+    long CampaignOpenCount,
+    long CampaignReplyCount,
     IReadOnlyList<ProspectMapPointResponse> MapPoints,
     int OmittedCount,
     IReadOnlyList<OverviewRankingResponse> Categories,
