@@ -652,8 +652,11 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             SELECT COUNT_BIG(CASE WHEN p.status='Queued' THEN 1 END),
                    COUNT_BIG(CASE WHEN p.status='Email Sent' THEN 1 END),
                    COUNT_BIG(CASE WHEN p.status='Email Opened' THEN 1 END),
-                   COUNT_BIG(CASE WHEN EXISTS (SELECT 1 FROM lead_management.campaign_enrollments reply WHERE reply.company_id=p.company_id AND reply.prospect_id=p.id AND reply.status='replied') THEN 1 END)
+                   COUNT_BIG(CASE WHEN replies.has_reply=1 THEN 1 END)
             FROM lead_management.prospects p
+            OUTER APPLY (SELECT TOP (1) CONVERT(bit,1) AS has_reply
+                         FROM lead_management.campaign_enrollments reply
+                         WHERE reply.company_id=p.company_id AND reply.prospect_id=p.id AND reply.status='replied') replies
             WHERE p.company_id=@companyId AND (@ownerUserId IS NULL OR p.owner_user_id=@ownerUserId) AND p.email_opted_out=0
               AND (@cf IS NULL OR p.created_at>=@cf) AND (@ct IS NULL OR p.created_at<DATEADD(day,1,@ct))
               AND (@uf IS NULL OR p.updated_at>=@uf) AND (@ut IS NULL OR p.updated_at<DATEADD(day,1,@ut));
