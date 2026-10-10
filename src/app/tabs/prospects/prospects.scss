@@ -1158,6 +1158,7 @@
 .recipient-toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
@@ -1194,7 +1195,9 @@
 
 .recipient-filters {
   display: flex;
+  flex: 1 1 720px;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
@@ -1227,7 +1230,8 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 12%, transparent) !important;
 }
 
-.campaign-filter-select .p-select-label {
+.campaign-filter-select .p-select-label,
+.campaign-filter-select .p-multiselect-label {
   min-width: 0;
   padding: 0 4px 0 10px !important;
   overflow: hidden;
@@ -1239,17 +1243,20 @@
   white-space: nowrap;
 }
 
-.campaign-filter-select .p-select-dropdown {
+.campaign-filter-select .p-select-dropdown,
+.campaign-filter-select .p-multiselect-dropdown {
   width: 28px !important;
   color: var(--text-soft);
 }
 
-.campaign-filter-select.has-value .p-select-label {
+.campaign-filter-select.has-value .p-select-label,
+.campaign-filter-select.has-value .p-multiselect-label {
   color: var(--green-dark) !important;
 }
 
 .campaign-location-select { width: 180px !important; }
 .campaign-status-select { width: 148px !important; }
+.campaign-batch-select { width: 250px !important; }
 
 .campaign-sort-select {
   width: 160px !important;
@@ -1269,22 +1276,26 @@
 .campaign-location-filter-panel { width: 180px !important; }
 .campaign-status-filter-panel { width: 148px !important; }
 .campaign-sort-filter-panel { width: 160px !important; }
+.campaign-batch-filter-panel { width: min(420px, calc(100vw - 32px)) !important; }
 
-.campaign-filter-select-panel .p-select-list-container {
+.campaign-filter-select-panel .p-select-list-container,
+.campaign-filter-select-panel .p-multiselect-list-container {
   max-height: 238px !important;
   overflow-y: auto;
   scrollbar-color: color-mix(in srgb, var(--green) 45%, var(--line-strong)) transparent;
   scrollbar-width: thin;
 }
 
-.campaign-filter-select-panel .p-select-list {
+.campaign-filter-select-panel .p-select-list,
+.campaign-filter-select-panel .p-multiselect-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 0 !important;
 }
 
-.campaign-filter-select-panel .p-select-option {
+.campaign-filter-select-panel .p-select-option,
+.campaign-filter-select-panel .p-multiselect-option {
   min-height: 34px !important;
   padding: 7px 10px !important;
   border-radius: 7px !important;
@@ -1298,20 +1309,68 @@
 }
 
 .campaign-filter-select-panel .p-select-option:hover,
-.campaign-filter-select-panel .p-select-option.p-focus:not(.p-select-option-selected) {
+.campaign-filter-select-panel .p-select-option.p-focus:not(.p-select-option-selected),
+.campaign-filter-select-panel .p-multiselect-option:hover,
+.campaign-filter-select-panel .p-multiselect-option.p-focus:not(.p-multiselect-option-selected) {
   background: var(--surface-hover) !important;
 }
 
-.campaign-filter-select-panel .p-select-option-selected {
+.campaign-filter-select-panel .p-select-option-selected,
+.campaign-filter-select-panel .p-multiselect-option-selected {
   background: color-mix(in srgb, var(--green) 13%, var(--surface)) !important;
   color: var(--green-dark) !important;
   font-weight: 750;
 }
 
-.campaign-filter-select-panel .p-select-empty-message {
+.campaign-filter-select-panel .p-select-empty-message,
+.campaign-filter-select-panel .p-multiselect-empty-message {
   padding: 12px !important;
   color: var(--text-soft) !important;
   font-size: 11px;
+}
+
+.recipient-batch-option {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.recipient-batch-option strong,
+.recipient-batch-option small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recipient-batch-option strong {
+  color: var(--text);
+  font-size: 11px;
+}
+
+.recipient-batch-option small {
+  color: var(--text-soft);
+  font-size: 9.5px;
+}
+
+.recipient-batch-selection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--green) 32%, var(--line));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--green) 7%, var(--surface));
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.recipient-batch-selection strong {
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+
+.recipient-batch-selection button {
+  flex: 0 0 auto;
 }
 
 .recipient-clear-filters {
@@ -1391,6 +1450,20 @@
 
 .recipient-table tbody tr:last-child td {
   border-bottom: 0;
+}
+
+.recipient-table td:nth-child(2) > strong {
+  display: block;
+}
+
+.recipient-batch-name {
+  display: block;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 9px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .recipient-check-cell {
@@ -1493,6 +1566,10 @@
   .recipient-toolbar { flex-wrap: wrap; }
   .recipient-toolbar .recipient-search { flex-basis: 100%; }
   .recipient-filters { flex-wrap: wrap; }
+  .campaign-filter-select { width: calc(50% - 4px) !important; }
+  .campaign-batch-select { width: 100% !important; }
+  .recipient-batch-selection { align-items: stretch; flex-direction: column; }
+  .recipient-batch-selection button { width: 100%; }
   .recipient-table th:nth-child(3), .recipient-table td:nth-child(3),
   .recipient-table th:nth-child(5), .recipient-table td:nth-child(5) { display: none; }
   .recipient-table th:nth-child(2) { width: 40%; }

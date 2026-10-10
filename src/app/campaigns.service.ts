@@ -36,6 +36,18 @@ export interface CampaignAudienceOptions {
   totalEligibleCount: number;
   exclusions: CampaignAudienceExclusions;
   categories: { name: string; eligibleCount: number }[];
+  batches: CampaignAudienceBatch[];
+}
+
+export interface CampaignAudienceBatch {
+  id: string;
+  name: string;
+  createdAt: string;
+  status: string;
+  eligibleCount: number;
+  totalCount: number;
+  categories: string[];
+  zipCodes: string[];
 }
 
 export interface CampaignAudiencePreview {
@@ -53,6 +65,7 @@ export interface CampaignAudienceProspect {
   address?: string | null;
   zipcode?: string | null;
   status?: string;
+  sourceJobId?: string | null;
 }
 
 export interface CampaignStep {

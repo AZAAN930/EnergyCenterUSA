@@ -695,22 +695,45 @@
           </label>
 
           <div class="recipient-filters" aria-label="Recipient filters">
-            <p-select #categoryFilter class="settings-select campaign-filter-select campaign-recipient-category-select"
+            <p-multiselect class="settings-select campaign-filter-select campaign-filter-multiselect campaign-recipient-category-select"
               panelStyleClass="campaign-filter-select-panel campaign-category-filter-panel" [appendTo]="'body'"
-              (onShow)="closeOtherCampaignSelects(categoryFilter)"
-              [class.has-value]="!!campaignRecipientCategory()"
+              [class.has-value]="campaignRecipientCategories().length > 0"
               [options]="campaignRecipientCategoryOptions()" optionLabel="label" optionValue="value"
-              placeholder="Category" ariaLabel="Filter recipients by category"
-              [ngModel]="campaignRecipientCategory()"
-              (ngModelChange)="campaignRecipientCategory.set($event ?? ''); campaignRecipientFilterChanged()" />
-            <p-select #locationFilter class="settings-select campaign-filter-select campaign-location-select"
+              placeholder="Categories" ariaLabel="Filter recipients by categories"
+              [showClear]="true" [filter]="true" filterPlaceholder="Search categories"
+              [maxSelectedLabels]="1" selectedItemsLabel="{0} categories"
+              [ngModel]="campaignRecipientCategories()"
+              (ngModelChange)="campaignRecipientCategories.set($event ?? []); campaignRecipientFilterChanged()" />
+            <p-multiselect class="settings-select campaign-filter-select campaign-filter-multiselect campaign-location-select"
               panelStyleClass="campaign-filter-select-panel campaign-location-filter-panel" [appendTo]="'body'"
-              (onShow)="closeOtherCampaignSelects(locationFilter)"
-              [class.has-value]="!!campaignRecipientLocation()"
-              [options]="campaignRecipientLocations()" placeholder="Location"
-              ariaLabel="Filter recipients by location"
-              [ngModel]="campaignRecipientLocation()"
-              (ngModelChange)="campaignRecipientLocation.set($event ?? ''); campaignRecipientFilterChanged()" />
+              [class.has-value]="campaignRecipientLocations().length > 0"
+              [options]="campaignRecipientLocationOptions()" placeholder="Locations"
+              ariaLabel="Filter recipients by locations"
+              [showClear]="true" [filter]="true" filterPlaceholder="Search locations"
+              [maxSelectedLabels]="1" selectedItemsLabel="{0} locations"
+              [ngModel]="campaignRecipientLocations()"
+              (ngModelChange)="campaignRecipientLocations.set($event ?? []); campaignRecipientFilterChanged()" />
+            <p-multiselect class="settings-select campaign-filter-select campaign-filter-multiselect campaign-batch-select"
+              panelStyleClass="campaign-filter-select-panel campaign-batch-filter-panel" [appendTo]="'body'"
+              [class.has-value]="campaignRecipientBatchIds().length > 0"
+              [options]="campaignRecipientBatchOptions()" optionLabel="label" optionValue="value"
+              placeholder="Prospect Finder batches" ariaLabel="Filter recipients by Prospect Finder batches"
+              [showClear]="true" [filter]="true" filterPlaceholder="Search batches"
+              [maxSelectedLabels]="1" selectedItemsLabel="{0} batches"
+              [ngModel]="campaignRecipientBatchIds()"
+              (ngModelChange)="campaignRecipientBatchIds.set($event ?? []); campaignRecipientFilterChanged()">
+              <ng-template #item let-batch>
+                <div class="recipient-batch-option">
+                  <strong>{{ batch.label }}</strong>
+                  <small>
+                    {{ batch.eligibleCount }} ready of {{ batch.totalCount }} lead{{ batch.totalCount === 1 ? '' : 's' }}
+                    @if (batch.totalCount > batch.eligibleCount) {
+                      · {{ batch.totalCount - batch.eligibleCount }} excluded
+                    }
+                  </small>
+                </div>
+              </ng-template>
+            </p-multiselect>
             <p-select #statusFilter class="settings-select campaign-filter-select campaign-status-select"
               panelStyleClass="campaign-filter-select-panel campaign-status-filter-panel" [appendTo]="'body'"
               (onShow)="closeOtherCampaignSelects(statusFilter)"
@@ -725,11 +748,26 @@
               [options]="campaignRecipientSortOptions" optionLabel="label" optionValue="value"
               ariaLabel="Sort recipients" [ngModel]="campaignRecipientSort()"
               (ngModelChange)="campaignRecipientSort.set($event)" />
-            @if (campaignRecipientSearch() || campaignRecipientCategory() || campaignRecipientLocation() || campaignRecipientStatus()) {
+            @if (campaignRecipientSearch() || campaignRecipientCategories().length || campaignRecipientLocations().length || campaignRecipientBatchIds().length || campaignRecipientStatus()) {
             <button ecButton="link" buttonSize="sm" class="recipient-clear-filters" type="button" (click)="clearCampaignRecipientFilters()">Clear all</button>
             }
           </div>
         </div>
+
+        @if (campaignRecipientBatchIds().length) {
+        <div class="recipient-batch-selection" aria-live="polite">
+          <span>
+            <strong>{{ campaignRecipientBatchIds().length }}</strong>
+            batch{{ campaignRecipientBatchIds().length === 1 ? '' : 'es' }} selected ·
+            <strong>{{ campaignFilteredRecipients().length }}</strong> matching lead{{ campaignFilteredRecipients().length === 1 ? '' : 's' }}
+          </span>
+          <button ecButton="secondary" buttonSize="sm" type="button"
+            [disabled]="!campaignFilteredRecipients().length"
+            (click)="toggleAllCampaignRecipients()">
+            {{ campaignRecipientAllSelected() ? 'Remove matching leads' : 'Add all matching leads' }}
+          </button>
+        </div>
+        }
 
         @if (campaignFilteredRecipients().length) {
         <div class="recipient-table-wrap">
@@ -758,7 +796,12 @@
                     [attr.aria-label]="'Select ' + prospect.name" (click)="$event.stopPropagation()"
                     (change)="toggleCampaignRecipient(prospect)" />
                 </td>
-                <td><strong>{{ prospect.name }}</strong></td>
+                <td>
+                  <strong>{{ prospect.name }}</strong>
+                  <small class="recipient-batch-name" [title]="campaignProspectBatchLabel(prospect)">
+                    {{ campaignProspectBatchLabel(prospect) }}
+                  </small>
+                </td>
                 <td><span class="recipient-category">{{ formatCategoryLabel(prospect.type) }}</span></td>
                 <td><span class="recipient-email">{{ prospect.email }}</span></td>
                 <td>{{ campaignProspectLocation(prospect) }}</td>

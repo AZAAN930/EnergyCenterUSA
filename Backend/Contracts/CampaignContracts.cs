@@ -24,6 +24,16 @@ public sealed record CampaignAudienceRequest(
 
 public sealed record CampaignAudienceCategoryResponse(string Name, long EligibleCount);
 
+public sealed record CampaignAudienceBatchResponse(
+    Guid Id,
+    string Name,
+    DateTimeOffset CreatedAt,
+    string Status,
+    long EligibleCount,
+    long TotalCount,
+    IReadOnlyList<string> Categories,
+    IReadOnlyList<string> ZipCodes);
+
 public sealed record CampaignAudienceExclusionsResponse(
     long InvalidEmailCount,
     long UnsubscribedCount,
@@ -32,7 +42,8 @@ public sealed record CampaignAudienceExclusionsResponse(
 public sealed record CampaignAudienceOptionsResponse(
     long TotalEligibleCount,
     CampaignAudienceExclusionsResponse Exclusions,
-    IReadOnlyList<CampaignAudienceCategoryResponse> Categories);
+    IReadOnlyList<CampaignAudienceCategoryResponse> Categories,
+    IReadOnlyList<CampaignAudienceBatchResponse> Batches);
 
 public sealed record CampaignAudienceProspectResponse(
     long Id,
@@ -42,7 +53,8 @@ public sealed record CampaignAudienceProspectResponse(
     string Email,
     string? Address,
     string? Zipcode,
-    string Status);
+    string Status,
+    Guid? SourceJobId);
 
 public sealed record CampaignAudiencePreviewResponse(
     long EligibleCount,

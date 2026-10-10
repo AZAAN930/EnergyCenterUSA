@@ -106,8 +106,9 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly campaignAudienceOptions = signal<CampaignAudienceOptions | null>(null);
   protected readonly campaignRecipientPreview = signal<CampaignAudiencePreview | null>(null);
   protected readonly campaignRecipientSearch = signal('');
-  protected readonly campaignRecipientCategory = signal('');
-  protected readonly campaignRecipientLocation = signal('');
+  protected readonly campaignRecipientCategories = signal<string[]>([]);
+  protected readonly campaignRecipientLocations = signal<string[]>([]);
+  protected readonly campaignRecipientBatchIds = signal<string[]>([]);
   protected readonly campaignRecipientStatus = signal('');
   protected readonly campaignRecipientSort = signal<'name' | 'email' | 'location'>('name');
   protected readonly campaignRecipientPage = signal(1);
@@ -234,7 +235,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   protected readonly canReviewCampaignAudience = computed(() => {
     return this.campaignSelectedProspects().length > 0;
   });
-  protected readonly campaignRecipientLocations = computed(() =>
+  protected readonly campaignRecipientLocationOptions = computed(() =>
     [...new Set((this.campaignRecipientPreview()?.prospects ?? [])
       .map((prospect) => this.campaignProspectLocation(prospect))
       .filter((location) => location !== '—'))].sort((left, right) => left.localeCompare(right)),
@@ -243,6 +244,16 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     (this.campaignAudienceOptions()?.categories ?? []).map((category) => ({
       label: this.formatCategoryLabel(category.name),
       value: category.name,
+    })),
+  );
+  protected readonly campaignRecipientBatchOptions = computed(() =>
+    (this.campaignAudienceOptions()?.batches ?? []).map((batch) => ({
+      label: batch.name,
+      value: batch.id,
+      eligibleCount: batch.eligibleCount,
+      totalCount: batch.totalCount,
+      categories: batch.categories,
+      zipCodes: batch.zipCodes,
     })),
   );
 
@@ -259,12 +270,14 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   }
   protected readonly campaignFilteredRecipients = computed(() => {
     const query = this.campaignRecipientSearch().trim().toLowerCase();
-    const category = this.campaignRecipientCategory();
-    const location = this.campaignRecipientLocation();
+    const categories = this.campaignRecipientCategories();
+    const locations = this.campaignRecipientLocations();
+    const batchIds = this.campaignRecipientBatchIds();
     const status = this.campaignRecipientStatus();
     return [...(this.campaignRecipientPreview()?.prospects ?? [])]
-      .filter((prospect) => !category || prospect.type === category)
-      .filter((prospect) => !location || this.campaignProspectLocation(prospect) === location)
+      .filter((prospect) => !categories.length || categories.includes(prospect.type))
+      .filter((prospect) => !locations.length || locations.includes(this.campaignProspectLocation(prospect)))
+      .filter((prospect) => !batchIds.length || (!!prospect.sourceJobId && batchIds.includes(prospect.sourceJobId)))
       .filter((prospect) => !status || prospect.status === status)
       .filter((prospect) => !query || [prospect.name, prospect.email, prospect.type,
         prospect.address, prospect.zipcode, prospect.displayId]
@@ -656,8 +669,9 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
 
   protected clearCampaignRecipientFilters(): void {
     this.campaignRecipientSearch.set('');
-    this.campaignRecipientCategory.set('');
-    this.campaignRecipientLocation.set('');
+    this.campaignRecipientCategories.set([]);
+    this.campaignRecipientLocations.set([]);
+    this.campaignRecipientBatchIds.set([]);
     this.campaignRecipientStatus.set('');
     this.campaignRecipientPage.set(1);
   }
@@ -680,6 +694,12 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     const parts = prospect.address?.split(',').map((part) => part.trim()).filter(Boolean) ?? [];
     if (parts.length >= 2) return parts.slice(-2).join(', ');
     return prospect.zipcode || prospect.address || '—';
+  }
+
+  protected campaignProspectBatchLabel(prospect: CampaignAudienceProspect): string {
+    if (!prospect.sourceJobId) return 'Added manually';
+    return this.campaignAudienceOptions()?.batches
+      .find((batch) => batch.id === prospect.sourceJobId)?.name ?? 'Prospect Finder batch';
   }
 
   protected toggleCampaignProspect(prospect: ApiProspect): void {
@@ -1195,8 +1215,9 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.campaignAudienceOptions.set(null);
     this.campaignRecipientPreview.set(null);
     this.campaignRecipientSearch.set('');
-    this.campaignRecipientCategory.set('');
-    this.campaignRecipientLocation.set('');
+    this.campaignRecipientCategories.set([]);
+    this.campaignRecipientLocations.set([]);
+    this.campaignRecipientBatchIds.set([]);
     this.campaignRecipientStatus.set('');
     this.campaignRecipientSort.set('name');
     this.campaignRecipientPage.set(1);

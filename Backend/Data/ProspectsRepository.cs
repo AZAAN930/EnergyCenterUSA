@@ -527,6 +527,42 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             FROM eligible
             GROUP BY type
             ORDER BY type;
+
+            WITH classified_batches AS (
+                SELECT p.source_job_id,p.created_at,
+                    CASE
+                        WHEN p.normalized_email IS NULL OR LTRIM(RTRIM(p.normalized_email))='' THEN 'invalid'
+                        WHEN p.email_opted_out=1 OR EXISTS (
+                            SELECT 1 FROM lead_management.unsubscribe_emails suppression
+                            WHERE suppression.company_id=p.company_id
+                              AND suppression.email=p.normalized_email COLLATE DATABASE_DEFAULT
+                              AND suppression.resubscribed_at IS NULL
+                        ) THEN 'unsubscribed'
+                        WHEN EXISTS (
+                            SELECT 1 FROM lead_management.campaign_enrollments enrollment
+                            WHERE enrollment.company_id=p.company_id
+                              AND enrollment.prospect_id=p.id
+                              AND enrollment.status='active'
+                        ) THEN 'already_enrolled'
+                        ELSE 'eligible'
+                    END eligibility
+                FROM lead_management.prospects p
+                WHERE p.company_id=@companyId
+                  AND (@ownerUserId IS NULL OR p.owner_user_id=@ownerUserId)
+                  AND p.source_job_id IS NOT NULL
+            )
+            SELECT batch.source_job_id,
+                   COALESCE(job.created_at,CONVERT(datetime2,MIN(batch.created_at))),
+                   COALESCE(job.status,'completed'),
+                   COALESCE(job.business_types,'[]'),
+                   COALESCE(job.requested_zip_codes,'[]'),
+                   COUNT_BIG(CASE WHEN batch.eligibility='eligible' THEN 1 END),
+                   COUNT_BIG(*)
+            FROM classified_batches batch
+            LEFT JOIN lead_scraper.jobs job
+              ON job.company_id=@companyId AND job.id=batch.source_job_id
+            GROUP BY batch.source_job_id,job.created_at,job.status,job.business_types,job.requested_zip_codes
+            ORDER BY COALESCE(job.created_at,CONVERT(datetime2,MIN(batch.created_at))) DESC;
             """;
 
         await using var connection = factory.CreateConnection();
@@ -546,7 +582,26 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
         var categories = new List<CampaignAudienceCategoryResponse>();
         while (await reader.ReadAsync(token))
             categories.Add(new(reader.GetString(0), reader.GetInt64(1)));
-        return new(eligible, exclusions, categories);
+        if (!await reader.NextResultAsync(token))
+            throw new InvalidOperationException("SQL Server did not return Prospect Finder batches.");
+        var batches = new List<CampaignAudienceBatchResponse>();
+        while (await reader.ReadAsync(token))
+        {
+            var createdAt = new DateTimeOffset(
+                DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc));
+            var batchCategories = DeserializeStringList(reader.GetString(3));
+            var zipCodes = DeserializeStringList(reader.GetString(4));
+            batches.Add(new(
+                reader.GetGuid(0),
+                CampaignBatchName(batchCategories, zipCodes, createdAt),
+                createdAt,
+                reader.GetString(2),
+                reader.GetInt64(5),
+                reader.GetInt64(6),
+                batchCategories,
+                zipCodes));
+        }
+        return new(eligible, exclusions, categories, batches);
     }
 
     public async Task<CampaignAudiencePreviewResponse> PreviewCampaignAudienceAsync(
@@ -555,7 +610,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
     {
         var tenant = tenantAccessor.RequireCurrent();
         const string sql = """
-            SELECT p.id,p.display_id,p.name,p.type,p.normalized_email,p.address,p.zipcode,p.status,p.created_at,
+            SELECT p.id,p.display_id,p.name,p.type,p.normalized_email,p.address,p.zipcode,p.status,p.created_at,p.source_job_id,
                     CASE
                         WHEN p.normalized_email IS NULL OR LTRIM(RTRIM(p.normalized_email))='' THEN 'invalid'
                         WHEN p.email_opted_out=1 OR EXISTS (
@@ -602,7 +657,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 COUNT_BIG(CASE WHEN eligibility='already_enrolled' THEN 1 END)
             FROM #campaign_audience;
 
-            SELECT id,display_id,name,type,normalized_email,address,zipcode,status
+            SELECT id,display_id,name,type,normalized_email,address,zipcode,status,source_job_id
             FROM #campaign_audience
             WHERE eligibility='eligible'
             ORDER BY created_at DESC,id DESC;
@@ -628,8 +683,43 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 reader.GetString(3), reader.GetString(4),
                 reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.IsDBNull(6) ? null : reader.GetString(6),
-                reader.GetString(7)));
+                reader.GetString(7),
+                reader.IsDBNull(8) ? null : reader.GetGuid(8)));
         return new(eligible, exclusions, prospects);
+    }
+
+    private static IReadOnlyList<string> DeserializeStringList(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<string[]>(json)
+                ?.Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(value => value.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray() ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static string CampaignBatchName(
+        IReadOnlyList<string> categories,
+        IReadOnlyList<string> zipCodes,
+        DateTimeOffset createdAt)
+    {
+        static string Summary(IReadOnlyList<string> values, string fallback) =>
+            values.Count switch
+            {
+                0 => fallback,
+                1 => values[0],
+                2 => string.Join(" + ", values),
+                _ => $"{values[0]} + {values.Count - 1} more"
+            };
+
+        return $"{Summary(categories, "All categories")} · " +
+               $"{Summary(zipCodes, "All locations")} · {createdAt:MMM d, yyyy}";
     }
 
     public async Task<(IReadOnlyList<ProspectResponse> Items,long TotalCount,long FollowUpNeededCount,long NoResponseCount,long EngagedOpenedCount,long RepliesToHandleCount)> GetPageAsync(int page,int pageSize,string? status,string? type,string searchField,string? search,DateOnly? createdFrom,DateOnly? createdTo,DateOnly? updatedFrom,DateOnly? updatedTo,string? kpi,Guid? ownerUserId,CancellationToken token)
