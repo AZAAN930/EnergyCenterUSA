@@ -3252,6 +3252,69 @@ html.dark-theme[data-agency-theme] {
   white-space: nowrap;
 }
 
+.password-change-modal {
+  width: min(560px, calc(100vw - 32px));
+  border-color: color-mix(in srgb, var(--green) 34%, var(--line));
+  box-shadow: 0 28px 90px color-mix(in srgb, #000 54%, transparent), 0 0 0 1px color-mix(in srgb, var(--green) 7%, transparent);
+}
+
+.password-change-modal .user-editor-header {
+  padding: 26px 28px 22px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--green) 10%, var(--surface)), var(--surface));
+}
+
+.password-change-modal .user-editor-header h2 {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+
+.password-change-modal .user-editor-header p {
+  max-width: 390px;
+  margin-top: 7px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.password-change-modal .user-editor-body {
+  padding: 26px 28px 30px;
+}
+
+.idle-password-field {
+  display: grid;
+  gap: 9px;
+}
+
+.idle-password-field > span:first-child {
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.idle-password-field .password-input-wrap input {
+  height: 46px;
+  border-color: var(--line-strong);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface-soft) 82%, var(--surface));
+  font-size: 14px;
+}
+
+.idle-password-field .password-input-wrap input:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 15%, transparent);
+}
+
+.password-change-modal .password-change-footer {
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 28px 20px;
+  background: color-mix(in srgb, var(--surface-soft) 55%, var(--surface));
+}
+
+.password-change-modal .password-change-footer button {
+  min-height: 40px;
+  border-radius: 10px;
+}
+
 .agency-brand-name::after {
   position: absolute;
   right: auto;
@@ -4633,9 +4696,8 @@ html.dark-theme[data-agency-theme] {
   display: grid;
   place-items: center;
   padding: 22px;
-  background: rgba(3, 18, 11, 0.62);
-  backdrop-filter: blur(5px);
-  animation: modal-fade 0.18s ease;
+  background: color-mix(in srgb, var(--sidebar) 68%, transparent);
+  backdrop-filter: blur(8px) saturate(0.88);
 }
 
 .email-modal {

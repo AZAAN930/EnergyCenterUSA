@@ -273,6 +273,7 @@ export class App {
   protected readonly selectedOwnerUserId = signal('');
   protected readonly loginLoading = signal(false);
   protected readonly idlePassword = signal('');
+  protected readonly idlePasswordVisible = signal(false);
   protected readonly idleUnlockError = signal('');
   protected readonly idleUnlockLoading = signal(false);
   private idleTimer?: number;
@@ -1138,6 +1139,7 @@ export class App {
     this.stopCampaignSummaryPolling();
     this.auth.lockForIdle();
     this.idlePassword.set('');
+    this.idlePasswordVisible.set(false);
     this.idleUnlockError.set('');
   }
 
@@ -1517,6 +1519,10 @@ export class App {
     this.overviewRangeEditorOpen.set(false);
     this.overviewCustomRangeError.set('');
     this.reloadDateRangePage();
+  }
+
+  protected toggleIdlePasswordVisibility(): void {
+    this.idlePasswordVisible.update((visible) => !visible);
   }
 
   private reloadDateRangePage(): void {

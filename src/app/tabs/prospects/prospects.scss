@@ -4868,8 +4868,8 @@ html.dark-theme .campaign-mailbox-select-panel .p-select-option-selected,
   display: grid;
   place-items: center;
   padding: 16px;
-  background: color-mix(in srgb, var(--sidebar) 72%, transparent);
-  backdrop-filter: blur(5px) saturate(0.85);
+  background: color-mix(in srgb, var(--sidebar) 68%, transparent);
+  backdrop-filter: blur(8px) saturate(0.88);
 }
 
 .campaign-manager {
@@ -4882,7 +4882,7 @@ html.dark-theme .campaign-mailbox-select-panel .p-select-option-selected,
   border-radius: 16px;
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 30px 90px rgba(4, 17, 9, 0.32), 0 8px 24px rgba(4, 17, 9, 0.12);
+  box-shadow: 0 30px 90px color-mix(in srgb, var(--text) 24%, transparent), 0 8px 24px color-mix(in srgb, var(--text) 10%, transparent);
 }
 
 .campaign-manager-header {
