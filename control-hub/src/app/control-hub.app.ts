@@ -15,6 +15,7 @@ export class ControlHubApp {
   readonly activePage=signal<HubPage>('overview');readonly user=signal<any>(this.api.restoreUser());
   readonly loginId=signal('');readonly password=signal('');readonly passwordVisible=signal(false);readonly loginError=signal('');readonly loginBusy=signal(false);
   readonly search=signal('');readonly agencyFilter=signal('All agencies');readonly healthFilter=signal('All health');
+  readonly activityModule=signal('All modules');readonly activityFrom=signal('');readonly activityTo=signal('');
   readonly dark=signal(localStorage.getItem('control-hub-mode')!=='light');readonly sidebarCollapsed=signal(false);
   readonly createOpen=signal(false);readonly selectedAgency=signal<Agency|null>(null);readonly dataError=signal('');
   readonly userEditorOpen=signal(false);readonly selectedUser=signal<HubUser|null>(null);readonly selectedMailbox=signal<Mailbox|null>(null);readonly providerEditorOpen=signal(false);readonly temporaryPassword=signal('');
@@ -27,12 +28,16 @@ export class ControlHubApp {
   readonly providerForm={discoveryProvider:'google_only',intentProvider:'groq',primaryModel:'',googlePlacesApiKey:'',primaryApiKey:''};
   readonly newMailbox={companyId:'',emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100};
   readonly agencyNames=computed(()=>['All agencies',...this.agencies().filter(x=>x.status!=='deactivated').map(x=>x.name)]);
+  readonly activityModules=computed(()=>['All modules',...Array.from(new Set(this.activity().map(x=>x.module))).sort()]);
   readonly filteredAgencies=computed(()=>this.agencies().filter(x=>x.status!=='deactivated'&&this.match(x.name+' '+x.slug)&&this.healthMatches(x.health)));
   readonly filteredUsers=computed(()=>this.users().filter(x=>this.agencyMatches(x.agency)&&this.match(x.name+' '+x.email+' '+x.agency)));
   readonly filteredMailboxes=computed(()=>this.mailboxes().filter(x=>this.agencyMatches(x.agency)&&this.healthMatches(x.health)&&this.match(x.email+' '+x.agency)));
   readonly filteredDomains=computed(()=>this.domains().filter(x=>(this.agencyFilter()==='All agencies'||x.agencies.includes(this.agencyFilter()))&&this.healthMatches(x.health)&&this.match(x.domain+' '+x.agencies.join(' '))));
   readonly filteredProviders=computed(()=>this.providers().filter(x=>this.agencyMatches(x.agency)&&this.healthMatches(x.health)&&this.match(x.agency+' '+x.discovery+' '+x.ai)));
-  readonly filteredActivity=computed(()=>this.activity().filter(x=>this.agencyMatches(x.agency)&&this.match(x.actor+' '+x.action+' '+x.target+' '+x.agency)));
+  readonly filteredActivity=computed(()=>this.activity().filter(x=>{
+    const time=new Date(x.time).getTime();const from=this.activityFrom()?new Date(this.activityFrom()+'T00:00:00').getTime():null;const to=this.activityTo()?new Date(this.activityTo()+'T23:59:59.999').getTime():null;
+    return this.agencyMatches(x.agency)&&(this.activityModule()==='All modules'||x.module===this.activityModule())&&(!from||time>=from)&&(!to||time<=to)&&this.match(x.actor+' '+x.module+' '+x.action+' '+x.target+' '+x.agency);
+  }));
   readonly attentionActivity=computed(()=>this.activity().filter(x=>x.severity!=='info').slice(0,4));
   readonly activeAgencyCount=computed(()=>this.agencies().filter(x=>x.status==='active').length);
   readonly suspendedAgencyCount=computed(()=>this.agencies().filter(x=>x.status==='suspended').length);
@@ -67,5 +72,5 @@ export class ControlHubApp {
   manageMailboxes(){const first=this.filteredMailboxes()[0];if(first)this.selectedMailbox.set({...first});else this.dataError.set('No mailbox is available for the selected company. Connect one inside its workspace first.');}
   openProvider(){const p=this.providers()[0];if(p){this.providerForm.discoveryProvider=p.discovery.toLowerCase().includes('serper')?'serper_google':'google_only';this.providerForm.intentProvider=p.ai.toLowerCase();this.providerForm.primaryModel=p.model;}this.providerForm.googlePlacesApiKey='';this.providerForm.primaryApiKey='';this.providerEditorOpen.set(true);}
   async saveProvider(){try{this.applyDashboard(await this.api.updateProvider(this.providerForm));this.providerEditorOpen.set(false);}catch{this.dataError.set('Provider configuration could not be saved.');}}
-  exportActivity(){const rows=[['Time','Agency','Actor','Action','Target'],...this.filteredActivity().map(x=>[x.time,x.agency,x.actor,x.action,x.target])];const csv=rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='ecusa-control-hub-activity.csv';a.click();URL.revokeObjectURL(url);}
+  exportActivity(){const rows=[['Time','Agency','Actor','Module','Action','Details'],...this.filteredActivity().map(x=>[x.time,x.agency,x.actor,x.module,x.action,x.target])];const csv=rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='ecusa-control-hub-activity.csv';a.click();URL.revokeObjectURL(url);}
 }

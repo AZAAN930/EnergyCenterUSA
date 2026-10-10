@@ -12,7 +12,7 @@ public sealed record ControlHubUserResponse(Guid Id,Guid CompanyId,string Userna
 public sealed record ControlHubMailboxResponse(Guid Id,Guid CompanyId,string Email,string Agency,string Provider,string Health,string Status,int Sent,int Limit,DateTimeOffset? LastSync,string? ProviderStatus=null,string? WarmupStatus=null,int? DeliverabilityScore=null);
 public sealed record ControlHubDomainHealthResponse(string Domain,string Health,string Status,string Spf,string Dkim,string Dmarc,int? DeliverabilityScore,DateTimeOffset CheckedAt,string[] Agencies);
 public sealed record ControlHubProviderResponse(string Id,string Agency,string Discovery,string Ai,string Model,bool GoogleKey,bool AiKey,DateTimeOffset? LastChecked,string Health);
-public sealed record ControlHubActivityResponse(long Id,DateTimeOffset Time,string Agency,string Actor,string Action,string Target,string Severity);
+public sealed record ControlHubActivityResponse(long Id,DateTimeOffset Time,string Agency,string Actor,string Module,string Action,string Target,string Severity);
 public sealed record CreateControlHubCompanyRequest(string Name,string? Slug,string Plan,int EmailLimit,int LeadLimit);
 public sealed record UpdateControlHubCompanyRequest(string Name,string Slug,string Status,int EmailLimit,int LeadLimit,string Plan);
 public sealed record CreateControlHubUserRequest(Guid CompanyId,string Email,string Username,string FullName,string Role,int? DailyLeadLimit,string[] Modules);

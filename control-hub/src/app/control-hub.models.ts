@@ -10,4 +10,4 @@ export interface HubUser { id: string; companyId:string; username:string; name: 
 export interface Mailbox { id: string; companyId:string; email: string; agency: string; provider: string; health: Health; status:'connected'|'disabled'|'error'; sent: number; limit: number; lastSync: string|null; providerStatus?:string|null; warmupStatus?:string|null; deliverabilityScore?:number|null; }
 export interface DomainHealth { domain:string; health:Health; status:string; spf:string; dkim:string; dmarc:string; deliverabilityScore:number|null; checkedAt:string; agencies:string[]; }
 export interface ProviderConfig { id: string; agency: string; discovery: string; ai: string; model: string; googleKey: boolean; aiKey: boolean; lastChecked: string|null; health: Health; }
-export interface AuditEvent { id: string|number; time: string; agency: string; actor: string; action: string; target: string; severity: 'info' | 'warning' | 'critical'; }
+export interface AuditEvent { id: string|number; time: string; agency: string; actor: string; module: string; action: string; target: string; severity: 'info' | 'warning' | 'critical'; }

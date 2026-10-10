@@ -27,6 +27,7 @@
 :host,:host *{font-family:var(--font-ui)!important}
 :host{font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
 button,input,select,textarea{transition:border-color .16s ease,background-color .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease}
+.activity-filters{display:flex;align-items:end;gap:12px;margin-bottom:14px;padding:14px 16px}.activity-filters label{display:grid;gap:6px;min-width:170px;color:var(--muted);font-size:10px;font-weight:700}.activity-filters input,.activity-filters select{width:100%;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text)}.activity-filters button{height:40px;padding:0 15px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--text)}.timeline article>span{display:grid;gap:3px}.timeline article>span small{display:block}@media(max-width:760px){.activity-filters{align-items:stretch;flex-direction:column}.activity-filters label{min-width:0}}
 button:not(:disabled):active{transform:translateY(1px)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:2px}
 select{

@@ -28,15 +28,36 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
         CONVERT(bit,CASE WHEN NULLIF(s.google_places_api_key,N'') IS NULL THEN 0 ELSE 1 END),
         CONVERT(bit,CASE WHEN NULLIF(s.primary_api_key,N'') IS NULL THEN 0 ELSE 1 END),s.updated_at
       FROM app_config.scraper_configuration s;
-      SELECT TOP(500) ROW_NUMBER() OVER(ORDER BY events.created_at DESC,events.source_id DESC),events.created_at,events.agency,events.actor,events.action,events.target,events.severity
+      SELECT TOP(1000) ROW_NUMBER() OVER(ORDER BY events.created_at DESC,events.source_id DESC),events.created_at,events.agency,events.actor,events.module,events.action,events.target,events.severity
       FROM (
-        SELECT a.id source_id,a.created_at,c.name agency,a.actor,a.event_type action,COALESCE(a.prospect_name,a.message) target,
+        SELECT a.id source_id,a.created_at,c.name agency,a.actor,
+          CASE WHEN a.event_type LIKE 'campaign_%' OR a.source LIKE '%Campaign%' THEN 'Campaigns'
+               WHEN a.event_type LIKE '%email%' OR a.event_type IN('message_sent','message_failed','open','click','reply') THEN 'Email Delivery'
+               WHEN a.event_type LIKE 'prospect_%' OR a.source LIKE '%Prospect%' THEN 'Prospects'
+               ELSE COALESCE(NULLIF(a.source,''),'Workspace') END module,
+          a.event_type action,a.message target,
           CASE WHEN a.event_type LIKE '%fail%' OR a.event_type LIKE '%error%' THEN 'critical' ELSE 'info' END severity
         FROM lead_management.activity_logs a JOIN auth.companies c ON c.id=a.company_id
         UNION ALL
-        SELECT audit.id,audit.created_at,c.name,audit.actor,audit.action,audit.target,audit.severity
+        SELECT audit.id,audit.created_at,c.name,audit.actor,
+          CASE WHEN audit.target LIKE 'Mailbox%' THEN 'Mailboxes'
+               WHEN audit.target LIKE 'Campaign%' THEN 'Campaigns'
+               WHEN audit.target LIKE 'Prospect%' THEN 'Prospects'
+               WHEN audit.target LIKE 'User%' OR audit.target LIKE 'Company%' THEN 'Administration'
+               WHEN audit.target LIKE 'Background%' OR audit.target LIKE 'Workspace setting%' THEN 'Settings'
+               WHEN audit.target LIKE 'AI assistant%' THEN 'Prospect Finder'
+               ELSE 'Workspace' END,
+          audit.action,audit.target,audit.severity
         FROM auth.platform_audit_logs audit JOIN auth.companies c ON c.id=audit.company_id
         WHERE audit.http_method<>'GET' OR audit.status_code>=400
+        UNION ALL
+        SELECT -CONVERT(bigint,CHECKSUM(job.id)),job.created_at,c.name,COALESCE(u.username,'System'),'Prospect Finder',
+          CASE WHEN job.status IN('completed','partially_completed') THEN 'Scraper job completed'
+               WHEN job.status IN('failed','cancelled') THEN 'Scraper job failed'
+               ELSE 'Scraper job started' END,
+          CONCAT('Requested ',job.requested_total,' leads; delivered ',job.delivered_count,'; status ',job.status),
+          CASE WHEN job.status='failed' THEN 'critical' WHEN job.status='cancelled' THEN 'warning' ELSE 'info' END
+        FROM lead_scraper.jobs job JOIN auth.companies c ON c.id=job.company_id LEFT JOIN auth.users u ON u.id=job.owner_user_id
       ) events ORDER BY events.created_at DESC,events.source_id DESC;
       """;
     await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(sql,c); await using var r=await cmd.ExecuteReaderAsync(token);
@@ -44,7 +65,7 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
     await r.NextResultAsync(token); var users=new List<ControlHubUserResponse>(); while(await r.ReadAsync(token))users.Add(new(r.GetGuid(0),r.GetGuid(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetString(6)=="company_admin"?"Admin":"User",Title(r.GetString(7)),r.GetBoolean(8),r.IsDBNull(9)?null:r.GetInt32(9),r.IsDBNull(10)?null:r.GetFieldValue<DateTimeOffset>(10),r.GetString(11).Split(',',StringSplitOptions.RemoveEmptyEntries)));
     await r.NextResultAsync(token); var mailboxes=new List<ControlHubMailboxResponse>(); while(await r.ReadAsync(token)){var status=r.GetString(5);mailboxes.Add(new(r.GetGuid(0),r.GetGuid(1),r.GetString(2),r.GetString(3),Title(r.GetString(4)),status=="connected"?"healthy":status=="error"?"critical":"warning",status,r.GetInt32(6),r.GetInt32(7),r.IsDBNull(8)?null:r.GetFieldValue<DateTimeOffset>(8)));}
     await r.NextResultAsync(token); var providers=new List<ControlHubProviderResponse>(); while(await r.ReadAsync(token)){var google=r.GetBoolean(5);var ai=r.GetBoolean(6);providers.Add(new(r.GetString(0),r.GetString(1),Title(r.GetString(2)),Title(r.GetString(3)),r.GetString(4),google,ai,r.GetFieldValue<DateTimeOffset>(7),google&&ai?"healthy":"warning"));}
-    await r.NextResultAsync(token); var activity=new List<ControlHubActivityResponse>(); while(await r.ReadAsync(token))activity.Add(new(r.GetInt64(0),r.GetFieldValue<DateTimeOffset>(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetString(6)));
+    await r.NextResultAsync(token); var activity=new List<ControlHubActivityResponse>(); while(await r.ReadAsync(token))activity.Add(new(r.GetInt64(0),r.GetFieldValue<DateTimeOffset>(1),r.GetString(2),r.GetString(3),Title(r.GetString(4)),Title(r.GetString(5)),r.GetString(6),r.GetString(7)));
     return await mailpoolHealth.EnrichAsync(new(agencies,users,mailboxes,providers,activity,[]),token);
   }
 
