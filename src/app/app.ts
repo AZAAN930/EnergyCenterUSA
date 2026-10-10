@@ -3526,11 +3526,7 @@ export class App {
   }
 
   protected userCanReceiveModule(module: UserModule): boolean {
-    return ![
-      'Activity Logs',
-      'Settings: Connected Mailboxes',
-      'Settings: Background Services',
-    ].includes(module);
+    return this.availableUserModules.includes(module) || this.availableSettingsModules.includes(module);
   }
 
   private validDailyProspectLimit(value: number | null): boolean {

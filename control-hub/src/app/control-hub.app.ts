@@ -23,7 +23,19 @@ export class ControlHubApp {
   readonly agencies=signal<Agency[]>([]);readonly users=signal<HubUser[]>([]);readonly mailboxes=signal<Mailbox[]>([]);
   readonly domains=signal<DomainHealth[]>([]);readonly providers=signal<ProviderConfig[]>([]);readonly activity=signal<AuditEvent[]>([]);
   readonly newAgency={name:'',slug:'',plan:'Growth',emailLimit:5000,leadLimit:2500};
-  readonly permissionOptions=[{code:'live_feed',label:'Overview & Live Feed'},{code:'prospects',label:'Prospects & Campaigns'},{code:'offers',label:'Offers'},{code:'scraper',label:'Prospect Finder & Inbox'},{code:'settings',label:'Settings'},{code:'settings_account',label:'Agency Setup'},{code:'settings_users',label:'User Management'}];
+  readonly permissionOptions=[
+    {code:'live_feed',label:'Live Feed'},
+    {code:'prospects',label:'Overview, Prospects & DND Emails'},
+    {code:'offers',label:'Offers'},
+    {code:'offer_approvals',label:'Offer Approvals'},
+    {code:'scraper',label:'Prospect Finder & Inbox'},
+    {code:'activity_logs',label:'Activity Logs'},
+    {code:'settings',label:'Settings'},
+    {code:'settings_account',label:'Settings: Agency Setup'},
+    {code:'settings_users',label:'Settings: User Management'},
+    {code:'settings_mailboxes',label:'Settings: Connected Mailboxes'},
+    {code:'settings_background_services',label:'Settings: Background Services'},
+  ];
   readonly newUser={companyId:'',email:'',username:'',fullName:'',role:'User',dailyLeadLimit:null as number|null,modules:['live_feed','prospects','offers','scraper','settings','settings_account']};
   readonly providerForm={discoveryProvider:'google_only',intentProvider:'groq',primaryModel:'',googlePlacesApiKey:'',primaryApiKey:''};
   readonly newMailbox={companyId:'',emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100};

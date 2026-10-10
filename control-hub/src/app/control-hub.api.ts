@@ -8,7 +8,19 @@ const IS_QA = QA_HOSTS.includes(location.hostname.toLowerCase()) || location.hos
 const API = IS_QA
     ? 'https://qa.ecusabackend.scalecarepros.com/api'
     : 'https://ecusabackend.scalecarepros.com/api';
-const MANAGEABLE_MODULES = ['live_feed', 'prospects', 'offers', 'scraper', 'settings', 'settings_account', 'settings_users'];
+const MANAGEABLE_MODULES = [
+  'live_feed',
+  'prospects',
+  'offers',
+  'offer_approvals',
+  'scraper',
+  'activity_logs',
+  'settings',
+  'settings_account',
+  'settings_users',
+  'settings_mailboxes',
+  'settings_background_services',
+];
 
 function normalizedModules(role:string, modules:string[]):string[] {
   if (role === 'Admin') return [...MANAGEABLE_MODULES];
