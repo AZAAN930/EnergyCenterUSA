@@ -6,7 +6,7 @@
                 </div>
                 <div class="data-card-actions">
                   <button
-                    class="secondary-button"
+                    ecButton="secondary"
                     type="button"
                     [disabled]="!activityLogRows().length"
                     (click)="exportActivityLogs()"
@@ -14,7 +14,7 @@
                     Export current page
                   </button>
                   <button
-                    class="refresh-button"
+                    ecButton="ghost" iconOnly buttonSize="sm"
                     type="button"
                     [disabled]="activityLogsLoading()"
                     aria-label="Refresh Activity Logs"
@@ -46,7 +46,7 @@
                 <div class="activity-log-filter">
                   <p-select
                     class="activity-log-select !flex !h-[42px] !min-h-[42px] !w-full !items-center !rounded-[10px] !border-[#cdd9d1] !bg-white !shadow-none [&_.p-select-dropdown]:!w-9 [&_.p-select-label]:!py-0 [&_.p-select-label]:!pl-3 [&_.p-select-label]:text-[11px] [&_.p-select-label]:font-medium [.dark_&]:!border-[#354a3d] [.dark_&]:!bg-[#101b15]"
-                    panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!p-0 [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                    panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!p-0 [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                     ariaLabel="Filter activity logs by source"
                     [appendTo]="'body'"
                     [options]="activityLogSources"
@@ -65,7 +65,7 @@
                 <div class="activity-log-filter">
                   <p-select
                     class="activity-log-select !flex !h-[42px] !min-h-[42px] !w-full !items-center !rounded-[10px] !border-[#cdd9d1] !bg-white !shadow-none [&_.p-select-dropdown]:!w-9 [&_.p-select-label]:!py-0 [&_.p-select-label]:!pl-3 [&_.p-select-label]:text-[11px] [&_.p-select-label]:font-medium [.dark_&]:!border-[#354a3d] [.dark_&]:!bg-[#101b15]"
-                    panelStyleClass="!mt-1.5 !min-w-[210px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!p-0 [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                    panelStyleClass="!mt-1.5 !min-w-[210px] !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!p-0 [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                     ariaLabel="Filter activity logs by event"
                     [appendTo]="'body'"
                     [options]="activityLogEventTypes"
@@ -82,7 +82,7 @@
                   </p-select>
                 </div>
                 <button
-                  class="primary-button"
+                  ecButton="primary"
                   type="button"
                   [disabled]="activityLogsLoading()"
                   (click)="applyActivityLogFilters()"
@@ -90,7 +90,7 @@
                   Apply
                 </button>
                 <button
-                  class="secondary-button"
+                  ecButton="secondary"
                   type="button"
                   [disabled]="activityLogsLoading()"
                   (click)="resetActivityLogFilters()"
@@ -105,7 +105,7 @@
                     <strong>Activity logs could not be loaded</strong><span>Please try again.</span>
                   </div>
                   <button
-                    class="secondary-button"
+                    ecButton="secondary"
                     type="button"
                     [disabled]="activityLogsLoading()"
                     (click)="refreshActivityLogs()"
@@ -193,7 +193,7 @@
                                 <strong>No matching activity</strong
                                 ><span>Try changing or clearing the current filters.</span
                                 ><button
-                                  class="secondary-button"
+                                  ecButton="secondary"
                                   type="button"
                                   (click)="resetActivityLogFilters()"
                                 >
@@ -217,6 +217,9 @@
                 </p>
                 <div>
                   <button
+                    ecButton="ghost"
+                    iconOnly
+                    buttonSize="sm"
                     (click)="goToPreviousActivityLogPageGroup()"
                     [disabled]="activityLogsLoading() || !activityLogHasPreviousPageGroup()"
                     aria-label="Previous activity log page group"
@@ -225,6 +228,8 @@
                   </button>
                   @for (page of activityLogPageNumbers(); track page) {
                     <button
+                      ecButton="tertiary"
+                      buttonSize="sm"
                       [class.current]="page === activityLogCurrentPage()"
                       [attr.aria-current]="page === activityLogCurrentPage() ? 'page' : null"
                       [attr.aria-label]="'Activity log page ' + page"
@@ -235,6 +240,9 @@
                     </button>
                   }
                   <button
+                    ecButton="ghost"
+                    iconOnly
+                    buttonSize="sm"
                     (click)="goToNextActivityLogPageGroup()"
                     [disabled]="activityLogsLoading() || !activityLogHasNextPageGroup()"
                     aria-label="Next activity log page group"

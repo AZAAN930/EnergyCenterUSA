@@ -335,6 +335,22 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
+  it('exposes the agency palette to overlays mounted under body', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const overlay = document.createElement('div');
+    document.body.appendChild(overlay);
+    document.documentElement.dataset['agencyTheme'] = 'ocean';
+
+    try {
+      expect(getComputedStyle(document.documentElement).getPropertyValue('--green').trim()).toBe('#0891b2');
+      expect(getComputedStyle(overlay).getPropertyValue('--green').trim()).toBe('#0891b2');
+    } finally {
+      overlay.remove();
+      document.documentElement.dataset['agencyTheme'] = 'emerald';
+    }
+  });
+
   it('applies one selected range to the complete overview response', async () => {
     const overviewResponse: ProspectOverviewResponse = {
       prospects: [
@@ -1350,6 +1366,33 @@ describe('App', () => {
       'Review your audience',
     );
     expect(compiled.querySelector('.campaign-wizard')?.textContent).toContain('ScaleCarepros.com');
+  });
+
+  it('uses one wide multi-select search for a custom campaign audience', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    compiled.querySelector<HTMLButtonElement>('button[title="Prospects"]')?.click();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('.campaign-hub-trigger')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    compiled.querySelector<HTMLButtonElement>('.campaign-manager-new')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const customCard = Array.from(compiled.querySelectorAll<HTMLElement>('.campaign-audience-card'))
+      .find((card) => card.textContent?.includes('Build a custom audience'));
+    customCard?.querySelector<HTMLButtonElement>('.campaign-card-chevron-btn')?.click();
+    fixture.detectChanges();
+
+    const filters = customCard?.querySelector('.campaign-custom-filters');
+    expect(filters?.querySelector('.campaign-prospect-picker input[type="search"]')).toBeTruthy();
+    expect(filters?.textContent).toContain('Search prospects');
+    expect(filters?.textContent).not.toContain('Status');
+    expect(filters?.textContent).not.toContain('Search field');
   });
 
   it('should show Created and Updated date ranges for Prospect filtering', () => {

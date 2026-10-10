@@ -28,6 +28,7 @@ export class AuthService {
   readonly checkingSession = signal(true);
   readonly idleLocked = signal(false);
   private refreshTimer?: number;
+  private refreshPromise?: Promise<void>;
 
   constructor(private readonly http: HttpClient) {}
 
@@ -39,7 +40,7 @@ export class AuthService {
     try {
       const token = this.accessToken;
       if (!token) {
-        await this.refresh();
+        await this.refreshSession();
       } else {
         try {
           const user = await firstValueFrom(
@@ -50,7 +51,7 @@ export class AuthService {
           this.user.set(user);
           this.scheduleRefresh();
         } catch {
-          await this.refresh();
+          await this.refreshSession();
         }
       }
     } catch {
@@ -132,6 +133,13 @@ export class AuthService {
     return this.login(identifier,password);
   }
 
+  refreshSession(): Promise<void> {
+    if (!this.refreshPromise) {
+      this.refreshPromise = this.refresh().finally(() => this.refreshPromise = undefined);
+    }
+    return this.refreshPromise;
+  }
+
   private async refresh(): Promise<void> {
     const response=await firstValueFrom(this.http.post<LoginResponse>(`${this.apiUrl}/refresh`,{}, {withCredentials:true}));
     this.accept(response);
@@ -151,7 +159,7 @@ export class AuthService {
     const delay=Math.max(5_000,expires-Date.now()-60_000);
     this.refreshTimer=window.setTimeout(() => {
       if(this.idleLocked()) return;
-      void this.refresh().catch(() => this.lockForIdle());
+      void this.refreshSession().catch(() => this.lockForIdle());
     },delay);
   }
 

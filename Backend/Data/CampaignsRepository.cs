@@ -54,12 +54,12 @@ public sealed class CampaignsRepository(
             LEFT JOIN enrollment_counts enrollments ON enrollments.campaign_id=campaign.id
             LEFT JOIN message_counts messages ON messages.campaign_id=campaign.id
             LEFT JOIN tracking_counts tracking ON tracking.campaign_id=campaign.id
-            WHERE campaign.company_id=@companyId AND campaign.owner_user_id=@userId
+            WHERE campaign.company_id=@companyId
               AND (@status IS NULL OR campaign.status=@status)
             ORDER BY campaign.updated_at DESC,campaign.id DESC;
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);
-        command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@userId",tenant.UserId);command.Parameters.AddWithValue("@status",(object?)status??DBNull.Value);
+        command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@status",(object?)status??DBNull.Value);
         await using var reader=await command.ExecuteReaderAsync(token);var rows=new List<CampaignSummaryResponse>();
         while(await reader.ReadAsync(token))rows.Add(new(reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetGuid(3),reader.GetString(4),reader.GetString(5),reader.GetBoolean(6),reader.GetBoolean(7),reader.GetInt32(8),reader.GetInt64(9),reader.GetInt64(10),reader.IsDBNull(11)?null:reader.GetInt64(11),reader.IsDBNull(12)?null:reader.GetInt64(12),reader.GetInt64(13),reader.IsDBNull(14)?null:reader.GetInt64(14),reader.GetInt64(15),reader.GetInt64(16),reader.GetInt64(17),reader.IsDBNull(18)?null:reader.GetFieldValue<DateTimeOffset>(18),reader.GetFieldValue<DateTimeOffset>(19),reader.GetFieldValue<DateTimeOffset>(20),reader.IsDBNull(21)?null:reader.GetFieldValue<DateTimeOffset>(21)));
         return rows;
@@ -194,7 +194,7 @@ public sealed class CampaignsRepository(
         const string sql = """
             SELECT id,name,status,mailbox_id,sending_timezone,sending_days,sending_start_time,sending_end_time,daily_send_limit,min_send_interval_seconds,track_opens,track_links,audience_type,created_at,updated_at,audience_definition
             FROM lead_management.campaigns
-            WHERE id=@id AND company_id=@companyId AND owner_user_id=@userId;
+            WHERE id=@id AND company_id=@companyId;
 
             SELECT id,position,delay_minutes,subject,html_body,plain_text_body
             FROM lead_management.campaign_steps
@@ -206,7 +206,6 @@ public sealed class CampaignsRepository(
         await using var command = new SqlCommand(sql, connection);
         command.Parameters.AddWithValue("@id", id);
         command.Parameters.AddWithValue("@companyId", tenant.CompanyId);
-        command.Parameters.AddWithValue("@userId", tenant.UserId);
         await using var reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) return null;
         var storedAudience=JsonSerializer.Deserialize<StoredAudience>(reader.GetString(15),new JsonSerializerOptions(JsonSerializerDefaults.Web))??new(reader.GetString(12),null,null,null);
@@ -244,7 +243,7 @@ public sealed class CampaignsRepository(
               ON mailbox.id=@mailboxId AND mailbox.company_id=campaign.company_id
              AND mailbox.status='connected'
             WHERE campaign.id=@id AND campaign.company_id=@companyId
-              AND campaign.owner_user_id=@userId AND campaign.status='draft';
+              AND campaign.status IN ('draft','paused');
             """;
         await using (var update = new SqlCommand(updateSql, connection, (SqlTransaction)transaction))
         {
@@ -270,22 +269,33 @@ public sealed class CampaignsRepository(
             }
         }
         await using (var delete = new SqlCommand(
-            "DELETE lead_management.campaign_steps WHERE campaign_id=@id AND company_id=@companyId;",
+            """
+            DELETE step
+            FROM lead_management.campaign_steps step
+            WHERE step.campaign_id=@id AND step.company_id=@companyId
+              AND step.position>@stepCount
+              AND NOT EXISTS (SELECT 1 FROM lead_management.campaign_messages message WHERE message.step_id=step.id);
+            """,
             connection, (SqlTransaction)transaction))
         {
             delete.Parameters.AddWithValue("@id", id);
             delete.Parameters.AddWithValue("@companyId", tenant.CompanyId);
+            delete.Parameters.AddWithValue("@stepCount", request.Steps.Count);
             await delete.ExecuteNonQueryAsync(token);
         }
-        const string insertSql = """
-            INSERT lead_management.campaign_steps(
-                company_id,campaign_id,position,delay_minutes,subject,html_body,plain_text_body)
-            VALUES(@companyId,@campaignId,@position,@delay,@subject,@html,@plain);
+        const string upsertSql = """
+            UPDATE step SET delay_minutes=@delay,subject=@subject,html_body=@html,plain_text_body=@plain,updated_at=SYSUTCDATETIME()
+            FROM lead_management.campaign_steps step
+            WHERE step.company_id=@companyId AND step.campaign_id=@campaignId AND step.position=@position;
+            IF @@ROWCOUNT=0
+                INSERT lead_management.campaign_steps(
+                    company_id,campaign_id,position,delay_minutes,subject,html_body,plain_text_body)
+                VALUES(@companyId,@campaignId,@position,@delay,@subject,@html,@plain);
             """;
         for (var index = 0; index < request.Steps.Count; index++)
         {
             var step = request.Steps[index];
-            await using var insert = new SqlCommand(insertSql, connection, (SqlTransaction)transaction);
+            await using var insert = new SqlCommand(upsertSql, connection, (SqlTransaction)transaction);
             insert.Parameters.AddWithValue("@companyId", tenant.CompanyId);
             insert.Parameters.AddWithValue("@campaignId", id);
             insert.Parameters.AddWithValue("@position", index + 1);
@@ -450,6 +460,7 @@ public sealed class CampaignsRepository(
               AND (@status IS NULL OR p.status=@status)
               AND ((@types IS NULL AND (@type IS NULL OR p.type=@type))
                 OR (@types IS NOT NULL AND p.type IN (SELECT [value] FROM OPENJSON(@types))))
+              AND (@prospectIds IS NULL OR p.id IN (SELECT CONVERT(bigint,[value]) FROM OPENJSON(@prospectIds)))
               AND (@search IS NULL
                 OR (@field='all' AND (
                     p.name LIKE @search OR p.normalized_email LIKE @search
@@ -568,6 +579,9 @@ public sealed class CampaignsRepository(
         command.Parameters.AddWithValue("@type", (object?)filters.Type ?? DBNull.Value);
         command.Parameters.Add("@types", SqlDbType.NVarChar, -1).Value = filters.Types is { Count: > 0 }
             ? JsonSerializer.Serialize(filters.Types)
+            : DBNull.Value;
+        command.Parameters.Add("@prospectIds", SqlDbType.NVarChar, -1).Value = filters.ProspectIds is { Count: > 0 }
+            ? JsonSerializer.Serialize(filters.ProspectIds)
             : DBNull.Value;
         command.Parameters.AddWithValue("@field", filters.SearchField ?? "all");
         command.Parameters.AddWithValue("@search", string.IsNullOrWhiteSpace(filters.Search)

@@ -4,10 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { DatePickerModule } from 'primeng/datepicker';
 import { SelectModule } from 'primeng/select';
 import { TabComponentBase } from '../tab-component-base';
+import { EcButtonDirective } from '../../shared/ui/button';
 
 @Component({
   selector: 'app-live-feed-tab',
-  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule],
+  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule, EcButtonDirective],
   templateUrl: './live-feed.html',
   styleUrl: './live-feed.scss',
   encapsulation: ViewEncapsulation.None,

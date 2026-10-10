@@ -20,6 +20,7 @@ import * as Leaflet from 'leaflet';
 import type { ProspectMapPoint } from '../../prospects.service';
 
 import { TabComponentBase } from '../tab-component-base';
+import { EcButtonDirective } from '../../shared/ui/button';
 
 const leafletRuntime = { ...Leaflet } as typeof Leaflet;
 (globalThis as typeof globalThis & { L: typeof Leaflet }).L = leafletRuntime;
@@ -34,6 +35,7 @@ const markerClusterReady = import('leaflet.markercluster');
     FormsModule,
     DatePickerModule,
     SelectModule,
+    EcButtonDirective,
   ],
 
   templateUrl: './overview.html',
@@ -49,7 +51,7 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
     { label: 'Last 7 days', value: '7' },
     { label: 'Last 30 days', value: '30' },
     { label: 'Last 90 days', value: '90' },
-    { label: 'Custom range…', value: 'custom' },
+    { label: 'Custom range', value: 'custom' },
   ];
   protected readonly activityTooltipIndex = signal<number | null>(null);
   protected readonly expandedMapOpen = signal(false);
@@ -281,6 +283,11 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
     const escape = (value: unknown) => String(value ?? '').replace(/[&<>'"]/g, character => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;',
     })[character]!);
+    const website = String(point.website ?? '').trim();
+    const websiteUrl = /^https?:\/\//i.test(website) ? website : '';
+    const websiteMarkup = websiteUrl
+      ? `<a class="map-prospect-website" href="${escape(websiteUrl)}" target="_blank" rel="noopener noreferrer">${escape(websiteUrl.replace(/^https?:\/\//i, '').replace(/\/$/, ''))}</a>`
+      : `<span>${escape(website || 'Website unavailable')}</span>`;
     return `
       <div class="map-prospect-card">
         <strong class="map-prospect-name">${escape(point.name)}</strong>
@@ -295,6 +302,12 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
           </span>
           <span>${escape(point.address || point.zipcode || 'Location unavailable')}</span>
+        </div>
+        <div class="map-prospect-detail map-prospect-website-row">
+          <span class="map-prospect-detail-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.2 2.5 3.3 5.5 3.3 9S14.2 18.5 12 21c-2.2-2.5-3.3-5.5-3.3-9S9.8 5.5 12 3Z"/></svg>
+          </span>
+          ${websiteMarkup}
         </div>
         <span class="map-prospect-status"><i></i>${escape(point.status)}</span>
       </div>`;

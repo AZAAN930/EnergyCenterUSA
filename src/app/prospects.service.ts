@@ -27,6 +27,10 @@ export interface ProspectsPage {
   totalCount: number;
   page: number;
   pageSize: number;
+  followUpNeededCount: number;
+  noResponseCount: number;
+  engagedOpenedCount: number;
+  repliesToHandleCount: number;
 }
 
 export interface ProspectMapPoint {
@@ -36,6 +40,7 @@ export interface ProspectMapPoint {
   status: string;
   zipcode: string;
   address: string | null;
+  website: string | null;
   latitude: number;
   longitude: number;
 }
@@ -74,6 +79,9 @@ export interface ProspectOverviewResponse {
   queuedCount: number;
   sentCount: number;
   openedCount: number;
+  campaignSentCount: number;
+  campaignOpenCount: number;
+  campaignReplyCount: number;
   mapPoints: ProspectMapPoint[];
   omittedCount: number;
   categories: OverviewRanking[];
@@ -88,6 +96,7 @@ export interface ProspectDateFilters {
   updatedTo?: string;
   searchField?: 'all' | 'id' | 'name' | 'type' | 'zipcode' | 'status' | 'email';
   search?: string;
+  kpi?: 'follow-up' | 'no-response' | 'replies' | 'engaged';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -113,6 +122,7 @@ export class ProspectsService {
     if (filters.createdTo) params = params.set('createdTo', filters.createdTo);
     if (filters.updatedFrom) params = params.set('updatedFrom', filters.updatedFrom);
     if (filters.updatedTo) params = params.set('updatedTo', filters.updatedTo);
+    if (filters.kpi) params = params.set('kpi', filters.kpi);
     if (filters.search) {
       const field = filters.searchField ?? 'name';
       params =

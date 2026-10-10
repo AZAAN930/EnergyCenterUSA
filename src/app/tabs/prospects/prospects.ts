@@ -1,12 +1,13 @@
 import { CommonModule } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, computed, inject, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, inject, OnDestroy, QueryList, signal, ViewChildren, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MultiSelectModule } from 'primeng/multiselect';
-import { SelectModule } from 'primeng/select';
+import { Select, SelectModule } from 'primeng/select';
 import {
   CampaignAudienceOptions,
+  CampaignAudienceProspect,
   CampaignAudiencePreview,
   CampaignAudienceRequest,
   CampaignAudienceType,
@@ -19,8 +20,10 @@ import {
   CampaignsService,
 } from '../../campaigns.service';
 import { ConnectedMailbox, ConnectedMailboxesService } from '../../mailboxes.service';
+import { ApiProspect, ProspectsService } from '../../prospects.service';
 import { TenantContextService } from '../../tenant-context.service';
 import { TabComponentBase } from '../tab-component-base';
+import { EcButtonDirective } from '../../shared/ui/button';
 
 type CampaignDelayUnit = 'hours' | 'days' | 'business_days';
 type CampaignPreviewMode = 'edit' | 'desktop' | 'mobile' | 'plain';
@@ -30,31 +33,40 @@ type CampaignEditorStep = CampaignStep & {
   delayValue: number;
   delayUnit: CampaignDelayUnit;
 };
+type CampaignProspectSelection = { id: number; name: string; detail: string };
 
 const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
 
 @Component({
   selector: 'app-prospects-tab',
-  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule, MultiSelectModule, CdkTrapFocus],
+  imports: [CommonModule, FormsModule, DatePickerModule, SelectModule, MultiSelectModule, CdkTrapFocus, EcButtonDirective],
   templateUrl: './prospects.html',
   styleUrl: './prospects.scss',
   encapsulation: ViewEncapsulation.None,
 })
-export class ProspectsTab extends TabComponentBase {
+export class ProspectsTab extends TabComponentBase implements OnDestroy {
+  @ViewChildren(Select) private campaignSelects!: QueryList<Select>;
   private readonly campaignsApi = inject(CampaignsService);
   private readonly mailboxesApi = inject(ConnectedMailboxesService);
+  private readonly prospectsApi = inject(ProspectsService);
   private readonly tenantContext = inject(TenantContextService);
   private campaignTrigger: HTMLElement | null = null;
   private audienceLoadSequence = 0;
+  private audienceSearchSequence = 0;
   private campaignStepSequence = 1;
   private campaignSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private campaignManagerTrigger: HTMLElement | null = null;
+  private campaignManagerRefreshTimer?: number;
+  private campaignLinkSelection = { start: 0, end: 0 };
 
   protected readonly campaignManagerOpen = signal(false);
   protected readonly canManageCampaigns = computed(() => {
     const tenant=this.tenantContext.current();
     return !!tenant&&(tenant.isSuperAdmin||tenant.permissions.includes('prospects.update'));
   });
+  protected readonly canManageCampaignSendLimit = computed(() =>
+    this.tenantContext.current()?.isSuperAdmin === true,
+  );
   protected readonly campaignManagerLoading = signal(false);
   protected readonly campaignManagerError = signal('');
   protected readonly managedCampaigns = signal<CampaignSummary[]>([]);
@@ -89,15 +101,33 @@ export class ProspectsTab extends TabComponentBase {
   protected readonly campaignAudienceLoading = signal(false);
   protected readonly campaignAudienceError = signal('');
   protected readonly campaignAudienceOptions = signal<CampaignAudienceOptions | null>(null);
+  protected readonly campaignRecipientPreview = signal<CampaignAudiencePreview | null>(null);
+  protected readonly campaignRecipientSearch = signal('');
+  protected readonly campaignRecipientCategory = signal('');
+  protected readonly campaignRecipientLocation = signal('');
+  protected readonly campaignRecipientStatus = signal('');
+  protected readonly campaignRecipientSort = signal<'name' | 'email' | 'location'>('name');
+  protected readonly campaignRecipientPage = signal(1);
+  protected readonly campaignRecipientPageSize = 10;
+  protected readonly campaignRecipientStatusOptions = [
+    { label: 'Queued', value: 'Queued' },
+    { label: 'Email sent', value: 'Email Sent' },
+    { label: 'Email opened', value: 'Email Opened' },
+  ];
+  protected readonly campaignRecipientSortOptions = [
+    { label: 'Sort: Company', value: 'name' },
+    { label: 'Sort: Email', value: 'email' },
+    { label: 'Sort: Location', value: 'location' },
+  ];
   protected readonly campaignAudiencePreview = signal<CampaignAudiencePreview | null>(null);
   protected readonly selectedCampaignAudience = signal<CampaignAudienceType | null>(null);
   protected readonly expandedAudienceSection = signal<'category' | 'custom' | null>(null);
   protected readonly selectedCampaignCategories = signal<string[]>([]);
-  protected readonly campaignCustomStatus = signal('');
-  protected readonly campaignCustomSearchField = signal<
-    'all' | 'id' | 'name' | 'zipcode' | 'email'
-  >('all');
-  protected readonly campaignCustomSearch = signal('');
+  protected readonly campaignSearchQuery = signal('');
+  protected readonly campaignSelectedProspects = signal<CampaignProspectSelection[]>([]);
+  protected readonly campaignSearchResults = signal<ApiProspect[]>([]);
+  protected readonly campaignSearchLoading = signal(false);
+  protected readonly campaignSearchOpen = signal(false);
   protected readonly campaignCustomCreatedFrom = signal('');
   protected readonly campaignCustomCreatedTo = signal('');
   protected readonly campaignCustomCreatedFromDate = computed(() =>
@@ -106,19 +136,6 @@ export class ProspectsTab extends TabComponentBase {
   protected readonly campaignCustomCreatedToDate = computed(() =>
     this.parseCampaignDateKey(this.campaignCustomCreatedTo()),
   );
-  protected readonly campaignStatusOptions = [
-    { label: 'Any status', value: '' },
-    { label: 'Queued', value: 'Queued' },
-    { label: 'Email sent', value: 'Email Sent' },
-    { label: 'Email opened', value: 'Email Opened' },
-  ];
-  protected readonly campaignSearchFieldOptions = [
-    { label: 'Any detail', value: 'all' },
-    { label: 'Name', value: 'name' },
-    { label: 'Email', value: 'email' },
-    { label: 'ZIP code', value: 'zipcode' },
-    { label: 'Prospect ID', value: 'id' },
-  ];
   protected readonly campaignPreviewLoading = signal(false);
   protected readonly campaignPreviewError = signal('');
   protected readonly campaignId = signal<number | null>(null);
@@ -128,6 +145,7 @@ export class ProspectsTab extends TabComponentBase {
   protected readonly campaignSendingTimezone = signal(
     Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   );
+  protected readonly campaignTimezoneOptions = this.buildCampaignTimezoneOptions();
   protected readonly campaignSendingDays = signal(31);
   protected readonly campaignSendingStartTime = signal('09:00');
   protected readonly campaignSendingEndTime = signal('17:00');
@@ -135,6 +153,10 @@ export class ProspectsTab extends TabComponentBase {
   protected readonly campaignMinSendIntervalSeconds = signal(60);
   protected readonly campaignTrackOpens = signal(false);
   protected readonly campaignTrackLinks = signal(false);
+  protected readonly campaignLinkOpen = signal(false);
+  protected readonly campaignLinkText = signal('');
+  protected readonly campaignLinkUrl = signal('https://');
+  protected readonly campaignLinkError = signal('');
   protected readonly campaignHasTrackableLinks = computed(() =>
     this.campaignSteps().some((step) => trackableLinkPattern.test(step.htmlBody)),
   );
@@ -182,21 +204,68 @@ export class ProspectsTab extends TabComponentBase {
     () => this.selectedCampaignAudience() !== null || this.campaignWizardStage() !== 'audience',
   );
   protected readonly canReviewCampaignAudience = computed(() => {
-    const selection = this.selectedCampaignAudience();
-    return (
-      selection === 'all_eligible' ||
-      selection === 'custom' ||
-      (selection === 'category' && this.selectedCampaignCategories().length > 0)
-    );
+    return this.campaignSelectedProspects().length > 0;
+  });
+  protected readonly campaignRecipientLocations = computed(() =>
+    [...new Set((this.campaignRecipientPreview()?.prospects ?? [])
+      .map((prospect) => this.campaignProspectLocation(prospect))
+      .filter((location) => location !== '—'))].sort((left, right) => left.localeCompare(right)),
+  );
+  protected readonly campaignRecipientCategoryOptions = computed(() =>
+    (this.campaignAudienceOptions()?.categories ?? []).map((category) => ({
+      label: this.formatCategoryLabel(category.name),
+      value: category.name,
+    })),
+  );
+
+  protected closeOtherCampaignSelects(activeSelect: Select): void {
+    for (const select of this.campaignSelects) {
+      if (select !== activeSelect && select.overlayVisible) select.hide();
+    }
+  }
+
+  private closeCampaignSelectOverlays(): void {
+    this.campaignSelects?.forEach((select) => {
+      if (select.overlayVisible) select.hide();
+    });
+  }
+  protected readonly campaignFilteredRecipients = computed(() => {
+    const query = this.campaignRecipientSearch().trim().toLowerCase();
+    const category = this.campaignRecipientCategory();
+    const location = this.campaignRecipientLocation();
+    const status = this.campaignRecipientStatus();
+    return [...(this.campaignRecipientPreview()?.prospects ?? [])]
+      .filter((prospect) => !category || prospect.type === category)
+      .filter((prospect) => !location || this.campaignProspectLocation(prospect) === location)
+      .filter((prospect) => !status || prospect.status === status)
+      .filter((prospect) => !query || [prospect.name, prospect.email, prospect.type,
+        prospect.address, prospect.zipcode, prospect.displayId]
+        .some((value) => value?.toLowerCase().includes(query)))
+      .sort((left, right) => {
+        const field = this.campaignRecipientSort();
+        const leftValue = field === 'location' ? this.campaignProspectLocation(left) : left[field];
+        const rightValue = field === 'location' ? this.campaignProspectLocation(right) : right[field];
+        return leftValue.localeCompare(rightValue);
+      });
+  });
+  protected readonly campaignRecipientPageCount = computed(() =>
+    Math.max(1, Math.ceil(this.campaignFilteredRecipients().length / this.campaignRecipientPageSize)),
+  );
+  protected readonly campaignVisibleRecipients = computed(() => {
+    const start = (Math.min(this.campaignRecipientPage(), this.campaignRecipientPageCount()) - 1)
+      * this.campaignRecipientPageSize;
+    return this.campaignFilteredRecipients().slice(start, start + this.campaignRecipientPageSize);
   });
 
-  protected async openCampaignManager(trigger: EventTarget|null): Promise<void> {
+  public async openCampaignManager(trigger: EventTarget|null): Promise<void> {
     this.campaignManagerTrigger=trigger instanceof HTMLElement?trigger:null;
     this.campaignManagerOpen.set(true);this.campaignManagerError.set('');
+    this.startCampaignManagerRefresh();
     await this.loadManagedCampaigns();
   }
 
   protected closeCampaignManager(): void {
+    this.stopCampaignManagerRefresh();
     this.campaignManagerOpen.set(false);this.managedCampaignResults.set(null);this.managedCampaignDetails.set(null);this.selectedManagedCampaignId.set(null);
     queueMicrotask(()=>this.campaignManagerTrigger?.focus());
   }
@@ -229,6 +298,36 @@ export class ProspectsTab extends TabComponentBase {
     }
     catch(error) { this.campaignManagerError.set(error instanceof Error?error.message:'Campaign details could not be loaded.'); }
     finally { this.campaignDetailsLoading.set(false); }
+  }
+
+  private startCampaignManagerRefresh(): void {
+    if (this.campaignManagerRefreshTimer) return;
+    this.campaignManagerRefreshTimer = window.setInterval(() => {
+      const id = this.selectedManagedCampaignId();
+      if (this.campaignManagerOpen() && id !== null) void this.refreshManagedCampaign(id);
+    }, 30_000);
+  }
+
+  private stopCampaignManagerRefresh(): void {
+    if (this.campaignManagerRefreshTimer) window.clearInterval(this.campaignManagerRefreshTimer);
+    this.campaignManagerRefreshTimer = undefined;
+  }
+
+  ngOnDestroy(): void {
+    this.closeCampaignSelectOverlays();
+    this.stopCampaignManagerRefresh();
+  }
+
+  private async refreshManagedCampaign(id: number): Promise<void> {
+    try {
+      const campaigns = await this.campaignsApi.list();
+      this.managedCampaigns.set(campaigns);
+      const campaign = campaigns.find(item => item.id === id);
+      if (campaign && this.selectedManagedCampaignId() === id)
+        this.managedCampaignResults.set({ ...campaign, campaignId: id });
+    } catch {
+      // Keep the last known metrics visible until the next refresh succeeds.
+    }
   }
 
   protected async runManagedCampaignAction(action:'pause'|'resume'|'stop'|'duplicate'): Promise<void> {
@@ -267,17 +366,23 @@ export class ProspectsTab extends TabComponentBase {
   }
 
   protected async createCampaignFromHub(_trigger:EventTarget|null): Promise<void> {
+    this.stopCampaignManagerRefresh();
     this.campaignManagerOpen.set(false);
     await this.openCampaignWizard(this.campaignManagerTrigger);
   }
 
   protected async editManagedCampaign(trigger:EventTarget|null): Promise<void> {
     const campaign=this.selectedManagedCampaign();
-    if(!campaign||campaign.status!=='draft')return;
+    if(!campaign||!['draft','paused'].includes(campaign.status))return;
     this.campaignTrigger=trigger instanceof HTMLElement?trigger:this.campaignManagerTrigger;
     this.campaignManagerError.set('');this.managedCampaignAction.set('edit');
     try {
-      const [details,mailboxes,options]=await Promise.all([this.campaignsApi.get(campaign.id),this.mailboxesApi.list(),this.campaignsApi.getAudienceOptions()]);
+      const [details,mailboxes,options,recipients]=await Promise.all([
+        this.campaignsApi.get(campaign.id),
+        this.mailboxesApi.list(),
+        this.campaignsApi.getAudienceOptions(),
+        this.campaignsApi.previewAudience({ audienceType: 'all_eligible' }),
+      ]);
       this.resetCampaignWizard();
       this.editingExistingCampaign.set(true);
       this.campaignId.set(details.id);this.campaignName.set(details.name);
@@ -291,17 +396,21 @@ export class ProspectsTab extends TabComponentBase {
       this.campaignTrackLinks.set(details.trackLinks ?? false);
       this.campaignMailboxes.set(mailboxes);
       this.campaignAudienceOptions.set(options);
+      this.campaignRecipientPreview.set(recipients);
       const audience=details.audience??{audienceType:details.audienceType};
       this.selectedCampaignAudience.set(audience.audienceType);
       this.selectedCampaignCategories.set(audience.categories??(audience.category?[audience.category]:[]));
-      this.campaignCustomStatus.set(audience.filters?.status??'');
-      this.campaignCustomSearchField.set(audience.filters?.searchField??'all');
-      this.campaignCustomSearch.set(audience.filters?.search??'');
+      this.campaignSelectedProspects.set((audience.filters?.prospectIds ?? []).map((id) => ({
+        id,
+        name: `Prospect ${id}`,
+        detail: 'Saved selection',
+      })));
       this.campaignCustomCreatedFrom.set(audience.filters?.createdFrom??'');
       this.campaignCustomCreatedTo.set(audience.filters?.createdTo??'');
       this.campaignSteps.set((details.steps??[]).map((step)=>this.campaignEditorStep(step)));
       this.syncCampaignLinkTracking();
       this.campaignSaveState.set('saved');this.campaignWizardStage.set('audience');
+      this.stopCampaignManagerRefresh();
       this.campaignManagerOpen.set(false);this.campaignWizardOpen.set(true);
     } catch(error) { this.campaignManagerError.set(error instanceof Error?error.message:'The draft could not be opened.'); }
     finally { this.managedCampaignAction.set(''); }
@@ -325,12 +434,14 @@ export class ProspectsTab extends TabComponentBase {
     this.campaignAudienceLoading.set(true);
     this.campaignAudienceError.set('');
     try {
-      const options = await this.campaignsApi.getAudienceOptions();
+      const [options, recipients] = await Promise.all([
+        this.campaignsApi.getAudienceOptions(),
+        this.campaignsApi.previewAudience({ audienceType: 'all_eligible' }),
+      ]);
       if (sequence === this.audienceLoadSequence) {
         this.campaignAudienceOptions.set(options);
-        if (options.totalEligibleCount && !this.selectedCampaignAudience()) {
-          this.selectedCampaignAudience.set('all_eligible');
-        }
+        this.campaignRecipientPreview.set(recipients);
+        this.selectedCampaignAudience.set('custom');
       }
     } catch (error) {
       if (sequence === this.audienceLoadSequence) {
@@ -410,6 +521,105 @@ export class ProspectsTab extends TabComponentBase {
   protected selectAllCategories(categories: { name: string }[]): void {
     const all = categories.map((c) => c.name);
     this.chooseCampaignCategories(all);
+  }
+
+  protected async searchCampaignAudience(queryValue: string): Promise<void> {
+    this.campaignSearchQuery.set(queryValue);
+    const query = queryValue.trim();
+    const sequence = ++this.audienceSearchSequence;
+    if (!query) {
+      this.campaignSearchResults.set([]);
+      this.campaignSearchOpen.set(false);
+      return;
+    }
+    this.campaignSearchLoading.set(true);
+    this.campaignSearchOpen.set(true);
+    try {
+      const page = await this.prospectsApi.getPage(1, 50, { searchField: 'all', search: query });
+      if (sequence !== this.audienceSearchSequence) return;
+      this.campaignSearchResults.set(page.items);
+    } catch {
+      if (sequence === this.audienceSearchSequence) this.campaignSearchResults.set([]);
+    } finally {
+      if (sequence === this.audienceSearchSequence) this.campaignSearchLoading.set(false);
+    }
+  }
+
+  protected campaignProspectSelected(id: number): boolean {
+    return this.campaignSelectedProspects().some((prospect) => prospect.id === id);
+  }
+
+  protected toggleCampaignRecipient(prospect: CampaignAudienceProspect): void {
+    this.campaignSelectedProspects.update((selected) =>
+      selected.some((item) => item.id === prospect.id)
+        ? selected.filter((item) => item.id !== prospect.id)
+        : [...selected, {
+            id: prospect.id,
+            name: prospect.name,
+            detail: [prospect.email, this.campaignProspectLocation(prospect)].filter(Boolean).join(' · '),
+          }],
+    );
+  }
+
+  protected toggleCampaignRecipientPage(): void {
+    const visible = this.campaignVisibleRecipients();
+    const allSelected = visible.length > 0 && visible.every((prospect) => this.campaignProspectSelected(prospect.id));
+    if (allSelected) {
+      const visibleIds = new Set(visible.map((prospect) => prospect.id));
+      this.campaignSelectedProspects.update((selected) => selected.filter((item) => !visibleIds.has(item.id)));
+      return;
+    }
+    this.campaignSelectedProspects.update((selected) => {
+      const selectedIds = new Set(selected.map((item) => item.id));
+      return [...selected, ...visible.filter((prospect) => !selectedIds.has(prospect.id)).map((prospect) => ({
+        id: prospect.id,
+        name: prospect.name,
+        detail: [prospect.email, this.campaignProspectLocation(prospect)].filter(Boolean).join(' · '),
+      }))];
+    });
+  }
+
+  protected campaignRecipientPageSelected(): boolean {
+    const visible = this.campaignVisibleRecipients();
+    return visible.length > 0 && visible.every((prospect) => this.campaignProspectSelected(prospect.id));
+  }
+
+  protected clearCampaignRecipientFilters(): void {
+    this.campaignRecipientSearch.set('');
+    this.campaignRecipientCategory.set('');
+    this.campaignRecipientLocation.set('');
+    this.campaignRecipientStatus.set('');
+    this.campaignRecipientPage.set(1);
+  }
+
+  protected campaignRecipientFilterChanged(): void {
+    this.campaignRecipientPage.set(1);
+  }
+
+  protected setCampaignRecipientPage(page: number): void {
+    this.campaignRecipientPage.set(Math.max(1, Math.min(page, this.campaignRecipientPageCount())));
+  }
+
+  protected campaignProspectLocation(prospect: CampaignAudienceProspect): string {
+    const parts = prospect.address?.split(',').map((part) => part.trim()).filter(Boolean) ?? [];
+    if (parts.length >= 2) return parts.slice(-2).join(', ');
+    return prospect.zipcode || prospect.address || '—';
+  }
+
+  protected toggleCampaignProspect(prospect: ApiProspect): void {
+    this.campaignSelectedProspects.update((selected) =>
+      selected.some((item) => item.id === prospect.id)
+        ? selected.filter((item) => item.id !== prospect.id)
+        : [...selected, {
+            id: prospect.id,
+            name: prospect.name,
+            detail: [prospect.email, prospect.address].filter(Boolean).join(' · '),
+          }],
+    );
+  }
+
+  protected removeCampaignProspect(id: number): void {
+    this.campaignSelectedProspects.update((selected) => selected.filter((item) => item.id !== id));
   }
 
   protected async reviewCampaignAudience(): Promise<void> {
@@ -575,14 +785,57 @@ export class ProspectsTab extends TabComponentBase {
     });
   }
 
+  protected openCampaignLink(editor: HTMLTextAreaElement | undefined): void {
+    const value = editor?.value ?? this.selectedCampaignStep()?.htmlBody ?? '';
+    const start = editor?.selectionStart ?? value.length;
+    const end = editor?.selectionEnd ?? start;
+    this.campaignLinkSelection = { start, end };
+    this.campaignLinkText.set(value.slice(start, end).replace(/<[^>]+>/g, ''));
+    this.campaignLinkUrl.set('https://');
+    this.campaignLinkError.set('');
+    this.campaignLinkOpen.set(true);
+    queueMicrotask(() => document.getElementById('campaign-link-url')?.focus());
+  }
+
+  protected cancelCampaignLink(): void {
+    this.campaignLinkOpen.set(false);
+    this.campaignLinkError.set('');
+  }
+
+  protected insertCampaignLink(editor: HTMLTextAreaElement | undefined): void {
+    const rawUrl = this.campaignLinkUrl().trim();
+    let url: URL;
+    try {
+      url = new URL(rawUrl);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error();
+    } catch {
+      this.campaignLinkError.set('Enter a complete HTTP or HTTPS URL.');
+      return;
+    }
+    const value = editor?.value ?? this.selectedCampaignStep()?.htmlBody ?? '';
+    const { start, end } = this.campaignLinkSelection;
+    const label = this.campaignLinkText().trim() || url.hostname;
+    const link = `<a href="${this.escapeCampaignHtml(url.href)}">${this.escapeCampaignHtml(label)}</a>`;
+    this.updateCampaignBody(`${value.slice(0, start)}${link}${value.slice(end)}`);
+    this.campaignLinkOpen.set(false);
+    this.campaignLinkError.set('');
+    this.restoreCampaignEditor(editor, start + link.length, start + link.length);
+  }
+
+  private escapeCampaignHtml(value: string): string {
+    return value.replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character]!);
+  }
+
   protected campaignFieldChanged(): void {
     this.scheduleCampaignSave();
   }
 
-  protected async saveCampaignDraft(): Promise<void> {
+  protected async saveCampaignDraft(): Promise<boolean> {
     const mailboxId = this.campaignMailboxId();
     const name = this.campaignName().trim();
-    if (!mailboxId || !name || !this.campaignStepsReady()) return;
+    if (!mailboxId || !name || !this.campaignStepsReady()) return false;
     if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
     this.campaignSaveState.set('saving');
     try {
@@ -624,11 +877,13 @@ export class ProspectsTab extends TabComponentBase {
         })),
       });
       this.campaignSaveState.set('saved');
+      return true;
     } catch (error) {
       this.campaignSaveState.set('error');
       this.showToast(
         error instanceof Error ? error.message : 'The campaign draft could not be saved.',
       );
+      return false;
     }
   }
 
@@ -637,9 +892,11 @@ export class ProspectsTab extends TabComponentBase {
     this.campaignTestSending.set(true);
     this.campaignTestMessage.set('');
     try {
-      await this.saveCampaignDraft();
       const id = this.campaignId();
-      if (!id || this.campaignSaveState() === 'error') return;
+      if (id === null) {
+        this.campaignTestMessage.set('Save the campaign draft before sending a test.');
+        return;
+      }
       await this.campaignsApi.sendTest(
         id,
         this.campaignTestEmail().trim(),
@@ -655,9 +912,7 @@ export class ProspectsTab extends TabComponentBase {
     }
   }
 
-  protected async reviewCampaignLaunch(): Promise<void> {
-    await this.saveCampaignDraft();
-    if (this.campaignSaveState() !== 'saved' || this.campaignId() === null) return;
+  protected reviewCampaignLaunch(): void {
     this.campaignLaunchError.set('');
     this.campaignWizardStage.set('settings');
   }
@@ -709,6 +964,7 @@ export class ProspectsTab extends TabComponentBase {
 
   protected requestCloseCampaignWizard(): void {
     if (!this.campaignWizardOpen()) return;
+    this.closeCampaignSelectOverlays();
     if (this.campaignLaunchResult()) {
       this.closeCampaignWizard();
       return;
@@ -748,23 +1004,10 @@ export class ProspectsTab extends TabComponentBase {
   }
 
   private campaignAudienceRequest(): CampaignAudienceRequest {
-    const audienceType = this.selectedCampaignAudience()!;
-    if (audienceType === 'category') {
-      return { audienceType, categories: this.selectedCampaignCategories() };
-    }
-    if (audienceType === 'custom') {
-      return {
-        audienceType,
-        filters: {
-          status: this.campaignCustomStatus() || undefined,
-          searchField: this.campaignCustomSearchField(),
-          search: this.campaignCustomSearch().trim() || undefined,
-          createdFrom: this.campaignCustomCreatedFrom() || undefined,
-          createdTo: this.campaignCustomCreatedTo() || undefined,
-        },
-      };
-    }
-    return { audienceType };
+    return {
+      audienceType: 'custom',
+      filters: { prospectIds: this.campaignSelectedProspects().map((item) => item.id) },
+    };
   }
 
   private campaignDateKey(value: Date): string {
@@ -812,6 +1055,29 @@ export class ProspectsTab extends TabComponentBase {
     return Math.max(0, Math.round(step.delayValue * multiplier));
   }
 
+  private buildCampaignTimezoneOptions(): { label: string; value: string }[] {
+    const browserZone = this.campaignSendingTimezone();
+    const supportedValuesOf = (Intl as typeof Intl & {
+      supportedValuesOf?: (key: 'timeZone') => string[];
+    }).supportedValuesOf;
+    const zones = supportedValuesOf ? supportedValuesOf('timeZone') : [browserZone, 'UTC'];
+    return [...new Set([browserZone, 'UTC', ...zones])]
+      .sort((left, right) => left.localeCompare(right))
+      .map((value) => ({ label: `${this.campaignTimezoneOffset(value)} · ${value}`, value }));
+  }
+
+  private campaignTimezoneOffset(timeZone: string): string {
+    try {
+      const offset = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        timeZoneName: 'longOffset',
+      }).formatToParts(new Date()).find((part) => part.type === 'timeZoneName')?.value;
+      return offset?.replace('GMT', 'UTC') ?? 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  }
+
   private campaignStepsReady(): boolean {
     return this.campaignSteps().every(
       (step) => step.subject.trim() && step.htmlBody.trim() && step.plainTextBody.trim(),
@@ -839,6 +1105,7 @@ export class ProspectsTab extends TabComponentBase {
   }
 
   private closeCampaignWizard(): void {
+    this.closeCampaignSelectOverlays();
     ++this.audienceLoadSequence;
     if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
     this.campaignWizardOpen.set(false);
@@ -851,13 +1118,22 @@ export class ProspectsTab extends TabComponentBase {
     this.editingExistingCampaign.set(false);
     this.campaignDiscardOpen.set(false);
     this.campaignAudienceOptions.set(null);
+    this.campaignRecipientPreview.set(null);
+    this.campaignRecipientSearch.set('');
+    this.campaignRecipientCategory.set('');
+    this.campaignRecipientLocation.set('');
+    this.campaignRecipientStatus.set('');
+    this.campaignRecipientSort.set('name');
+    this.campaignRecipientPage.set(1);
     this.campaignAudienceError.set('');
     this.selectedCampaignAudience.set(null);
     this.expandedAudienceSection.set(null);
     this.selectedCampaignCategories.set([]);
-    this.campaignCustomStatus.set('');
-    this.campaignCustomSearchField.set('all');
-    this.campaignCustomSearch.set('');
+    this.campaignSearchQuery.set('');
+    this.campaignSelectedProspects.set([]);
+    this.campaignSearchResults.set([]);
+    this.campaignSearchLoading.set(false);
+    this.campaignSearchOpen.set(false);
     this.campaignCustomCreatedFrom.set('');
     this.campaignCustomCreatedTo.set('');
     this.campaignAudiencePreview.set(null);
@@ -874,6 +1150,10 @@ export class ProspectsTab extends TabComponentBase {
     this.campaignMinSendIntervalSeconds.set(60);
     this.campaignTrackOpens.set(false);
     this.campaignTrackLinks.set(false);
+    this.campaignLinkOpen.set(false);
+    this.campaignLinkText.set('');
+    this.campaignLinkUrl.set('https://');
+    this.campaignLinkError.set('');
     this.campaignSteps.set([]);
     this.selectedCampaignStepIndex.set(0);
     this.campaignPreviewMode.set('edit');

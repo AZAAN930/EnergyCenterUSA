@@ -36,7 +36,7 @@
                             />
                           </label>
                           <button
-                            class="secondary-button"
+                            ecButton="primary"
                             type="submit"
                             [disabled]="
                               companyAdminLoading() ||
@@ -70,6 +70,8 @@
                               >
                               <div class="company-actions">
                                 <button
+                                  ecButton="outline"
+                                  buttonSize="sm"
                                   type="button"
                                   (click)="enterCompany(company)"
                                   [disabled]="
@@ -85,6 +87,8 @@
                                   }}
                                 </button>
                                 <button
+                                  [ecButton]="company.status === 'active' ? 'warning' : 'success'"
+                                  buttonSize="sm"
                                   type="button"
                                   (click)="toggleCompanyStatus(company)"
                                   [disabled]="companyAdminLoading()"

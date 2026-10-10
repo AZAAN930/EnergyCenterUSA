@@ -145,6 +145,7 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
         [FromQuery] DateOnly? createdTo = null,
         [FromQuery] DateOnly? updatedFrom = null,
         [FromQuery] DateOnly? updatedTo = null,
+        [FromQuery] string? kpi = null,
         [FromQuery] Guid? ownerUserId = null,
         CancellationToken cancellationToken = default)
     {
@@ -155,6 +156,8 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
             return BadRequest(new { message = "Created date From cannot be after To." });
         if (updatedFrom > updatedTo)
             return BadRequest(new { message = "Updated date From cannot be after To." });
+        if (!string.IsNullOrWhiteSpace(kpi) && kpi is not ("follow-up" or "no-response" or "replies" or "engaged"))
+            return BadRequest(new { message = "Unknown prospect KPI filter." });
 
         var normalizedSearch = search?.Trim();
         var normalizedSearchField = searchField?.Trim().ToLowerInvariant() ?? "name";
@@ -180,10 +183,11 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
         var result = await repository.GetPageAsync(
             page, pageSize, status, type,
             normalizedSearchField, normalizedSearch,
-            createdFrom, createdTo, updatedFrom, updatedTo,
+            createdFrom, createdTo, updatedFrom, updatedTo, kpi,
             ownerUserId,
             cancellationToken);
-        return Ok(new ProspectsPageResponse(result.Items, result.TotalCount, page, pageSize));
+        return Ok(new ProspectsPageResponse(result.Items, result.TotalCount, page, pageSize,
+            result.FollowUpNeededCount, result.NoResponseCount, result.EngagedOpenedCount, result.RepliesToHandleCount));
     }
 
     [HttpGet("map")]
@@ -199,7 +203,7 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
 
         var result = await repository.GetPageAsync(
             1, 1000, null, null, "name", null,
-            createdFrom, createdTo, null, null, ownerUserId, cancellationToken);
+            createdFrom, createdTo, null, null, null, ownerUserId, cancellationToken);
         var points = new List<ProspectMapPointResponse>(result.Items.Count);
         var omitted = 0;
         foreach (var prospect in result.Items)
@@ -211,7 +215,7 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
             }
             points.Add(new(
                 prospect.Id, prospect.Name, prospect.Type, prospect.Status, prospect.Zipcode ?? "",
-                prospect.Address, latitude, longitude));
+                prospect.Address, prospect.Website, latitude, longitude));
         }
         return Ok(new ProspectMapResponse(points, omitted));
     }

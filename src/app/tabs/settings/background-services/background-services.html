@@ -37,7 +37,7 @@
                                   ><span>Discovery provider</span
                                   ><p-select
                                     class="settings-select"
-                                    panelStyleClass="!mt-1.5 !min-w-[210px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                                    panelStyleClass="!mt-1.5 !min-w-[210px] !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                                     ariaLabel="Discovery provider"
                                     [appendTo]="'body'"
                                     [options]="scraperDiscoveryProviders"
@@ -74,9 +74,10 @@
                                 <div class="google-key-test">
                                   <button
                                     type="button"
-                                    class="secondary-button"
+                                    ecButton="secondary"
                                     (click)="testScraperGoogleKey(scraperGoogleKey())"
                                     [disabled]="scraperGoogleKeyTesting()"
+                                    [buttonLoading]="scraperGoogleKeyTesting()"
                                   >
                                     {{ scraperGoogleKeyTesting() ? 'Testing...' : 'Test Google key' }}
                                   </button>
@@ -133,7 +134,7 @@
                                   ><span>Provider</span
                                   ><p-select
                                     class="settings-select"
-                                    panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                                    panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                                     ariaLabel="Primary AI provider"
                                     [appendTo]="'body'"
                                     [options]="scraperAiProviders"
@@ -146,7 +147,7 @@
                                   ><span>Model</span
                                   ><p-select
                                     class="settings-select"
-                                    panelStyleClass="!mt-1.5 !min-w-[240px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                                    panelStyleClass="!mt-1.5 !min-w-[240px] !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                                     ariaLabel="Primary AI model"
                                     [appendTo]="'body'"
                                     [options]="scraperModelOptions(scraperIntentProvider())"
@@ -188,7 +189,7 @@
                                   ><span>Provider</span
                                   ><p-select
                                     class="settings-select"
-                                    panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                                    panelStyleClass="!mt-1.5 !min-w-[180px] !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                                     ariaLabel="Fallback AI provider"
                                     [appendTo]="'body'"
                                     [options]="scraperFallbackProviders"
@@ -202,7 +203,7 @@
                                     ><span>Model</span
                                     ><p-select
                                       class="settings-select"
-                                      panelStyleClass="!mt-1.5 !min-w-[240px] !overflow-hidden !rounded-lg !border-[#d7e2db] !p-1 !shadow-[0_12px_28px_rgba(16,45,28,.16)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[#e8f4eb] [&_.p-select-option-selected]:!text-[#126b36]"
+                                      panelStyleClass="!mt-1.5 !min-w-[240px] !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
                                       ariaLabel="Fallback AI model"
                                       [appendTo]="'body'"
                                       [options]="scraperModelOptions(scraperFallbackProvider())"
@@ -242,9 +243,11 @@
 
                           <div class="background-services-actions">
                             <button
-                              class="apply-button"
+                              type="button"
+                              ecButton="primary"
                               (click)="saveBackgroundServices()"
                               [disabled]="backgroundServicesSaving()"
+                              [buttonLoading]="backgroundServicesSaving()"
                             >
                               {{ backgroundServicesSaving() ? 'Saving...' : 'Save configuration' }}
                             </button>

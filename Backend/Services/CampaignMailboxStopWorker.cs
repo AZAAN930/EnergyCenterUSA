@@ -12,7 +12,7 @@ public sealed class CampaignMailboxStopWorker(
         {
             try{await ScanAsync(token);}
             catch(OperationCanceledException) when(token.IsCancellationRequested){break;}
-            catch(Exception exception){logger.LogWarning("Campaign reply and bounce scan failed with {ErrorType}; the inbox cursor was not advanced.",exception.GetType().Name);}
+            catch(Exception exception){logger.LogWarning(exception,"Campaign reply and bounce scan failed; the inbox cursor was not advanced.");}
             await Task.Delay(TimeSpan.FromSeconds(30),token);
         }
     }
@@ -25,7 +25,7 @@ public sealed class CampaignMailboxStopWorker(
         {
             try{await ScanMailboxAsync(scan,token);}
             catch(Exception exception) when(exception is not OperationCanceledException)
-            {logger.LogWarning("Campaign inbox scan failed for mailbox {MailboxId} with {ErrorType}.",scan.MailboxId,exception.GetType().Name);}
+            {logger.LogWarning(exception,"Campaign inbox scan failed for mailbox {MailboxId}.",scan.MailboxId);}
         }
     }
 

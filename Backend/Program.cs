@@ -212,9 +212,10 @@ if (app.Environment.IsProduction() && !mailboxCredentialProtector.HasDedicatedKe
     throw new InvalidOperationException(
         "MailboxEncryption:ActiveKeyId and its 256-bit key must be configured in production.");
 
-if (app.Environment.IsProduction() || app.Environment.IsStaging())
-    await app.Services.GetRequiredService<DatabaseMigrationRunner>()
-        .ApplyCampaignMigrationsAsync(CancellationToken.None);
+// Keep every environment on the same schema. Local development must apply the
+// same idempotent migrations as deployed environments before serving requests.
+await app.Services.GetRequiredService<DatabaseMigrationRunner>()
+    .ApplyCampaignMigrationsAsync(CancellationToken.None);
 
 app.UseForwardedHeaders();
 app.UseCors("Frontend");
