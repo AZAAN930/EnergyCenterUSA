@@ -17,4 +17,9 @@ public sealed record CreateControlHubUserRequest(Guid CompanyId,string Email,str
 public sealed record UpdateControlHubUserRequest(Guid CompanyId,string Role,bool IsActive,int? DailyLeadLimit,string[] Modules);
 public sealed record ControlHubTemporaryPasswordResponse(ControlHubDashboardResponse Dashboard,string TemporaryPassword);
 public sealed record UpdateControlHubMailboxRequest(int DailySendingLimit,string Status);
+public sealed record CreateControlHubMailboxRequest(
+    Guid CompanyId,string EmailAddress,string SenderName,
+    string ImapHost,int ImapPort,string ImapSecurity,string ImapUsername,string ImapPassword,
+    string SmtpHost,int SmtpPort,string SmtpSecurity,bool UseImapCredentials,
+    string? SmtpUsername,string? SmtpPassword,int DailySendingLimit);
 public sealed record UpdateControlHubProviderRequest(string DiscoveryProvider,string IntentProvider,string? PrimaryModel,string? GooglePlacesApiKey,string? PrimaryApiKey);

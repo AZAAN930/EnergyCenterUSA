@@ -45,6 +45,7 @@ export class ControlHubApi {
   updateUser(user:HubUser){return firstValueFrom(this.http.patch<HubDashboard>(`${API}/control-hub/users/${user.id}`,{companyId:user.companyId,role:user.role,isActive:user.status==='Active',dailyLeadLimit:user.dailyLeadLimit,modules:user.modules},this.options()));}
   archiveUser(user:HubUser){return firstValueFrom(this.http.delete<HubDashboard>(`${API}/control-hub/users/${user.id}?companyId=${user.companyId}`,this.options()));}
   resetUserPassword(user:HubUser){return firstValueFrom(this.http.post<HubPasswordResult>(`${API}/control-hub/users/${user.id}/reset-password`,{},this.options()));}
+  createMailbox(request:any){return firstValueFrom(this.http.post<HubDashboard>(`${API}/control-hub/mailboxes`,request,this.options()));}
   updateMailbox(mailbox:Mailbox){return firstValueFrom(this.http.patch<HubDashboard>(`${API}/control-hub/mailboxes/${mailbox.id}`,{dailySendingLimit:mailbox.limit,status:mailbox.status},this.options()));}
   archiveMailbox(mailbox:Mailbox){return firstValueFrom(this.http.delete<HubDashboard>(`${API}/control-hub/mailboxes/${mailbox.id}`,this.options()));}
   updateProvider(request:any){return firstValueFrom(this.http.put<HubDashboard>(`${API}/control-hub/provider`,request,this.options()));}

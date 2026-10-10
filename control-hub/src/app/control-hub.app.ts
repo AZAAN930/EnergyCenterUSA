@@ -18,12 +18,14 @@ export class ControlHubApp {
   readonly dark=signal(localStorage.getItem('control-hub-mode')!=='light');readonly sidebarCollapsed=signal(false);
   readonly createOpen=signal(false);readonly selectedAgency=signal<Agency|null>(null);readonly dataError=signal('');
   readonly userEditorOpen=signal(false);readonly selectedUser=signal<HubUser|null>(null);readonly selectedMailbox=signal<Mailbox|null>(null);readonly providerEditorOpen=signal(false);readonly temporaryPassword=signal('');
+  readonly mailboxCreateOpen=signal(false);readonly mailboxSaving=signal(false);
   readonly agencies=signal<Agency[]>([]);readonly users=signal<HubUser[]>([]);readonly mailboxes=signal<Mailbox[]>([]);
   readonly providers=signal<ProviderConfig[]>([]);readonly activity=signal<AuditEvent[]>([]);
   readonly newAgency={name:'',slug:'',plan:'Growth',emailLimit:5000,leadLimit:2500};
   readonly permissionOptions=[{code:'live_feed',label:'Overview & Live Feed'},{code:'prospects',label:'Prospects & Campaigns'},{code:'offers',label:'Offers'},{code:'scraper',label:'Prospect Finder & Inbox'},{code:'settings',label:'Settings'},{code:'settings_account',label:'Agency Setup'},{code:'settings_users',label:'User Management'}];
   readonly newUser={companyId:'',email:'',username:'',fullName:'',role:'User',dailyLeadLimit:null as number|null,modules:['live_feed','prospects','offers','scraper','settings','settings_account']};
   readonly providerForm={discoveryProvider:'google_only',intentProvider:'groq',primaryModel:'',googlePlacesApiKey:'',primaryApiKey:''};
+  readonly newMailbox={companyId:'',emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100};
   readonly agencyNames=computed(()=>['All agencies',...this.agencies().filter(x=>x.status!=='deactivated').map(x=>x.name)]);
   readonly filteredAgencies=computed(()=>this.agencies().filter(x=>x.status!=='deactivated'&&this.match(x.name+' '+x.slug)&&this.healthMatches(x.health)));
   readonly filteredUsers=computed(()=>this.users().filter(x=>this.agencyMatches(x.agency)&&this.match(x.name+' '+x.email+' '+x.agency)));
@@ -56,6 +58,8 @@ export class ControlHubApp {
   async saveUser(){try{const editing=this.selectedUser();if(editing)this.applyDashboard(await this.api.updateUser(editing));else{const result=await this.api.createUser(this.newUser);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);return;}this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be saved. Check all fields and uniqueness.');}}
   async archiveUser(u:HubUser){if(!confirm(`Suspend ${u.name}?`))return;try{this.applyDashboard(await this.api.archiveUser(u));this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be suspended.');}}
   async resetUserPassword(u:HubUser){if(!confirm(`Generate a new temporary password for ${u.name}?`))return;try{const result=await this.api.resetUserPassword(u);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);}catch{this.dataError.set('Password reset failed.');}}
+  openNewMailbox(){this.newMailbox.companyId=this.agencies().find(x=>x.status==='active'&&(this.agencyFilter()==='All agencies'||x.name===this.agencyFilter()))?.id??'';this.mailboxCreateOpen.set(true);}
+  async createMailbox(){this.mailboxSaving.set(true);this.dataError.set('');try{this.applyDashboard(await this.api.createMailbox(this.newMailbox));this.mailboxCreateOpen.set(false);Object.assign(this.newMailbox,{companyId:'',emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100});}catch(e){this.dataError.set('Mailbox could not be connected. Verify the company, server settings, credentials, and encryption configuration.');}finally{this.mailboxSaving.set(false);}}
   async saveMailbox(m:Mailbox){try{this.applyDashboard(await this.api.updateMailbox(m));this.selectedMailbox.set(null);}catch{this.dataError.set('Mailbox settings could not be saved.');}}
   async archiveMailbox(m:Mailbox){if(!confirm(`Disable ${m.email}?`))return;try{this.applyDashboard(await this.api.archiveMailbox(m));this.selectedMailbox.set(null);}catch{this.dataError.set('Mailbox could not be disabled.');}}
   manageMailboxes(){const first=this.filteredMailboxes()[0];if(first)this.selectedMailbox.set({...first});else this.dataError.set('No mailbox is available for the selected company. Connect one inside its workspace first.');}

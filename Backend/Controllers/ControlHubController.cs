@@ -10,7 +10,7 @@ using System.Security.Cryptography;
 namespace Backend.Controllers;
 
 [ApiController,Route("api/control-hub"),Authorize(Roles="super_admin"),TenantNeutral]
-public sealed class ControlHubController(ControlHubRepository repository):ControllerBase
+public sealed class ControlHubController(ControlHubRepository repository,Backend.Services.MailboxConnectionTester mailboxTester):ControllerBase
 {
   private static readonly HashSet<string> AllowedUserModules = new(StringComparer.Ordinal)
     {"live_feed","prospects","offers","scraper","settings","settings_account","settings_users"};
@@ -56,6 +56,10 @@ public sealed class ControlHubController(ControlHubRepository repository):Contro
 
   [HttpPatch("mailboxes/{id:guid}")]
   public async Task<IActionResult> UpdateMailbox(Guid id,UpdateControlHubMailboxRequest request,CancellationToken token){if(request.DailySendingLimit is <1 or >100000||request.Status is not("connected" or "disabled"))return BadRequest(new{message="Enter a valid limit and status."});return await repository.UpdateMailboxAsync(id,request,token)?Ok(await repository.DashboardAsync(token)):NotFound();}
+
+  [HttpPost("mailboxes")]
+  public async Task<IActionResult> CreateMailbox(CreateControlHubMailboxRequest request,CancellationToken token)
+  {if(!TryActor(out var actor))return Unauthorized();var connect=new ConnectConnectedMailboxRequest(request.EmailAddress,request.SenderName,request.ImapHost,request.ImapPort,request.ImapSecurity,request.ImapUsername,request.ImapPassword,request.SmtpHost,request.SmtpPort,request.SmtpSecurity,request.UseImapCredentials,request.SmtpUsername,request.SmtpPassword);var error=ConnectedMailboxesController.Validate(connect);if(error is not null||request.CompanyId==Guid.Empty||request.DailySendingLimit is <1 or >100000)return BadRequest(new{message=error??"Select a company and valid sending limit."});var smtpUser=request.UseImapCredentials?request.ImapUsername:request.SmtpUsername!;var smtpPassword=request.UseImapCredentials?request.ImapPassword:request.SmtpPassword!;try{await mailboxTester.TestAsync(new(Guid.Empty,request.EmailAddress.Trim(),request.SenderName.Trim(),request.ImapHost.Trim(),request.ImapPort,request.ImapSecurity,request.ImapUsername.Trim(),request.ImapPassword,request.SmtpHost.Trim(),request.SmtpPort,request.SmtpSecurity,smtpUser.Trim(),smtpPassword),token);await repository.CreateMailboxAsync(request,actor,token);return Ok(await repository.DashboardAsync(token));}catch(Microsoft.Data.SqlClient.SqlException e)when(e.Number is 2601 or 2627){return Conflict(new{message="That mailbox is already connected to this company."});}catch(MailKit.Security.AuthenticationException){return BadRequest(new{message="The mail server rejected the mailbox credentials."});}catch(OperationCanceledException)when(!token.IsCancellationRequested){return StatusCode(504,new{message="The mailbox connection test timed out."});}catch(Exception e)when(e is IOException or System.Net.Sockets.SocketException or MailKit.Security.SslHandshakeException){return BadRequest(new{message="The IMAP or SMTP server could not be reached securely."});}}
 
   [HttpDelete("mailboxes/{id:guid}")]
   public async Task<IActionResult> ArchiveMailbox(Guid id,CancellationToken token)=>await repository.ArchiveMailboxAsync(id,token)?Ok(await repository.DashboardAsync(token)):NotFound();
