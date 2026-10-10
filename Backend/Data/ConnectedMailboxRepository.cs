@@ -37,21 +37,48 @@ public sealed class ConnectedMailboxRepository(
         CancellationToken cancellationToken)
     {
         const string sql = """
-            INSERT app_config.mailpool_mailboxes(
-                id,company_id,provider,email_address,sender_name,
-                imap_host,imap_port,imap_security,imap_username,imap_password_encrypted,
-                smtp_host,smtp_port,smtp_security,use_imap_credentials,smtp_username,
-                smtp_password_encrypted,status,tested_at,created_by)
-            OUTPUT inserted.id,inserted.company_id,inserted.email_address,inserted.sender_name,
-                   inserted.imap_host,inserted.imap_port,inserted.imap_security,
-                   inserted.imap_username,inserted.smtp_host,inserted.smtp_port,
-                   inserted.smtp_security,inserted.use_imap_credentials,inserted.smtp_username,
-                   inserted.status,inserted.tested_at,inserted.created_at
-            VALUES(
-                @id,@companyId,'mailpool',@email,@senderName,
-                @imapHost,@imapPort,@imapSecurity,@imapUsername,@imapPassword,
-                @smtpHost,@smtpPort,@smtpSecurity,@useImapCredentials,@smtpUsername,
-                @smtpPassword,'connected',SYSUTCDATETIME(),@createdBy);
+            SET XACT_ABORT ON;
+            BEGIN TRANSACTION;
+
+            DECLARE @mailboxId uniqueidentifier;
+            SELECT @mailboxId=id
+            FROM app_config.mailpool_mailboxes WITH (UPDLOCK,HOLDLOCK)
+            WHERE company_id=@companyId AND email_address=@email;
+
+            IF @mailboxId IS NULL
+            BEGIN
+                SET @mailboxId=@id;
+                INSERT app_config.mailpool_mailboxes(
+                    id,company_id,provider,email_address,sender_name,
+                    imap_host,imap_port,imap_security,imap_username,imap_password_encrypted,
+                    smtp_host,smtp_port,smtp_security,use_imap_credentials,smtp_username,
+                    smtp_password_encrypted,status,tested_at,created_by)
+                VALUES(
+                    @mailboxId,@companyId,'mailpool',@email,@senderName,
+                    @imapHost,@imapPort,@imapSecurity,@imapUsername,@imapPassword,
+                    @smtpHost,@smtpPort,@smtpSecurity,@useImapCredentials,@smtpUsername,
+                    @smtpPassword,'connected',SYSUTCDATETIME(),@createdBy);
+            END
+            ELSE
+            BEGIN
+                UPDATE app_config.mailpool_mailboxes
+                SET sender_name=@senderName,
+                    imap_host=@imapHost,imap_port=@imapPort,imap_security=@imapSecurity,
+                    imap_username=@imapUsername,imap_password_encrypted=@imapPassword,
+                    smtp_host=@smtpHost,smtp_port=@smtpPort,smtp_security=@smtpSecurity,
+                    use_imap_credentials=@useImapCredentials,smtp_username=@smtpUsername,
+                    smtp_password_encrypted=@smtpPassword,status='connected',
+                    tested_at=SYSUTCDATETIME(),updated_at=SYSUTCDATETIME()
+                WHERE id=@mailboxId AND company_id=@companyId;
+            END;
+
+            COMMIT TRANSACTION;
+
+            SELECT id,company_id,email_address,sender_name,imap_host,imap_port,imap_security,
+                   imap_username,smtp_host,smtp_port,smtp_security,use_imap_credentials,
+                   smtp_username,status,tested_at,created_at
+            FROM app_config.mailpool_mailboxes
+            WHERE id=@mailboxId AND company_id=@companyId;
             """;
         var id = Guid.NewGuid();
         var smtpUsername = request.UseImapCredentials ? null : request.SmtpUsername!.Trim();
