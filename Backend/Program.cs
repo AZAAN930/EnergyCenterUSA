@@ -222,6 +222,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseMiddleware<TenantContextMiddleware>();
 app.UseRateLimiter();
+app.UseMiddleware<AgencyAuditMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<LeadPulseHub>("/hubs/leads");

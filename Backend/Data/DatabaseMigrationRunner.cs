@@ -16,6 +16,7 @@ public sealed class DatabaseMigrationRunner(
         "028_agency_branding.sql",
         "029_control_hub.sql",
         "030_repair_tenant_role_permissions.sql",
+        "031_platform_audit_logs.sql",
     ];
 
     public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)

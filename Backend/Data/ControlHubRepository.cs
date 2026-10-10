@@ -28,9 +28,18 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
         CONVERT(bit,CASE WHEN NULLIF(s.google_places_api_key,N'') IS NULL THEN 0 ELSE 1 END),
         CONVERT(bit,CASE WHEN NULLIF(s.primary_api_key,N'') IS NULL THEN 0 ELSE 1 END),s.updated_at
       FROM app_config.scraper_configuration s;
-      SELECT TOP(100) a.id,a.created_at,c.name,a.actor,a.event_type,COALESCE(a.prospect_name,a.message),
-        CASE WHEN a.event_type LIKE '%fail%' OR a.event_type LIKE '%error%' THEN 'critical' ELSE 'info' END
-      FROM lead_management.activity_logs a JOIN auth.companies c ON c.id=a.company_id ORDER BY a.created_at DESC,a.id DESC;
+      SELECT TOP(500) ROW_NUMBER() OVER(ORDER BY events.created_at DESC,events.source_id DESC),events.created_at,events.agency,events.actor,events.action,events.target,events.severity
+      FROM (
+        SELECT a.id source_id,a.created_at,c.name agency,a.actor,a.event_type action,COALESCE(a.prospect_name,a.message) target,
+          CASE WHEN a.event_type LIKE '%fail%' OR a.event_type LIKE '%error%' THEN 'critical' ELSE 'info' END severity
+        FROM lead_management.activity_logs a JOIN auth.companies c ON c.id=a.company_id
+        UNION ALL
+        SELECT audit.id,audit.created_at,c.name,audit.actor,CONCAT(audit.action,' ',audit.http_method),CONCAT(audit.target,' (HTTP ',audit.status_code,')'),audit.severity
+        FROM auth.platform_audit_logs audit JOIN auth.companies c ON c.id=audit.company_id
+        UNION ALL
+        SELECT context_audit.id,context_audit.created_at,c.name,COALESCE(u.username,'SaaS Super Admin'),context_audit.action,'Entered company workspace','info'
+        FROM auth.tenant_context_audit context_audit JOIN auth.companies c ON c.id=context_audit.company_id LEFT JOIN auth.users u ON u.id=context_audit.actor_user_id
+      ) events ORDER BY events.created_at DESC,events.source_id DESC;
       """;
     await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(sql,c); await using var r=await cmd.ExecuteReaderAsync(token);
     var agencies=new List<ControlHubAgencyResponse>(); while(await r.ReadAsync(token)){var status=r.GetString(3);agencies.Add(new(r.GetGuid(0),r.GetString(1),r.GetString(2),status,Title(r.GetString(4)),r.GetInt32(5),r.GetInt32(6),r.GetInt32(7),r.GetInt32(8),r.GetInt32(9),r.GetInt32(10),status=="active"?"healthy":"critical",Title(r.GetString(11))));}
