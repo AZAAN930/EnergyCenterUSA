@@ -29,7 +29,7 @@ export class ControlHubApi {
   constructor(private http: HttpClient) {}
   private options() { return { headers: new HttpHeaders({ Authorization: `Bearer ${this.token}` }) }; }
   private saveSession(session:HubSession){this.token=session.accessToken;sessionStorage.setItem('ecusa-control-hub-token',session.accessToken);sessionStorage.setItem('ecusa-control-hub-user',JSON.stringify(session.user));}
-  private async request<T>(factory:()=>Observable<T>):Promise<T>{try{return await firstValueFrom(factory());}catch(error){if(!(error instanceof HttpErrorResponse)||error.status!==401)throw error;const session=await firstValueFrom(this.http.post<HubSession>(`${API}/auth/refresh`,{},{withCredentials:true}));if(!session.user.roles.includes('super_admin')){this.logout();throw new Error('Only SaaS Super Admin accounts can access the Control Hub.');}this.saveSession(session);return firstValueFrom(factory());}}
+  private async request<T>(factory:()=>Observable<T>):Promise<T>{try{return await firstValueFrom(factory());}catch(error){if(!(error instanceof HttpErrorResponse)||error.status!==401)throw error;try{const session=await firstValueFrom(this.http.post<HubSession>(`${API}/auth/refresh`,{},{withCredentials:true}));if(!session.user.roles.includes('super_admin'))throw new Error('Only SaaS Super Admin accounts can access the Control Hub.');this.saveSession(session);return await firstValueFrom(factory());}catch{this.logout();throw new Error('Your Control Hub session expired. Please sign in again.');}}}
 
   async login(identifier: string, password: string): Promise<HubSession> {
     try {
