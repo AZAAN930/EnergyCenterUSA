@@ -16,7 +16,9 @@ IF NOT EXISTS
       AND name = 'CK_refresh_sessions_session_type'
 )
 BEGIN
-    ALTER TABLE auth.refresh_sessions WITH CHECK
-        ADD CONSTRAINT CK_refresh_sessions_session_type
-        CHECK (session_type IN ('interactive', 'worker'));
+    EXEC(N'
+        ALTER TABLE auth.refresh_sessions WITH CHECK
+            ADD CONSTRAINT CK_refresh_sessions_session_type
+            CHECK (session_type IN (''interactive'', ''worker''));
+    ');
 END;
