@@ -1,5 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Cryptography;
 using System.Security.Claims;
+using System.Text;
 using Backend.Contracts;
 using Backend.Data;
 using Backend.Security;
@@ -12,7 +14,7 @@ namespace Backend.Controllers;
 [ApiController]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/auth")]
-public sealed class AuthController(AuthRepository repository, AuthSessionRepository sessions, JwtTokenService tokens) : ControllerBase
+public sealed class AuthController(AuthRepository repository, AuthSessionRepository sessions, JwtTokenService tokens, IConfiguration configuration) : ControllerBase
 {
     private const string RefreshCookie = "ecusa_refresh";
     [HttpPost("login")]
@@ -27,6 +29,23 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
         if (user is null) return Unauthorized(new { message = "Invalid username/email or password." });
 
         return Ok(await CreateSessionResponseAsync(user,cancellationToken));
+    }
+
+    [HttpPost("worker-login")]
+    [AllowAnonymous]
+    [EnableRateLimiting("session-refresh")]
+    public async Task<ActionResult<LoginResponse>> WorkerLogin(
+        LoginRequest request,
+        [FromHeader(Name = "X-Worker-Key")] string? workerKey,
+        CancellationToken cancellationToken)
+    {
+        if (!ValidWorkerKey(workerKey))
+            return Unauthorized(new { message = "Worker authentication failed." });
+        if (string.IsNullOrWhiteSpace(request.Identifier) || string.IsNullOrEmpty(request.Password))
+            return BadRequest(new { message = "Worker identifier and password are required." });
+        var user = await repository.VerifyCredentialsAsync(request.Identifier, request.Password, cancellationToken);
+        if (user is null) return Unauthorized(new { message = "Worker authentication failed." });
+        return Ok(await CreateSessionResponseAsync(user,cancellationToken,worker:true));
     }
 
     [HttpPost("refresh")]
@@ -128,12 +147,21 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
         return Ok(await CreateSessionResponseAsync(user,cancellationToken));
     }
 
-    private async Task<LoginResponse> CreateSessionResponseAsync(AuthUser user,CancellationToken cancellationToken)
+    private async Task<LoginResponse> CreateSessionResponseAsync(AuthUser user,CancellationToken cancellationToken,bool worker=false)
     {
-        var refresh=await sessions.CreateAsync(user,cancellationToken);
-        SetRefreshCookie(refresh.Token,refresh.ExpiresAt);
+        var refresh=await sessions.CreateAsync(user,cancellationToken,worker);
+        if(!worker)SetRefreshCookie(refresh.Token,refresh.ExpiresAt);
         var access=tokens.CreateAccessToken(user,refresh.SessionId);
         return new(access.Value,access.ExpiresAt,ToResponse(user));
+    }
+
+    private bool ValidWorkerKey(string? provided)
+    {
+        var configured=configuration["WorkerAuth:Key"];
+        if(string.IsNullOrWhiteSpace(configured)||string.IsNullOrWhiteSpace(provided))return false;
+        var expected=SHA256.HashData(Encoding.UTF8.GetBytes(configured));
+        var actual=SHA256.HashData(Encoding.UTF8.GetBytes(provided));
+        return CryptographicOperations.FixedTimeEquals(expected,actual);
     }
 
     private void SetRefreshCookie(string value,DateTimeOffset expiresAt)=>Response.Cookies.Append(

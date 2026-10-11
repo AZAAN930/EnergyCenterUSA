@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ControlHubApi, HubDashboard } from './control-hub.api';
 import { Agency, AuditEvent, CampaignCapacity, DomainHealth, Health, HubPage, HubUser, Mailbox, ProviderConfig } from './control-hub.models';
 import { HubIconComponent } from './hub-icon.component';
+import { parseMailboxCredentials } from '../../../src/app/shared/mailbox-credentials';
 
 @Component({selector:'hub-root',standalone:true,imports:[CommonModule,FormsModule,HubIconComponent],templateUrl:'./control-hub.app.html',styleUrl:'./control-hub.app.scss'})
 export class ControlHubApp {
@@ -21,6 +22,7 @@ export class ControlHubApp {
   readonly confirmation=signal<{title:string;message:string;confirmLabel:string;danger:boolean;resolve:(confirmed:boolean)=>void}|null>(null);
   readonly userEditorOpen=signal(false);readonly selectedUser=signal<HubUser|null>(null);readonly selectedMailbox=signal<Mailbox|null>(null);readonly providerEditorOpen=signal(false);readonly temporaryPassword=signal('');
   readonly mailboxCreateOpen=signal(false);readonly mailboxSaving=signal(false);readonly reconnectingMailboxId=signal<string|null>(null);
+  readonly mailboxCredentialPaste=signal('');readonly mailboxCredentialPasteStatus=signal<{kind:'success'|'error';message:string}|null>(null);
   readonly agencies=signal<Agency[]>([]);readonly users=signal<HubUser[]>([]);readonly mailboxes=signal<Mailbox[]>([]);readonly campaignCapacity=signal<CampaignCapacity[]>([]);
   readonly domains=signal<DomainHealth[]>([]);readonly providers=signal<ProviderConfig[]>([]);readonly activity=signal<AuditEvent[]>([]);
   readonly newAgency={name:'',slug:'',plan:'Growth',emailLimit:5000,leadLimit:2500};
@@ -87,9 +89,18 @@ export class ControlHubApp {
   async saveUser(){try{const editing=this.selectedUser();if(editing)this.applyDashboard(await this.api.updateUser(editing));else{const result=await this.api.createUser(this.newUser);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);return;}this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be saved. Check all fields and uniqueness.');}}
   async archiveUser(u:HubUser){if(!await this.requestConfirmation('Suspend user?',` will lose access until reactivated.`,'Suspend user'))return;try{this.applyDashboard(await this.api.archiveUser(u));this.userEditorOpen.set(false);}catch{this.dataError.set('User could not be suspended.');}}
   async resetUserPassword(u:HubUser){if(!await this.requestConfirmation('Reset password?',`Generate a new temporary password for .`,'Reset password',false))return;try{const result=await this.api.resetUserPassword(u);this.applyDashboard(result.dashboard);this.temporaryPassword.set(result.temporaryPassword);}catch{this.dataError.set('Password reset failed.');}}
-  private resetMailboxForm(){Object.assign(this.newMailbox,{companyId:'',emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100});this.reconnectingMailboxId.set(null);}
+  private resetMailboxForm(){Object.assign(this.newMailbox,{companyId:'',emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100});this.mailboxCredentialPaste.set('');this.mailboxCredentialPasteStatus.set(null);this.reconnectingMailboxId.set(null);}
   openNewMailbox(){this.resetMailboxForm();this.newMailbox.companyId=this.agencies().find(x=>x.status==='active'&&(this.agencyFilter()==='All agencies'||x.name===this.agencyFilter()))?.id??'';this.mailboxCreateOpen.set(true);}
   reconnectMailbox(m:Mailbox){Object.assign(this.newMailbox,{companyId:m.companyId,emailAddress:m.email,senderName:m.senderName,imapHost:m.imapHost,imapPort:m.imapPort,imapSecurity:m.imapSecurity,imapUsername:m.imapUsername,imapPassword:'',smtpHost:m.smtpHost,smtpPort:m.smtpPort,smtpSecurity:m.smtpSecurity,useImapCredentials:m.useImapCredentials,smtpUsername:m.smtpUsername??'',smtpPassword:'',dailySendingLimit:m.limit});this.reconnectingMailboxId.set(m.id);this.selectedMailbox.set(null);this.mailboxCreateOpen.set(true);}
+  importMailboxCredentialPaste(raw=this.mailboxCredentialPaste()){
+    const parsed=parseMailboxCredentials(raw);
+    if(!parsed.ok){this.mailboxCredentialPasteStatus.set({kind:'error',message:parsed.message});return;}
+    const currentEmail=this.newMailbox.emailAddress;
+    Object.assign(this.newMailbox,parsed.credentials);
+    if(this.reconnectingMailboxId())this.newMailbox.emailAddress=currentEmail;
+    this.mailboxCredentialPasteStatus.set({kind:'success',message:`SMTP and IMAP settings filled${!this.reconnectingMailboxId()&&parsed.credentials.emailAddress?' with the mailbox email':''}. Review the fields below.`});
+  }
+  onMailboxCredentialPaste(event:ClipboardEvent){const raw=event.clipboardData?.getData('text/plain');if(!raw)return;event.preventDefault();this.mailboxCredentialPaste.set(raw);this.importMailboxCredentialPaste(raw);}
   closeMailboxForm(){if(this.mailboxSaving())return;this.mailboxCreateOpen.set(false);this.resetMailboxForm();}
   async createMailbox(){this.mailboxSaving.set(true);this.dataError.set('');try{this.applyDashboard(await this.api.createMailbox(this.newMailbox));this.mailboxCreateOpen.set(false);this.resetMailboxForm();}catch{this.dataError.set(this.reconnectingMailboxId()?'Mailbox could not be reconnected. Verify the credentials and server settings.':'Mailbox could not be connected. Verify the company, server settings, credentials, and encryption configuration.');}finally{this.mailboxSaving.set(false);}}
   editMailbox(m:Mailbox){this.selectedMailbox.set({...m});}

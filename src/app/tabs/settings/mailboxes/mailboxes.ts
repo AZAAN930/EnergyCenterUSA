@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConnectedMailbox, ConnectedMailboxesService, MailboxRequestError } from '../../../mailboxes.service';
+import { parseMailboxCredentials } from '../../../shared/mailbox-credentials';
 import { TabComponentBase } from '../../tab-component-base';
 
 @Component({
@@ -16,6 +17,8 @@ export class MailboxesSettingsTab extends TabComponentBase {
   protected readonly editorOpen = signal(false);
   protected readonly saving = signal(false);
   protected readonly editingMailbox = signal<ConnectedMailbox | null>(null);
+  protected readonly credentialPaste = signal('');
+  protected readonly credentialPasteStatus = signal<{kind:'success'|'error';message:string}|null>(null);
   protected readonly form = {
     emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls' as 'ssl_tls'|'starttls',
     imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls' as 'ssl_tls'|'starttls',
@@ -25,6 +28,8 @@ export class MailboxesSettingsTab extends TabComponentBase {
   protected canManageMailboxes(): boolean { return this.source.currentUserRole() === 'Super Admin'; }
   protected openConnectMailbox(): void {
     this.editingMailbox.set(null);
+    this.credentialPaste.set('');
+    this.credentialPasteStatus.set(null);
     Object.assign(this.form,{emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100,status:'connected'});
     this.editorOpen.set(true);
   }
@@ -34,6 +39,23 @@ export class MailboxesSettingsTab extends TabComponentBase {
     this.editorOpen.set(true);
   }
   protected closeEditor(): void { if(!this.saving())this.editorOpen.set(false); }
+  protected importCredentialPaste(raw = this.credentialPaste()): void {
+    const parsed = parseMailboxCredentials(raw);
+    if(!parsed.ok){this.credentialPasteStatus.set({kind:'error',message:parsed.message});return;}
+    const credentials=parsed.credentials;
+    Object.assign(this.form,credentials);
+    this.credentialPasteStatus.set({
+      kind:'success',
+      message:`SMTP and IMAP settings filled${credentials.emailAddress?' with the mailbox email':''}. Review them and add the sender name.`,
+    });
+  }
+  protected onCredentialPaste(event: ClipboardEvent): void {
+    const raw=event.clipboardData?.getData('text/plain');
+    if(!raw)return;
+    event.preventDefault();
+    this.credentialPaste.set(raw);
+    this.importCredentialPaste(raw);
+  }
   protected async saveMailbox(): Promise<void> {
     if(this.saving())return;
     this.saving.set(true);this.source.mailboxError.set('');
