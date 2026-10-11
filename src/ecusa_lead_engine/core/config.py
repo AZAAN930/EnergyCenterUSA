@@ -287,10 +287,6 @@ class Settings(BaseSettings):
             )
         if dotnet_enabled and self.dotnet_auth_password is None:
             raise ValueError("ECUSA_DOTNET_AUTH_PASSWORD is required for enabled .NET integration")
-        if dotnet_enabled and self.dotnet_auth_worker_key is None:
-            raise ValueError(
-                "ECUSA_DOTNET_AUTH_WORKER_KEY is required for enabled .NET integration"
-            )
         if dotnet_enabled and self.dotnet_auth_login_endpoint.rstrip("/") == "/api/auth/login":
             raise ValueError(
                 "ECUSA_DOTNET_AUTH_LOGIN_ENDPOINT must use /api/auth/worker-login; "

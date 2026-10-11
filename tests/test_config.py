@@ -246,14 +246,6 @@ def test_delivery_requires_backend_credentials_when_enabled() -> None:
             dotnet_auth_identifier="service-user",
             _env_file=None,
         )
-    with pytest.raises(ValidationError, match="ECUSA_DOTNET_AUTH_WORKER_KEY"):
-        Settings(
-            delivery_enabled=True,
-            dotnet_base_url="http://localhost:5080",
-            dotnet_auth_identifier="service-user",
-            dotnet_auth_password="service-password",
-            _env_file=None,
-        )
 
 
 def test_job_progress_reuses_required_backend_credentials() -> None:

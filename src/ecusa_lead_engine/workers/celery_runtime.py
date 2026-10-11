@@ -122,7 +122,11 @@ class AsyncCeleryWorkerRuntime:
                 login_endpoint=settings.dotnet_auth_login_endpoint,
                 identifier=settings.dotnet_auth_identifier,
                 password=settings.dotnet_auth_password.get_secret_value(),
-                worker_key=settings.dotnet_auth_worker_key.get_secret_value(),
+                worker_key=(
+                    settings.dotnet_auth_worker_key.get_secret_value()
+                    if settings.dotnet_auth_worker_key is not None
+                    else None
+                ),
             )
 
         progress = None

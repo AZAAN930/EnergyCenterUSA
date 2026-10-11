@@ -21,7 +21,7 @@ public sealed class WorkerSessionIsolationTests
         Assert.Equal(
             "session-refresh",
             method.GetCustomAttribute<EnableRateLimitingAttribute>()?.PolicyName);
-        Assert.Contains(
+        Assert.DoesNotContain(
             method.GetParameters(),
             parameter => parameter.GetCustomAttribute<FromHeaderAttribute>()?.Name == "X-Worker-Key");
     }
