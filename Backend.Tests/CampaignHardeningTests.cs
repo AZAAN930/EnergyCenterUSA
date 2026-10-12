@@ -98,4 +98,27 @@ public sealed class CampaignHardeningTests
 
         Assert.Equal("module:prospects",attribute.Policy);
     }
-}
+
+    [Fact]
+    public void Campaign_duplication_is_company_scoped_and_manager_aware()
+    {
+        var source=ReadRepositoryFile("Backend", "Data", "CampaignsRepository.cs");
+        var start=source.IndexOf("DuplicateAsync",StringComparison.Ordinal);
+        var end=source.IndexOf("CreateDraftAsync",start,StringComparison.Ordinal);
+        var duplicate=source[start..end];
+
+        Assert.Contains("source.company_id=@companyId",duplicate,StringComparison.Ordinal);
+        Assert.Contains("@ownerUserId IS NULL OR source.owner_user_id=@ownerUserId",duplicate,StringComparison.Ordinal);
+        Assert.Contains("tenant.OwnerUserIdFilter",duplicate,StringComparison.Ordinal);
+        Assert.DoesNotContain("mailbox.status='connected'",duplicate,StringComparison.Ordinal);
+    }
+
+    private static string ReadRepositoryFile(params string[] path)
+    {
+        var directory=new DirectoryInfo(AppContext.BaseDirectory);
+        while(directory is not null && !File.Exists(Path.Combine(directory.FullName,"Backend.sln"))
+              && !Directory.Exists(Path.Combine(directory.FullName,".git")))
+            directory=directory.Parent;
+        Assert.NotNull(directory);
+        return File.ReadAllText(Path.Combine([directory!.FullName,.. path]));
+    }}

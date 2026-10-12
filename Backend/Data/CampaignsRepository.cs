@@ -129,8 +129,8 @@ public sealed class CampaignsRepository(
             OUTPUT inserted.id,inserted.name,inserted.status,inserted.mailbox_id,inserted.sending_timezone,inserted.sending_days,inserted.sending_start_time,inserted.sending_end_time,inserted.daily_send_limit,inserted.min_send_interval_seconds,inserted.track_opens,inserted.track_links,inserted.audience_type,inserted.created_at,inserted.updated_at INTO @copy
             SELECT source.company_id,@userId,source.mailbox_id,LEFT(CONCAT('Copy of ',source.name),200),'draft',source.audience_type,source.audience_definition,source.sending_timezone,source.sending_days,source.sending_start_time,source.sending_end_time,source.daily_send_limit,source.min_send_interval_seconds,source.track_opens,source.track_links
             FROM lead_management.campaigns source
-            JOIN app_config.mailpool_mailboxes mailbox ON mailbox.company_id=source.company_id AND mailbox.id=source.mailbox_id AND mailbox.status='connected'
-            WHERE source.id=@id AND source.company_id=@companyId AND source.owner_user_id=@userId;
+            WHERE source.id=@id AND source.company_id=@companyId
+              AND (@ownerUserId IS NULL OR source.owner_user_id=@ownerUserId);
             DECLARE @newId bigint=(SELECT id FROM @copy);
             INSERT lead_management.campaign_steps(company_id,campaign_id,position,delay_minutes,subject,html_body,plain_text_body)
             SELECT company_id,@newId,position,delay_minutes,subject,html_body,plain_text_body FROM lead_management.campaign_steps WHERE company_id=@companyId AND campaign_id=@id AND @newId IS NOT NULL;
@@ -139,7 +139,7 @@ public sealed class CampaignsRepository(
             SELECT id,name,status,mailbox_id,sending_timezone,sending_days,sending_start_time,sending_end_time,daily_send_limit,min_send_interval_seconds,track_opens,track_links,audience_type,created_at,updated_at FROM @copy;
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var transaction=(SqlTransaction)await connection.BeginTransactionAsync(token);
-        try{await using var command=new SqlCommand(sql,connection,transaction);command.Parameters.AddWithValue("@id",id);command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@userId",tenant.UserId);await using var reader=await command.ExecuteReaderAsync(token);CampaignDraftResponse? copy=null;if(await reader.ReadAsync(token))copy=new(reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetGuid(3),reader.GetString(4),reader.GetByte(5),reader.GetTimeSpan(6).ToString(@"hh\:mm"),reader.GetTimeSpan(7).ToString(@"hh\:mm"),reader.GetInt32(8),reader.GetInt32(9),reader.GetBoolean(10),reader.GetBoolean(11),reader.GetString(12),reader.GetFieldValue<DateTimeOffset>(13),reader.GetFieldValue<DateTimeOffset>(14));await reader.CloseAsync();await transaction.CommitAsync(token);return copy;}
+        try{await using var command=new SqlCommand(sql,connection,transaction);command.Parameters.AddWithValue("@id",id);command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@userId",tenant.UserId);command.Parameters.AddWithValue("@ownerUserId",(object?)tenant.OwnerUserIdFilter??DBNull.Value);await using var reader=await command.ExecuteReaderAsync(token);CampaignDraftResponse? copy=null;if(await reader.ReadAsync(token))copy=new(reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetGuid(3),reader.GetString(4),reader.GetByte(5),reader.GetTimeSpan(6).ToString(@"hh\:mm"),reader.GetTimeSpan(7).ToString(@"hh\:mm"),reader.GetInt32(8),reader.GetInt32(9),reader.GetBoolean(10),reader.GetBoolean(11),reader.GetString(12),reader.GetFieldValue<DateTimeOffset>(13),reader.GetFieldValue<DateTimeOffset>(14));await reader.CloseAsync();await transaction.CommitAsync(token);return copy;}
         catch{await transaction.RollbackAsync(CancellationToken.None);throw;}
     }
 
