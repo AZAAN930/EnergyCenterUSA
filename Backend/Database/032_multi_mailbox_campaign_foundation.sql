@@ -13,6 +13,7 @@ BEGIN TRANSACTION;
 IF EXISTS (
     SELECT 1
     FROM app_config.mailpool_mailboxes
+    WHERE status<>'removed'
     GROUP BY LOWER(LTRIM(RTRIM(email_address)))
     HAVING COUNT_BIG(*) > 1
 )
@@ -35,6 +36,11 @@ IF NOT EXISTS (
     SELECT 1 FROM sys.indexes
     WHERE object_id=OBJECT_ID('app_config.mailpool_mailboxes')
       AND name='UX_mailpool_mailboxes_email_address'
+)
+AND NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE object_id=OBJECT_ID('app_config.mailpool_mailboxes')
+      AND name='UX_mailpool_mailboxes_current_email'
 )
     CREATE UNIQUE INDEX UX_mailpool_mailboxes_email_address
         ON app_config.mailpool_mailboxes(email_address);
