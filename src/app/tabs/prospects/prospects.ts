@@ -98,6 +98,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy, OnInit 
 
   protected readonly campaignWizardOpen = signal(false);
   protected readonly editingExistingCampaign = signal(false);
+  private readonly editingCompletedCampaignSourceId = signal<number | null>(null);
   protected readonly editingPausedCampaign = signal(false);
   protected readonly campaignWizardStage = signal<'name' | 'audience' | 'preview' | 'confirmed' | 'settings' | 'launch'>(
     'name',
@@ -467,20 +468,18 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignTrigger=trigger instanceof HTMLElement?trigger:this.campaignManagerTrigger;
     this.campaignManagerError.set('');this.managedCampaignAction.set('edit');
     try {
-      const copyCompletedCampaign=['completed','cancelled'].includes(campaign.status);
-      const editableCampaignId=copyCompletedCampaign
-        ? (await this.campaignsApi.duplicate(campaign.id)).id
-        : campaign.id;
+      const editingCompletedCampaign=['completed','cancelled'].includes(campaign.status);
       const [details,mailboxes,options,recipients]=await Promise.all([
-        this.campaignsApi.get(editableCampaignId),
+        this.campaignsApi.get(campaign.id),
         this.mailboxesApi.list(),
         this.campaignsApi.getAudienceOptions(),
         this.campaignsApi.previewAudience({ audienceType: 'all_eligible' }),
       ]);
       this.resetCampaignWizard();
       this.editingExistingCampaign.set(true);
+      this.editingCompletedCampaignSourceId.set(editingCompletedCampaign ? campaign.id : null);
       this.editingPausedCampaign.set(details.status==='paused');
-      this.campaignId.set(details.id);this.campaignName.set(copyCompletedCampaign?campaign.name:details.name);
+      this.campaignId.set(editingCompletedCampaign ? null : details.id);this.campaignName.set(details.name);
       this.campaignMailboxIds.set(this.availableCampaignMailboxIds(
         details.mailboxIds?.length ? details.mailboxIds : [details.mailboxId],
         mailboxes,
@@ -502,7 +501,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy, OnInit 
       const audience=details.audience??{audienceType:details.audienceType};
       this.selectedCampaignAudience.set(audience.audienceType);
       this.selectedCampaignCategories.set(audience.categories??(audience.category?[audience.category]:[]));
-      const selectedIds=copyCompletedCampaign?[]:(details.status==='draft'?(audience.filters?.prospectIds??[]):enrolled.map((prospect)=>prospect.id));
+      const selectedIds=editingCompletedCampaign?[]:(details.status==='draft'?(audience.filters?.prospectIds??[]):enrolled.map((prospect)=>prospect.id));
       this.campaignSelectedProspects.set(selectedIds.map((id) => {
         const prospect=recipientMap.get(id);
         return {id,name:prospect?.name??`Prospect ${id}`,detail:prospect?[prospect.email,this.campaignProspectLocation(prospect)].filter(Boolean).join(' · '):'Saved selection'};
@@ -966,6 +965,12 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignSaveState.set('saving');
     try {
       let id = this.campaignId();
+      if (id === null && this.editingCompletedCampaignSourceId() !== null) {
+        const created = await this.campaignsApi.duplicate(this.editingCompletedCampaignSourceId()!);
+        id = created.id;
+        this.campaignId.set(id);
+        this.editingCompletedCampaignSourceId.set(null);
+      }
       if (id === null) {
         const created = await this.campaignsApi.create({
           name,
@@ -1091,6 +1096,10 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected requestCloseCampaignWizard(): void {
     if (!this.campaignWizardOpen()) return;
     this.closeCampaignSelectOverlays();
+    if (this.editingCompletedCampaignSourceId() !== null) {
+      this.closeCampaignWizard();
+      return;
+    }
     if (this.campaignLaunchResult()) {
       this.closeCampaignWizard();
       return;
@@ -1253,6 +1262,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy, OnInit 
   private resetCampaignWizard(): void {
     this.campaignWizardStage.set('name');
     this.editingExistingCampaign.set(false);
+    this.editingCompletedCampaignSourceId.set(null);
     this.editingPausedCampaign.set(false);
     this.campaignDiscardOpen.set(false);
     this.campaignAudienceOptions.set(null);
