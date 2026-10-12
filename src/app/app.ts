@@ -6,7 +6,6 @@ import {
   HostListener,
   NgZone,
   ViewEncapsulation,
-  ViewChild,
   computed,
   effect,
   inject,
@@ -75,6 +74,7 @@ type Page =
   | 'overview'
   | 'live-feed'
   | 'prospects'
+  | 'campaigns'
   | 'dnd-emails'
   | 'offers'
   | 'inbox-placement'
@@ -101,6 +101,7 @@ type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
 type UserModule =
   | 'Live Feed'
   | 'Prospects'
+  | 'Campaigns'
   | 'DND'
   | 'Offers'
   | 'Offer Approvals'
@@ -240,12 +241,7 @@ interface LeadChatProgressSnapshot {
   encapsulation: ViewEncapsulation.None,
 })
 export class App {
-  @ViewChild(ProspectsTab) private prospectsTab?: ProspectsTab;
   protected readonly self = this;
-
-  protected openProspectCampaignManager(trigger: EventTarget | null): void {
-    void this.prospectsTab?.openCampaignManager(trigger);
-  }
   protected readonly auth = inject(AuthService);
   private readonly prospectsApi = inject(ProspectsService);
   private readonly dndEmailsApi = inject(DndEmailsService);
@@ -729,6 +725,7 @@ export class App {
   protected readonly availableUserStatuses: UserAccountStatus[] = ['Active', 'Suspended'];
   protected readonly availableUserModules: UserModule[] = [
     'Prospects',
+    'Campaigns',
     'DND',
     'Prospect Finder',
     'Activity Logs',
@@ -1248,6 +1245,7 @@ export class App {
     const moduleCodes: Record<UserModule, string> = {
       'Live Feed': 'live_feed',
       Prospects: 'prospects',
+      Campaigns: 'campaigns',
       DND: 'dnd',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',
@@ -1268,6 +1266,7 @@ export class App {
       overview: 'Prospects',
       'live-feed': 'Live Feed',
       prospects: 'Prospects',
+      campaigns: 'Campaigns',
       'dnd-emails': 'DND',
       offers: 'Offers',
       'inbox-placement': 'Prospect Finder',
@@ -1282,6 +1281,7 @@ export class App {
     const pages: Page[] = [
       'overview',
       'prospects',
+      'campaigns',
       'dnd-emails',
       'inbox-placement',
       'scraper',
@@ -3505,6 +3505,7 @@ export class App {
     const codes: Record<UserModule, string> = {
       'Live Feed': 'live_feed',
       Prospects: 'prospects',
+      Campaigns: 'campaigns',
       DND: 'dnd',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',
@@ -3523,7 +3524,7 @@ export class App {
     if (role === 'Super Admin' || role === 'Admin') {
       return [...this.availableUserModules, ...this.availableSettingsModules];
     }
-    return ['Prospects', 'DND', 'Prospect Finder'];
+    return ['Prospects', 'Campaigns', 'DND', 'Prospect Finder'];
   }
 
   protected userCanReceiveModule(module: UserModule): boolean {
@@ -3685,6 +3686,7 @@ export class App {
     const moduleLabels: Record<string, UserModule> = {
       live_feed: 'Live Feed',
       prospects: 'Prospects',
+      campaigns: 'Campaigns',
       dnd: 'DND',
       offers: 'Offers',
       offer_approvals: 'Offer Approvals',

@@ -25,6 +25,7 @@ public sealed class DatabaseMigrationRunner(
         "035_dnd_module.sql",
         "036_worker_auth_sessions.sql",
         "037_transferable_mailbox_assignments.sql",
+        "038_campaigns_module.sql",
     ];
 
     public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)

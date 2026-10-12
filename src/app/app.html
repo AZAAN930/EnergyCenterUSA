@@ -217,6 +217,19 @@
             }
           </button>
         }
+        @if (hasModule('Campaigns')) {
+          <button
+            class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
+            [class.active]="activePage() === 'campaigns'"
+            (click)="navigateTo('campaigns')"
+            title="Campaigns"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
+            </svg>
+            <span class="nav-text">Campaigns</span>
+          </button>
+        }
         @if (hasModule('Prospects')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
@@ -414,10 +427,6 @@
         }
         <div class="topbar-actions">
           @if (activePage() === 'prospects') {
-            <button ecButton="secondary" type="button" class="topbar-button topbar-action-wide rounded-xl" (click)="openProspectCampaignManager($event.currentTarget)">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 7l8 6 8-6" /></svg>
-              Campaigns
-            </button>
             <button ecButton="primary" iconOnly type="button" class="topbar-button rounded-xl" (click)="exportProspects()" aria-label="Export Excel" title="Export Excel">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M5 19h14" /></svg>
             </button>
@@ -599,6 +608,9 @@
           }
           @case ('prospects') {
             <app-prospects-tab [app]="self" />
+          }
+          @case ('campaigns') {
+            <app-prospects-tab [app]="self" [campaignsOnly]="true" />
           }
           @case ('scraper') {
             <app-scraper-tab [app]="self" />

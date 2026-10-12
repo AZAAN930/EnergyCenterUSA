@@ -29,6 +29,7 @@ export class ControlHubApp {
   readonly newAgency={name:'',slug:'',plan:'Growth',emailLimit:5000,leadLimit:2500};
   readonly permissionOptions=[
     {code:'prospects',label:'Overview & Prospects'},
+    {code:'campaigns',label:'Campaigns'},
     {code:'dnd',label:'DND'},
     {code:'scraper',label:'Prospect Finder & Inbox'},
     {code:'activity_logs',label:'Activity Logs'},
@@ -38,7 +39,7 @@ export class ControlHubApp {
     {code:'settings_mailboxes',label:'Settings: Connected Mailboxes'},
     {code:'settings_background_services',label:'Settings: Background Services'},
   ];
-  readonly newUser={companyId:'',email:'',username:'',fullName:'',role:'User',dailyLeadLimit:null as number|null,modules:['prospects','dnd','scraper','settings','settings_account']};
+  readonly newUser={companyId:'',email:'',username:'',fullName:'',role:'User',dailyLeadLimit:null as number|null,modules:['prospects','campaigns','dnd','scraper','settings','settings_account']};
   readonly providerForm={discoveryProvider:'google_only',intentProvider:'groq',primaryModel:'',googlePlacesApiKey:'',primaryApiKey:''};
   readonly newMailbox={companyId:'',emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100};
   readonly agencyNames=computed(()=>['All agencies',...this.agencies().filter(x=>x.status!=='deactivated').map(x=>x.name)]);

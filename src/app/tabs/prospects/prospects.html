@@ -318,7 +318,7 @@
 </section>
 
 @if (campaignManagerOpen()) {
-<div class="campaign-manager-backdrop" (mousedown)="$event.target === $event.currentTarget && closeCampaignManager()">
+<div class="campaign-manager-backdrop" (mousedown)="!campaignsOnly && $event.target === $event.currentTarget && closeCampaignManager()">
   <section class="campaign-manager" role="dialog" aria-modal="true" aria-labelledby="campaign-manager-title"
     cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown.escape)="handleCampaignEscape()">
     <header class="campaign-manager-header">
@@ -333,9 +333,11 @@
           New campaign
         </button>
         }
+        @if (!campaignsOnly) {
         <button ecButton="ghost" iconOnly buttonSize="sm" type="button" class="campaign-wizard-close" aria-label="Close campaigns" (click)="closeCampaignManager()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
         </button>
+        }
       </div>
     </header>
 

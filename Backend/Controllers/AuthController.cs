@@ -76,7 +76,7 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
         var roles = User.FindAll(ClaimTypes.Role).Select(claim => claim.Value).ToArray();
         var modules = User.FindAll("module").Select(claim => claim.Value).ToArray();
         if (modules.Length == 0 && roles.Contains("super_admin"))
-            modules = ["live_feed", "prospects", "dnd", "scraper", "activity_logs", "settings"];
+            modules = ["live_feed", "prospects", "campaigns", "dnd", "scraper", "activity_logs", "settings"];
 
         return Ok(new UserResponse(
             id,

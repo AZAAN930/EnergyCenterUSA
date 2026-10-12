@@ -66,7 +66,7 @@ public sealed class CampaignsControllerTests
                 .GetCustomAttributes(typeof(AuthorizeAttribute), true)
                 .Cast<AuthorizeAttribute>());
 
-        Assert.Equal("module:prospects", controller.Policy);
+        Assert.Equal("module:campaigns", controller.Policy);
         Assert.Equal("prospects.update", create.Policy);
         Assert.Equal("prospects.update", launch.Policy);
     }

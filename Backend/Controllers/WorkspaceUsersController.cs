@@ -20,7 +20,7 @@ public sealed partial class WorkspaceUsersController(
     ITenantContextAccessor tenantAccessor) : ControllerBase
 {
   private static readonly string[] AllModules =
-      ["prospects", "dnd", "scraper", "activity_logs", "settings",
+      ["prospects", "campaigns", "dnd", "scraper", "activity_logs", "settings",
        "settings_account", "settings_users", "settings_mailboxes", "settings_background_services"];
   private static readonly HashSet<string> AllowedRoles =
       ["company_admin", "manager"];

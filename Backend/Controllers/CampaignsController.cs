@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize(Policy = "module:prospects")]
+[Authorize(Policy = "module:campaigns")]
 [Route("api/campaigns")]
 public sealed class CampaignsController(
     ProspectsRepository prospects,

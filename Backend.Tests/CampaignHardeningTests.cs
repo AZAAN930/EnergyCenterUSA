@@ -96,7 +96,7 @@ public sealed class CampaignHardeningTests
         var attribute=Assert.Single(typeof(CampaignsController)
             .GetCustomAttributes(typeof(AuthorizeAttribute),true).Cast<AuthorizeAttribute>());
 
-        Assert.Equal("module:prospects",attribute.Policy);
+        Assert.Equal("module:campaigns",attribute.Policy);
     }
 
     [Fact]

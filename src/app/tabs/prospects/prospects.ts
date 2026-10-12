@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, computed, inject, OnDestroy, QueryList, signal, ViewChildren, ViewEncapsulation } from '@angular/core';
+import { Component, computed, inject, Input, OnDestroy, OnInit, QueryList, signal, ViewChildren, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MultiSelectModule } from 'primeng/multiselect';
@@ -45,7 +45,8 @@ const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
   styleUrl: './prospects.scss',
   encapsulation: ViewEncapsulation.None,
 })
-export class ProspectsTab extends TabComponentBase implements OnDestroy {
+export class ProspectsTab extends TabComponentBase implements OnDestroy, OnInit {
+  @Input() campaignsOnly = false;
   @ViewChildren(Select) private campaignSelects!: QueryList<Select>;
   private readonly campaignsApi = inject(CampaignsService);
   private readonly mailboxesApi = inject(ConnectedMailboxesService);
@@ -311,6 +312,10 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     return selectedCount > 0 && selectedCount < recipients.length;
   });
 
+  ngOnInit(): void {
+    if (this.campaignsOnly) queueMicrotask(() => void this.openCampaignManager(null));
+  }
+
   public async openCampaignManager(trigger: EventTarget|null): Promise<void> {
     this.campaignManagerTrigger=trigger instanceof HTMLElement?trigger:null;
     this.campaignManagerOpen.set(true);this.campaignManagerError.set('');
@@ -319,6 +324,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   }
 
   protected closeCampaignManager(): void {
+    if (this.campaignsOnly) return;
     this.stopCampaignManagerRefresh();
     this.campaignManagerOpen.set(false);this.managedCampaignResults.set(null);this.managedCampaignDetails.set(null);this.selectedManagedCampaignId.set(null);
     queueMicrotask(()=>this.campaignManagerTrigger?.focus());
@@ -1237,6 +1243,10 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
     this.campaignWizardOpen.set(false);
     this.resetCampaignWizard();
+    if (this.campaignsOnly) {
+      queueMicrotask(() => void this.openCampaignManager(null));
+      return;
+    }
     queueMicrotask(() => this.campaignTrigger?.focus());
   }
 
