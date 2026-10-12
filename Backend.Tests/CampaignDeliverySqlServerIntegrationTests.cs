@@ -94,7 +94,7 @@ public sealed class CampaignDeliverySqlServerIntegrationTests
     }
 
     [SqlServerFact]
-    public async Task Disconnected_mailbox_waits_without_switching_sender()
+    public async Task Unsent_prospect_switches_from_disconnected_mailbox()
     {
         await using var scope=await Scope.CreateAsync(connectionString,100,[100,100]);
         var campaign=await scope.AddCampaignAsync(100,scope.Mailboxes);
@@ -102,8 +102,20 @@ public sealed class CampaignDeliverySqlServerIntegrationTests
         await scope.SetMailboxStatusAsync(scope.Mailboxes[0],"disabled");
         var repository=new CampaignMessageRepository(new(connectionString));
 
-        Assert.Empty(await repository.ClaimDueAsync(1,TimeSpan.FromMinutes(5),default));
-        Assert.Equal(scope.Mailboxes[0],await scope.EnrollmentMailboxAsync(enrollment));
+        Assert.Single(await repository.ClaimDueAsync(1,TimeSpan.FromMinutes(5),default));
+        Assert.Equal(scope.Mailboxes[1],await scope.EnrollmentMailboxAsync(enrollment));
+    }
+
+    [SqlServerFact]
+    public async Task Unsent_prospect_switches_from_full_mailbox()
+    {
+        await using var scope=await Scope.CreateAsync(connectionString,100,[0,100]);
+        var campaign=await scope.AddCampaignAsync(100,scope.Mailboxes);
+        var enrollment=await scope.AddMessageAsync(campaign,scope.Mailboxes[0]);
+        var repository=new CampaignMessageRepository(new(connectionString));
+
+        Assert.Single(await repository.ClaimDueAsync(1,TimeSpan.FromMinutes(5),default));
+        Assert.Equal(scope.Mailboxes[1],await scope.EnrollmentMailboxAsync(enrollment));
     }
 
     [SqlServerFact]

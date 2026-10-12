@@ -15,7 +15,9 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 USER root
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /var/lib/ecusa/data-protection-keys \
+    && chown -R app:app /var/lib/ecusa
 
 WORKDIR /app
 COPY --from=build /app/publish ./
@@ -26,5 +28,6 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD curl --fail --silent http://localhost:8080/health || exit 1
 
+VOLUME ["/var/lib/ecusa/data-protection-keys"]
 USER app
 ENTRYPOINT ["dotnet", "Backend.dll"]

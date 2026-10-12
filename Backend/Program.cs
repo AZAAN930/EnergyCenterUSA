@@ -7,6 +7,7 @@ using Backend.Hubs;
 using Backend.Services;
 using Backend.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Data.SqlClient;
@@ -184,7 +185,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         }
       };
     });
-builder.Services.AddDataProtection();
+var dataProtectionKeysPath=builder.Configuration["DataProtection:KeysPath"]
+    ?? (builder.Environment.IsProduction()?"/var/lib/ecusa/data-protection-keys":Path.Combine(builder.Environment.ContentRootPath,".data-protection-keys"));
+Directory.CreateDirectory(dataProtectionKeysPath);
+builder.Services.AddDataProtection()
+    .SetApplicationName("ECUSA.Backend")
+    .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
 builder.Services.AddAuthorization(options =>
 {
   options.AddPolicy("active-session", policy => policy.RequireAssertion(context =>

@@ -33,6 +33,11 @@ MailboxEncryption__ActiveKeyId=2026-10
 MailboxEncryption__Keys__2026-10=<base64 key from the secret manager>
 ```
 
+Keep the active mailbox key unchanged across deployments. During rotation, add a new key and retain every old
+`MailboxEncryption__Keys__<id>` value until all saved credentials have been re-encrypted. Mount a persistent volume
+at `/var/lib/ecusa/data-protection-keys` (or set `DataProtection__KeysPath`) so legacy protected values survive
+container replacement.
+
 Production startup fails safely if an active mailbox key is not configured. To rotate keys without
 mailbox downtime, add a new key, change `ActiveKeyId`, and retain every previous key. Credentials
 are re-encrypted with the active key when each mailbox is used. Remove an old key only after a

@@ -119,6 +119,43 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             DECLARE @now datetimeoffset=SYSUTCDATETIME(),@leaseToken uniqueidentifier=NEWID();
             DECLARE @enrollmentId bigint,@mailboxId uniqueidentifier;
 
+            UPDATE enrollment SET mailbox_id=NULL
+            FROM lead_management.campaign_enrollments enrollment
+            JOIN lead_management.campaigns campaign
+              ON campaign.company_id=enrollment.company_id AND campaign.id=enrollment.campaign_id
+            JOIN app_config.mailpool_mailboxes assigned
+              ON assigned.company_id=enrollment.company_id AND assigned.id=enrollment.mailbox_id
+            WHERE enrollment.status='active' AND campaign.status='running'
+              AND NOT EXISTS(
+                  SELECT 1 FROM lead_management.campaign_messages sent
+                  WHERE sent.company_id=enrollment.company_id AND sent.enrollment_id=enrollment.id
+                    AND sent.status='sent')
+              AND (assigned.status<>'connected' OR assigned.daily_sending_limit<=(
+                  SELECT COUNT_BIG(*)
+                  FROM lead_management.campaign_messages used
+                  JOIN lead_management.campaign_enrollments used_enrollment
+                    ON used_enrollment.company_id=used.company_id AND used_enrollment.id=used.enrollment_id
+                  WHERE used.company_id=enrollment.company_id AND used_enrollment.mailbox_id=assigned.id
+                    AND (used.status='sent' AND used.sent_at>=CONVERT(date,@now)
+                      OR used.status='processing' AND used.lease_until>=@now)))
+              AND EXISTS(
+                  SELECT 1
+                  FROM lead_management.campaign_mailboxes alternative
+                  JOIN app_config.mailpool_mailboxes mailbox
+                    ON mailbox.company_id=alternative.company_id AND mailbox.id=alternative.mailbox_id
+                   AND mailbox.status='connected'
+                  WHERE alternative.company_id=enrollment.company_id
+                    AND alternative.campaign_id=enrollment.campaign_id AND alternative.is_active=1
+                    AND alternative.mailbox_id<>assigned.id
+                    AND mailbox.daily_sending_limit>(
+                        SELECT COUNT_BIG(*)
+                        FROM lead_management.campaign_messages used
+                        JOIN lead_management.campaign_enrollments used_enrollment
+                          ON used_enrollment.company_id=used.company_id AND used_enrollment.id=used.enrollment_id
+                        WHERE used.company_id=enrollment.company_id AND used_enrollment.mailbox_id=mailbox.id
+                          AND (used.status='sent' AND used.sent_at>=CONVERT(date,@now)
+                            OR used.status='processing' AND used.lease_until>=@now)));
+
             SELECT TOP (1) @enrollmentId=enrollment.id,@mailboxId=eligible.mailbox_id
             FROM lead_management.campaign_messages message WITH (UPDLOCK,READPAST,ROWLOCK)
             JOIN lead_management.campaign_enrollments enrollment WITH (UPDLOCK,ROWLOCK)
