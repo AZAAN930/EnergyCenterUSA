@@ -471,7 +471,10 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       this.editingExistingCampaign.set(true);
       this.editingPausedCampaign.set(details.status==='paused');
       this.campaignId.set(details.id);this.campaignName.set(details.name);
-      this.campaignMailboxIds.set(details.mailboxIds?.length ? details.mailboxIds : [details.mailboxId]);this.campaignSendingTimezone.set(details.sendingTimezone);
+      this.campaignMailboxIds.set(this.availableCampaignMailboxIds(
+        details.mailboxIds?.length ? details.mailboxIds : [details.mailboxId],
+        mailboxes,
+      ));this.campaignSendingTimezone.set(details.sendingTimezone);
       this.campaignSendingDays.set(details.sendingDays ?? 31);
       this.campaignSendingStartTime.set(details.sendingStartTime ?? '09:00');
       this.campaignSendingEndTime.set(details.sendingEndTime ?? '17:00');
@@ -1215,6 +1218,13 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
     this.campaignSaveState.set('idle');
     if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
     this.campaignSaveTimer = setTimeout(() => void this.saveCampaignDraft(), 700);
+  }
+
+  private availableCampaignMailboxIds(ids: string[], mailboxes: ConnectedMailbox[]): string[] {
+    const connectedIds = new Set(
+      mailboxes.filter((mailbox) => mailbox.status === 'connected').map((mailbox) => mailbox.id),
+    );
+    return ids.filter((id) => connectedIds.has(id));
   }
 
   private closeCampaignWizard(): void {

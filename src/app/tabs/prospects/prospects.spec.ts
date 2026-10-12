@@ -131,4 +131,16 @@ describe('ProspectsTab campaign audience filters', () => {
     component.toggleCampaignRecipient(component.campaignFilteredRecipients()[0]);
     expect(component.campaignProspectSelected(3)).toBeFalse();
   });
+
+  it('removes hidden unavailable mailboxes from an edited campaign', () => {
+    const mailboxes = [
+      { id: 'connected-a', status: 'connected' },
+      { id: 'disabled-b', status: 'disabled' },
+    ];
+
+    expect(component.availableCampaignMailboxIds(
+      ['connected-a', 'disabled-b', 'moved-c'],
+      mailboxes,
+    )).toEqual(['connected-a']);
+  });
 });

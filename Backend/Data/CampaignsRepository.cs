@@ -355,11 +355,20 @@ public sealed class CampaignsRepository(
                  WHERE currentSelection.company_id=@companyId AND currentSelection.campaign_id=@campaignId
                    AND currentSelection.mailbox_id=mailbox.id AND currentSelection.is_active=1));
 
-            DECLARE @selectedCount int=@@ROWCOUNT,@campaignStatus varchar(20);
+            DECLARE @selectedCount int=@@ROWCOUNT,@campaignStatus varchar(20),@hasUnavailableMailbox bit=0;
             SELECT @campaignStatus=status FROM lead_management.campaigns
             WHERE company_id=@companyId AND id=@campaignId;
+            IF EXISTS(
+                SELECT 1
+                FROM lead_management.campaign_mailboxes currentSelection
+                LEFT JOIN app_config.mailpool_mailboxes mailbox
+                  ON mailbox.company_id=currentSelection.company_id AND mailbox.id=currentSelection.mailbox_id
+                 AND mailbox.status='connected'
+                WHERE currentSelection.company_id=@companyId AND currentSelection.campaign_id=@campaignId
+                  AND currentSelection.is_active=1 AND mailbox.id IS NULL)
+                SET @hasUnavailableMailbox=1;
 
-            IF @campaignStatus='paused' AND @canReassign=0
+            IF @campaignStatus='paused' AND @canReassign=0 AND @hasUnavailableMailbox=0
                AND (EXISTS(
                     SELECT mailbox_id FROM lead_management.campaign_mailboxes WHERE company_id=@companyId AND campaign_id=@campaignId AND is_active=1
                     EXCEPT SELECT mailbox_id FROM @selected)

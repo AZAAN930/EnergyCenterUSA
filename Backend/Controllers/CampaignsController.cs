@@ -181,7 +181,7 @@ public sealed class CampaignsController(
             return Conflict(new{message=exception.Message});
         }
         return updated is null
-            ? Conflict(new { message = "Only draft or paused campaigns can be edited. A Super Admin must change mailbox selection on a paused campaign, and every selected mailbox must be connected." })
+            ? Conflict(new { message = "Only draft or paused campaigns can be edited. Mailbox changes on a paused campaign require a Super Admin unless an existing mailbox is unavailable, and every newly selected mailbox must be connected." })
             : Ok(updated);
     }
 
