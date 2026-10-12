@@ -3,6 +3,7 @@ from pathlib import Path
 
 MIGRATION = Path("Backend/Database/039_backfill_prospect_industries.sql")
 RUNNER = Path("Backend/Data/DatabaseMigrationRunner.cs")
+PROJECT = Path("Backend/Backend.csproj")
 
 
 def test_generic_prospect_types_are_backfilled_from_source_job_niche() -> None:
