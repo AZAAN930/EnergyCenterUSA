@@ -76,7 +76,23 @@ public sealed class CampaignsRepository(
         var tenant=tenantAccessor.RequireCurrent();
         var sql=status=="paused"
             ? "UPDATE lead_management.campaigns SET status='paused',updated_at=SYSUTCDATETIME() WHERE id=@id AND company_id=@companyId AND owner_user_id=@userId AND status='running';"
-            : "UPDATE lead_management.campaigns SET status='running',updated_at=SYSUTCDATETIME() WHERE id=@id AND company_id=@companyId AND owner_user_id=@userId AND status='paused';";
+            : """
+              UPDATE campaign SET status='running',updated_at=SYSUTCDATETIME()
+              FROM lead_management.campaigns campaign
+              WHERE campaign.id=@id AND campaign.company_id=@companyId
+                AND campaign.owner_user_id=@userId AND campaign.status='paused'
+                AND EXISTS(
+                    SELECT 1 FROM lead_management.campaign_mailboxes selected
+                    WHERE selected.company_id=campaign.company_id AND selected.campaign_id=campaign.id
+                      AND selected.is_active=1)
+                AND NOT EXISTS(
+                    SELECT 1
+                    FROM lead_management.campaign_mailboxes selected
+                    LEFT JOIN app_config.mailpool_mailboxes mailbox
+                      ON mailbox.company_id=selected.company_id AND mailbox.id=selected.mailbox_id
+                    WHERE selected.company_id=campaign.company_id AND selected.campaign_id=campaign.id
+                      AND selected.is_active=1 AND (mailbox.id IS NULL OR mailbox.status<>'connected'));
+              """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);
         command.Parameters.AddWithValue("@id",id);command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@userId",tenant.UserId);
         return await command.ExecuteNonQueryAsync(token)==1;
@@ -298,7 +314,7 @@ public sealed class CampaignsRepository(
             FROM lead_management.campaigns campaign
             JOIN app_config.mailpool_mailboxes mailbox
               ON mailbox.id=@mailboxId AND mailbox.company_id=campaign.company_id
-             AND mailbox.status='connected'
+             AND (mailbox.status='connected' OR (campaign.status='paused' AND mailbox.id=campaign.mailbox_id))
             WHERE campaign.id=@id AND campaign.company_id=@companyId
               AND campaign.status IN ('draft','paused');
             """;
@@ -333,7 +349,11 @@ public sealed class CampaignsRepository(
             FROM OPENJSON(@mailboxIds) selected
             JOIN app_config.mailpool_mailboxes mailbox
               ON mailbox.id=TRY_CONVERT(uniqueidentifier,selected.value)
-             AND mailbox.company_id=@companyId AND mailbox.status='connected';
+             AND mailbox.company_id=@companyId
+             AND (mailbox.status='connected' OR EXISTS(
+                 SELECT 1 FROM lead_management.campaign_mailboxes currentSelection
+                 WHERE currentSelection.company_id=@companyId AND currentSelection.campaign_id=@campaignId
+                   AND currentSelection.mailbox_id=mailbox.id AND currentSelection.is_active=1));
 
             DECLARE @selectedCount int=@@ROWCOUNT,@campaignStatus varchar(20);
             SELECT @campaignStatus=status FROM lead_management.campaigns

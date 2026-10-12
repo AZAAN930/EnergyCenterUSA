@@ -134,7 +134,7 @@ public sealed class CampaignsController(
     [HttpPost("{id:long}/resume")]
     [Authorize(Policy = "prospects.update")]
     public async Task<IActionResult> Resume(long id,CancellationToken token)=>
-        await campaigns.ChangeStatusAsync(id,"running",token)?NoContent():Conflict(new{message="Only paused campaigns can be resumed."});
+        await campaigns.ChangeStatusAsync(id,"running",token)?NoContent():Conflict(new{message="Only paused campaigns with connected sending mailboxes can be resumed."});
 
     [HttpPost("{id:long}/stop")]
     [Authorize(Policy = "prospects.update")]
