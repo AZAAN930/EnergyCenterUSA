@@ -97,6 +97,7 @@ export interface CampaignDraft {
   updatedAt: string;
   audience?: CampaignAudienceRequest;
   steps?: CampaignStep[];
+  enrolledProspects?: CampaignAudienceProspect[];
 }
 
 export interface CampaignLaunchResult {

@@ -236,6 +236,15 @@ public sealed class CampaignsRepository(
             FROM lead_management.campaign_mailboxes
             WHERE campaign_id=@id AND company_id=@companyId AND is_active=1
             ORDER BY selection_order;
+
+            SELECT prospect.id,prospect.display_id,prospect.name,prospect.type,prospect.normalized_email,
+                   prospect.address,prospect.zipcode,prospect.status,prospect.source_job_id
+            FROM lead_management.campaign_enrollments enrollment
+            JOIN lead_management.prospects prospect
+              ON prospect.company_id=enrollment.company_id AND prospect.id=enrollment.prospect_id
+            WHERE enrollment.campaign_id=@id AND enrollment.company_id=@companyId
+              AND enrollment.status='active'
+            ORDER BY prospect.name,prospect.id;
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(token);
@@ -250,7 +259,7 @@ public sealed class CampaignsRepository(
             reader.GetString(4), reader.GetByte(5), reader.GetTimeSpan(6).ToString(@"hh\:mm"),
             reader.GetTimeSpan(7).ToString(@"hh\:mm"), reader.GetInt32(8), reader.GetInt32(16), reader.GetInt32(9), reader.GetBoolean(10), reader.GetBoolean(11), reader.GetString(12),
             reader.GetFieldValue<DateTimeOffset>(13), reader.GetFieldValue<DateTimeOffset>(14),
-            new(storedAudience.AudienceType,storedAudience.Category,storedAudience.Filters,storedAudience.Categories), []);
+            new(storedAudience.AudienceType,storedAudience.Category,storedAudience.Filters,storedAudience.Categories), [], []);
         if (!await reader.NextResultAsync(token)) return details;
         var steps = new List<CampaignStepResponse>();
         while (await reader.ReadAsync(token))
@@ -259,7 +268,14 @@ public sealed class CampaignsRepository(
         if (!await reader.NextResultAsync(token)) return details with { Steps = steps, MailboxIds = [details.MailboxId] };
         var mailboxIds = new List<Guid>();
         while (await reader.ReadAsync(token)) mailboxIds.Add(reader.GetGuid(0));
-        return details with { Steps = steps, MailboxIds = mailboxIds.Count == 0 ? [details.MailboxId] : mailboxIds };
+        if (!await reader.NextResultAsync(token))
+            return details with { Steps = steps, MailboxIds = mailboxIds.Count == 0 ? [details.MailboxId] : mailboxIds };
+        var enrolledProspects=new List<CampaignAudienceProspectResponse>();
+        while(await reader.ReadAsync(token))enrolledProspects.Add(new(
+            reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),
+            reader.IsDBNull(5)?null:reader.GetString(5),reader.IsDBNull(6)?null:reader.GetString(6),reader.GetString(7),
+            reader.IsDBNull(8)?null:reader.GetGuid(8)));
+        return details with { Steps = steps, MailboxIds = mailboxIds.Count == 0 ? [details.MailboxId] : mailboxIds, EnrolledProspects=enrolledProspects };
     }
 
     public async Task<CampaignDetailsResponse?> UpdateAsync(
@@ -430,6 +446,96 @@ public sealed class CampaignsRepository(
             insert.Parameters.Add("@html", SqlDbType.NVarChar, -1).Value = step.HtmlBody;
             insert.Parameters.Add("@plain", SqlDbType.NVarChar, -1).Value = step.PlainTextBody;
             await insert.ExecuteNonQueryAsync(token);
+        }
+        if(request.Audience?.Filters?.ProspectIds is { } selectedProspectIds)
+        {
+            const string reconcileSql="""
+                IF (SELECT status FROM lead_management.campaigns WHERE company_id=@companyId AND id=@campaignId)='paused'
+                BEGIN
+                    DECLARE @now datetimeoffset=SYSUTCDATETIME(),@firstStepId bigint,@firstDelay int;
+                    DECLARE @selected table(prospect_id bigint PRIMARY KEY);
+                    DECLARE @newEnrollments table(id bigint PRIMARY KEY);
+                    INSERT @selected(prospect_id)
+                    SELECT DISTINCT CONVERT(bigint,[value]) FROM OPENJSON(@prospectIds);
+                    SELECT TOP(1) @firstStepId=id,@firstDelay=delay_minutes
+                    FROM lead_management.campaign_steps
+                    WHERE company_id=@companyId AND campaign_id=@campaignId ORDER BY position;
+
+                    UPDATE message SET status='cancelled',lease_token=NULL,lease_until=NULL,
+                        error_message='Removed from the paused campaign audience.',updated_at=@now
+                    FROM lead_management.campaign_messages message
+                    JOIN lead_management.campaign_enrollments enrollment
+                      ON enrollment.company_id=message.company_id AND enrollment.campaign_id=message.campaign_id
+                     AND enrollment.id=message.enrollment_id
+                    WHERE enrollment.company_id=@companyId AND enrollment.campaign_id=@campaignId
+                      AND enrollment.status='active' AND message.status IN('pending','processing')
+                      AND NOT EXISTS(SELECT 1 FROM @selected selected WHERE selected.prospect_id=enrollment.prospect_id);
+                    UPDATE enrollment SET status='cancelled',next_send_at=NULL,
+                        stop_reason='Removed from the paused campaign audience.',completed_at=@now
+                    FROM lead_management.campaign_enrollments enrollment
+                    WHERE enrollment.company_id=@companyId AND enrollment.campaign_id=@campaignId
+                      AND enrollment.status='active'
+                      AND NOT EXISTS(SELECT 1 FROM @selected selected WHERE selected.prospect_id=enrollment.prospect_id);
+
+                    UPDATE enrollment SET status='active',
+                        next_send_at=COALESCE((SELECT MIN(CASE WHEN message.scheduled_at<@now THEN @now ELSE message.scheduled_at END)
+                            FROM lead_management.campaign_messages message
+                            WHERE message.company_id=enrollment.company_id AND message.enrollment_id=enrollment.id
+                              AND message.status='cancelled' AND message.error_message='Removed from the paused campaign audience.'),@now),
+                        stop_reason=NULL,completed_at=NULL
+                    FROM lead_management.campaign_enrollments enrollment
+                    JOIN @selected selected ON selected.prospect_id=enrollment.prospect_id
+                    WHERE enrollment.company_id=@companyId AND enrollment.campaign_id=@campaignId
+                      AND enrollment.status='cancelled'
+                      AND enrollment.stop_reason='Removed from the paused campaign audience.'
+                      AND NOT EXISTS(SELECT 1 FROM lead_management.campaign_enrollments active
+                          WHERE active.company_id=enrollment.company_id AND active.prospect_id=enrollment.prospect_id
+                            AND active.status='active' AND active.id<>enrollment.id);
+                    UPDATE message SET status='pending',scheduled_at=CASE WHEN message.scheduled_at<@now THEN @now ELSE message.scheduled_at END,
+                        attempt_count=0,failed_at=NULL,error_message=NULL,lease_token=NULL,lease_until=NULL,updated_at=@now
+                    FROM lead_management.campaign_messages message
+                    JOIN lead_management.campaign_enrollments enrollment
+                      ON enrollment.company_id=message.company_id AND enrollment.id=message.enrollment_id
+                    WHERE enrollment.company_id=@companyId AND enrollment.campaign_id=@campaignId
+                      AND enrollment.status='active' AND message.status='cancelled'
+                      AND message.error_message='Removed from the paused campaign audience.';
+
+                    INSERT lead_management.campaign_enrollments(
+                        company_id,campaign_id,prospect_id,status,current_step,next_send_at)
+                    OUTPUT inserted.id INTO @newEnrollments(id)
+                    SELECT @companyId,@campaignId,prospect.id,'active',0,DATEADD(minute,@firstDelay,@now)
+                    FROM @selected selected
+                    JOIN lead_management.prospects prospect
+                      ON prospect.company_id=@companyId AND prospect.id=selected.prospect_id
+                    WHERE NULLIF(LTRIM(RTRIM(prospect.normalized_email)),'') IS NOT NULL
+                      AND prospect.email_opted_out=0
+                      AND NOT EXISTS(SELECT 1 FROM lead_management.unsubscribe_emails suppression
+                          WHERE suppression.company_id=@companyId
+                            AND suppression.email=prospect.normalized_email COLLATE DATABASE_DEFAULT
+                            AND suppression.resubscribed_at IS NULL)
+                      AND NOT EXISTS(SELECT 1 FROM lead_management.campaign_enrollments existing
+                          WHERE existing.company_id=@companyId AND existing.campaign_id=@campaignId
+                            AND existing.prospect_id=prospect.id)
+                      AND NOT EXISTS(SELECT 1 FROM lead_management.campaign_enrollments active
+                          WHERE active.company_id=@companyId AND active.prospect_id=prospect.id AND active.status='active');
+                    INSERT lead_management.campaign_messages(
+                        company_id,campaign_id,enrollment_id,step_id,status,scheduled_at)
+                    SELECT @companyId,@campaignId,enrollment.id,@firstStepId,'pending',DATEADD(minute,@firstDelay,@now)
+                    FROM @newEnrollments enrollment;
+
+                    IF (SELECT COUNT(*) FROM @selected)<>
+                       (SELECT COUNT(*) FROM lead_management.campaign_enrollments enrollment
+                        JOIN @selected selected ON selected.prospect_id=enrollment.prospect_id
+                        WHERE enrollment.company_id=@companyId AND enrollment.campaign_id=@campaignId
+                          AND enrollment.status='active')
+                      THROW 51016,'One or more selected prospects are no longer eligible. Refresh the campaign audience and try again.',1;
+                END;
+                """;
+            await using var reconcile=new SqlCommand(reconcileSql,connection,(SqlTransaction)transaction);
+            reconcile.Parameters.AddWithValue("@companyId",tenant.CompanyId);
+            reconcile.Parameters.AddWithValue("@campaignId",id);
+            reconcile.Parameters.Add("@prospectIds",SqlDbType.NVarChar,-1).Value=JsonSerializer.Serialize(selectedProspectIds);
+            await reconcile.ExecuteNonQueryAsync(token);
         }
         await transaction.CommitAsync(token);
         return await GetAsync(id, token);

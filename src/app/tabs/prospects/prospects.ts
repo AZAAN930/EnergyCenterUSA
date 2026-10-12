@@ -97,6 +97,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
 
   protected readonly campaignWizardOpen = signal(false);
   protected readonly editingExistingCampaign = signal(false);
+  protected readonly editingPausedCampaign = signal(false);
   protected readonly campaignWizardStage = signal<'name' | 'audience' | 'preview' | 'confirmed' | 'settings' | 'launch'>(
     'name',
   );
@@ -283,6 +284,8 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
         prospect.address, prospect.zipcode, prospect.displayId]
         .some((value) => value?.toLowerCase().includes(query)))
       .sort((left, right) => {
+        const selectionOrder=Number(this.campaignProspectSelected(right.id))-Number(this.campaignProspectSelected(left.id));
+        if(selectionOrder)return selectionOrder;
         const field = this.campaignRecipientSort();
         const leftValue = field === 'location' ? this.campaignProspectLocation(left) : left[field];
         const rightValue = field === 'location' ? this.campaignProspectLocation(right) : right[field];
@@ -466,6 +469,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       ]);
       this.resetCampaignWizard();
       this.editingExistingCampaign.set(true);
+      this.editingPausedCampaign.set(details.status==='paused');
       this.campaignId.set(details.id);this.campaignName.set(details.name);
       this.campaignMailboxIds.set(details.mailboxIds?.length ? details.mailboxIds : [details.mailboxId]);this.campaignSendingTimezone.set(details.sendingTimezone);
       this.campaignSendingDays.set(details.sendingDays ?? 31);
@@ -478,15 +482,18 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       this.campaignTrackLinks.set(details.trackLinks ?? false);
       this.campaignMailboxes.set(mailboxes.filter((mailbox) => mailbox.status === 'connected'));
       this.campaignAudienceOptions.set(options);
-      this.campaignRecipientPreview.set(recipients);
+      const enrolled=details.enrolledProspects??[];
+      const recipientMap=new Map(recipients.prospects.map((prospect)=>[prospect.id,prospect]));
+      for(const prospect of enrolled)recipientMap.set(prospect.id,prospect);
+      this.campaignRecipientPreview.set({...recipients,prospects:[...recipientMap.values()]});
       const audience=details.audience??{audienceType:details.audienceType};
       this.selectedCampaignAudience.set(audience.audienceType);
       this.selectedCampaignCategories.set(audience.categories??(audience.category?[audience.category]:[]));
-      this.campaignSelectedProspects.set((audience.filters?.prospectIds ?? []).map((id) => ({
-        id,
-        name: `Prospect ${id}`,
-        detail: 'Saved selection',
-      })));
+      const selectedIds=details.status==='draft'?(audience.filters?.prospectIds??[]):enrolled.map((prospect)=>prospect.id);
+      this.campaignSelectedProspects.set(selectedIds.map((id) => {
+        const prospect=recipientMap.get(id);
+        return {id,name:prospect?.name??`Prospect ${id}`,detail:prospect?[prospect.email,this.campaignProspectLocation(prospect)].filter(Boolean).join(' · '):'Saved selection'};
+      }));
       this.campaignCustomCreatedFrom.set(audience.filters?.createdFrom??'');
       this.campaignCustomCreatedTo.set(audience.filters?.createdTo??'');
       this.campaignSteps.set((details.steps??[]).map((step)=>this.campaignEditorStep(step)));
@@ -720,6 +727,17 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
 
   protected async reviewCampaignAudience(): Promise<void> {
     if (!this.canReviewCampaignAudience() || this.campaignPreviewLoading()) return;
+    if(this.editingPausedCampaign()){
+      const selectedIds=new Set(this.campaignSelectedProspects().map((prospect)=>prospect.id));
+      this.campaignAudiencePreview.set({
+        eligibleCount:selectedIds.size,
+        exclusions:{invalidEmailCount:0,unsubscribedCount:0,alreadyEnrolledCount:0},
+        prospects:(this.campaignRecipientPreview()?.prospects??[]).filter((prospect)=>selectedIds.has(prospect.id)),
+      });
+      this.campaignPreviewError.set('');
+      this.campaignWizardStage.set('preview');
+      return;
+    }
     this.campaignPreviewLoading.set(true);
     this.campaignPreviewError.set('');
     try {
@@ -1211,6 +1229,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
   private resetCampaignWizard(): void {
     this.campaignWizardStage.set('name');
     this.editingExistingCampaign.set(false);
+    this.editingPausedCampaign.set(false);
     this.campaignDiscardOpen.set(false);
     this.campaignAudienceOptions.set(null);
     this.campaignRecipientPreview.set(null);

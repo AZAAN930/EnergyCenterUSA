@@ -121,4 +121,14 @@ describe('ProspectsTab campaign audience filters', () => {
       component.campaignRecipientPreview().prospects[0],
     )).toContain('Solar + HVAC');
   });
+
+  it('shows restored campaign recipients first and keeps them editable', () => {
+    component.campaignSelectedProspects.set([{id:3,name:'Solar Newark',detail:'solar-newark@example.com'}]);
+
+    expect(component.campaignFilteredRecipients()[0].id).toBe(3);
+    expect(component.campaignProspectSelected(3)).toBeTrue();
+
+    component.toggleCampaignRecipient(component.campaignFilteredRecipients()[0]);
+    expect(component.campaignProspectSelected(3)).toBeFalse();
+  });
 });

@@ -170,8 +170,16 @@ public sealed class CampaignsController(
             Audience=audience?.Audience,
             Steps=request.Steps.Select(step=>step with{HtmlBody=CampaignEmailHtml.Sanitize(step.HtmlBody)}).ToArray()
         };
-        var updated = await campaigns.UpdateAsync(
-            id, sanitized, audience?.Filters, tenant.IsSuperAdmin, cancellationToken);
+        CampaignDetailsResponse? updated;
+        try
+        {
+            updated = await campaigns.UpdateAsync(
+                id, sanitized, audience?.Filters, tenant.IsSuperAdmin, cancellationToken);
+        }
+        catch(Microsoft.Data.SqlClient.SqlException exception) when(exception.Number==51016)
+        {
+            return Conflict(new{message=exception.Message});
+        }
         return updated is null
             ? Conflict(new { message = "Only draft or paused campaigns can be edited. A Super Admin must change mailbox selection on a paused campaign, and every selected mailbox must be connected." })
             : Ok(updated);
