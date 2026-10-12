@@ -95,6 +95,22 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected readonly selectedManagedCampaign = computed(() =>
     this.managedCampaigns().find(campaign=>campaign.id===this.selectedManagedCampaignId())??null,
   );
+  protected readonly campaignPageSummary = computed(() => {
+    const campaigns = this.managedCampaigns();
+    const active = campaigns.filter(campaign => ['scheduled', 'running', 'paused'].includes(campaign.status));
+    const nextSend = active
+      .map(campaign => campaign.nextSendAt)
+      .filter((value): value is string => !!value)
+      .sort()[0] ?? null;
+    return {
+      activeCount: active.length,
+      sentCount: campaigns.reduce((total, campaign) => total + campaign.sentCount, 0),
+      replyCount: campaigns.reduce((total, campaign) => total + campaign.replyCount, 0),
+      nextSend: nextSend
+        ? new Date(nextSend).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+        : '—',
+    };
+  });
 
   protected readonly campaignWizardOpen = signal(false);
   protected readonly editingExistingCampaign = signal(false);

@@ -341,6 +341,15 @@
       </div>
     </header>
 
+    @if (campaignsOnly) {
+    <section class="campaign-page-kpis" aria-label="Campaign summary">
+      <article><span>Active campaigns</span><strong>{{ campaignManagerLoading() ? '—' : campaignPageSummary().activeCount }}</strong></article>
+      <article><span>Emails sent</span><strong>{{ campaignManagerLoading() ? '—' : campaignPageSummary().sentCount }}</strong></article>
+      <article><span>Replies</span><strong>{{ campaignManagerLoading() ? '—' : campaignPageSummary().replyCount }}</strong></article>
+      <article><span>Next send</span><strong>{{ campaignManagerLoading() ? '—' : campaignPageSummary().nextSend }}</strong></article>
+    </section>
+    }
+
     <nav class="campaign-manager-tabs" aria-label="Campaign status">
       @for (filter of managedCampaignFilters; track filter.value) {
       <button type="button" [class.active]="managedCampaignFilter() === filter.value"
