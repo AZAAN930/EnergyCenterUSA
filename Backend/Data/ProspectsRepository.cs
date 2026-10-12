@@ -312,6 +312,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                             'energy brokerage company','energy brokerage companies'
                         ) THEN 'Energy Broker'
                         WHEN normalized.value IN ('insurance agency','insurance agencies') THEN 'Insurance Agency'
+                        WHEN normalized.value IN ('real estate agency','real estate agencies') THEN 'Real Estate Agency'
                         WHEN normalized.value IN (
                             '','undefined','unknown','other','consultant','consultants','service','services',
                             'point of interest','general contractor','finance','establishment'

@@ -403,7 +403,10 @@
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
         </button>
-        @if (activePage() === 'prospects') {
+        @if (activePage() === 'overview') {
+          <div class="topbar-overview-greeting"><strong>Good to see you, <span>{{ userFirstName() }}</span>.</strong><small>Let us turn prospects into opportunities.</small></div>
+        }
+        @if (activePage() === 'overview' || activePage() === 'prospects') {
           <div class="overview-custom-range-control">
             <div class="overview-range-editor" role="group" aria-label="Date range filter">
               <label class="overview-range-field">

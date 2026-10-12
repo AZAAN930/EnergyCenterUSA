@@ -15,37 +15,6 @@
   </div>
   }
 
-  <header class="overview-welcome">
-    <div>
-      <h2>Good to see you, <strong>{{ userFirstName() }}</strong>.</h2>
-      <p>Let’s turn prospects into opportunities.</p>
-    </div>
-
-    <div class="overview-custom-range-control overview-welcome-filters">
-      <div class="overview-range-editor" role="group" aria-label="Overview date range filter">
-        <label class="overview-range-field">
-          <span>Start date</span>
-          <p-datepicker inputId="overview-page-from" styleClass="overview-date-picker" inputStyleClass="overview-date-input" ariaLabel="Overview start date" dateFormat="mm/dd/yy" [defaultDate]="overviewCalendarDefaultDate" [showIcon]="true" [readonlyInput]="true" iconDisplay="input" [fluid]="true" appendTo="body" [baseZIndex]="1001" panelStyleClass="overview-date-panel" [ngModel]="overviewCustomFromDate() || overviewDefaultFromDate()" (ngModelChange)="setOverviewCustomFromDate($event)" />
-        </label>
-        <label class="overview-range-field">
-          <span>End date</span>
-          <p-datepicker inputId="overview-page-to" styleClass="overview-date-picker" inputStyleClass="overview-date-input" ariaLabel="Overview end date" dateFormat="mm/dd/yy" [defaultDate]="overviewCalendarDefaultDate" [showIcon]="true" [readonlyInput]="true" iconDisplay="input" [fluid]="true" appendTo="body" [baseZIndex]="1001" panelStyleClass="overview-date-panel" [ngModel]="overviewCustomToDate() || overviewDefaultToDate()" (ngModelChange)="setOverviewCustomToDate($event)" />
-        </label>
-        <div class="overview-range-actions">
-          @if (overviewCustomRangeApplied()) {
-            <button ecButton="tertiary" type="button" (click)="clearOverviewDateRange()">Clear</button>
-          } @else {
-            <button ecButton="primary" type="button" (click)="applyOverviewCustomRange()">Apply</button>
-          }
-        </div>
-      </div>
-      @if (overviewCustomRangeError()) { <p class="overview-range-error" role="alert">{{ overviewCustomRangeError() }}</p> }
-    </div>
-    <span class="overview-welcome-accent" aria-hidden="true">
-      <i></i><i></i><i></i>
-    </span>
-  </header>
-
   <!-- =====================================================
        KPI CARDS
        ===================================================== -->

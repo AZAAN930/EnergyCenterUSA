@@ -9260,3 +9260,11 @@ html.dark-theme[data-agency-theme] {
     margin-left: 0;
   }
 }
+
+.topbar-overview-greeting { display: flex; min-width: 240px; flex-direction: column; justify-content: center; gap: 2px; }
+.topbar-overview-greeting strong { color: var(--text); font-size: 15px; line-height: 1.15; }
+.topbar-overview-greeting strong span { color: var(--green); }
+.topbar-overview-greeting small { color: var(--text-soft); font-size: 9px; }
+.topbar .overview-custom-range-control { margin-left: auto; margin-right: 14px; }
+@media (max-width: 900px) { .topbar-overview-greeting small { display: none; } .topbar-overview-greeting { min-width: 0; } }
+@media (max-width: 700px) { .topbar-overview-greeting { display: none; } .topbar .overview-custom-range-control { margin-left: 0; margin-right: 6px; } }
