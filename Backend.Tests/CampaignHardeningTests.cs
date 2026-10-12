@@ -91,7 +91,7 @@ public sealed class CampaignHardeningTests
     }
 
     [Fact]
-    public void Campaign_reads_require_prospect_module_access()
+    public void Campaign_reads_require_campaign_module_access()
     {
         var attribute=Assert.Single(typeof(CampaignsController)
             .GetCustomAttributes(typeof(AuthorizeAttribute),true).Cast<AuthorizeAttribute>());
@@ -111,6 +111,14 @@ public sealed class CampaignHardeningTests
         Assert.Contains("@ownerUserId IS NULL OR source.owner_user_id=@ownerUserId",duplicate,StringComparison.Ordinal);
         Assert.Contains("tenant.OwnerUserIdFilter",duplicate,StringComparison.Ordinal);
         Assert.DoesNotContain("mailbox.status='connected'",duplicate,StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Campaign_module_policy_is_registered()
+    {
+        var source=ReadRepositoryFile("Backend", "Program.cs");
+
+        Assert.Contains("[\"campaigns\"] = \"prospects.read\"",source,StringComparison.Ordinal);
     }
 
     private static string ReadRepositoryFile(params string[] path)

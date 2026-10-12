@@ -211,6 +211,7 @@ builder.Services.AddAuthorization(options =>
   {
     ["live_feed"] = "live_feed.read",
     ["prospects"] = "prospects.read",
+    ["campaigns"] = "prospects.read",
     ["dnd"] = "suppression.read",
     ["offers"] = "offers.read",
     ["offer_approvals"] = "offers.approve",

@@ -5884,3 +5884,38 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 .campaign-confirm-dialog p { margin: 0; color: var(--text-soft); font-size: 12px; line-height: 1.6; }
 .campaign-confirm-dialog footer { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 9px; margin-top: 8px; }
 @media (max-width: 520px) { .campaign-confirm-dialog { grid-template-columns: 1fr; } .campaign-confirm-dialog footer { display: grid; grid-template-columns: 1fr 1fr; } }
+
+/* Dedicated Campaigns route: render the manager as page content, never as an overlay. */
+.prospects-tab-layout.campaigns-only > .prospect-kpi-grid,
+.prospects-tab-layout.campaigns-only > .prospects-table-card {
+  display: none;
+}
+
+.campaign-manager-backdrop.campaigns-page {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  display: block;
+  min-height: calc(100dvh - 76px);
+  padding: 0;
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+
+.campaign-manager.campaigns-page-surface {
+  width: 100%;
+  height: calc(100dvh - 76px);
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface) !important;
+  box-shadow: none !important;
+}
+
+@media (max-width: 760px) {
+  .campaign-manager-backdrop.campaigns-page,
+  .campaign-manager.campaigns-page-surface {
+    min-height: calc(100dvh - 64px);
+    height: calc(100dvh - 64px);
+  }
+}
