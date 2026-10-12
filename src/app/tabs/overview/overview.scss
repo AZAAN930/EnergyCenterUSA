@@ -2271,7 +2271,7 @@
 }
 
 /* Larger location view that uses the available dashboard height. */
-.overview-bottom-grid { grid-template-columns: minmax(540px, 1.2fr) minmax(420px, .8fr); min-height: clamp(390px, 44vh, 560px); }
+.overview-bottom-grid { grid-template-columns: minmax(0, 2.3fr) minmax(420px, 1fr); min-height: clamp(390px, 44vh, 560px); }
 .location-panel,
 .overview-side-column { min-height: 100%; }
 .location-map,
