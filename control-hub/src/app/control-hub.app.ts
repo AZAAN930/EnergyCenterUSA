@@ -99,11 +99,22 @@ export class ControlHubApp {
     const currentEmail=this.newMailbox.emailAddress;
     Object.assign(this.newMailbox,parsed.credentials);
     if(this.reconnectingMailboxId())this.newMailbox.emailAddress=currentEmail;
-    this.mailboxCredentialPasteStatus.set({kind:'success',message:`SMTP and IMAP settings filled${!this.reconnectingMailboxId()&&parsed.credentials.emailAddress?' with the mailbox email':''}. Review the fields below.`});
+    const assignment=this.mailboxAssignment();
+    const transfer=assignment&&assignment.companyId!==this.newMailbox.companyId?` This mailbox is currently assigned to ${assignment.agency}; connecting it will move it to the selected company after an active-campaign safety check.`:'';
+    this.mailboxCredentialPasteStatus.set({kind:'success',message:`SMTP and IMAP settings filled${!this.reconnectingMailboxId()&&parsed.credentials.emailAddress?' with the mailbox email':''}. Review the fields below.${transfer}`});
   }
   onMailboxCredentialPaste(event:ClipboardEvent){const raw=event.clipboardData?.getData('text/plain');if(!raw)return;event.preventDefault();this.mailboxCredentialPaste.set(raw);this.importMailboxCredentialPaste(raw);}
   closeMailboxForm(){if(this.mailboxSaving())return;this.mailboxCreateOpen.set(false);this.resetMailboxForm();}
-  async createMailbox(){this.mailboxSaving.set(true);this.dataError.set('');try{this.applyDashboard(await this.api.createMailbox(this.newMailbox));this.mailboxCreateOpen.set(false);this.resetMailboxForm();}catch(error){const fallback=this.reassigningMailbox()?'Mailbox could not be reassigned. Verify the company, credentials, and mailbox history.':this.reconnectingMailboxId()?'Mailbox could not be reconnected. Verify the credentials and server settings.':'Mailbox could not be connected. Verify the company, server settings, credentials, and encryption configuration.';this.dataError.set(this.apiError(error,fallback));}finally{this.mailboxSaving.set(false);}}
+  private mailboxAssignment(){const email=this.newMailbox.emailAddress.trim().toLowerCase();return email?this.mailboxes().find(mailbox=>mailbox.email.trim().toLowerCase()===email):undefined;}
+  async createMailbox(){
+    const assignment=this.mailboxAssignment();
+    const destination=this.agencies().find(agency=>agency.id===this.newMailbox.companyId);
+    if(assignment&&assignment.companyId!==this.newMailbox.companyId&&!await this.requestConfirmation('Move mailbox?',`${assignment.email} is assigned to ${assignment.agency}. It will move to ${destination?.name??'the selected company'} only if no active campaign uses it; completed campaign history will remain with ${assignment.agency}.`,'Test and move mailbox'))return;
+    this.mailboxSaving.set(true);this.dataError.set('');
+    try{this.applyDashboard(await this.api.createMailbox(this.newMailbox));this.mailboxCreateOpen.set(false);this.resetMailboxForm();}
+    catch(error){const fallback=assignment&&assignment.companyId!==this.newMailbox.companyId?'Mailbox could not be moved. Verify the destination, credentials, and campaign status.':this.reassigningMailbox()?'Mailbox could not be reassigned. Verify the company, credentials, and mailbox history.':this.reconnectingMailboxId()?'Mailbox could not be reconnected. Verify the credentials and server settings.':'Mailbox could not be connected. Verify the company, server settings, credentials, and encryption configuration.';this.dataError.set(this.apiError(error,fallback));}
+    finally{this.mailboxSaving.set(false);}
+  }
   editMailbox(m:Mailbox){this.selectedMailbox.set({...m});}
   private apiError(error:unknown,fallback:string){const message=(error as {error?:{message?:unknown}})?.error?.message;return typeof message==='string'&&message.trim()?message:fallback;}
   async saveMailbox(m:Mailbox){try{this.applyDashboard(await this.api.updateMailbox(m));this.selectedMailbox.set(null);}catch(error){this.dataError.set(this.apiError(error,'Mailbox settings could not be saved.'));}}
