@@ -6,11 +6,12 @@ import { Agency, AuditEvent, CampaignCapacity, DomainHealth, HubUser, Mailbox, P
 const HOST = location.hostname.toLowerCase();
 const IS_LOCAL = HOST === 'localhost' || HOST === '127.0.0.1';
 const IS_QA = HOST === 'controlhubqa.scalecarepros.com' || HOST.startsWith('qa.');
-const API = IS_LOCAL
+const CONFIGURED_API = window.__PULSE_ENV__?.API_BASE_URL?.trim().replace(/\/$/, '');
+const API = CONFIGURED_API || (IS_LOCAL
     ? 'http://localhost:5080/api'
     : IS_QA
       ? 'https://qa.ecusabackend.scalecarepros.com/api'
-      : 'https://ecusabackend.scalecarepros.com/api';
+      : 'https://ecusabackend.scalecarepros.com/api');
 const MANAGEABLE_MODULES = [
   'prospects',
   'campaigns',

@@ -1923,17 +1923,18 @@
  * panels below the fold.
  */
 @media (min-width: 1181px) {
-  .content.overview-content > app-overview-tab {
+  :host {
     display: flex;
+    width: 100%;
     min-height: 0;
     flex: 1 1 auto;
   }
 
-  .content.overview-content > app-overview-tab > .overview {
+  .overview {
     width: 100%;
     height: 100%;
     min-height: 0;
-    grid-template-rows: auto auto auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr);
     gap: 9px;
   }
 
@@ -2270,14 +2271,35 @@
 
 }
 
-/* Larger location view that uses the available dashboard height. */
-.overview-bottom-grid { grid-template-columns: minmax(0, 2.3fr) minmax(420px, 1fr); min-height: clamp(390px, 44vh, 560px); }
-.location-panel,
-.overview-side-column { min-height: 100%; }
-.location-map,
-.location-map.leaflet-container { height: 100%; min-height: clamp(390px, 44vh, 560px); }
-.location-map-state { min-height: clamp(390px, 44vh, 560px); margin-top: clamp(-560px, -44vh, -390px); }
-.overview-side-column { display: grid; grid-template-rows: auto 1fr; }
-.overview-side-column .ranking-grid { align-items: stretch; }
-.overview-side-column .ranking-card { height: 100%; }
-@media (max-width: 980px) { .overview-bottom-grid { grid-template-columns: 1fr; } }
+/* Keep both analytics rows at the same height while giving the map more width. */
+@media (min-width: 1181px) {
+  .overview-bottom-grid {
+    min-height: 0;
+    grid-template-columns: minmax(0, 2.3fr) minmax(420px, 1fr);
+  }
+
+  .location-panel,
+  .overview-side-column {
+    min-height: 0;
+  }
+
+  .location-map,
+  .location-map.leaflet-container {
+    height: calc(100% - 35px);
+    min-height: 0;
+  }
+
+  .location-map-state {
+    height: calc(100% - 35px);
+    min-height: 0;
+    margin-top: calc(-100% + 35px);
+  }
+
+  .overview-side-column {
+    display: grid;
+    grid-template-rows: 92px minmax(0, 1fr);
+  }
+
+  .overview-side-column .ranking-grid { align-items: stretch; }
+  .overview-side-column .ranking-card { height: 100%; }
+}
