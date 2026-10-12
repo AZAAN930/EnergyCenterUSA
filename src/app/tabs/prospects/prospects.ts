@@ -457,12 +457,16 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
 
   protected async editManagedCampaign(trigger:EventTarget|null): Promise<void> {
     const campaign=this.selectedManagedCampaign();
-    if(!campaign||!['draft','paused'].includes(campaign.status))return;
+    if(!campaign||!['draft','paused','completed','cancelled'].includes(campaign.status))return;
     this.campaignTrigger=trigger instanceof HTMLElement?trigger:this.campaignManagerTrigger;
     this.campaignManagerError.set('');this.managedCampaignAction.set('edit');
     try {
+      const copyCompletedCampaign=['completed','cancelled'].includes(campaign.status);
+      const editableCampaignId=copyCompletedCampaign
+        ? (await this.campaignsApi.duplicate(campaign.id)).id
+        : campaign.id;
       const [details,mailboxes,options,recipients]=await Promise.all([
-        this.campaignsApi.get(campaign.id),
+        this.campaignsApi.get(editableCampaignId),
         this.mailboxesApi.list(),
         this.campaignsApi.getAudienceOptions(),
         this.campaignsApi.previewAudience({ audienceType: 'all_eligible' }),
@@ -470,7 +474,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       this.resetCampaignWizard();
       this.editingExistingCampaign.set(true);
       this.editingPausedCampaign.set(details.status==='paused');
-      this.campaignId.set(details.id);this.campaignName.set(details.name);
+      this.campaignId.set(details.id);this.campaignName.set(copyCompletedCampaign?campaign.name:details.name);
       this.campaignMailboxIds.set(this.availableCampaignMailboxIds(
         details.mailboxIds?.length ? details.mailboxIds : [details.mailboxId],
         mailboxes,
@@ -492,7 +496,7 @@ export class ProspectsTab extends TabComponentBase implements OnDestroy {
       const audience=details.audience??{audienceType:details.audienceType};
       this.selectedCampaignAudience.set(audience.audienceType);
       this.selectedCampaignCategories.set(audience.categories??(audience.category?[audience.category]:[]));
-      const selectedIds=details.status==='draft'?(audience.filters?.prospectIds??[]):enrolled.map((prospect)=>prospect.id);
+      const selectedIds=copyCompletedCampaign?[]:(details.status==='draft'?(audience.filters?.prospectIds??[]):enrolled.map((prospect)=>prospect.id));
       this.campaignSelectedProspects.set(selectedIds.map((id) => {
         const prospect=recipientMap.get(id);
         return {id,name:prospect?.name??`Prospect ${id}`,detail:prospect?[prospect.email,this.campaignProspectLocation(prospect)].filter(Boolean).join(' · '):'Saved selection'};

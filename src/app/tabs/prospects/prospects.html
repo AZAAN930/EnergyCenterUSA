@@ -489,8 +489,8 @@
 
         <footer class="campaign-manager-actions" aria-live="polite">
           @if (canManageCampaigns()) {
-          @if (campaign.status === 'draft' || campaign.status === 'paused') {
-          <button type="button" ecButton="primary" [disabled]="!!managedCampaignAction()" [buttonLoading]="managedCampaignAction() === 'edit'" (click)="editManagedCampaign($event.currentTarget)">Edit campaign</button>
+          @if (campaign.status === 'draft' || campaign.status === 'paused' || campaign.status === 'completed' || campaign.status === 'cancelled') {
+          <button type="button" ecButton="primary" [disabled]="!!managedCampaignAction()" [buttonLoading]="managedCampaignAction() === 'edit'" (click)="editManagedCampaign($event.currentTarget)">{{ campaign.status === 'completed' || campaign.status === 'cancelled' ? 'Edit & add leads' : 'Edit campaign' }}</button>
           }
           @if (campaign.status === 'running') {
           <button type="button" ecButton="warning" [disabled]="!!managedCampaignAction()" [buttonLoading]="managedCampaignAction() === 'pause'"

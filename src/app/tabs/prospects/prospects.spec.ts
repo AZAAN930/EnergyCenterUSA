@@ -143,4 +143,54 @@ describe('ProspectsTab campaign audience filters', () => {
       mailboxes,
     )).toEqual(['connected-a']);
   });
-});
+
+  it('copies a completed campaign into an editable draft without reselecting old leads', async () => {
+    const duplicate = jasmine.createSpy('duplicate').and.resolveTo({ id: 99 });
+    const get = jasmine.createSpy('get').and.resolveTo({
+      id: 99,
+      name: 'Copy of Completed outreach',
+      status: 'draft',
+      mailboxId: 'mailbox-a',
+      mailboxIds: ['mailbox-a'],
+      sendingTimezone: 'UTC',
+      sendingDays: 31,
+      sendingStartTime: '09:00',
+      sendingEndTime: '17:00',
+      dailySendLimit: 50,
+      usedToday: 0,
+      minSendIntervalSeconds: 60,
+      trackOpens: true,
+      trackLinks: true,
+      audienceType: 'custom',
+      audience: { audienceType: 'custom', filters: { prospectIds: [1] } },
+      enrolledProspects: [{ id: 1, name: 'Old lead', email: 'old@example.com' }],
+      steps: [{ id: 1, position: 1, delayMinutes: 0, subject: 'Hello', htmlBody: '<p>Hello</p>', plainTextBody: 'Hello' }],
+    });
+    component.campaignsApi = {
+      duplicate,
+      get,
+      getAudienceOptions: async () => ({ totalEligibleCount: 1, exclusions: {}, categories: [] }),
+      previewAudience: async () => ({ eligibleCount: 1, exclusions: {}, prospects: [{ id: 1, name: 'Old lead', email: 'old@example.com' }] }),
+    };
+    component.mailboxesApi = {
+      list: async () => [{ id: 'mailbox-a', status: 'connected' }],
+    };
+    component.managedCampaigns.set([{
+      id: 7,
+      name: 'Completed outreach',
+      status: 'completed',
+      emailCount: 1,
+      mailboxEmail: 'sender@example.com',
+    }]);
+    component.selectedManagedCampaignId.set(7);
+
+    await component.editManagedCampaign(null);
+
+    expect(duplicate).toHaveBeenCalledOnceWith(7);
+    expect(get).toHaveBeenCalledOnceWith(99);
+    expect(component.campaignId()).toBe(99);
+    expect(component.campaignName()).toBe('Completed outreach');
+    expect(component.campaignSelectedProspects()).toEqual([]);
+    expect(component.campaignWizardStage()).toBe('audience');
+    expect(component.campaignWizardOpen()).toBeTrue();
+  });});
