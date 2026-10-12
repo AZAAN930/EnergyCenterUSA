@@ -418,7 +418,7 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             SELECT CAST(0 AS bit);
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var transaction=(SqlTransaction)await connection.BeginTransactionAsync(token);
-        try{await using var command=new SqlCommand(sql,connection,transaction);AddClaim(command,claim);command.Parameters.AddWithValue("@maxAttempts",Backend.Services.CampaignLimits.MaxDeliveryAttempts);command.Parameters.Add("@error",SqlDbType.NVarChar,1000).Value=error[..Math.Min(error.Length,1000)];var retry=(bool)(await command.ExecuteScalarAsync(token)??false);await transaction.CommitAsync(token);if(!retry)await PauseForDeliveryErrorAsync(claim,error,token);return retry;}
+        try{await using var command=new SqlCommand(sql,connection,transaction);AddClaim(command,claim);command.Parameters.AddWithValue("@maxAttempts",Backend.Services.CampaignLimits.MaxDeliveryAttempts);command.Parameters.Add("@error",SqlDbType.NVarChar,1000).Value=error[..Math.Min(error.Length,1000)];var retry=(bool)(await command.ExecuteScalarAsync(token)??false);await transaction.CommitAsync(token);if(!retry)await MarkFailedAsync(claim,error,token);return retry;}
         catch{await transaction.RollbackAsync(CancellationToken.None);throw;}
     }
 

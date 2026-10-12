@@ -17,6 +17,7 @@ public sealed class CampaignsController(
     CampaignsRepository campaigns,
     ConnectedMailboxRepository mailboxes,
     MailboxInboxService mailboxService,
+    MailboxConnectionTester mailboxConnectionTester,
     ITenantContextAccessor tenantAccessor) : ControllerBase
 {
     [HttpGet]
@@ -133,8 +134,31 @@ public sealed class CampaignsController(
 
     [HttpPost("{id:long}/resume")]
     [Authorize(Policy = "prospects.update")]
-    public async Task<IActionResult> Resume(long id,CancellationToken token)=>
-        await campaigns.ChangeStatusAsync(id,"running",token)?NoContent():Conflict(new{message="Only paused campaigns with connected sending mailboxes can be resumed."});
+    public async Task<IActionResult> Resume(long id,CancellationToken token)
+    {
+        var campaign=await campaigns.GetAsync(id,token);
+        if(campaign?.Status!="paused")return Conflict(new{message="Only paused campaigns can be resumed."});
+        try
+        {
+            foreach(var mailboxId in campaign.MailboxIds)
+            {
+                var settings=await mailboxes.GetConnectionSettingsAsync(mailboxId,token);
+                if(settings is null)return Conflict(new{message="Reconnect every selected sending mailbox before resuming."});
+                await mailboxConnectionTester.TestAsync(settings,token);
+            }
+        }
+        catch(OperationCanceledException) when(token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch(Exception exception) when(exception is IOException or System.Net.Sockets.SocketException or MailKit.Security.AuthenticationException or MailKit.Security.SslHandshakeException or OperationCanceledException)
+        {
+            return Conflict(new{message="A selected sending mailbox failed its connection test. Reconnect it before resuming."});
+        }
+        return await campaigns.ChangeStatusAsync(id,"running",token)
+            ? NoContent()
+            : Conflict(new{message="The campaign could not be resumed because its mailbox state changed. Refresh and try again."});
+    }
 
     [HttpPost("{id:long}/stop")]
     [Authorize(Policy = "prospects.update")]

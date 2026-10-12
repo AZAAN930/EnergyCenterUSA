@@ -98,6 +98,7 @@ export interface CampaignDraft {
   audience?: CampaignAudienceRequest;
   steps?: CampaignStep[];
   enrolledProspects?: CampaignAudienceProspect[];
+  pauseReason?: string | null;
 }
 
 export interface CampaignLaunchResult {

@@ -418,6 +418,13 @@
             managedCampaignStatusLabel(campaign.status) }}</span>
         </header>
 
+        @if (campaign.status === 'paused' && managedCampaignDetails()?.pauseReason; as pauseReason) {
+        <div class="campaign-message-state is-error" role="alert">
+          <span aria-hidden="true">!</span>
+          <div><strong>Campaign paused</strong><p>{{ pauseReason }} Check the mailbox in Settings → Email Health before resuming.</p></div>
+        </div>
+        }
+
         @if (managedCampaignResults(); as results) {
         <dl class="campaign-manager-metrics">
           <div>

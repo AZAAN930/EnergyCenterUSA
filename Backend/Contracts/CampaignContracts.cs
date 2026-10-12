@@ -142,7 +142,8 @@ public sealed record CampaignDetailsResponse(
     DateTimeOffset UpdatedAt,
     CampaignAudienceRequest Audience,
     IReadOnlyList<CampaignStepResponse> Steps,
-    IReadOnlyList<CampaignAudienceProspectResponse> EnrolledProspects);
+    IReadOnlyList<CampaignAudienceProspectResponse> EnrolledProspects,
+    string? PauseReason);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TestCampaignRequest(string Email, int StepPosition);

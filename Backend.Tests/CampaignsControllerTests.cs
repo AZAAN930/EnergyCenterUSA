@@ -2,6 +2,7 @@ using Backend.Contracts;
 using Backend.Controllers;
 using Backend.Data;
 using Backend.Security;
+using Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -143,6 +144,7 @@ public sealed class CampaignsControllerTests
             new CampaignsRepository(connectionFactory, tenant),
             null!,
             null!,
+            new MailboxConnectionTester(),
             tenant);
     }
 }

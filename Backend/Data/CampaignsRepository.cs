@@ -92,6 +92,11 @@ public sealed class CampaignsRepository(
                       ON mailbox.company_id=selected.company_id AND mailbox.id=selected.mailbox_id
                     WHERE selected.company_id=campaign.company_id AND selected.campaign_id=campaign.id
                       AND selected.is_active=1 AND (mailbox.id IS NULL OR mailbox.status<>'connected'));
+              IF @@ROWCOUNT=1
+                  UPDATE message SET status='pending',lease_token=NULL,lease_until=NULL,updated_at=SYSUTCDATETIME()
+                  FROM lead_management.campaign_messages message
+                  WHERE message.company_id=@companyId AND message.campaign_id=@id
+                    AND message.status='processing' AND message.lease_until<SYSUTCDATETIME();
               """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);
         command.Parameters.AddWithValue("@id",id);command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@userId",tenant.UserId);
@@ -239,7 +244,12 @@ public sealed class CampaignsRepository(
                    (SELECT COUNT(*) FROM lead_management.campaign_messages message
                     WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
                       AND (message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())
-                        OR message.status='processing' AND message.lease_until>=SYSUTCDATETIME()))
+                        OR message.status='processing' AND message.lease_until>=SYSUTCDATETIME())),
+                   (SELECT TOP(1) message.error_message
+                    FROM lead_management.campaign_messages message
+                    WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
+                      AND message.error_message IS NOT NULL
+                    ORDER BY message.updated_at DESC,message.id DESC)
             FROM lead_management.campaigns campaign
             WHERE campaign.id=@id AND campaign.company_id=@companyId;
 
@@ -275,7 +285,8 @@ public sealed class CampaignsRepository(
             reader.GetString(4), reader.GetByte(5), reader.GetTimeSpan(6).ToString(@"hh\:mm"),
             reader.GetTimeSpan(7).ToString(@"hh\:mm"), reader.GetInt32(8), reader.GetInt32(16), reader.GetInt32(9), reader.GetBoolean(10), reader.GetBoolean(11), reader.GetString(12),
             reader.GetFieldValue<DateTimeOffset>(13), reader.GetFieldValue<DateTimeOffset>(14),
-            new(storedAudience.AudienceType,storedAudience.Category,storedAudience.Filters,storedAudience.Categories), [], []);
+            new(storedAudience.AudienceType,storedAudience.Category,storedAudience.Filters,storedAudience.Categories), [], [],
+            reader.IsDBNull(17)?null:reader.GetString(17));
         if (!await reader.NextResultAsync(token)) return details;
         var steps = new List<CampaignStepResponse>();
         while (await reader.ReadAsync(token))
@@ -402,7 +413,7 @@ public sealed class CampaignsRepository(
             WHERE existing.company_id=@companyId AND existing.campaign_id=@campaignId
               AND NOT EXISTS(SELECT 1 FROM @selected selected WHERE selected.mailbox_id=existing.mailbox_id);
 
-            IF @campaignStatus='paused' AND @canReassign=1
+            IF @campaignStatus='paused' AND (@canReassign=1 OR @hasUnavailableMailbox=1)
                 UPDATE enrollment SET mailbox_id=NULL
                 FROM lead_management.campaign_enrollments enrollment
                 JOIN lead_management.campaign_mailboxes removed

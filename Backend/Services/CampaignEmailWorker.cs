@@ -3,6 +3,7 @@ using Backend.Data;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using System.Net;
+using MailKit.Security;
 
 namespace Backend.Services;
 
@@ -106,11 +107,17 @@ public sealed class CampaignEmailWorker(
             await repository.PauseForDeliveryErrorAsync(claim,error,token);
             logger.LogError(exception,"Campaign {CampaignId} paused because mailbox credentials could not be decrypted.",delivery.CampaignId);
         }
+        catch(AuthenticationException exception)
+        {
+            const string error="The sending mailbox rejected its credentials. Reconnect the mailbox before resuming.";
+            await repository.PauseForDeliveryErrorAsync(claim,error,token);
+            logger.LogError(exception,"Campaign {CampaignId} paused because mailbox authentication failed.",delivery.CampaignId);
+        }
         catch(Exception exception)
         {
             var error=$"Email delivery failed ({exception.GetType().Name}).";
             var retry=await repository.RetryOrFailAsync(claim,error,token);
-            logger.LogWarning("Campaign message {MessageId} {Outcome} after attempt {AttemptCount}; error type {ErrorType}.",claim.MessageId,retry?"scheduled for retry":"campaign paused for recovery",delivery.AttemptCount,exception.GetType().Name);
+            logger.LogWarning("Campaign message {MessageId} {Outcome} after attempt {AttemptCount}; error type {ErrorType}.",claim.MessageId,retry?"scheduled for retry":"marked failed; campaign continuing",delivery.AttemptCount,exception.GetType().Name);
         }
     }
 
