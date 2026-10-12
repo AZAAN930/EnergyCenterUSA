@@ -62,6 +62,20 @@ def test_delivery_includes_candidate_website() -> None:
     assert payload["website"] == "https://example.com/contact"
 
 
+def test_requested_niche_replaces_broad_provider_category() -> None:
+    payload = ProspectPayloadMapper().build(
+        candidate(category="Service"), business_types=["energy brokers"]
+    )
+    assert payload["type"] == "Energy Broker"
+
+
+def test_requested_niche_preserves_known_acronym() -> None:
+    payload = ProspectPayloadMapper().build(
+        candidate(category="Point of interest"), business_types=["HVAC companies"]
+    )
+    assert payload["type"] == "HVAC"
+
+
 @pytest.mark.parametrize("category", [None, "", "   "])
 def test_missing_type_blocks_mapping(category: str | None) -> None:
     with pytest.raises(ProspectMappingError, match="missing_type"):
