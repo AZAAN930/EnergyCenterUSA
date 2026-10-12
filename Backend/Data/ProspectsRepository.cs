@@ -299,16 +299,33 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                   AND (@rangeTo IS NULL OR created_at<@rangeTo);
 
                 SELECT TOP (@rankingLimit)
-                    COALESCE(NULLIF(LTRIM(RTRIM(type)),''),'Other') AS label,
+                    industry.label,
                     COUNT_BIG(*) AS value
-                FROM lead_management.prospects
-                WHERE company_id=@companyId
-                  AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
-                  AND email_opted_out=0
-                  AND (@rangeFrom IS NULL OR created_at>=@rangeFrom)
-                  AND (@rangeTo IS NULL OR created_at<@rangeTo)
-                GROUP BY COALESCE(NULLIF(LTRIM(RTRIM(type)),''),'Other')
-                ORDER BY COUNT_BIG(*) DESC, label;
+                FROM lead_management.prospects AS prospect
+                CROSS APPLY (
+                    SELECT LOWER(LTRIM(RTRIM(REPLACE(COALESCE(prospect.type,''),'_',' ')))) AS value
+                ) AS normalized
+                CROSS APPLY (
+                    SELECT CASE
+                        WHEN normalized.value IN (
+                            'energy broker','energy brokers','energy brokerage','energy brokerages',
+                            'energy brokerage company','energy brokerage companies'
+                        ) THEN 'Energy Broker'
+                        WHEN normalized.value IN ('insurance agency','insurance agencies') THEN 'Insurance Agency'
+                        WHEN normalized.value IN (
+                            '','undefined','unknown','other','consultant','consultants','service','services',
+                            'point of interest','general contractor','finance','establishment'
+                        ) THEN 'Other / Unclassified'
+                        ELSE LTRIM(RTRIM(prospect.type))
+                    END AS label
+                ) AS industry
+                WHERE prospect.company_id=@companyId
+                  AND (@ownerUserId IS NULL OR prospect.owner_user_id=@ownerUserId)
+                  AND prospect.email_opted_out=0
+                  AND (@rangeFrom IS NULL OR prospect.created_at>=@rangeFrom)
+                  AND (@rangeTo IS NULL OR prospect.created_at<@rangeTo)
+                GROUP BY industry.label
+                ORDER BY COUNT_BIG(*) DESC, industry.label;
 
                 SELECT TOP (@rankingLimit)
                     city.city_label AS label,
