@@ -266,7 +266,7 @@ export class App {
   private inboxPollInFlight = false;
   private inboxMessageRequestId = 0;
   private lastPolledMailboxId = '';
-  private knownInboxMessageIds = new Set<number>();
+  private knownInboxMessageIds = new Set<string>();
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
   protected readonly loginPasswordVisible = signal(false);
@@ -617,6 +617,7 @@ export class App {
   protected readonly composeSubject = signal('');
   protected readonly composeBody = signal('');
   protected readonly composeReplyToId = signal<number | null>(null);
+  protected readonly composeMailboxId = signal('');
   protected readonly composeSending = signal(false);
   protected readonly scraperDiscoveryProvider = signal('google_only');
   protected readonly scraperGoogleKey = signal('');
@@ -2948,25 +2949,37 @@ export class App {
     try {
       const mailboxes = await this.mailboxesApi.list();
       this.mailboxes.set(mailboxes);
-      const selected = mailboxes.some((item) => item.id === this.selectedInboxMailboxId())
+      const connectedMailboxes = mailboxes.filter((item) => item.status === 'connected');
+      const selected = this.selectedInboxMailboxId() === 'all'
+        ? 'all'
+        : connectedMailboxes.some((item) => item.id === this.selectedInboxMailboxId())
         ? this.selectedInboxMailboxId()
-        : (mailboxes[0]?.id ?? '');
+        : (connectedMailboxes.length > 1 ? 'all' : (connectedMailboxes[0]?.id ?? ''));
       this.selectedInboxMailboxId.set(selected);
       if (!selected) {
         this.inboxMessages.set([]);
         this.selectedInboxMessage.set(null);
         return;
       }
-      const messages = await this.mailboxesApi.messages(selected);
+      const messages = (selected === 'all'
+        ? (await Promise.all(connectedMailboxes.map(async (mailbox) =>
+            (await this.mailboxesApi.messages(mailbox.id)).map((message) => ({ ...message, mailboxId: mailbox.id, mailboxEmail: mailbox.emailAddress })),
+          ))).flat()
+        : (await this.mailboxesApi.messages(selected)).map((message) => ({
+            ...message,
+            mailboxId: selected,
+            mailboxEmail: connectedMailboxes.find((mailbox) => mailbox.id === selected)?.emailAddress,
+          })))
+        .sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
       const sameMailbox = this.lastPolledMailboxId === selected;
       const newUnread = sameMailbox && notifyNew
-        ? messages.filter((message) => !message.isRead && !this.knownInboxMessageIds.has(message.id))
+        ? messages.filter((message) => !message.isRead && !this.knownInboxMessageIds.has(`${message.mailboxId}:${message.id}`))
         : [];
       this.inboxMessages.set(messages);
       this.lastPolledMailboxId = selected;
-      this.knownInboxMessageIds = new Set(messages.map((message) => message.id));
+      this.knownInboxMessageIds = new Set(messages.map((message) => `${message.mailboxId}:${message.id}`));
       const opened = this.selectedInboxMessage();
-      const openedStillExists = !!opened && messages.some((message) => message.id === opened.id);
+      const openedStillExists = !!opened && messages.some((message) => message.id === opened.id && message.mailboxId === opened.mailboxId);
       if (opened && !openedStillExists)
         this.selectedInboxMessage.set(null);
       if (!openedStillExists && messages[0]) void this.openInboxMessage(messages[0]);
@@ -3007,11 +3020,12 @@ export class App {
     const requestId = ++this.inboxMessageRequestId;
     this.inboxMessageLoading.set(true);
     try {
-      const opened = await this.mailboxesApi.message(this.selectedInboxMailboxId(), message.id);
+      const mailboxId = message.mailboxId || this.selectedInboxMailboxId();
+      const opened = { ...(await this.mailboxesApi.message(mailboxId, message.id)), mailboxId, mailboxEmail: message.mailboxEmail };
       if (requestId !== this.inboxMessageRequestId) return;
       this.selectedInboxMessage.set(opened);
       this.inboxMessages.update((items) =>
-        items.map((item) => item.id === message.id ? { ...item, isRead: true } : item),
+        items.map((item) => item.id === message.id && item.mailboxId === mailboxId ? { ...item, isRead: true } : item),
       );
     } catch (error) {
       if (requestId === this.inboxMessageRequestId)
@@ -3024,6 +3038,7 @@ export class App {
   protected openCompose(reply: MailboxMessage | null = null): void {
     this.inboxError.set('');
     this.composeReplyToId.set(reply?.id ?? null);
+    this.composeMailboxId.set(reply?.mailboxId ?? (this.selectedInboxMailboxId()==='all'?'':this.selectedInboxMailboxId()));
     this.composeTo.set(reply ? this.replyAddress(reply.from) : '');
     this.composeSubject.set(
       reply ? (reply.subject.toLowerCase().startsWith('re:') ? reply.subject : `Re: ${reply.subject}`) : '',
@@ -3037,11 +3052,12 @@ export class App {
   }
 
   protected async sendInboxMessage(): Promise<void> {
-    if (this.composeSending() || !this.selectedInboxMailboxId()) return;
+    const mailboxId=this.composeMailboxId() || this.selectedInboxMailboxId();
+    if (this.composeSending() || !mailboxId || mailboxId==='all') return;
     this.composeSending.set(true);
     this.inboxError.set('');
     try {
-      await this.mailboxesApi.sendMessage(this.selectedInboxMailboxId(), {
+      await this.mailboxesApi.sendMessage(mailboxId, {
         to: this.composeTo().split(',').map((value) => value.trim()).filter(Boolean),
         cc: [],
         subject: this.composeSubject().trim(),

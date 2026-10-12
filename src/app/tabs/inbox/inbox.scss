@@ -37,6 +37,11 @@
 .inbox-icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 9px; color: var(--green); background: var(--green-soft); }
 .inbox-total { min-width: 32px; padding: 5px 8px; border-radius: 999px; color: var(--green); background: var(--green-soft); font-size: 11px; font-weight: 800; text-align: center; }
 
+.inbox-mailbox-picker { display: grid; gap: 6px; padding: 10px var(--inbox-space-3); border-bottom: 1px solid var(--line); }
+.inbox-mailbox-picker span { color: var(--text-faint); font-size: 9px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.inbox-mailbox-picker select { width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--surface-soft); font-size: 11px; cursor: pointer; }
+.inbox-mailbox-picker select:hover { border-color: var(--line-strong); }
+
 .inbox-segments { display: grid; grid-template-columns: 1fr 1fr; gap: var(--inbox-space-2); padding: var(--inbox-space-2) var(--inbox-space-3); border-bottom: 1px solid var(--line); }
 .inbox-segments button { display: flex; min-width: 0; min-height: 36px; align-items: center; justify-content: space-between; gap: var(--inbox-space-2); padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--text-soft); background: transparent; font-size: 10px; font-weight: 750; cursor: pointer; }
 .inbox-segments button:hover { border-color: var(--line-strong); color: var(--text); background: var(--surface-hover); }
@@ -68,6 +73,7 @@
 .inbox-conversation-subject, .inbox-conversation-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-conversation-subject { color: var(--text-soft); font-size: 10px; }
 .inbox-conversation-preview { color: var(--text-soft); font-size: 10px; }
+.inbox-conversation-mailbox { overflow: hidden; color: var(--green); font-size: 9px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-conversation.unread .inbox-conversation-top strong, .inbox-conversation.unread .inbox-conversation-subject { color: var(--text); font-weight: 800; }
 
 .inbox-thread { display: flex; align-items: stretch; flex-direction: column; }

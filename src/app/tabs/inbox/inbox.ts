@@ -30,6 +30,9 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
   protected readonly displayInboxMessages = computed<MailboxMessageSummary[]>(() =>
     this.inboxMessages() as MailboxMessageSummary[],
   );
+  protected readonly connectedInboxMailboxes = computed(() =>
+    this.mailboxes().filter((mailbox: { status: string }) => mailbox.status === 'connected'),
+  );
   protected readonly unreadDisplayCount = computed(() =>
     this.displayInboxMessages().filter((message) => !message.isRead).length,
   );
@@ -43,7 +46,9 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     );
   });
   protected readonly activeMailboxEmail = computed(() =>
-    this.mailboxes().find((mailbox: { id: string; emailAddress: string }) => mailbox.id === this.selectedInboxMailboxId())?.emailAddress ?? '',
+    this.activeInboxMessage()?.mailboxEmail
+      ?? this.mailboxes().find((mailbox: { id: string; emailAddress: string }) => mailbox.id === this.selectedInboxMailboxId())?.emailAddress
+      ?? '',
   );
   protected readonly displayMailboxEmail = computed(() => this.activeMailboxEmail() || 'mailbox@pulse.local');
 
@@ -143,6 +148,7 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     this.source.composeSubject.set(message.subject.toLowerCase().startsWith('re:') ? message.subject : `Re: ${message.subject}`);
     this.source.composeBody.set(body);
     this.source.composeReplyToId.set(message.id);
+    this.source.composeMailboxId.set(message.mailboxId || this.selectedInboxMailboxId());
     await this.source.sendInboxMessage();
     if (!this.inboxError()) {
       this.sessionReplies.update((items) => ({ ...items, [message.id]: [...(items[message.id] ?? []), body] }));
