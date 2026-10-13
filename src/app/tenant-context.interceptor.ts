@@ -32,9 +32,14 @@ export const tenantContextInterceptor: HttpInterceptorFn = (request, next) => {
         const authRequest = request.url.startsWith(`${API_BASE_URL}/auth/`);
         if (error.status === 401 && !authRequest) {
           return from(auth.refreshSession()).pipe(
-            catchError(() => {
-              revokeAccess(error);
-              return throwError(() => error);
+            catchError((refreshError: unknown) => {
+              // Do not turn a brief network interruption during local rebuild/HMR
+              // into a logout. Only a confirmed auth rejection revokes the session.
+              if (
+                refreshError instanceof HttpErrorResponse
+                && (refreshError.status === 401 || refreshError.status === 403)
+              ) revokeAccess(refreshError);
+              return throwError(() => refreshError);
             }),
             switchMap(() => {
               const token = auth.accessToken;

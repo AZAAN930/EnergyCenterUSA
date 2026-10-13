@@ -14,7 +14,7 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             SET status=@status,next_send_at=NULL,stop_reason=@reason,completed_at=@now
             OUTPUT inserted.campaign_id,inserted.id INTO @stopped(campaign_id,enrollment_id)
             WHERE company_id=@companyId AND prospect_id=@prospectId
-              AND (status='active' OR (status='completed' AND @status IN ('replied','bounced')));
+              AND (status='active' OR (status='completed' AND @status IN ('replied','bounced','unsubscribed')));
             UPDATE message SET status='cancelled',lease_token=NULL,lease_until=NULL,
                 error_message=@reason,updated_at=@now
             FROM lead_management.campaign_messages message

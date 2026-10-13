@@ -267,7 +267,8 @@ public sealed class CampaignsRepository(
                    prospect.address,prospect.zipcode,prospect.status,prospect.source_job_id,
                    enrollment.status,enrollment.current_step,
                    COUNT(DISTINCT message.id),COUNT(DISTINCT CASE WHEN message.status='sent' THEN message.id END),MAX(message.sent_at),
-                   COUNT(DISTINCT CASE WHEN tracking.event_type='open' THEN tracking.id END),COUNT(DISTINCT CASE WHEN tracking.event_type='click' THEN tracking.id END)
+                   COUNT(DISTINCT CASE WHEN tracking.event_type='open' THEN tracking.id END),COUNT(DISTINCT CASE WHEN tracking.event_type='click' THEN tracking.id END),
+                   COALESCE(MAX(CASE WHEN tracking.event_type='open' THEN tracking.occurred_at END),MAX(message.sent_at),enrollment.created_at)
             FROM lead_management.campaign_enrollments enrollment
             JOIN lead_management.prospects prospect
               ON prospect.company_id=enrollment.company_id AND prospect.id=enrollment.prospect_id
@@ -278,7 +279,7 @@ public sealed class CampaignsRepository(
             WHERE enrollment.campaign_id=@id AND enrollment.company_id=@companyId
             GROUP BY prospect.id,prospect.display_id,prospect.name,prospect.type,prospect.normalized_email,
                      prospect.address,prospect.zipcode,prospect.status,prospect.source_job_id,
-                     enrollment.status,enrollment.current_step
+                     enrollment.status,enrollment.current_step,enrollment.created_at
             ORDER BY prospect.name,prospect.id;
             """;
         await using var connection = factory.CreateConnection();
@@ -318,7 +319,8 @@ public sealed class CampaignsRepository(
                 reader.IsDBNull(8)?null:reader.GetGuid(8));
             enrolledProspects.Add(prospect);
             recipientStatuses.Add(new(prospect, reader.GetString(9), reader.GetByte(10), reader.GetInt32(11), reader.GetInt32(12),
-                reader.IsDBNull(13)?null:reader.GetFieldValue<DateTimeOffset>(13), reader.GetInt32(14), reader.GetInt32(15)));
+                reader.IsDBNull(13)?null:reader.GetFieldValue<DateTimeOffset>(13), reader.GetInt32(14), reader.GetInt32(15),
+                reader.GetFieldValue<DateTimeOffset>(16)));
         }
         return details with { Steps = steps, MailboxIds = mailboxIds.Count == 0 ? [details.MailboxId] : mailboxIds, EnrolledProspects=enrolledProspects, RecipientStatuses=recipientStatuses };
     }

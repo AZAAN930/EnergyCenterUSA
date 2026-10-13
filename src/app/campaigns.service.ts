@@ -90,6 +90,7 @@ export interface CampaignRecipientStatus {
   lastSentAt: string | null;
   openCount: number;
   clickCount: number;
+  statusAt: string;
 }
 
 export interface CampaignDraft {

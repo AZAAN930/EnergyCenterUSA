@@ -64,7 +64,8 @@ public sealed record CampaignRecipientStatusResponse(
     int SentCount,
     DateTimeOffset? LastSentAt,
     int OpenCount,
-    int ClickCount);
+    int ClickCount,
+    DateTimeOffset StatusAt);
 
 public sealed record CampaignAudiencePreviewResponse(
     long EligibleCount,
