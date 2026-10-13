@@ -1162,6 +1162,10 @@ body :is(.campaign-mailbox-select-panel,.campaign-timezone-select-panel,.campaig
 .campaigns-only .recipient-company-info .recipient-batch-name { margin: 0; color: #928aaa; font-size: 10px; font-weight: 450; }
 .campaigns-only .campaign-recipient-surface .recipient-category { display: inline-flex; align-items: center; max-width: 100%; padding: 5px 11px; border-radius: 999px; background: #32204f; color: #c1a4ff; font-size: 11px; font-weight: 600; }
 .campaigns-only .campaign-recipient-surface .recipient-email { color: #b8b0cb; font-size: 12px; }
+.campaigns-only .recipient-prospect-status { display: inline-flex; align-items: center; padding: 5px 9px; border: 1px solid #4a4262; border-radius: 999px; background: #242035; color: #c9c2dc; font-size: 10px; font-weight: 650; }
+.campaigns-only .recipient-prospect-status[data-status='queued'] { border-color: color-mix(in srgb,#a181f7 45%,#4a4262); background: color-mix(in srgb,#a181f7 14%,#242035); color: #c7afff; }
+.campaigns-only .recipient-prospect-status[data-status='email sent'] { border-color: color-mix(in srgb,#e7b955 45%,#4a4262); background: color-mix(in srgb,#e7b955 12%,#242035); color: #f2c96f; }
+.campaigns-only .recipient-prospect-status[data-status='email opened'] { border-color: color-mix(in srgb,#62d49a 45%,#4a4262); background: color-mix(in srgb,#62d49a 12%,#242035); color: #75e0aa; }
 .campaigns-only .recipient-location-cell { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .campaigns-only .recipient-location-cell svg { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: #a687fb; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .campaigns-only .campaign-recipient-surface .recipient-pagination { display: flex; align-items: center; justify-content: space-between; flex: 0 0 48px; padding: 7px 14px; border-top: 1px solid #36314a; background: #1a172b; color: #b4acc9; font-size: 11px; }
@@ -1762,19 +1766,23 @@ body :is(.campaign-mailbox-select-panel,.campaign-timezone-select-panel,.campaig
 }
 
 .recipient-table th:nth-child(2) {
-  width: 25%;
+  width: 22%;
 }
 
 .recipient-table th:nth-child(3) {
-  width: 18%;
+  width: 15%;
 }
 
 .recipient-table th:nth-child(4) {
-  width: 30%;
+  width: 25%;
 }
 
 .recipient-table th:nth-child(5) {
-  width: 22%;
+  width: 13%;
+}
+
+.recipient-table th:nth-child(6) {
+  width: 20%;
 }
 
 .recipient-table tbody tr {
@@ -1942,17 +1950,21 @@ body :is(.campaign-mailbox-select-panel,.campaign-timezone-select-panel,.campaig
 
   .recipient-table th:nth-child(3),
   .recipient-table td:nth-child(3),
-  .recipient-table th:nth-child(5),
-  .recipient-table td:nth-child(5) {
+  .recipient-table th:nth-child(6),
+  .recipient-table td:nth-child(6) {
     display: none;
   }
 
   .recipient-table th:nth-child(2) {
-    width: 40%;
+    width: 35%;
   }
 
   .recipient-table th:nth-child(4) {
-    width: 55%;
+    width: 40%;
+  }
+
+  .recipient-table th:nth-child(5) {
+    width: 20%;
   }
 }
 

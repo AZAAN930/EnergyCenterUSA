@@ -630,7 +630,7 @@
                 </div>
               </details>
               @if (campaignRecipientSearch() || campaignRecipientCategories().length ||
-              campaignRecipientLocations().length || campaignRecipientBatchIds().length || campaignRecipientStatus()) {
+              campaignRecipientLocations().length || campaignRecipientBatchIds().length || campaignRecipientStatus() !== 'Queued') {
               <button ecButton="link" buttonSize="sm" class="recipient-clear-filters" type="button"
                 (click)="clearCampaignRecipientFilters()">Clear all</button>
               }
@@ -666,6 +666,7 @@
                     <th>Company</th>
                     <th>Category</th>
                     <th>Email</th>
+                    <th>Status</th>
                     <th>Location</th>
                   </tr>
                 </thead>
@@ -682,12 +683,12 @@
                       <div class="recipient-company-cell">
                         <div class="recipient-company-info">
                           <strong [title]="prospect.name">{{ prospect.name }}</strong>
-                          <small class="recipient-batch-name" [title]="campaignProspectBatchLabel(prospect)">{{ campaignProspectBatchLabel(prospect) }}</small>
                         </div>
                       </div>
                     </td>
                     <td><span class="recipient-category">{{ formatCategoryLabel(prospect.type) }}</span></td>
                     <td><span class="recipient-email">{{ prospect.email }}</span></td>
+                    <td><span class="recipient-prospect-status" [attr.data-status]="(prospect.status || 'Queued').toLowerCase()">{{ prospect.status || 'Queued' }}</span></td>
                     <td>
                       <span class="recipient-location-cell">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>

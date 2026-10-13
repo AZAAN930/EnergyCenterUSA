@@ -136,12 +136,13 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected readonly campaignRecipientCategories = signal<string[]>([]);
   protected readonly campaignRecipientLocations = signal<string[]>([]);
   protected readonly campaignRecipientBatchIds = signal<string[]>([]);
-  protected readonly campaignRecipientStatus = signal('');
+  protected readonly campaignRecipientStatus = signal('Queued');
   protected readonly campaignRecipientSort = signal<'name' | 'email' | 'location'>('name');
   protected readonly campaignRecipientPage = signal(1);
   protected readonly campaignRecipientPageSize = signal(10);
   protected readonly campaignRecipientPageSizeOptions = [10, 20, 50, 100];
   protected readonly campaignRecipientStatusOptions = [
+    { label: 'All statuses', value: '' },
     { label: 'Queued', value: 'Queued' },
     { label: 'Email sent', value: 'Email Sent' },
     { label: 'Email opened', value: 'Email Opened' },
@@ -311,7 +312,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       .filter((prospect) => !categories.length || categories.includes(prospect.type))
       .filter((prospect) => !locations.length || locations.includes(this.campaignProspectLocation(prospect)))
       .filter((prospect) => !batchIds.length || (!!prospect.sourceJobId && batchIds.includes(prospect.sourceJobId)))
-      .filter((prospect) => !status || prospect.status === status)
+      .filter((prospect) => !status || (prospect.status || 'Queued') === status)
       .filter((prospect) => !query || [prospect.name, prospect.email, prospect.type,
       prospect.address, prospect.zipcode, prospect.displayId]
         .some((value) => value?.toLowerCase().includes(query)))
@@ -734,7 +735,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignRecipientCategories.set([]);
     this.campaignRecipientLocations.set([]);
     this.campaignRecipientBatchIds.set([]);
-    this.campaignRecipientStatus.set('');
+    this.campaignRecipientStatus.set('Queued');
     this.campaignRecipientPage.set(1);
   }
 
@@ -1383,7 +1384,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignRecipientCategories.set([]);
     this.campaignRecipientLocations.set([]);
     this.campaignRecipientBatchIds.set([]);
-    this.campaignRecipientStatus.set('');
+    this.campaignRecipientStatus.set('Queued');
     this.campaignRecipientSort.set('name');
     this.campaignRecipientPage.set(1);
     this.campaignRecipientPageSize.set(10);
