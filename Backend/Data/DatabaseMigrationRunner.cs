@@ -29,6 +29,7 @@ public sealed class DatabaseMigrationRunner(
         "039_backfill_prospect_industries.sql",
         "040_canonicalize_verified_industry_aliases.sql",
         "041_campaign_step_delay_modes.sql",
+        "042_campaign_bounce_parser_replay.sql",
     ];
 
     public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)
