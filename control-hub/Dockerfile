@@ -5,6 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY angular.json tsconfig.json tsconfig.app.json ./
+COPY scripts ./scripts
 COPY public ./public
 COPY src ./src
 COPY control-hub ./control-hub
