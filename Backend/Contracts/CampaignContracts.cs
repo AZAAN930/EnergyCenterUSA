@@ -56,6 +56,16 @@ public sealed record CampaignAudienceProspectResponse(
     string Status,
     Guid? SourceJobId);
 
+public sealed record CampaignRecipientStatusResponse(
+    CampaignAudienceProspectResponse Prospect,
+    string EnrollmentStatus,
+    int CurrentStep,
+    int MessageCount,
+    int SentCount,
+    DateTimeOffset? LastSentAt,
+    int OpenCount,
+    int ClickCount);
+
 public sealed record CampaignAudiencePreviewResponse(
     long EligibleCount,
     CampaignAudienceExclusionsResponse Exclusions,
@@ -97,7 +107,11 @@ public sealed record CampaignStepRequest(
     int DelayMinutes,
     string Subject,
     string HtmlBody,
-    string PlainTextBody);
+    string PlainTextBody,
+    string DelayMode = "fixed",
+    int? DelayMaxMinutes = null,
+    string? SendTimeStart = null,
+    string? SendTimeEnd = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UpdateCampaignRequest(
@@ -120,7 +134,11 @@ public sealed record CampaignStepResponse(
     int DelayMinutes,
     string Subject,
     string HtmlBody,
-    string PlainTextBody);
+    string PlainTextBody,
+    string DelayMode,
+    int? DelayMaxMinutes,
+    string? SendTimeStart,
+    string? SendTimeEnd);
 
 public sealed record CampaignDetailsResponse(
     long Id,
@@ -143,6 +161,7 @@ public sealed record CampaignDetailsResponse(
     CampaignAudienceRequest Audience,
     IReadOnlyList<CampaignStepResponse> Steps,
     IReadOnlyList<CampaignAudienceProspectResponse> EnrolledProspects,
+    IReadOnlyList<CampaignRecipientStatusResponse> RecipientStatuses,
     string? PauseReason);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

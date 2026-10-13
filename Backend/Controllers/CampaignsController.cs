@@ -288,6 +288,18 @@ public sealed class CampaignsController(
         {
             if (step.DelayMinutes is < 0 or > 129600)
                 return "Email delays must be between 0 and 90 days.";
+            if (step.DelayMode is not ("fixed" or "random" or "fixed_time" or "random_time"))
+                return "Choose a valid email delay type.";
+            if (step.DelayMode == "random" && (step.DelayMaxMinutes is null || step.DelayMaxMinutes < step.DelayMinutes || step.DelayMaxMinutes > 129600))
+                return "Random email delays need a valid maximum of 90 days or fewer.";
+            if (step.DelayMode is "fixed_time" or "random_time")
+            {
+                if (!TimeOnly.TryParse(step.SendTimeStart, out var start)
+                    || !TimeOnly.TryParse(step.SendTimeEnd, out var end)
+                    || step.DelayMode == "fixed_time" && start != end
+                    || step.DelayMode == "random_time" && end <= start)
+                    return "Choose a valid follow-up sending time or time window.";
+            }
             if (string.IsNullOrWhiteSpace(step.Subject) || step.Subject.Trim().Length > 500)
                 return "Every email needs a subject of 500 characters or fewer.";
             if (string.IsNullOrWhiteSpace(step.HtmlBody) || string.IsNullOrWhiteSpace(step.PlainTextBody))

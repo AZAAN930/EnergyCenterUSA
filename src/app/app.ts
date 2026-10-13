@@ -65,6 +65,7 @@ import { LiveFeedTab } from './tabs/live-feed/live-feed';
 import { DndEmailsTab } from './tabs/dnd-emails/dnd-emails';
 import { OffersTab as OffersTabComponent } from './tabs/offers/offers';
 import { ProspectsTab } from './tabs/prospects/prospects';
+import { CampaignsTab } from './tabs/campaigns/campaigns';
 import { ScraperTabComponent } from './tabs/scraper/scraper';
 import { ActivityLogsTab } from './tabs/activity-logs/activity-logs';
 import { SettingsTab as SettingsTabComponent } from './tabs/settings/settings';
@@ -230,6 +231,7 @@ interface LeadChatProgressSnapshot {
     DndEmailsTab,
     OffersTabComponent,
     ProspectsTab,
+    CampaignsTab,
     ScraperTabComponent,
     ActivityLogsTab,
     SettingsTabComponent,

@@ -1,7 +1,8 @@
 /* Shared modal contract: feature styles may control layout, never overlay color. */
 :root {
-  --modal-overlay-color: var(--bg);
-  --modal-overlay-opacity: 44%;
+  /* Shared backdrop visual: translucent surface veil over a strongly blurred page. */
+  --modal-overlay-color: var(--surface);
+  --modal-overlay-opacity: 68%;
   --modal-surface-color: var(--surface);
   --modal-raised-surface-color: var(--surface-soft);
   --modal-border-color: color-mix(in srgb, var(--green) 22%, var(--sidebar));
@@ -14,14 +15,26 @@
   --modal-backdrop-blur: 8px;
 }
 
+/* Higher specificity keeps feature/component styles from taking backdrop ownership back. */
+html :is(.modal-backdrop,.offer-modal-backdrop,.campaign-wizard-backdrop,
+  .campaign-discard-backdrop,.campaign-manager-backdrop,.campaign-confirm-backdrop,
+  .mailbox-editor-backdrop,.menu-backdrop,.prospect-search-backdrop) {
+  background: color-mix(in srgb, var(--modal-overlay-color) var(--modal-overlay-opacity), transparent) !important;
+  backdrop-filter: blur(14px) saturate(0.9) !important;
+}
+
 /* Every blocking overlay uses the same theme-aware visual foundation. */
 .modal-backdrop,
 .offer-modal-backdrop,
 .campaign-wizard-backdrop,
 .campaign-discard-backdrop,
-.campaign-manager-backdrop {
+.campaign-manager-backdrop,
+.campaign-confirm-backdrop,
+.mailbox-editor-backdrop,
+.menu-backdrop,
+.prospect-search-backdrop {
   background: color-mix(in srgb, var(--modal-overlay-color) var(--modal-overlay-opacity), transparent) !important;
-  backdrop-filter: blur(14px) saturate(0.78) !important;
+  backdrop-filter: blur(14px) saturate(0.9) !important;
 }
 
 .user-editor-modal,
@@ -30,7 +43,9 @@
 .delete-offer-dialog,
 .campaign-wizard,
 .campaign-discard-dialog,
-.campaign-manager {
+.campaign-manager,
+.campaign-confirm-dialog,
+.mailbox-editor {
   border-color: var(--modal-border-color) !important;
   color: var(--text) !important;
   background: var(--modal-surface-color, var(--surface, #101b15)) !important;
@@ -44,6 +59,10 @@
   .campaign-wizard-backdrop,
   .campaign-discard-backdrop,
   .campaign-manager-backdrop,
+  .campaign-confirm-backdrop,
+  .mailbox-editor-backdrop,
+  .menu-backdrop,
+  .prospect-search-backdrop,
   .user-editor-modal,
   .email-modal,
   .review-dialog,

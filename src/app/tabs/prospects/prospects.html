@@ -43,7 +43,7 @@
   </div>
 
   @if (prospectSearchOpen()) {
-  <div class="fixed inset-0 z-[100] flex items-start justify-center bg-[#07100b]/55 px-4 pt-[10vh] backdrop-blur-[2px]"
+  <div class="modal-backdrop prospect-search-backdrop fixed inset-0 z-[100] flex items-start justify-center px-4 pt-[10vh]"
     role="presentation" (keydown.escape)="closeProspectSearch()">
     <section
       class="w-full max-w-[680px] overflow-hidden rounded-2xl border border-[#afbeb4] bg-[#f9fbf9] shadow-[0_28px_80px_rgba(4,16,9,.38),0_4px_14px_rgba(4,16,9,.18)] [.dark_&]:border-[#465a4c] [.dark_&]:bg-[#0f1913] [.dark_&]:shadow-[0_32px_90px_rgba(0,0,0,.7)]"

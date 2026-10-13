@@ -298,7 +298,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                   AND (@rangeFrom IS NULL OR created_at>=@rangeFrom)
                   AND (@rangeTo IS NULL OR created_at<@rangeTo);
 
-                SELECT TOP (@rankingLimit)
+                SELECT
                     industry.label,
                     COUNT_BIG(*) AS value
                 FROM lead_management.prospects AS prospect
@@ -328,7 +328,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 GROUP BY industry.label
                 ORDER BY COUNT_BIG(*) DESC, industry.label;
 
-                SELECT TOP (@rankingLimit)
+                SELECT
                     city.city_label AS label,
                     COUNT_BIG(*) AS value
                 FROM lead_management.prospects
@@ -376,8 +376,6 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             Add(command, "@createdTo", to);
             Add(command, "@timezoneOffsetMinutes", timezoneOffsetMinutes);
             Add(command, "@limit", 1000);
-            Add(command, "@rankingLimit", 5);
-
             await using var reader = await command.ExecuteReaderAsync(token);
             if (!await reader.ReadAsync(token))
                 throw new InvalidOperationException("SQL Server did not return Overview summary data.");

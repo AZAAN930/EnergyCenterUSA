@@ -132,8 +132,8 @@ public sealed class CampaignsRepository(
             WHERE source.id=@id AND source.company_id=@companyId
               AND (@ownerUserId IS NULL OR source.owner_user_id=@ownerUserId);
             DECLARE @newId bigint=(SELECT id FROM @copy);
-            INSERT lead_management.campaign_steps(company_id,campaign_id,position,delay_minutes,subject,html_body,plain_text_body)
-            SELECT company_id,@newId,position,delay_minutes,subject,html_body,plain_text_body FROM lead_management.campaign_steps WHERE company_id=@companyId AND campaign_id=@id AND @newId IS NOT NULL;
+            INSERT lead_management.campaign_steps(company_id,campaign_id,position,delay_minutes,subject,html_body,plain_text_body,delay_mode,delay_max_minutes,send_time_start,send_time_end)
+            SELECT company_id,@newId,position,delay_minutes,subject,html_body,plain_text_body,delay_mode,delay_max_minutes,send_time_start,send_time_end FROM lead_management.campaign_steps WHERE company_id=@companyId AND campaign_id=@id AND @newId IS NOT NULL;
             INSERT lead_management.campaign_mailboxes(company_id,campaign_id,mailbox_id,selection_order)
             SELECT company_id,@newId,mailbox_id,selection_order FROM lead_management.campaign_mailboxes WHERE company_id=@companyId AND campaign_id=@id AND is_active=1 AND @newId IS NOT NULL;
             SELECT id,name,status,mailbox_id,sending_timezone,sending_days,sending_start_time,sending_end_time,daily_send_limit,min_send_interval_seconds,track_opens,track_links,audience_type,created_at,updated_at FROM @copy;
@@ -253,7 +253,7 @@ public sealed class CampaignsRepository(
             FROM lead_management.campaigns campaign
             WHERE campaign.id=@id AND campaign.company_id=@companyId;
 
-            SELECT id,position,delay_minutes,subject,html_body,plain_text_body
+            SELECT id,position,delay_minutes,subject,html_body,plain_text_body,delay_mode,delay_max_minutes,send_time_start,send_time_end
             FROM lead_management.campaign_steps
             WHERE campaign_id=@id AND company_id=@companyId
             ORDER BY position;
@@ -264,12 +264,21 @@ public sealed class CampaignsRepository(
             ORDER BY selection_order;
 
             SELECT prospect.id,prospect.display_id,prospect.name,prospect.type,prospect.normalized_email,
-                   prospect.address,prospect.zipcode,prospect.status,prospect.source_job_id
+                   prospect.address,prospect.zipcode,prospect.status,prospect.source_job_id,
+                   enrollment.status,enrollment.current_step,
+                   COUNT(DISTINCT message.id),COUNT(DISTINCT CASE WHEN message.status='sent' THEN message.id END),MAX(message.sent_at),
+                   COUNT(DISTINCT CASE WHEN tracking.event_type='open' THEN tracking.id END),COUNT(DISTINCT CASE WHEN tracking.event_type='click' THEN tracking.id END)
             FROM lead_management.campaign_enrollments enrollment
             JOIN lead_management.prospects prospect
               ON prospect.company_id=enrollment.company_id AND prospect.id=enrollment.prospect_id
+            LEFT JOIN lead_management.campaign_messages message
+              ON message.company_id=enrollment.company_id AND message.enrollment_id=enrollment.id
+            LEFT JOIN lead_management.campaign_tracking_events tracking
+              ON tracking.company_id=message.company_id AND tracking.message_id=message.id
             WHERE enrollment.campaign_id=@id AND enrollment.company_id=@companyId
-              AND enrollment.status='active'
+            GROUP BY prospect.id,prospect.display_id,prospect.name,prospect.type,prospect.normalized_email,
+                     prospect.address,prospect.zipcode,prospect.status,prospect.source_job_id,
+                     enrollment.status,enrollment.current_step
             ORDER BY prospect.name,prospect.id;
             """;
         await using var connection = factory.CreateConnection();
@@ -285,24 +294,33 @@ public sealed class CampaignsRepository(
             reader.GetString(4), reader.GetByte(5), reader.GetTimeSpan(6).ToString(@"hh\:mm"),
             reader.GetTimeSpan(7).ToString(@"hh\:mm"), reader.GetInt32(8), reader.GetInt32(16), reader.GetInt32(9), reader.GetBoolean(10), reader.GetBoolean(11), reader.GetString(12),
             reader.GetFieldValue<DateTimeOffset>(13), reader.GetFieldValue<DateTimeOffset>(14),
-            new(storedAudience.AudienceType,storedAudience.Category,storedAudience.Filters,storedAudience.Categories), [], [],
+            new(storedAudience.AudienceType,storedAudience.Category,storedAudience.Filters,storedAudience.Categories), [], [], [],
             reader.IsDBNull(17)?null:reader.GetString(17));
         if (!await reader.NextResultAsync(token)) return details;
         var steps = new List<CampaignStepResponse>();
         while (await reader.ReadAsync(token))
             steps.Add(new(reader.GetInt64(0), reader.GetByte(1), reader.GetInt32(2),
-                reader.GetString(3), reader.GetString(4), reader.GetString(5)));
+                reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetString(6),
+                reader.IsDBNull(7) ? null : reader.GetInt32(7),
+                reader.IsDBNull(8) ? null : reader.GetTimeSpan(8).ToString(@"hh\:mm"),
+                reader.IsDBNull(9) ? null : reader.GetTimeSpan(9).ToString(@"hh\:mm")));
         if (!await reader.NextResultAsync(token)) return details with { Steps = steps, MailboxIds = [details.MailboxId] };
         var mailboxIds = new List<Guid>();
         while (await reader.ReadAsync(token)) mailboxIds.Add(reader.GetGuid(0));
         if (!await reader.NextResultAsync(token))
             return details with { Steps = steps, MailboxIds = mailboxIds.Count == 0 ? [details.MailboxId] : mailboxIds };
         var enrolledProspects=new List<CampaignAudienceProspectResponse>();
-        while(await reader.ReadAsync(token))enrolledProspects.Add(new(
-            reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),
-            reader.IsDBNull(5)?null:reader.GetString(5),reader.IsDBNull(6)?null:reader.GetString(6),reader.GetString(7),
-            reader.IsDBNull(8)?null:reader.GetGuid(8)));
-        return details with { Steps = steps, MailboxIds = mailboxIds.Count == 0 ? [details.MailboxId] : mailboxIds, EnrolledProspects=enrolledProspects };
+        var recipientStatuses=new List<CampaignRecipientStatusResponse>();
+        while(await reader.ReadAsync(token)) {
+            var prospect=new CampaignAudienceProspectResponse(
+                reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),
+                reader.IsDBNull(5)?null:reader.GetString(5),reader.IsDBNull(6)?null:reader.GetString(6),reader.GetString(7),
+                reader.IsDBNull(8)?null:reader.GetGuid(8));
+            enrolledProspects.Add(prospect);
+            recipientStatuses.Add(new(prospect, reader.GetString(9), reader.GetByte(10), reader.GetInt32(11), reader.GetInt32(12),
+                reader.IsDBNull(13)?null:reader.GetFieldValue<DateTimeOffset>(13), reader.GetInt32(14), reader.GetInt32(15)));
+        }
+        return details with { Steps = steps, MailboxIds = mailboxIds.Count == 0 ? [details.MailboxId] : mailboxIds, EnrolledProspects=enrolledProspects, RecipientStatuses=recipientStatuses };
     }
 
     public async Task<CampaignDetailsResponse?> UpdateAsync(
@@ -466,13 +484,14 @@ public sealed class CampaignsRepository(
             await delete.ExecuteNonQueryAsync(token);
         }
         const string upsertSql = """
-            UPDATE step SET delay_minutes=@delay,subject=@subject,html_body=@html,plain_text_body=@plain,updated_at=SYSUTCDATETIME()
+            UPDATE step SET delay_minutes=@delay,subject=@subject,html_body=@html,plain_text_body=@plain,
+                delay_mode=@delayMode,delay_max_minutes=@delayMax,send_time_start=@sendTimeStart,send_time_end=@sendTimeEnd,updated_at=SYSUTCDATETIME()
             FROM lead_management.campaign_steps step
             WHERE step.company_id=@companyId AND step.campaign_id=@campaignId AND step.position=@position;
             IF @@ROWCOUNT=0
                 INSERT lead_management.campaign_steps(
-                    company_id,campaign_id,position,delay_minutes,subject,html_body,plain_text_body)
-                VALUES(@companyId,@campaignId,@position,@delay,@subject,@html,@plain);
+                    company_id,campaign_id,position,delay_minutes,subject,html_body,plain_text_body,delay_mode,delay_max_minutes,send_time_start,send_time_end)
+                VALUES(@companyId,@campaignId,@position,@delay,@subject,@html,@plain,@delayMode,@delayMax,@sendTimeStart,@sendTimeEnd);
             """;
         for (var index = 0; index < request.Steps.Count; index++)
         {
@@ -482,6 +501,10 @@ public sealed class CampaignsRepository(
             insert.Parameters.AddWithValue("@campaignId", id);
             insert.Parameters.AddWithValue("@position", index + 1);
             insert.Parameters.AddWithValue("@delay", step.DelayMinutes);
+            insert.Parameters.AddWithValue("@delayMode", step.DelayMode);
+            insert.Parameters.AddWithValue("@delayMax", (object?)step.DelayMaxMinutes ?? DBNull.Value);
+            insert.Parameters.AddWithValue("@sendTimeStart", TimeOnly.TryParse(step.SendTimeStart, out var sendTimeStart) ? sendTimeStart.ToTimeSpan() : DBNull.Value);
+            insert.Parameters.AddWithValue("@sendTimeEnd", TimeOnly.TryParse(step.SendTimeEnd, out var sendTimeEnd) ? sendTimeEnd.ToTimeSpan() : DBNull.Value);
             insert.Parameters.AddWithValue("@subject", step.Subject.Trim());
             insert.Parameters.Add("@html", SqlDbType.NVarChar, -1).Value = step.HtmlBody;
             insert.Parameters.Add("@plain", SqlDbType.NVarChar, -1).Value = step.PlainTextBody;

@@ -1,0 +1,1766 @@
+<div class="prospects-tab-layout campaigns-only">
+  @if (campaignManagerOpen()) {
+  <div class="campaign-manager-backdrop" [class.campaigns-page]="campaignsOnly"
+    (mousedown)="!campaignsOnly && $event.target === $event.currentTarget && closeCampaignManager()">
+    <section class="campaign-manager" [class.campaigns-page-surface]="campaignsOnly"
+      [attr.role]="campaignsOnly ? 'region' : 'dialog'" [attr.aria-modal]="campaignsOnly ? null : 'true'"
+      aria-labelledby="campaign-manager-title" [cdkTrapFocus]="!campaignsOnly"
+      [cdkTrapFocusAutoCapture]="!campaignsOnly" (keydown.escape)="handleCampaignEscape()">
+      <header class="campaign-manager-header">
+        <div>
+          <h2 id="campaign-manager-title">Campaigns</h2>
+          <p>Manage drafts, active campaigns, and results.</p>
+        </div>
+        <div class="campaign-manager-header-actions">
+          @if (!campaignsOnly) {
+          <button ecButton="ghost" iconOnly buttonSize="sm" type="button" class="campaign-wizard-close"
+            aria-label="Close campaigns" (click)="closeCampaignManager()">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+          }
+        </div>
+      </header>
+
+      @if (campaignManagerLoading() && !managedCampaigns().length) {
+      <div class="campaign-page-loading-indicator" role="status" aria-live="polite" aria-label="Loading campaigns">
+        <span class="table-loader" aria-hidden="true"></span>
+        <span>Loading campaigns...</span>
+      </div>
+      }
+
+      @if (campaignsOnly) {
+      <section class="campaign-page-kpis" aria-label="Campaign summary">
+        <article>
+          <span class="campaign-kpi-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" aria-hidden="true">
+              <path d="m22 2-7 20-4-9-9-4Z" />
+              <path d="M22 2 11 13" />
+            </svg>
+          </span>
+          <div class="campaign-kpi-copy">
+            <span>Active campaigns</span>
+            <strong>{{ campaignManagerLoading() ? '—' : campaignPageSummary().activeCount }}</strong>
+          </div>
+        </article>
+
+        <article>
+          <span class="campaign-kpi-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="2" />
+              <path d="m22 7-10 7L2 7" />
+            </svg>
+          </span>
+          <div class="campaign-kpi-copy">
+            <span>Emails sent</span>
+            <strong>{{ campaignManagerLoading() ? '—' : campaignPageSummary().sentCount }}</strong>
+          </div>
+        </article>
+
+        <article>
+          <span class="campaign-kpi-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" aria-hidden="true">
+              <path
+                d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />
+            </svg>
+          </span>
+          <div class="campaign-kpi-copy">
+            <span>Replies</span>
+            <strong>{{ campaignManagerLoading() ? '—' : campaignPageSummary().replyCount }}</strong>
+          </div>
+        </article>
+
+        <article>
+          <span class="campaign-kpi-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="16" rx="2" />
+              <path d="M16 3v4M8 3v4M3 10h18" />
+            </svg>
+          </span>
+          <div class="campaign-kpi-copy">
+            <span>Next send</span>
+            <strong>{{ campaignManagerLoading() ? '—' : campaignPageSummary().nextSend }}</strong>
+          </div>
+        </article>
+      </section>
+      }
+
+      <div class="campaign-manager-toolbar">
+        <nav class="campaign-manager-tabs" aria-label="Campaign status">
+          @for (filter of managedCampaignFilters; track filter.value) {
+          <button type="button" [class.active]="managedCampaignFilter() === filter.value"
+            (click)="filterManagedCampaigns(filter.value)">
+            {{ filter.label }}
+            <span>{{ managedCampaignCount(filter.value) }}</span>
+          </button>
+          }
+        </nav>
+
+        @if (canManageCampaigns()) {
+        <button type="button" ecButton="primary" class="campaign-manager-new"
+          (click)="createCampaignFromHub($event.currentTarget)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          New campaign
+        </button>
+        }
+      </div>
+
+      @if (campaignManagerError() && managedCampaigns().length) {
+      <div class="campaign-manager-alert" role="alert">{{ campaignManagerError() }} <button ecButton="link"
+          buttonSize="sm" type="button" (click)="loadManagedCampaigns()">Retry</button></div>
+      }
+
+      <div class="campaign-manager-body">
+        @if (campaignManagerLoading() && !managedCampaigns().length) {
+        <div class="campaign-manager-initial-space" aria-hidden="true"></div>
+        } @else if (campaignManagerError() && !managedCampaigns().length) {
+        <div class="campaign-manager-empty is-error" role="alert">
+          <span class="campaign-manager-empty-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 8v5M12 17h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+            </svg>
+          </span>
+          <h3>Campaigns couldn’t load</h3>
+          <p>{{ campaignManagerError() }}</p>
+          <button type="button" ecButton="secondary" (click)="loadManagedCampaigns()">Try again</button>
+        </div>
+        } @else if (!managedCampaigns().length) {
+        <div class="campaign-manager-empty">
+          <span class="campaign-manager-empty-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M4 5h16v14H4zM4 7l8 6 8-6M8 17h5" />
+            </svg>
+          </span>
+          <h3>No campaigns yet</h3>
+          <p>Create your first sequence, choose its audience, and track delivery from this workspace.</p>
+          @if (canManageCampaigns()) {
+          <button type="button" ecButton="primary" (click)="createCampaignFromHub($event.currentTarget)">Create
+            campaign</button>
+          }
+        </div>
+        } @else {
+        <aside class="campaign-manager-list" aria-label="Campaign list">
+          @if (!visibleManagedCampaigns().length) {
+          <div class="campaign-manager-state">
+            <h3>No campaigns found</h3>
+            <p>Try another campaign status.</p>
+          </div>
+          } @else {
+          @for (campaign of visibleManagedCampaigns(); track campaign.id) {
+          <div class="campaign-manager-row-wrap" [class.active]="selectedManagedCampaignId() === campaign.id">
+            <button type="button" class="campaign-manager-row"
+              [attr.aria-current]="selectedManagedCampaignId() === campaign.id ? 'true' : null"
+              (click)="selectManagedCampaign(campaign.id)">
+              <span class="campaign-row-content">
+                <strong class="campaign-row-title">{{ campaign.name }}</strong>
+                <small class="campaign-row-email">{{ campaign.emailCount }} {{ campaign.emailCount === 1 ? 'email' :
+                  'emails' }} · {{ campaign.mailboxEmail }}</small>
+                <span class="campaign-row-date">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="16" rx="2" />
+                    <path d="M16 3v4M8 3v4M3 10h18" />
+                  </svg>
+                  {{ campaign.updatedAt | date: 'MMM d, y' }}
+                </span>
+              </span>
+              <span class="campaign-manager-row-meta">
+                <b [attr.data-status]="campaign.status">{{ managedCampaignStatusLabel(campaign.status) }}</b>
+              </span>
+            </button>
+            @if (canManageCampaigns()) {
+            <button type="button" class="campaign-row-menu-button" aria-label="Campaign actions"
+              [attr.aria-expanded]="campaignMenuId() === campaign.id"
+              (click)="toggleCampaignMenu(campaign.id, $event)">⋮</button>
+            @if (campaignMenuId() === campaign.id) {<div class="campaign-row-menu"><button type="button" class="danger"
+                [disabled]="managedCampaignAction() === 'remove-' + campaign.id"
+                (click)="removeManagedCampaign(campaign, $event)">Remove campaign</button></div>}
+            }
+          </div>
+          }
+          }
+        </aside>
+
+        <section class="campaign-manager-detail">
+          @if (selectedManagedCampaign(); as campaign) {
+          @if (campaign.status === 'paused' && managedCampaignDetails()?.pauseReason; as pauseReason) {
+          <div class="campaign-message-state campaign-paused-state is-error" role="alert">
+            <span aria-hidden="true">!</span>
+            <div><strong>Campaign paused</strong>
+              <p>{{ pauseReason }} Check the mailbox in Settings → Email Health before resuming.</p>
+            </div>
+          </div>
+          }
+
+          @if (managedCampaignResults(); as results) {
+          <dl class="campaign-manager-metrics">
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2" /><path d="M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5" /></svg>Audience</dt>
+              <dd>{{ results.audienceSize }}</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></svg>Sent</dt>
+              <dd>{{ results.sentCount }}</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>Open rate</dt>
+              <dd>{{ results.openCount === null ? 'Not tracked' : managedCampaignRate(results.openCount,
+                results.sentCount) }}</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z" /></svg>Reply rate</dt>
+              <dd>{{ managedCampaignRate(results.replyCount, results.sentCount) }}</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 3 14 9-7 1-3 7L5 3Z" /></svg>Clicks</dt>
+              <dd>{{ results.clickCount ?? 'Not tracked' }}</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 18H2L12 3Z" /><path d="M12 9v5M12 17h.01" /></svg>Bounces</dt>
+              <dd>{{ results.bounceCount }}</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 10-4.5" /><path d="m17 14 5 5m0-5-5 5" /></svg>Unsubscribed</dt>
+              <dd>{{ results.unsubscribeCount }}</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></svg>Completed</dt>
+              <dd>{{ results.completedCount }}</dd>
+            </div>
+          </dl>
+          @if (campaignDetailsLoading()) {
+          <section class="campaign-recipient-status-table campaign-recipient-status-skeleton" aria-label="Loading campaign prospects" aria-busy="true">
+            <header><h4>Campaign prospects</h4><span>Loading recipients…</span></header>
+            <div class="campaign-recipient-status-scroll">
+              <table aria-hidden="true">
+                <thead><tr><th>Prospect</th><th>Email</th><th>Enrollment</th><th>Sent</th><th>Opened</th><th>Clicked</th><th>Last sent</th></tr></thead>
+                <tbody>
+                  @for (row of [1, 2, 3, 4, 5, 6]; track row) {
+                  <tr>
+                    @for (column of [1, 2, 3, 4, 5, 6, 7]; track column) {
+                    <td><span class="campaign-recipient-skeleton-line"></span></td>
+                    }
+                  </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+          } @else if (managedCampaignDetails()?.recipientStatuses; as recipients) {
+          <section class="campaign-recipient-status-table" aria-labelledby="campaign-recipient-status-title">
+            <header><h4 id="campaign-recipient-status-title">Campaign prospects</h4><span>{{ recipients.length }} recipients</span></header>
+            <div class="campaign-recipient-status-scroll" tabindex="0" aria-label="Campaign prospects table">
+              <table>
+                <thead><tr><th>Prospect</th><th>Email</th><th>Enrollment</th><th>Sent</th><th>Opened</th><th>Clicked</th><th>Last sent</th></tr></thead>
+                <tbody>
+                  @for (recipient of recipients; track recipient.prospect.id) {
+                  <tr>
+                    <td><strong>{{ recipient.prospect.name }}</strong><small>{{ recipient.prospect.type }}</small></td>
+                    <td>{{ recipient.prospect.email }}</td>
+                    <td><span class="campaign-recipient-status" [attr.data-status]="recipient.enrollmentStatus">{{ recipient.enrollmentStatus }}</span></td>
+                    <td>{{ recipient.sentCount }} / {{ recipient.messageCount }}</td><td>{{ recipient.openCount }}</td><td>{{ recipient.clickCount }}</td>
+                    <td>{{ recipient.lastSentAt ? (recipient.lastSentAt | date: 'short') : '—' }}</td>
+                  </tr>
+                  } @empty {
+                  <tr>
+                    <td colspan="7" class="campaign-recipient-status-empty">No prospects are enrolled in this campaign.</td>
+                  </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+          }
+          } @else {
+          <div class="campaign-manager-state" role="status"><span class="campaign-spinner"></span>
+            <p>Loading results…</p>
+          </div>
+          }
+
+          <footer class="campaign-manager-actions" aria-live="polite">
+            @if (canManageCampaigns()) {
+            @if (campaign.status === 'draft' || campaign.status === 'paused' || campaign.status === 'completed' ||
+            campaign.status === 'cancelled') {
+            <button type="button" ecButton="primary" [disabled]="!!managedCampaignAction()"
+              [buttonLoading]="managedCampaignAction() === 'edit'"
+              (click)="editManagedCampaign($event.currentTarget)">{{ campaign.status === 'completed' || campaign.status
+              === 'cancelled' ? 'Edit & add leads' : 'Edit campaign' }}</button>
+            }
+            @if (campaign.status === 'running') {
+            <button type="button" ecButton="warning" [disabled]="!!managedCampaignAction()"
+              [buttonLoading]="managedCampaignAction() === 'pause'"
+              (click)="runManagedCampaignAction('pause')">Pause</button>
+            }
+            @if (campaign.status === 'paused') {
+            <button type="button" ecButton="success" [disabled]="!!managedCampaignAction()"
+              [buttonLoading]="managedCampaignAction() === 'resume'"
+              (click)="runManagedCampaignAction('resume')">Resume</button>
+            }
+            @if (campaign.status === 'running' || campaign.status === 'paused' || campaign.status === 'scheduled') {
+            <button type="button" ecButton="destructive" [disabled]="!!managedCampaignAction()"
+              [buttonLoading]="managedCampaignAction() === 'stop'"
+              (click)="runManagedCampaignAction('stop')">Stop</button>
+            }
+            <button type="button" ecButton="secondary" [disabled]="!!managedCampaignAction()"
+              [buttonLoading]="managedCampaignAction() === 'duplicate'"
+              (click)="runManagedCampaignAction('duplicate')">Duplicate</button>
+            } @else {
+            <span class="campaign-manager-readonly">You have view-only access.</span>
+            }
+          </footer>
+          } @else if (!campaignManagerLoading()) {
+          <div class="campaign-manager-state">
+            <h3>Select a campaign</h3>
+            <p>Choose a campaign to view its results and available actions.</p>
+          </div>
+          }
+        </section>
+        }
+      </div>
+    </section>
+  </div>
+  }
+
+  @if (campaignWizardOpen()) {
+  <div class="campaign-wizard-backdrop campaign-builder-page" role="presentation">
+    <section class="campaign-wizard campaign-builder-surface"
+      [attr.data-stage]="campaignWizardStage()"
+      [class.campaign-recipient-surface]="campaignWizardStage() === 'audience'"
+      [class.is-sequence-stage]="campaignWizardStage() === 'confirmed'"
+      role="region"
+      aria-label="Campaign builder" aria-describedby="campaign-wizard-description"
+      [cdkTrapFocus]="false" [cdkTrapFocusAutoCapture]="false"
+      (keydown.escape)="handleCampaignEscape()">
+      @if (campaignWizardStage() !== 'name') {
+      <div class="recipient-page-top">
+        <nav class="recipient-breadcrumbs" aria-label="Breadcrumb">
+          <button type="button" (click)="requestCloseCampaignWizard()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+            Campaigns
+          </button>
+          <span>/</span>
+          <span>{{ editingExistingCampaign() ? 'Edit campaign' : 'New campaign' }}</span>
+        </nav>
+        <nav class="recipient-flow" aria-label="Campaign progress">
+          <div class="recipient-flow-step" [class.active]="campaignWizardStage() === 'audience'"
+            [class.completed]="campaignWizardStage() !== 'audience'">
+            <span class="recipient-flow-number">{{ campaignWizardStage() !== 'audience' ? '✓' : '1' }}</span>
+            <span>Choose recipients</span>
+          </div>
+          <span class="recipient-flow-line" [class.active]="campaignWizardStage() !== 'audience'"></span>
+          <div class="recipient-flow-step" [class.active]="campaignWizardStage() === 'preview'"
+            [class.completed]="campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'">
+            <span class="recipient-flow-number">{{ campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch' ? '✓' : '2' }}</span>
+            <span>Review recipients</span>
+          </div>
+          <span class="recipient-flow-line" [class.active]="campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'"></span>
+          <div class="recipient-flow-step" [class.active]="campaignWizardStage() === 'confirmed'"
+            [class.completed]="campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'">
+            <span class="recipient-flow-number">{{ campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch' ? '✓' : '3' }}</span>
+            <span>Write emails</span>
+          </div>
+          <span class="recipient-flow-line" [class.active]="campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'"></span>
+          <div class="recipient-flow-step" [class.active]="campaignWizardStage() === 'settings'"
+            [class.completed]="campaignWizardStage() === 'launch'">
+            <span class="recipient-flow-number">{{ campaignWizardStage() === 'launch' ? '✓' : '4' }}</span>
+            <span>Delivery settings</span>
+          </div>
+          <span class="recipient-flow-line" [class.active]="campaignWizardStage() === 'launch'"></span>
+          <div class="recipient-flow-step" [class.active]="campaignWizardStage() === 'launch'">
+            <span class="recipient-flow-number">5</span>
+            <span>Review &amp; launch</span>
+          </div>
+        </nav>
+        <p id="campaign-wizard-description" class="sr-only">Choose the recipients for your email campaign.</p>
+      </div>
+      } @else {
+      <header class="campaign-wizard-header">
+        <div class="campaign-wizard-heading">
+          <span class="campaign-wizard-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
+            </svg>
+          </span>
+          <div>
+            <h2 id="campaign-wizard-title">{{ editingExistingCampaign() ? 'Edit Campaign' : 'Add Campaign' }}</h2>
+            <p id="campaign-wizard-description">
+              @switch (campaignWizardStage()) {
+              @case ('name') {
+              Give your campaign a clear name before choosing its audience.
+              }
+              @case ('audience') {
+              Choose who should receive this campaign.
+              }
+              @case ('preview') {
+              Review the audience before building your sequence.
+              }
+              @case ('settings') {
+              Tune delivery, safety, and tracking before launch.
+              }
+              @default {
+              @if (campaignWizardStage() === 'launch') {
+              Check the campaign details before sending.
+              } @else {
+              Build, preview, and test every email in one workspace.
+              }
+              }
+              }
+            </p>
+          </div>
+        </div>
+        <button ecButton="ghost" iconOnly buttonSize="sm" class="campaign-wizard-close" type="button"
+          aria-label="Close campaign setup" (click)="requestCloseCampaignWizard()">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </header>
+
+      <div class="campaign-wizard-progress" aria-label="Campaign setup progress">
+        <div class="progress-step" [class.active]="campaignWizardStage() === 'name'"
+          [class.completed]="campaignWizardStage() !== 'name'">
+          <span class="step-num">@if (campaignWizardStage() !== 'name') { ✓ } @else { 1 }</span><span
+            class="step-label">{{ campaignWizardStage() === 'confirmed' ? 'Select recipients' : 'Name' }}</span>
+        </div>
+        <i class="progress-line" [class.filled]="campaignWizardStage() !== 'name'" aria-hidden="true"></i>
+        <div class="progress-step" [class.active]="campaignWizardStage() === 'audience' || campaignWizardStage() === 'confirmed'"
+          [class.completed]="campaignWizardStage() !== 'name' && campaignWizardStage() !== 'audience'">
+          <span class="step-num">
+            @if (campaignWizardStage() !== 'name' && campaignWizardStage() !== 'audience') {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m5 12 4 4L19 6" />
+            </svg>
+            } @else {
+            2
+            }
+          </span>
+          <span class="step-label">{{ campaignWizardStage() === 'confirmed' ? 'Write emails' : 'Audience' }}</span>
+        </div>
+        <i class="progress-line"
+          [class.filled]="campaignWizardStage() !== 'name' && campaignWizardStage() !== 'audience'"
+          aria-hidden="true"></i>
+        <div class="progress-step" [class.active]="campaignWizardStage() === 'preview' || campaignWizardStage() === 'confirmed'" [class.completed]="
+            campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'
+          ">
+          <span class="step-num">
+            @if (campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'settings' || campaignWizardStage()
+            === 'launch') {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m5 12 4 4L19 6" />
+            </svg>
+            } @else {
+            3
+            }
+          </span>
+          <span class="step-label">{{ campaignWizardStage() === 'confirmed' ? 'Schedule & review' : 'Review' }}</span>
+        </div>
+        <i class="progress-line"
+          [class.filled]="campaignWizardStage() === 'confirmed' || campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'"
+          aria-hidden="true"></i>
+        <div class="progress-step" [class.active]="campaignWizardStage() === 'confirmed'"
+          [class.completed]="campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'">
+          <span class="step-num">
+            @if (campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch') {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m5 12 4 4L19 6" />
+            </svg>
+            } @else {
+            4
+            }
+          </span>
+          <span class="step-label">Sequence</span>
+        </div>
+        <i class="progress-line"
+          [class.filled]="campaignWizardStage() === 'settings' || campaignWizardStage() === 'launch'"
+          aria-hidden="true"></i>
+        <div class="progress-step" [class.active]="campaignWizardStage() === 'settings'"
+          [class.completed]="campaignWizardStage() === 'launch'">
+          <span class="step-num">
+            @if (campaignWizardStage() === 'launch') {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m5 12 4 4L19 6" />
+            </svg>
+            } @else { 5 }
+          </span>
+          <span class="step-label">Settings</span>
+        </div>
+        <i class="progress-line" [class.filled]="campaignWizardStage() === 'launch'" aria-hidden="true"></i>
+        <div class="progress-step" [class.active]="campaignWizardStage() === 'launch'">
+          <span class="step-num">6</span>
+          <span class="step-label">Launch</span>
+        </div>
+      </div>
+      }
+
+      <div class="campaign-wizard-body" [class.is-audience-stage]="campaignWizardStage() === 'audience'"
+        [class.is-sequence-stage]="campaignWizardStage() === 'confirmed'" aria-live="polite">
+        @if (campaignWizardStage() === 'name') {
+        <section class="campaign-name-stage" aria-labelledby="campaign-name-heading">
+          <span class="campaign-wizard-mark" aria-hidden="true"><svg viewBox="0 0 24 24">
+              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+            </svg></span>
+          <h3 id="campaign-name-heading">Name your campaign</h3>
+          <p>Use a name your team will recognize in the campaign list and reports.</p>
+          <label>Campaign name<input maxlength="200" placeholder="Name your campaign" autofocus
+              [ngModel]="campaignName()" (ngModelChange)="campaignName.set($event)"
+              (keydown.enter)="$event.preventDefault(); continueFromCampaignName()" /></label>
+          <small>{{ campaignName().trim().length }}/200 characters</small>
+        </section>
+        } @else if (campaignWizardStage() === 'audience') {
+        @if (campaignAudienceLoading()) {
+        <div class="campaign-loading-state" role="status">
+          <span class="campaign-spinner" aria-hidden="true"></span>
+          <strong>Checking your prospects</strong>
+          <p>We’re finding eligible email addresses and applying safety rules.</p>
+        </div>
+        } @else if (campaignAudienceError()) {
+        <div class="campaign-message-state is-error" role="alert">
+          <span aria-hidden="true">!</span>
+          <div>
+            <strong>Audience options could not be loaded</strong>
+            <p>{{ campaignAudienceError() }}</p>
+          </div>
+          <button type="button" ecButton="secondary" (click)="loadCampaignAudienceOptions()">
+            Try again
+          </button>
+        </div>
+        } @else if (campaignAudienceOptions(); as options) {
+        @if (!options.totalEligibleCount) {
+        <div class="campaign-message-state is-empty">
+          <span aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
+            </svg>
+          </span>
+          <div>
+            <strong>No prospects are ready to email</strong>
+            <p>Add valid email addresses or wait until active campaigns finish.</p>
+          </div>
+        </div>
+        } @else {
+        <section class="recipient-selector" aria-labelledby="recipient-selector-title">
+          <h2 id="recipient-selector-title" class="sr-only">Choose campaign recipients</h2>
+
+          <div class="recipient-toolbar">
+            <label class="recipient-campaign-name">
+              <span class="sr-only">Campaign name</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z" />
+              </svg>
+              <input type="text" maxlength="200" aria-label="Campaign name" [ngModel]="campaignName()"
+                (ngModelChange)="campaignName.set($event)" placeholder="Name your campaign" />
+            </label>
+            <label class="recipient-search">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m16 16 5 5" />
+              </svg>
+              <span class="sr-only">Search recipients</span>
+              <input type="search" placeholder="Search prospects, company, email, or location..."
+                [ngModel]="campaignRecipientSearch()"
+                (ngModelChange)="campaignRecipientSearch.set($event); campaignRecipientFilterChanged()" />
+            </label>
+
+            <div class="recipient-filters" aria-label="Recipient filters">
+              <details class="recipient-advanced-filters">
+                <summary>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" /></svg>
+                  More filters
+                </summary>
+                <div class="recipient-advanced-filter-fields">
+              <p-multiselect
+                class="settings-select campaign-filter-select campaign-filter-multiselect campaign-recipient-category-select"
+                panelStyleClass="campaign-filter-select-panel campaign-category-filter-panel" [appendTo]="'body'"
+                [class.has-value]="campaignRecipientCategories().length > 0"
+                [options]="campaignRecipientCategoryOptions()" optionLabel="label" optionValue="value"
+                placeholder="Categories" ariaLabel="Filter recipients by categories" [showClear]="true"
+                [showToggleAll]="false" [filter]="true"
+                filterPlaceholder="Search categories" [maxSelectedLabels]="1" selectedItemsLabel="{0} categories"
+                [ngModel]="campaignRecipientCategories()"
+                (ngModelChange)="campaignRecipientCategories.set($event ?? []); campaignRecipientFilterChanged()" />
+              <p-multiselect
+                class="settings-select campaign-filter-select campaign-filter-multiselect campaign-location-select"
+                panelStyleClass="campaign-filter-select-panel campaign-location-filter-panel" [appendTo]="'body'"
+                [class.has-value]="campaignRecipientLocations().length > 0"
+                [options]="campaignRecipientLocationOptions()" placeholder="Locations"
+                ariaLabel="Filter recipients by locations" [showClear]="true" [showToggleAll]="false" [filter]="true"
+                filterPlaceholder="Search locations" [maxSelectedLabels]="1" selectedItemsLabel="{0} locations"
+                [ngModel]="campaignRecipientLocations()"
+                (ngModelChange)="campaignRecipientLocations.set($event ?? []); campaignRecipientFilterChanged()" />
+              <p-multiselect
+                class="settings-select campaign-filter-select campaign-filter-multiselect campaign-batch-select"
+                panelStyleClass="campaign-filter-select-panel campaign-batch-filter-panel" [appendTo]="'body'"
+                [class.has-value]="campaignRecipientBatchIds().length > 0" [options]="campaignRecipientBatchOptions()"
+                optionLabel="label" optionValue="value" placeholder="Prospect Finder batches"
+                ariaLabel="Filter recipients by Prospect Finder batches" [showClear]="true"
+                [showToggleAll]="false" [filter]="true"
+                filterPlaceholder="Search batches" [maxSelectedLabels]="1" selectedItemsLabel="{0} batches"
+                [ngModel]="campaignRecipientBatchIds()"
+                (ngModelChange)="campaignRecipientBatchIds.set($event ?? []); campaignRecipientFilterChanged()">
+                <ng-template #item let-batch>
+                  <div class="recipient-batch-option">
+                    <strong>{{ batch.label }}</strong>
+                    <small>
+                      {{ batch.eligibleCount }} ready of {{ batch.totalCount }} lead{{ batch.totalCount === 1 ? '' : 's'
+                      }}
+                      @if (batch.totalCount > batch.eligibleCount) {
+                      · {{ batch.totalCount - batch.eligibleCount }} excluded
+                      }
+                    </small>
+                  </div>
+                </ng-template>
+              </p-multiselect>
+              <p-select #statusFilter class="settings-select campaign-filter-select campaign-status-select"
+                panelStyleClass="campaign-filter-select-panel campaign-status-filter-panel" [appendTo]="'body'"
+                (onShow)="closeOtherCampaignSelects(statusFilter)" [class.has-value]="!!campaignRecipientStatus()"
+                [options]="campaignRecipientStatusOptions" optionLabel="label" optionValue="value" placeholder="Status"
+                ariaLabel="Filter recipients by status" [ngModel]="campaignRecipientStatus()"
+                (ngModelChange)="campaignRecipientStatus.set($event ?? ''); campaignRecipientFilterChanged()" />
+              <p-select #sortFilter class="settings-select campaign-filter-select campaign-sort-select"
+                panelStyleClass="campaign-filter-select-panel campaign-sort-filter-panel" [appendTo]="'body'"
+                (onShow)="closeOtherCampaignSelects(sortFilter)" [options]="campaignRecipientSortOptions"
+                optionLabel="label" optionValue="value" ariaLabel="Sort recipients" [ngModel]="campaignRecipientSort()"
+                (ngModelChange)="campaignRecipientSort.set($event)" />
+                </div>
+              </details>
+              @if (campaignRecipientSearch() || campaignRecipientCategories().length ||
+              campaignRecipientLocations().length || campaignRecipientBatchIds().length || campaignRecipientStatus()) {
+              <button ecButton="link" buttonSize="sm" class="recipient-clear-filters" type="button"
+                (click)="clearCampaignRecipientFilters()">Clear all</button>
+              }
+            </div>
+          </div>
+
+          @if (campaignRecipientBatchIds().length) {
+          <div class="recipient-batch-selection" aria-live="polite">
+            <span>
+              <strong>{{ campaignRecipientBatchIds().length }}</strong>
+              batch{{ campaignRecipientBatchIds().length === 1 ? '' : 'es' }} selected ·
+              <strong>{{ campaignFilteredRecipients().length }}</strong> matching lead{{
+              campaignFilteredRecipients().length === 1 ? '' : 's' }}
+            </span>
+            <button ecButton="secondary" buttonSize="sm" type="button" [disabled]="!campaignFilteredRecipients().length"
+              (click)="toggleAllCampaignRecipients()">
+              {{ campaignRecipientAllSelected() ? 'Remove matching leads' : 'Add all matching leads' }}
+            </button>
+          </div>
+          }
+
+          @if (campaignFilteredRecipients().length) {
+          <div class="recipient-table-wrap">
+            <div class="recipient-table-scroll">
+              <table class="recipient-table">
+                <thead>
+                  <tr>
+                    <th class="recipient-check-cell">
+                      <input type="checkbox" aria-label="Select all matching prospects"
+                        [checked]="campaignRecipientAllSelected()" [indeterminate]="campaignRecipientSelectionPartial()"
+                        (change)="toggleAllCampaignRecipients()" />
+                    </th>
+                    <th>Company</th>
+                    <th>Category</th>
+                    <th>Email</th>
+                    <th>Location</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (prospect of campaignVisibleRecipients(); track prospect.id) {
+                  <tr [class.selected]="campaignProspectSelected(prospect.id)"
+                    (click)="toggleCampaignRecipient(prospect)">
+                    <td class="recipient-check-cell">
+                      <input type="checkbox" [checked]="campaignProspectSelected(prospect.id)"
+                        [attr.aria-label]="'Select ' + prospect.name" (click)="$event.stopPropagation()"
+                        (change)="toggleCampaignRecipient(prospect)" />
+                    </td>
+                    <td>
+                      <div class="recipient-company-cell">
+                        <div class="recipient-company-info">
+                          <strong [title]="prospect.name">{{ prospect.name }}</strong>
+                          <small class="recipient-batch-name" [title]="campaignProspectBatchLabel(prospect)">{{ campaignProspectBatchLabel(prospect) }}</small>
+                        </div>
+                      </div>
+                    </td>
+                    <td><span class="recipient-category">{{ formatCategoryLabel(prospect.type) }}</span></td>
+                    <td><span class="recipient-email">{{ prospect.email }}</span></td>
+                    <td>
+                      <span class="recipient-location-cell">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>
+                        {{ campaignProspectLocation(prospect) }}
+                      </span>
+                    </td>
+                  </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <nav class="recipient-pagination" aria-label="Recipient results pages">
+              <label class="prospect-page-size recipient-page-size">
+                <span>Rows per page</span>
+                <p-select #recipientPageSize class="prospect-page-size-select"
+                  panelStyleClass="prospect-page-size-panel" [appendTo]="'body'"
+                  (onShow)="closeOtherCampaignSelects(recipientPageSize)" [options]="campaignRecipientPageSizeOptions"
+                  [ngModel]="campaignRecipientPageSize()" (ngModelChange)="setCampaignRecipientPageSize($event)"
+                  ariaLabel="Campaign recipients per page">
+                  <ng-template #item let-size>
+                    <div class="flex min-h-7 w-full items-center px-2.5 text-[10px] font-medium">{{ size }}</div>
+                  </ng-template>
+                </p-select>
+              </label>
+              <div class="recipient-pagination-pages">
+                <span class="recipient-pagination-selection">{{ campaignSelectedProspects().length }} selected</span>
+                <button ecButton="ghost" iconOnly buttonSize="sm" type="button"
+                  (click)="setCampaignRecipientPage(campaignRecipientPage() - 1)"
+                  [disabled]="campaignRecipientPage() === 1" aria-label="Previous recipient page">‹</button>
+                <span>Page {{ campaignRecipientPage() }} of {{ campaignRecipientPageCount() }}</span>
+                <button ecButton="ghost" iconOnly buttonSize="sm" type="button"
+                  (click)="setCampaignRecipientPage(campaignRecipientPage() + 1)"
+                  [disabled]="campaignRecipientPage() === campaignRecipientPageCount()"
+                  aria-label="Next recipient page">›</button>
+              </div>
+            </nav>
+          </div>
+          } @else {
+          <div class="recipient-empty-state">
+            <span aria-hidden="true">
+              <svg viewBox="0 0 64 64">
+                <rect x="12" y="17" width="40" height="32" rx="7" />
+                <circle cx="27" cy="29" r="5" />
+                <path d="M18 43c1-7 17-7 18 0M39 28h8M39 35h8" />
+              </svg>
+            </span>
+            <h4>No matching prospects</h4>
+            <p>Try clearing a filter or searching for another company, email, or location.</p>
+            <button type="button" ecButton="secondary" (click)="clearCampaignRecipientFilters()">Browse all
+              prospects</button>
+          </div>
+          }
+
+        </section>
+
+        <div class="campaign-audience-workspace" hidden>
+          <div class="campaign-audience-cards-col">
+            <div class="campaign-audience-col-header">
+              <span class="audience-col-eyebrow">Select audience</span>
+            </div>
+
+            <div class="campaign-audience-card" [class.is-selected]="selectedCampaignAudience() === 'all_eligible'"
+              (click)="chooseCampaignAudience('all_eligible')" role="button" tabindex="0"
+              (keydown.enter)="chooseCampaignAudience('all_eligible')"
+              (keydown.space)="chooseCampaignAudience('all_eligible')">
+              <div class="campaign-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path
+                    d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm14 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+              </div>
+              <div class="campaign-card-content">
+                <div class="campaign-card-header-row">
+                  <strong>Everyone eligible</strong>
+                </div>
+                <p>Send to all prospects who pass automated safety, bounce, and opt-out checks.</p>
+              </div>
+              <div class="campaign-card-meta">
+                <strong>{{ options.totalEligibleCount }}</strong>
+                <small>prospects</small>
+              </div>
+            </div>
+
+            <div class="campaign-audience-card is-expandable"
+              [class.is-selected]="selectedCampaignAudience() === 'category'"
+              [class.is-expanded]="expandedAudienceSection() === 'category'">
+              <div class="campaign-card-clickable-header" role="button" tabindex="0"
+                (click)="chooseCampaignAudience('category')" (keydown.enter)="chooseCampaignAudience('category')"
+                (keydown.space)="chooseCampaignAudience('category')">
+                <div class="campaign-card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path
+                      d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2zM12 11h4M12 15h4" />
+                  </svg>
+                </div>
+                <div class="campaign-card-content">
+                  <div class="campaign-card-header-row">
+                    <strong>People in specific categories</strong>
+                    @if (selectedCampaignCategories().length) {
+                    <span class="campaign-count-pill">{{ selectedCampaignCategories().length }} selected</span>
+                    }
+                  </div>
+                  <p>Target focused niches, business sectors, or customer classification categories.</p>
+                </div>
+                <button type="button" class="campaign-card-chevron-btn"
+                  [class.is-open]="expandedAudienceSection() === 'category'"
+                  (click)="toggleAudienceExpand('category', $event)" aria-label="Toggle category selection">
+                  <svg class="campaign-card-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </button>
+              </div>
+
+              @if (expandedAudienceSection() === 'category') {
+              <div id="campaign-category-choice" class="campaign-card-expanded-body" (click)="$event.stopPropagation()">
+                <div class="campaign-category-dropdown-wrap">
+                  <label class="campaign-field-label" for="campaign-category-multiselect">
+                    Target categories
+                  </label>
+                  <p-multiselect inputId="campaign-category-multiselect" class="campaign-category-multiselect"
+                    panelStyleClass="campaign-category-multiselect-panel" [appendTo]="'body'" [scrollHeight]="'220px'"
+                    [options]="options.categories" optionLabel="name" optionValue="name"
+                    placeholder="Choose one or more categories" [filter]="true" filterPlaceholder="Search categories..."
+                    [showToggleAll]="true" [showClear]="true" [maxSelectedLabels]="3"
+                    selectedItemsLabel="{0} categories selected" [ngModel]="selectedCampaignCategories()"
+                    (ngModelChange)="chooseCampaignCategories($event || [])">
+                    <ng-template #item let-category>
+                      <div class="campaign-multiselect-item">
+                        <span class="category-item-name">{{ formatCategoryLabel(category.name) }}</span>
+                        <span class="category-item-count">{{ category.eligibleCount }}</span>
+                      </div>
+                    </ng-template>
+                  </p-multiselect>
+                </div>
+              </div>
+              }
+            </div>
+
+            <div class="campaign-audience-card is-expandable"
+              [class.is-selected]="selectedCampaignAudience() === 'custom'"
+              [class.is-expanded]="expandedAudienceSection() === 'custom'">
+              <div class="campaign-card-clickable-header" role="button" tabindex="0"
+                (click)="chooseCampaignAudience('custom')" (keydown.enter)="chooseCampaignAudience('custom')"
+                (keydown.space)="chooseCampaignAudience('custom')">
+                <div class="campaign-card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+                  </svg>
+                </div>
+                <div class="campaign-card-content">
+                  <div class="campaign-card-header-row">
+                    <strong>Build a custom audience</strong>
+                  </div>
+                  <p>Find and combine matching prospect details, or use an account creation date range.</p>
+                </div>
+                <button type="button" class="campaign-card-chevron-btn"
+                  [class.is-open]="expandedAudienceSection() === 'custom'"
+                  (click)="toggleAudienceExpand('custom', $event)" aria-label="Toggle custom filters">
+                  <svg class="campaign-card-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </button>
+              </div>
+
+              @if (expandedAudienceSection() === 'custom') {
+              <div id="campaign-custom-choice" class="campaign-card-expanded-body">
+                <div class="campaign-custom-filters">
+                  <label class="campaign-custom-search">
+                    <span>Search prospects</span>
+                    <div class="campaign-prospect-picker">
+                      <div class="campaign-prospect-searchbox">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <circle cx="11" cy="11" r="7"></circle>
+                          <path d="m20 20-4-4"></path>
+                        </svg>
+                        <input type="search" autocomplete="off"
+                          placeholder="Search name, email, location, ID, type, website, phone, or ZIP"
+                          aria-label="Search prospects to add to this audience" [ngModel]="campaignSearchQuery()"
+                          (ngModelChange)="searchCampaignAudience($event)"
+                          (focus)="campaignSearchQuery().trim() && campaignSearchOpen.set(true)"
+                          (keydown.escape)="campaignSearchOpen.set(false)" />
+                        @if (campaignSearchLoading()) {
+                        <span class="campaign-search-spinner" aria-label="Searching"></span>
+                        }
+                      </div>
+
+                      @if (campaignSearchOpen()) {
+                      <div class="campaign-prospect-dropdown" role="listbox" aria-label="Matching prospects"
+                        aria-multiselectable="true">
+                        @if (campaignSearchResults().length) {
+                        @for (prospect of campaignSearchResults(); track prospect.id) {
+                        <label class="campaign-prospect-option"
+                          [class.is-selected]="campaignProspectSelected(prospect.id)">
+                          <input type="checkbox" [checked]="campaignProspectSelected(prospect.id)"
+                            (change)="toggleCampaignProspect(prospect)" />
+                          <span class="campaign-prospect-check" aria-hidden="true">
+                            <svg viewBox="0 0 16 16">
+                              <path d="m3 8 3 3 7-7"></path>
+                            </svg>
+                          </span>
+                          <span class="campaign-prospect-copy">
+                            <strong>{{ prospect.name }}</strong>
+                            <small>{{ prospect.displayId }} · {{ prospect.type }}@if (prospect.email) { · {{
+                              prospect.email }} }</small>
+                            @if (prospect.address) { <small>{{ prospect.address }}</small> }
+                          </span>
+                        </label>
+                        }
+                        } @else if (!campaignSearchLoading()) {
+                        <div class="campaign-search-empty">No matching prospects. Try another name, email, location, or
+                          ID.</div>
+                        }
+                      </div>
+                      }
+                    </div>
+
+                    @if (campaignSelectedProspects().length) {
+                    <div class="campaign-selected-prospects" aria-label="Selected prospects">
+                      @for (prospect of campaignSelectedProspects(); track prospect.id) {
+                      <span class="campaign-selected-prospect">
+                        <span>{{ prospect.name }}</span>
+                        <button ecButton="ghost" iconOnly buttonSize="sm" type="button"
+                          (click)="removeCampaignProspect(prospect.id)"
+                          [attr.aria-label]="'Remove ' + prospect.name">×</button>
+                      </span>
+                      }
+                    </div>
+                    }
+                    <small class="campaign-search-hint">{{ campaignSelectedProspects().length || 'No' }} prospect{{
+                      campaignSelectedProspects().length === 1 ? '' : 's' }} selected</small>
+                  </label>
+                  <label>
+                    <span>Created from</span>
+                    <p-datepicker class="campaign-date-picker" inputId="campaign-created-from"
+                      ariaLabel="Campaign audience created from date" dateFormat="mm/dd/yy" [showIcon]="true"
+                      iconDisplay="input" [fluid]="true" appendTo="body" [baseZIndex]="1001"
+                      panelStyleClass="overview-date-panel" [ngModel]="campaignCustomCreatedFromDate()"
+                      (ngModelChange)="setCampaignCustomCreatedFrom($event)" />
+                  </label>
+                  <label>
+                    <span>Created to</span>
+                    <p-datepicker class="campaign-date-picker" inputId="campaign-created-to"
+                      ariaLabel="Campaign audience created to date" dateFormat="mm/dd/yy" [showIcon]="true"
+                      iconDisplay="input" [fluid]="true" appendTo="body" [baseZIndex]="1001"
+                      panelStyleClass="overview-date-panel" [ngModel]="campaignCustomCreatedToDate()"
+                      (ngModelChange)="setCampaignCustomCreatedTo($event)" />
+                  </label>
+                </div>
+              </div>
+              }
+            </div>
+          </div>
+
+          <div class="campaign-audience-intel-col">
+            <div class="campaign-summary-card">
+              <div class="campaign-summary-header">
+                <span class="summary-eyebrow">Audience summary</span>
+              </div>
+
+              <div class="campaign-summary-target">
+                <span class="summary-target-label">Selected segment</span>
+                <strong class="summary-target-name">
+                  @switch (selectedCampaignAudience()) {
+                  @case ('all_eligible') { Everyone eligible }
+                  @case ('category') {
+                  @if (selectedCampaignCategories().length) {
+                  {{ selectedCampaignCategories().length }} categories
+                  } @else {
+                  All categories
+                  }
+                  }
+                  @case ('custom') { Custom filters }
+                  }
+                </strong>
+              </div>
+
+              <div class="campaign-summary-metrics">
+                <div class="summary-metric-row">
+                  <span>Total eligible</span>
+                  <strong>{{ options.totalEligibleCount }}</strong>
+                </div>
+                <div class="summary-divider"></div>
+                <div class="summary-submetric-row">
+                  <span>Invalid emails</span>
+                  <b>{{ options.exclusions.invalidEmailCount }}</b>
+                </div>
+                <div class="summary-submetric-row">
+                  <span>Unsubscribed</span>
+                  <b>{{ options.exclusions.unsubscribedCount }}</b>
+                </div>
+                <div class="summary-submetric-row">
+                  <span>Already active</span>
+                  <b>{{ options.exclusions.alreadyEnrolledCount }}</b>
+                </div>
+              </div>
+
+              <div class="campaign-summary-footnote">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span>Automated suppression protects sender deliverability.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        }
+        }
+        } @else if (campaignWizardStage() === 'preview') {
+        @if (campaignAudiencePreview(); as preview) {
+
+        @if (!preview.eligibleCount) {
+        <div class="campaign-message-state is-empty">
+          <span aria-hidden="true">0</span>
+          <div>
+            <strong>No eligible prospects match</strong>
+            <p>Go back and broaden the category or custom filters.</p>
+          </div>
+        </div>
+        } @else {
+        <div class="campaign-preview-list" tabindex="0" aria-label="All eligible prospects in this audience">
+          @for (prospect of preview.prospects; track prospect.id) {
+          <div>
+            <span class="campaign-prospect-avatar" aria-hidden="true">{{
+              prospect.name.charAt(0).toUpperCase()
+              }}</span>
+            <span>
+              <strong>{{ formatCategoryLabel(prospect.name) }}</strong>
+              <small>{{ prospect.email }}</small>
+            </span>
+            <em>{{ formatCategoryLabel(prospect.type) }}</em>
+          </div>
+          }
+        </div>
+        }
+
+        <div class="campaign-exclusion-summary" aria-live="polite">
+          <span class="is-eligible"><b>{{ preview.eligibleCount }}</b> eligible</span>
+          <span><b>{{ preview.exclusions.invalidEmailCount }}</b> invalid email</span>
+          <span><b>{{ preview.exclusions.unsubscribedCount }}</b> unsubscribed</span>
+          <span><b>{{ preview.exclusions.alreadyEnrolledCount }}</b> already active</span>
+        </div>
+        }
+        } @else if (campaignWizardStage() === 'confirmed') {
+        @if (campaignAudiencePreview(); as preview) {
+        <div class="campaign-sequence-builder">
+          <!-- Slim Executive Meta Strip -->
+          @if (campaignSaveState() !== 'idle') {
+          <div class="campaign-sequence-settings">
+            <div class="campaign-settings-meta-group">
+              <span class="campaign-save-status" [attr.data-state]="campaignSaveState()">
+                <i class="status-indicator-dot" aria-hidden="true"></i>
+                @switch (campaignSaveState()) {
+                @case ('saving') { Saving… }
+                @case ('saved') { Saved }
+                @case ('error') { Needs attention }
+                @default { }
+                }
+              </span>
+            </div>
+          </div>
+          }
+
+          <!-- Workspace: Slender Rail + Studio Canvas -->
+          <div class="campaign-sequence-workspace">
+            <aside class="campaign-step-list" aria-label="Email sequence">
+              <div class="campaign-step-list-heading">
+                <span class="sequence-rail-title">Sequence</span>
+                <span class="sequence-step-counter">{{ campaignSteps().length }}/5</span>
+              </div>
+
+              <div class="campaign-step-rail-scroll">
+                @for (step of campaignSteps(); track step.clientId; let index = $index) {
+                @if (index > 0) {
+                <div class="campaign-step-connector">
+                  <span class="connector-line"></span>
+                  <span class="connector-badge">
+                    Wait {{ campaignDelaySummary(step) }}
+                  </span>
+                </div>
+                }
+                <div class="campaign-step-card-wrap">
+                  <button type="button" class="campaign-step-card"
+                    [class.selected]="selectedCampaignStepIndex() === index" (click)="selectCampaignStep(index)">
+                    <span class="step-card-num">{{ index + 1 }}</span>
+                    <div class="step-card-text">
+                      <strong>Email {{ index + 1 }}</strong>
+                      <small>{{ step.subject || 'Untitled subject' }}</small>
+                    </div>
+                  </button>
+                  @if (index > 0) {
+                  <button type="button" class="campaign-step-remove" (click)="removeCampaignStep(index)"
+                    [attr.aria-label]="'Remove email ' + (index + 1)" title="Remove follow-up">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
+                  </button>
+                  }
+                </div>
+                }
+              </div>
+
+              <button ecButton="outline" type="button" class="campaign-add-step"
+                [disabled]="campaignSteps().length >= 5" (click)="addCampaignStep()">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                <span>Add email</span>
+              </button>
+            </aside>
+
+            @if (selectedCampaignStep(); as step) {
+            <section class="campaign-step-editor">
+              <!-- Canvas Header with Integrated Delay & Actions -->
+              <div class="campaign-editor-topbar">
+                <div class="editor-topbar-left">
+                  <span class="editor-step-badge">Email {{ selectedCampaignStepIndex() + 1 }}</span>
+                  @if (selectedCampaignStepIndex() > 0) {
+                  <details class="campaign-delay-editor">
+                    <summary>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+                      <span>{{ campaignDelayTriggerLabel(step) }}</span>
+                      <svg class="delay-summary-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+                    </summary>
+
+                    <div class="campaign-delay-popover">
+                      <div class="delay-popover-heading">
+                        <div>
+                          <strong>Follow-up timing</strong>
+                          <span>Choose when this email should be sent.</span>
+                        </div>
+                        <button type="button" (click)="closeCampaignDelayEditor($event)" aria-label="Close timing settings">
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+                        </button>
+                      </div>
+
+                      <fieldset class="delay-mode-options">
+                        <legend>Timing method</legend>
+                        @for (mode of campaignDelayModes; track mode.value) {
+                        <label class="delay-mode-option" [class.is-selected]="step.delayMode === mode.value">
+                          <input type="radio" name="campaign-delay-mode" [value]="mode.value"
+                            [checked]="step.delayMode === mode.value" (change)="updateCampaignDelayMode(mode.value)" />
+                          <span class="delay-mode-radio" aria-hidden="true"></span>
+                          <span>
+                            <strong>{{ campaignDelayModeTitle(mode.value) }}</strong>
+                            <small>{{ campaignDelayModeDescription(mode.value) }}</small>
+                          </span>
+                        </label>
+                        }
+                      </fieldset>
+
+                      <div class="delay-value-fields">
+                        <label>
+                          <span>{{ step.delayMode === 'random' ? 'Minimum wait' : 'Wait' }}</span>
+                          <input type="number" min="1" max="90" [ngModel]="step.delayValue"
+                            (ngModelChange)="updateCampaignStep({ delayValue: +$event })" />
+                        </label>
+                        <label>
+                          <span>Unit</span>
+                          <select [ngModel]="step.delayUnit" (ngModelChange)="updateCampaignStep({ delayUnit: $event })">
+                            @for (unit of campaignDelayUnits; track unit.value) {
+                            <option [value]="unit.value">{{ unit.label }}</option>
+                            }
+                          </select>
+                        </label>
+                        @if (step.delayMode === 'random') {
+                        <label>
+                          <span>Maximum wait</span>
+                          <input type="number" min="1" max="90" [ngModel]="step.delayMaxValue"
+                            (ngModelChange)="updateCampaignStep({ delayMaxValue: +$event })" />
+                        </label>
+                        }
+                        @if (step.delayMode === 'fixed_time') {
+                        <label>
+                          <span>Send at</span>
+                          <input type="time" [ngModel]="step.sendTimeStart"
+                            (ngModelChange)="updateCampaignStep({ sendTimeStart: $event, sendTimeEnd: $event })" />
+                        </label>
+                        }
+                        @if (step.delayMode === 'random_time') {
+                        <label>
+                          <span>From</span>
+                          <input type="time" [ngModel]="step.sendTimeStart"
+                            (ngModelChange)="updateCampaignStep({ sendTimeStart: $event })" />
+                        </label>
+                        <label>
+                          <span>Until</span>
+                          <input type="time" [ngModel]="step.sendTimeEnd"
+                            (ngModelChange)="updateCampaignStep({ sendTimeEnd: $event })" />
+                        </label>
+                        }
+                      </div>
+
+                      <div class="delay-popover-footer">
+                        <span>{{ campaignDelayTriggerLabel(step) }}</span>
+                        <button type="button" (click)="closeCampaignDelayEditor($event)">Done</button>
+                      </div>
+                    </div>
+                  </details>
+                  }
+                </div>
+
+                <div class="campaign-step-actions">
+                  <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="moveCampaignStep(-1)"
+                    [disabled]="selectedCampaignStepIndex() === 0" title="Move email earlier"
+                    aria-label="Move email earlier">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m6 15 6-6 6 6" />
+                    </svg>
+                  </button>
+                  <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="moveCampaignStep(1)"
+                    [disabled]="selectedCampaignStepIndex() === campaignSteps().length - 1" title="Move email later"
+                    aria-label="Move email later">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                  <button ecButton="tertiary" buttonSize="sm" type="button" (click)="duplicateCampaignStep()"
+                    [disabled]="campaignSteps().length >= 5" title="Duplicate email">
+                    Duplicate
+                  </button>
+                </div>
+              </div>
+
+              <!-- Canvas Body: Clean Subject, Toolbar, Writing Slate -->
+              <div class="campaign-canvas-body">
+                <!-- Subject Bar -->
+                <div class="campaign-canvas-subject-row">
+                  <span class="subject-row-label">Subject</span>
+                  <input class="campaign-canvas-subject-input" maxlength="500"
+                    placeholder="Write an engaging subject line..." [ngModel]="step.subject"
+                    (ngModelChange)="updateCampaignStep({ subject: $event })" />
+                </div>
+
+                <!-- Studio Toolbar -->
+                <div class="campaign-format-toolbar" aria-label="Email formatting and preview">
+                  <div class="campaign-toolbar-actions">
+                    <div class="campaign-toolbar-group" role="group" aria-label="Text formatting">
+                      <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()"
+                        (click)="formatCampaignBody(bodyEditor, 'strong')" title="Bold" aria-label="Bold">
+                        <b>B</b>
+                      </button>
+                      <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()"
+                        (click)="formatCampaignBody(bodyEditor, 'em')" title="Italic" aria-label="Italic">
+                        <i>I</i>
+                      </button>
+                      <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()"
+                        (click)="formatCampaignBody(bodyEditor, 'u')" title="Underline" aria-label="Underline">
+                        <u>U</u>
+                      </button>
+                      <button type="button" class="campaign-format-btn campaign-link-trigger"
+                        [class.active]="campaignLinkOpen()" [attr.aria-expanded]="campaignLinkOpen()"
+                        aria-controls="campaign-link-editor" (mousedown)="$event.preventDefault()"
+                        (click)="openCampaignLink(bodyEditor)" title="Add link" aria-label="Add link">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1" />
+                          <path d="M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    <span class="campaign-toolbar-divider" aria-hidden="true"></span>
+
+                    <div class="campaign-toolbar-group" role="group" aria-label="Personalization tokens">
+                      <button type="button" class="campaign-token-btn" (mousedown)="$event.preventDefault()"
+                        (click)="insertCampaignToken(bodyEditor, '{{name}}')" title="Insert recipient first name token">
+                        <span>+ Name</span>
+                      </button>
+                      <button type="button" class="campaign-token-btn" (mousedown)="$event.preventDefault()"
+                        (click)="insertCampaignToken(bodyEditor, '{{company}}')" title="Insert company name token">
+                        <span>+ Company</span>
+                      </button>
+                      <button type="button" class="campaign-token-btn" (mousedown)="$event.preventDefault()"
+                        (click)="insertCampaignToken(bodyEditor, '{{email}}')" title="Insert email token">
+                        <span>+ Email</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="campaign-preview-tabs" role="tablist" aria-label="Preview and view modes">
+                    @if (campaignPreviewMode() !== 'edit') {
+                    <button type="button" class="campaign-tab-edit" (click)="setCampaignPreviewMode('edit')"
+                      title="Back to editor">
+                      &larr; Editor
+                    </button>
+                    }
+                    <button type="button" role="tab" [class.active]="campaignPreviewMode() === 'desktop'"
+                      [attr.aria-selected]="campaignPreviewMode() === 'desktop'"
+                      (click)="setCampaignPreviewMode('desktop')" title="Preview on desktop">
+                      Desktop
+                    </button>
+                    <button type="button" role="tab" [class.active]="campaignPreviewMode() === 'mobile'"
+                      [attr.aria-selected]="campaignPreviewMode() === 'mobile'"
+                      (click)="setCampaignPreviewMode('mobile')" title="Preview on mobile">
+                      Mobile
+                    </button>
+                    <button type="button" role="tab" [class.active]="campaignPreviewMode() === 'plain'"
+                      [attr.aria-selected]="campaignPreviewMode() === 'plain'" (click)="setCampaignPreviewMode('plain')"
+                      title="View plain text">
+                      Plain
+                    </button>
+                  </div>
+
+                  @if (campaignLinkOpen()) {
+                  <form id="campaign-link-editor" class="campaign-link-editor"
+                    (submit)="$event.preventDefault(); insertCampaignLink(bodyEditor)"
+                    (keydown.escape)="cancelCampaignLink()">
+                    <div class="campaign-link-editor-heading">
+                      <strong>Add a link</strong>
+                      <button ecButton="ghost" iconOnly buttonSize="sm" type="button" (click)="cancelCampaignLink()"
+                        aria-label="Close link editor">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="m6 6 12 12M18 6 6 18" />
+                        </svg>
+                      </button>
+                    </div>
+                    <label>
+                      <span>Text</span>
+                      <input type="text" maxlength="300" [ngModel]="campaignLinkText()"
+                        (ngModelChange)="campaignLinkText.set($event)" name="campaignLinkText"
+                        placeholder="Book a call" />
+                    </label>
+                    <label>
+                      <span>URL</span>
+                      <input id="campaign-link-url" type="url" maxlength="2048" required [ngModel]="campaignLinkUrl()"
+                        (ngModelChange)="campaignLinkUrl.set($event)" name="campaignLinkUrl"
+                        placeholder="https://example.com" />
+                    </label>
+                    @if (campaignLinkError()) {
+                    <small class="campaign-link-error" role="alert">{{ campaignLinkError() }}</small>
+                    }
+                    <div class="campaign-link-editor-actions">
+                      <button ecButton="tertiary" buttonSize="sm" type="button"
+                        (click)="cancelCampaignLink()">Cancel</button>
+                      <button ecButton="primary" buttonSize="sm" type="submit" class="campaign-link-apply">Add
+                        link</button>
+                    </div>
+                  </form>
+                  }
+                </div>
+
+                <!-- Hero Writing Slate or Rendered Preview -->
+                @if (campaignPreviewMode() === 'edit') {
+                <div class="campaign-paper-canvas">
+                  <textarea #bodyEditor class="campaign-studio-textarea" [ngModel]="step.htmlBody"
+                    (ngModelChange)="updateCampaignBody($event)"
+                    placeholder="Write your email copy here... (use {{name}}, {{company}}, or {{email}} to personalize)"></textarea>
+                </div>
+                } @else {
+                <div class="campaign-inline-preview-wrap" [class.is-mobile]="campaignPreviewMode() === 'mobile'">
+                  <div class="campaign-preview-canvas" [class.mobile]="campaignPreviewMode() === 'mobile'">
+                    <div class="campaign-preview-meta-bar">
+                      <div>
+                        <span class="preview-meta-tag">From</span>
+                        <strong>{{ campaignMailboxAddress() }}</strong>
+                      </div>
+                      <div>
+                        <span class="preview-meta-tag">Subject</span>
+                        <strong>{{ step.subject || '(No subject)' }}</strong>
+                      </div>
+                    </div>
+                    <div class="campaign-preview-rendered">
+                      @if (campaignPreviewMode() === 'plain') {
+                      <pre>{{ step.plainTextBody || '(No message content)' }}</pre>
+                      } @else {
+                      <div [innerHTML]="step.htmlBody || '<p class=\'campaign-preview-empty\'>No message content</p>'">
+                      </div>
+                      }
+                    </div>
+                    <button ecButton="link" type="button" class="campaign-preview-edit-cta"
+                      (click)="setCampaignPreviewMode('edit')">
+                      Click to return to editor
+                    </button>
+                  </div>
+                </div>
+                }
+              </div>
+            </section>
+            }
+          </div>
+        </div>
+        }
+        } @else if (campaignWizardStage() === 'settings') {
+        <section class="campaign-settings-stage" aria-labelledby="campaign-settings-title">
+          <header class="campaign-settings-hero">
+            <div>
+              <h3 id="campaign-settings-title">Delivery settings</h3>
+              <p>Choose where, when, and how safely your campaign sends.</p>
+            </div>
+          </header>
+
+          <div class="campaign-settings-grid">
+            <section class="campaign-settings-card campaign-settings-card-wide" aria-labelledby="campaign-timing-title">
+              <div class="campaign-settings-card-heading">
+                <div>
+                  <h4 id="campaign-timing-title">Sending window</h4>
+                  <p>Set the mailboxes, schedule, and daily sending limits.</p>
+                </div>
+                <span class="campaign-schedule-badge">Mailbox guardrails</span>
+              </div>
+              <div class="campaign-settings-mailbox-row">
+                <div>
+                  <strong>Sending mailboxes</strong>
+                  <small>Choose one or more assigned inboxes for this campaign.</small>
+                </div>
+                <div class="campaign-mailbox-control">
+                  <div class="campaign-mailbox-pill">
+                    <span class="mailbox-pill-label">From</span>
+                    <p-multiselect class="campaign-mailbox-select" panelStyleClass="campaign-mailbox-select-panel"
+                      [appendTo]="'body'" [options]="campaignMailboxes()" optionLabel="emailAddress" optionValue="id"
+                      placeholder="Choose mailboxes" ariaLabel="Campaign sending mailboxes" [showToggleAll]="false"
+                      [filter]="campaignMailboxes().length > 6" filterBy="emailAddress,senderName"
+                      [maxSelectedLabels]="1" selectedItemsLabel="{0} mailboxes selected"
+                      [ngModel]="campaignMailboxIds()"
+                      (ngModelChange)="campaignMailboxIds.set($event); campaignFieldChanged()">
+                      <ng-template #item let-mailbox>
+                        <div class="campaign-mailbox-item-row">
+                          <div class="mailbox-item-details">
+                            <span class="mailbox-item-email">{{ mailbox.emailAddress }}</span>
+                            <small class="mailbox-item-sender">{{ mailbox.senderName || 'No sender name' }}</small>
+                          </div>
+                          <span class="campaign-mailbox-meta"><b>{{ mailbox.status }}</b><small>{{ mailbox.usedToday }}
+                              / {{ mailbox.dailySendingLimit }} used today</small></span>
+                        </div>
+                      </ng-template>
+                    </p-multiselect>
+                  </div>
+                  <div class="campaign-mailbox-capacity" aria-live="polite">
+                    <span>{{ campaignMailboxIds().length }} selected</span>
+                    <strong>{{ campaignEffectiveCapacity() }} sends available today</strong>
+                  </div>
+                </div>
+              </div>
+              <div class="campaign-schedule-controls">
+                <label class="campaign-schedule-field campaign-timezone-field">
+                  <span>Timezone</span>
+                  <p-select class="campaign-timezone-select" panelStyleClass="campaign-timezone-select-panel"
+                    inputId="campaign-timezone" ariaLabel="Campaign timezone" [appendTo]="'body'"
+                    [options]="campaignTimezoneOptions" optionLabel="label" optionValue="value" [filter]="true"
+                    filterBy="label,value" filterPlaceholder="Search city or region"
+                    emptyFilterMessage="No matching timezone" [virtualScroll]="true" [virtualScrollItemSize]="36"
+                    [ngModel]="campaignSendingTimezone()"
+                    (ngModelChange)="campaignSendingTimezone.set($event); campaignFieldChanged()" />
+                  <small>Sending hours follow this location, including daylight-saving changes.</small>
+                </label>
+                <div class="campaign-schedule-field campaign-days-field">
+                  <span>Days</span>
+                  <div class="campaign-day-options" role="group" aria-label="Sending days">
+                    @for (day of campaignSendingDayOptions; track day.bit) {
+                    <button type="button" class="campaign-day-option"
+                      [class.selected]="campaignSendingDaySelected(day.bit)"
+                      [attr.aria-pressed]="campaignSendingDaySelected(day.bit)"
+                      (click)="toggleCampaignSendingDay(day.bit)">
+                      {{ day.label }}
+                    </button>
+                    }
+                  </div>
+                </div>
+                <label class="campaign-schedule-field">
+                  <span>From</span>
+                  <input type="time" [ngModel]="campaignSendingStartTime()"
+                    (ngModelChange)="campaignSendingStartTime.set($event); campaignFieldChanged()" />
+                </label>
+                <label class="campaign-schedule-field">
+                  <span>To</span>
+                  <input type="time" [ngModel]="campaignSendingEndTime()"
+                    (ngModelChange)="campaignSendingEndTime.set($event); campaignFieldChanged()" />
+                </label>
+                <label class="campaign-schedule-field campaign-limit-field">
+                  <span>Daily cap</span>
+                  <input type="number" min="1" max="1000" [readOnly]="!canManageCampaignSendLimit()"
+                    [ngModel]="campaignDailySendLimit()"
+                    (ngModelChange)="campaignDailySendLimit.set(+$event); campaignFieldChanged()" />
+                  @if (!canManageCampaignSendLimit()) { <small>Managed by Super Admin</small> }
+                </label>
+                <label class="campaign-schedule-field campaign-limit-field">
+                  <span>Min gap</span>
+                  <div class="campaign-gap-input">
+                    <input type="number" min="0" max="86400" [ngModel]="campaignMinSendIntervalSeconds()"
+                      (ngModelChange)="campaignMinSendIntervalSeconds.set(+$event); campaignFieldChanged()" />
+                    <em>sec</em>
+                  </div>
+                </label>
+              </div>
+              <div class="campaign-capacity-breakdown" aria-label="Effective daily sending capacity">
+                <span>Campaign remaining <strong>{{ campaignRemainingCapacity() }}</strong></span>
+                <span>Company remaining <strong>{{ campaignCompanyRemainingCapacity() }}</strong></span>
+                <span>Selected inboxes remaining <strong>{{ campaignMailboxCapacity() }}</strong></span>
+                <span class="effective">Effective today <strong>{{ campaignEffectiveCapacity() }}</strong></span>
+              </div>
+            </section>
+
+            <aside class="campaign-settings-rail" aria-label="Campaign safeguards">
+            <section class="campaign-settings-card" aria-labelledby="campaign-safety-title">
+              <div class="campaign-settings-card-heading">
+                <div>
+                  <h4 id="campaign-safety-title">Safety rules</h4>
+                </div>
+                <span class="campaign-settings-lock" aria-hidden="true">Protected</span>
+              </div>
+              <ul class="campaign-protection-list">
+                <li><span class="campaign-protection-check">✓</span><strong>Replies stop the sequence</strong></li>
+                <li><span class="campaign-protection-check">✓</span><strong>Bounces and unsubscribes stop the
+                    sequence</strong></li>
+                <li><span class="campaign-protection-check">✓</span><strong>Conversions and removals stop the
+                    sequence</strong></li>
+              </ul>
+            </section>
+
+            <section class="campaign-settings-card" aria-labelledby="campaign-tracking-title">
+              <div class="campaign-settings-card-heading">
+                <div>
+                  <h4 id="campaign-tracking-title">Tracking</h4>
+                </div>
+                <span class="campaign-settings-optional">Optional</span>
+              </div>
+              <div class="campaign-setting-toggles">
+                <button type="button" class="campaign-setting-toggle" [class.on]="campaignTrackOpens()" role="switch"
+                  [attr.aria-checked]="campaignTrackOpens()" (click)="toggleCampaignTracking('opens')">
+                  <span class="campaign-toggle-control" aria-hidden="true"><i></i></span>
+                  <span><strong>Open tracking</strong></span>
+                </button>
+                <button type="button" class="campaign-setting-toggle" [class.on]="campaignTrackLinks()" role="switch"
+                  [disabled]="!campaignHasTrackableLinks()" [attr.aria-checked]="campaignTrackLinks()"
+                  [attr.aria-label]="campaignHasTrackableLinks() ? 'Toggle link tracking' : 'Add a link to enable tracking'"
+                  (click)="toggleCampaignTracking('links')">
+                  <span class="campaign-toggle-control" aria-hidden="true"><i></i></span>
+                  <span>
+                    <strong>Link tracking</strong>
+                    @if (!campaignHasTrackableLinks()) {
+                    <small>Add a link in the sequence to enable tracking.</small>
+                    }
+                  </span>
+                </button>
+              </div>
+            </section>
+            </aside>
+          </div>
+        </section>
+        } @else if (campaignAudiencePreview(); as preview) {
+        @if (campaignLaunchResult(); as launched) {
+        <section class="campaign-launch-success" role="status">
+          <span aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="m5 12 4 4L19 6" />
+            </svg>
+          </span>
+          <h3>Campaign launched</h3>
+          <p>{{ launched.eligibleCount }} prospects are now enrolled in this campaign.</p>
+          <dl>
+            <div>
+              <dt>Status</dt>
+              <dd>Running</dd>
+            </div>
+            <div>
+              <dt>First email</dt>
+              <dd>Queued now</dd>
+            </div>
+          </dl>
+        </section>
+        } @else {
+        <section class="campaign-launch-review">
+          <header>
+            <div>
+              <h3>Ready to launch?</h3>
+              <p>Review the final details. The audience is recalculated when you launch.</p>
+            </div>
+            <span>{{ preview.eligibleCount }} eligible</span>
+          </header>
+
+          <div class="campaign-launch-sheet">
+            <dl class="campaign-launch-details">
+              <div>
+                <dt>Campaign</dt>
+                <dd>{{ campaignName() }}</dd>
+              </div>
+              <div>
+                <dt>Audience</dt>
+                <dd>{{ campaignAudienceSummary() }}</dd>
+              </div>
+              <div>
+                <dt>Recipients</dt>
+                <dd>
+                  {{ preview.eligibleCount }} eligible · {{ campaignExcludedCount() }} excluded
+                </dd>
+              </div>
+              <div>
+                <dt>Sequence</dt>
+                <dd>{{ campaignSteps().length }} emails</dd>
+              </div>
+              <div>
+                <dt>Schedule</dt>
+                <dd>{{ campaignScheduleSummary() }}</dd>
+              </div>
+              <div>
+                <dt>Sending mailbox</dt>
+                <dd>{{ campaignMailboxAddress() }}</dd>
+              </div>
+            </dl>
+
+            <aside class="campaign-stop-rules">
+              <h4>Automatic stopping rules</h4>
+              <p>Future emails stop for a prospect when they:</p>
+              <ul>
+                <li>Reply to the campaign</li>
+                <li>Unsubscribe or bounce</li>
+                <li>Convert or are removed</li>
+              </ul>
+              <small class="campaign-compliance-note">Every campaign email includes a visible unsubscribe link and
+                one-click unsubscribe headers.</small>
+            </aside>
+          </div>
+
+          <p class="campaign-launch-note">
+            Launching freezes this audience. New matching prospects will not be added later.
+          </p>
+          @if (campaignLaunchError()) {
+          <p class="campaign-builder-error" role="alert">{{ campaignLaunchError() }}</p>
+          }
+        </section>
+        }
+        }
+
+        @if (campaignPreviewError()) {
+        <div class="campaign-inline-error" role="alert">{{ campaignPreviewError() }}</div>
+        }
+      </div>
+
+      <footer class="campaign-wizard-footer" [class.has-quick-test]="campaignWizardStage() === 'confirmed'">
+        @if (campaignWizardStage() === 'confirmed') {
+        <div class="campaign-footer-quick-test">
+          <span class="quick-test-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="m22 2-7 20-4-9-9-4Z" />
+              <path d="M22 2 11 13" />
+            </svg>
+          </span>
+          <input type="email" placeholder="Send test to you@company.com..." [ngModel]="campaignTestEmail()"
+            (ngModelChange)="campaignTestEmail.set($event)" />
+          <button ecButton="outline" type="button" class="campaign-quick-test-btn"
+            [disabled]="campaignTestSending() || !campaignTestEmail().trim()" [buttonLoading]="campaignTestSending()"
+            (click)="sendCampaignTest()">
+            {{ campaignTestSending() ? 'Sending…' : 'Send test' }}
+          </button>
+          @if (campaignTestMessage()) {
+          <small class="campaign-quick-test-msg">{{ campaignTestMessage() }}</small>
+          }
+        </div>
+        }
+        <div class="campaign-footer-actions">
+          @if (campaignWizardStage() === 'audience') {
+          <span class="recipient-footer-count" aria-live="polite">
+            {{ campaignSelectedProspects().length }} recipient{{ campaignSelectedProspects().length === 1 ? '' : 's' }} selected
+          </span>
+          }
+          @if (campaignWizardStage() === 'preview') {
+          <button type="button" ecButton="tertiary" (click)="editCampaignAudience()">Back</button>
+          } @else if (campaignWizardStage() === 'launch' && !campaignLaunchResult()) {
+          <button type="button" ecButton="tertiary" (click)="backToCampaignSettings()">
+            Back to settings
+          </button>
+          } @else if (campaignWizardStage() === 'settings') {
+          <button type="button" ecButton="tertiary" (click)="backToCampaignSequence()">
+            Back to sequence
+          </button>
+          } @else if (campaignWizardStage() === 'confirmed') {
+          <button type="button" ecButton="tertiary" (click)="editCampaignAudience()">
+            Back to audience
+          </button>
+          } @else {
+          <button type="button" ecButton="tertiary" (click)="requestCloseCampaignWizard()">
+            {{ campaignWizardStage() === 'audience' ? 'Exit setup' : 'Cancel' }}
+          </button>
+          }
+
+          @if (campaignWizardStage() === 'name') {
+          <button type="button" ecButton="primary" class="campaign-primary-action" [disabled]="!campaignName().trim()"
+            (click)="continueFromCampaignName()">Continue</button>
+          } @else if (campaignWizardStage() === 'audience') {
+          <button type="button" ecButton="primary" class="campaign-primary-action" [disabled]="
+                !canReviewCampaignAudience() ||
+                campaignPreviewLoading() ||
+                !campaignAudienceOptions()?.totalEligibleCount
+              " [buttonLoading]="campaignPreviewLoading()" (click)="reviewCampaignAudience()">
+            @if (campaignPreviewLoading()) {
+            Checking recipients…
+            } @else {
+            Continue to review →
+            }
+          </button>
+          } @else if (campaignWizardStage() === 'preview') {
+          <button type="button" ecButton="primary" class="campaign-primary-action"
+            [disabled]="!campaignAudiencePreview()?.eligibleCount" (click)="confirmCampaignAudience()">
+            Confirm and continue
+          </button>
+          } @else if (campaignWizardStage() === 'confirmed') {
+          <button type="button" ecButton="secondary" [disabled]="campaignSaveState() === 'saving'"
+            [buttonLoading]="campaignSaveState() === 'saving'" (click)="saveCampaignDraft()">
+            Save draft
+          </button>
+          <button type="button" ecButton="primary" class="campaign-primary-action" (click)="reviewCampaignLaunch()">
+            Continue to settings
+          </button>
+          } @else if (campaignWizardStage() === 'settings') {
+          <button type="button" ecButton="primary" class="campaign-primary-action"
+            [disabled]="campaignSaveState() === 'saving'" [buttonLoading]="campaignSaveState() === 'saving'"
+            (click)="reviewCampaignSettings()">
+            Review campaign
+          </button>
+          } @else if (campaignWizardStage() === 'launch') {
+          @if (campaignLaunchResult()) {
+          <button type="button" ecButton="primary" class="campaign-primary-action" (click)="finishCampaignLaunch()">
+            Done
+          </button>
+          } @else {
+          <button type="button" ecButton="primary" class="campaign-primary-action" [disabled]="campaignLaunchLoading()"
+            [buttonLoading]="campaignLaunchLoading()" (click)="launchCampaign()">
+            {{ campaignLaunchLoading() ? 'Launching…' : 'Launch campaign' }}
+          </button>
+          }
+          }
+        </div>
+      </footer>
+
+      @if (campaignDiscardOpen()) {
+      <div class="campaign-discard-backdrop" role="presentation">
+        <section class="campaign-discard-dialog" role="alertdialog" aria-modal="true"
+          aria-labelledby="campaign-discard-title" aria-describedby="campaign-discard-description">
+          <div class="campaign-discard-header">
+            <span class="campaign-discard-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path
+                  d="M12 8v5M12 17h.01M10.3 3.7 2.4 18a2 2 0 0 0 1.8 3h15.6a2 2 0 0 0 1.8-3L13.7 3.7a2 2 0 0 0-3.4 0Z" />
+              </svg>
+            </span>
+            <div class="campaign-discard-copy">
+              <h3 id="campaign-discard-title">{{ editingExistingCampaign() ? 'Discard unsaved changes?' : 'Close this
+                campaign draft?' }}</h3>
+              <p id="campaign-discard-description">
+                {{ editingExistingCampaign() ? 'Your saved draft will remain unchanged.' : 'Keep the draft for later or
+                permanently remove it.' }}
+              </p>
+            </div>
+          </div>
+          <div class="campaign-discard-actions">
+            <button ecButton="outline" type="button" class="campaign-discard-cancel"
+              (click)="continueEditingCampaign()">Continue editing</button>
+            @if (!editingExistingCampaign()) {
+            <button type="button" ecButton="secondary" (click)="keepCampaignDraft()">Keep draft</button>
+            }
+            <button ecButton="destructive" type="button" class="campaign-discard-button"
+              (click)="discardCampaignDraft()">
+              {{ editingExistingCampaign() ? 'Discard changes' : 'Delete draft' }}
+            </button>
+          </div>
+        </section>
+      </div>
+      }
+    </section>
+  </div>
+  }
+  @if (campaignConfirmation(); as dialog) {
+  <div class="campaign-confirm-backdrop" role="presentation" (click)="resolveCampaignConfirmation(false)">
+    <section class="campaign-confirm-dialog" role="alertdialog" aria-modal="true"
+      aria-labelledby="campaign-confirm-title" aria-describedby="campaign-confirm-message"
+      (click)="$event.stopPropagation()">
+      <span class="campaign-confirm-icon" aria-hidden="true">!</span>
+      <div><span class="campaign-confirm-eyebrow">CONFIRM ACTION</span>
+        <h3 id="campaign-confirm-title">{{ dialog.title }}</h3>
+        <p id="campaign-confirm-message">{{ dialog.message }}</p>
+      </div>
+      <footer><button type="button" ecButton="outline"
+          (click)="resolveCampaignConfirmation(false)">Cancel</button><button type="button" ecButton="destructive"
+          (click)="resolveCampaignConfirmation(true)">{{ dialog.confirmLabel }}</button></footer>
+    </section>
+  </div>
+  }
+</div>

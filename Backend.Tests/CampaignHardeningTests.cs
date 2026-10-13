@@ -66,6 +66,42 @@ public sealed class CampaignHardeningTests
     }
 
     [Fact]
+    public void Fixed_step_delay_is_measured_from_the_previous_send()
+    {
+        var sent=new DateTimeOffset(2026,10,5,8,30,0,TimeSpan.Zero);
+
+        Assert.Equal(sent.AddHours(2),CampaignStepSchedule.Next(sent,"UTC","fixed",120,null,null,null));
+    }
+
+    [Fact]
+    public void Random_step_delay_stays_inside_the_saved_range()
+    {
+        var sent=new DateTimeOffset(2026,10,5,8,30,0,TimeSpan.Zero);
+        var result=CampaignStepSchedule.Next(sent,"UTC","random",120,240,null,null,new Random(7));
+
+        Assert.InRange(result,sent.AddMinutes(120),sent.AddMinutes(240));
+    }
+
+    [Fact]
+    public void Fixed_send_time_uses_the_campaign_timezone()
+    {
+        var sent=new DateTimeOffset(2026,10,5,8,30,0,TimeSpan.Zero);
+
+        Assert.Equal(
+            new DateTimeOffset(2026,10,7,10,0,0,TimeSpan.Zero),
+            CampaignStepSchedule.Next(sent,"UTC","fixed_time",2880,null,new(10,0),new(10,0)));
+    }
+
+    [Fact]
+    public void Random_send_time_stays_inside_the_saved_window()
+    {
+        var sent=new DateTimeOffset(2026,10,5,8,30,0,TimeSpan.Zero);
+        var result=CampaignStepSchedule.Next(sent,"UTC","random_time",1440,null,new(9,0),new(11,0),new Random(7));
+
+        Assert.InRange(result,new DateTimeOffset(2026,10,6,9,0,0,TimeSpan.Zero),new DateTimeOffset(2026,10,6,11,0,0,TimeSpan.Zero));
+    }
+
+    [Fact]
     public void Campaign_limits_are_intentionally_bounded()
     {
         Assert.Equal(10_000,CampaignLimits.MaxAudienceSize);

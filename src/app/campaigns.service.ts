@@ -75,6 +75,21 @@ export interface CampaignStep {
   subject: string;
   htmlBody: string;
   plainTextBody: string;
+  delayMode?: 'fixed' | 'random' | 'fixed_time' | 'random_time';
+  delayMaxMinutes?: number | null;
+  sendTimeStart?: string | null;
+  sendTimeEnd?: string | null;
+}
+
+export interface CampaignRecipientStatus {
+  prospect: CampaignAudienceProspect;
+  enrollmentStatus: string;
+  currentStep: number;
+  messageCount: number;
+  sentCount: number;
+  lastSentAt: string | null;
+  openCount: number;
+  clickCount: number;
 }
 
 export interface CampaignDraft {
@@ -98,6 +113,7 @@ export interface CampaignDraft {
   audience?: CampaignAudienceRequest;
   steps?: CampaignStep[];
   enrolledProspects?: CampaignAudienceProspect[];
+  recipientStatuses?: CampaignRecipientStatus[];
   pauseReason?: string | null;
 }
 

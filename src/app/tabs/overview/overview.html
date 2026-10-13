@@ -155,8 +155,14 @@
 
         <div
           class="activity-plot"
+          tabindex="0"
+          role="img"
+          [attr.aria-label]="activityTooltipAriaLabel()"
           (pointermove)="updateActivityTooltip($event)"
           (pointerleave)="hideActivityTooltip()"
+          (focus)="showActivityTooltip()"
+          (blur)="hideActivityTooltip()"
+          (keydown)="navigateActivityTooltip($event)"
         >
 
           <div class="activity-grid-lines">
@@ -215,12 +221,32 @@
           </svg>
 
           @if (activityTooltipPoint(); as point) {
+            <div class="activity-hover-layer" aria-hidden="true">
+              <span class="activity-hover-guide" [style.left.%]="activityTooltipPosition()"></span>
+              <span
+                class="activity-hover-point activity-hover-point--prospects"
+                [style.left.%]="activityTooltipPosition()"
+                [style.top.%]="activityTooltipSeriesPosition('prospects')"
+              ></span>
+              <span
+                class="activity-hover-point activity-hover-point--sent"
+                [style.left.%]="activityTooltipPosition()"
+                [style.top.%]="activityTooltipSeriesPosition('sent')"
+              ></span>
+              <span
+                class="activity-hover-point activity-hover-point--opened"
+                [style.left.%]="activityTooltipPosition()"
+                [style.top.%]="activityTooltipSeriesPosition('opened')"
+              ></span>
+            </div>
+
             <div
               class="activity-tooltip"
               [class.activity-tooltip--start]="activityTooltipAlignment() === 'start'"
               [class.activity-tooltip--end]="activityTooltipAlignment() === 'end'"
               [style.left.%]="activityTooltipPosition()"
               role="tooltip"
+              aria-hidden="true"
             >
               <strong>{{ point.label }}</strong>
               <span class="activity-tooltip-value activity-tooltip-value--prospects">
