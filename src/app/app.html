@@ -335,6 +335,42 @@
             }
           </div>
         }
+        @if (hasModule('Prospect Finder')) {
+          <div
+            class="usage-panel"
+            [class.is-exhausted]="leadChatQuotaExhausted()"
+            aria-live="polite"
+          >
+            @if (leadChatQuotaLoading() && !leadChatQuota()) {
+              <div><span>Daily prospects</span><strong>Loading…</strong></div>
+            } @else if (leadChatQuotaError() && !leadChatQuota()) {
+              <div>
+                <span>Daily prospects</span>
+                <button ecButton="link" buttonSize="sm" type="button" (click)="loadLeadChatQuota()">Retry</button>
+              </div>
+              <small>Capacity unavailable</small>
+            } @else if (leadChatQuota(); as quota) {
+              <div>
+                <span>Daily prospects</span>
+                <strong>{{ quota.dailyLimit === null ? 'Unlimited' : quota.usedToday + quota.reserved + ' / ' + quota.dailyLimit }}</strong>
+              </div>
+              @if (quota.dailyLimit !== null) {
+                <i
+                  role="progressbar"
+                  aria-label="Daily prospect capacity used"
+                  aria-valuemin="0"
+                  [attr.aria-valuemax]="quota.dailyLimit"
+                  [attr.aria-valuenow]="quota.usedToday + quota.reserved"
+                >
+                  <span [style.transform]="'scaleX(' + leadChatQuotaProgress() / 100 + ')'" ></span>
+                </i>
+                <small>{{ quota.remaining }} remaining · Resets UTC</small>
+              } @else {
+                <small>{{ quota.usedToday }} delivered today · No daily limit</small>
+              }
+            }
+          </div>
+        }
         <div class="sidebar-logout-row">
           <button
             class="sidebar-profile"
