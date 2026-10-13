@@ -239,8 +239,12 @@ public sealed class CampaignsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<CampaignLaunchResponse>> Launch(
-        long id, CancellationToken cancellationToken)
+        long id, CampaignLaunchRequest request, CancellationToken cancellationToken)
     {
+        var mode = request.Mode?.Trim().ToLowerInvariant();
+        if (mode is not ("now" or "scheduled"))
+            return BadRequest(new { message = "Choose Run now or Schedule." });
+        DateTimeOffset startsAt;
         try
         {
             var details = await campaigns.GetAsync(id, cancellationToken);
@@ -248,18 +252,36 @@ public sealed class CampaignsController(
             foreach (var mailboxId in details.MailboxIds)
                 if (await mailboxes.GetConnectionSettingsAsync(mailboxId, cancellationToken) is null)
                     return Conflict(new { message = "Reconnect every selected sending mailbox before launching." });
+            startsAt = mode == "now"
+                ? DateTimeOffset.UtcNow
+                : ResolveScheduledStart(request, details.SendingTimezone);
+            if (mode == "scheduled" && startsAt <= DateTimeOffset.UtcNow)
+                return BadRequest(new { message = "Choose a scheduled start time in the future." });
         }
+        catch (ArgumentException exception) { return BadRequest(new { message = exception.Message }); }
         catch (CryptographicException)
         {
             return Conflict(new { message = "The sending mailbox credentials cannot be decrypted on this server. Reconnect the mailbox before launching." });
         }
-        var result = await campaigns.LaunchAsync(id, cancellationToken);
+        var result = await campaigns.LaunchAsync(id, startsAt, mode == "scheduled", cancellationToken);
         if (result.Campaign is not null) return Ok(result.Campaign);
         return result.NotFound
             ? NotFound(new { message = result.Error })
             : Conflict(new { message = result.Error });
     }
 
+    private static DateTimeOffset ResolveScheduledStart(CampaignLaunchRequest request, string timeZoneId)
+    {
+        if (request.StartDate is null || request.StartTime is null)
+            throw new ArgumentException("Choose both a start date and start time.");
+        TimeZoneInfo zone;
+        try { zone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId); }
+        catch (TimeZoneNotFoundException) { throw new ArgumentException("The campaign timezone was not recognized."); }
+        var local = request.StartDate.Value.ToDateTime(request.StartTime.Value, DateTimeKind.Unspecified);
+        if (zone.IsInvalidTime(local))
+            throw new ArgumentException("That local time does not exist because of daylight-saving time. Choose another time.");
+        return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+    }
     [HttpDelete("{id:long}")]
     [Authorize(Policy = "prospects.update")]
     public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken) =>

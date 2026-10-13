@@ -680,7 +680,7 @@ public sealed class CampaignsRepository(
             : null;
     }
 
-    public async Task<CampaignLaunchResult> LaunchAsync(long id, CancellationToken token)
+    public async Task<CampaignLaunchResult> LaunchAsync(long id, DateTimeOffset startsAt, bool scheduled, CancellationToken token)
     {
         var tenant = tenantAccessor.RequireCurrent();
         await using var connection = factory.CreateConnection();
@@ -834,7 +834,9 @@ public sealed class CampaignsRepository(
             return new(null,$"Campaigns can include at most {CampaignLimits.MaxAudienceSize:N0} prospects. Narrow the audience and try again.");
         }
 
-        var launchedAt = DateTimeOffset.UtcNow;
+        var requestedAt = DateTimeOffset.UtcNow;
+        var launchedAt = startsAt;
+        var launchStatus = scheduled ? "scheduled" : "running";
         var metadata = JsonSerializer.Serialize(new
         {
             campaignId = id,
@@ -875,14 +877,15 @@ public sealed class CampaignsRepository(
             FROM @enrolled enrolled;
 
             UPDATE lead_management.campaigns
-            SET status='running',scheduled_at=@launchedAt,launched_at=@launchedAt,
-                updated_at=@launchedAt
+            SET status=@launchStatus,scheduled_at=@launchedAt,
+                launched_at=CASE WHEN @launchStatus='running' THEN @launchedAt ELSE NULL END,
+                updated_at=@requestedAt
             WHERE id=@campaignId AND company_id=@companyId AND owner_user_id=@userId
               AND status='draft';
 
             INSERT lead_management.activity_logs(
                 company_id,owner_user_id,event_type,source,new_status,message,actor,metadata)
-            VALUES(@companyId,@userId,'campaign_launched','Campaigns','Running',
+            VALUES(@companyId,@userId,'campaign_launched','Campaigns',@activityStatus,
                 @message,@actor,@metadata);
             """;
         try
@@ -894,13 +897,18 @@ public sealed class CampaignsRepository(
             command.Parameters.AddWithValue("@firstStepId", firstStepId);
             command.Parameters.AddWithValue("@firstDelay", firstDelayMinutes);
             command.Parameters.AddWithValue("@launchedAt", launchedAt);
+            command.Parameters.AddWithValue("@requestedAt", requestedAt);
+            command.Parameters.AddWithValue("@launchStatus", launchStatus);
+            command.Parameters.AddWithValue("@activityStatus", scheduled ? "Scheduled" : "Running");
             command.Parameters.Add("@prospectIds",SqlDbType.NVarChar,-1).Value=JsonSerializer.Serialize(eligibleProspectIds);
-            command.Parameters.AddWithValue("@message", $"Campaign {name} launched for {eligibleCount} prospects.");
+            command.Parameters.AddWithValue("@message", scheduled
+                ? $"Campaign {name} scheduled for {startsAt:u} with {eligibleCount} prospects."
+                : $"Campaign {name} launched for {eligibleCount} prospects.");
             command.Parameters.AddWithValue("@actor", tenant.UserId.ToString());
             command.Parameters.Add("@metadata", SqlDbType.NVarChar, -1).Value = metadata;
             await command.ExecuteNonQueryAsync(token);
             await transaction.CommitAsync(token);
-            return new(new(id, "running", eligibleCount, exclusions, launchedAt), null);
+            return new(new(id, launchStatus, eligibleCount, exclusions, launchedAt), null);
         }
         catch (SqlException exception) when (exception.Number is 2601 or 2627)
         {

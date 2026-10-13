@@ -119,6 +119,10 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             DECLARE @now datetimeoffset=SYSUTCDATETIME(),@leaseToken uniqueidentifier=NEWID();
             DECLARE @enrollmentId bigint,@mailboxId uniqueidentifier;
 
+            UPDATE lead_management.campaigns
+            SET status='running',launched_at=COALESCE(launched_at,@now),updated_at=@now
+            WHERE status='scheduled' AND scheduled_at<=@now;
+
             UPDATE enrollment SET mailbox_id=NULL
             FROM lead_management.campaign_enrollments enrollment
             JOIN lead_management.campaigns campaign

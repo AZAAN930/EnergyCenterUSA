@@ -1419,6 +1419,31 @@
                   </div>
                 </div>
               </div>
+              <section class="campaign-start-control" aria-labelledby="campaign-start-title">
+                <div>
+                  <strong id="campaign-start-title">Campaign start</strong>
+                  <small>Start now or choose a future time in the campaign timezone.</small>
+                </div>
+                <div class="campaign-start-options" role="group" aria-label="Campaign start mode">
+                  <button type="button" [class.selected]="campaignStartMode() === 'now'"
+                    [attr.aria-pressed]="campaignStartMode() === 'now'" (click)="setCampaignStartMode('now')">
+                    <strong>Run now</strong><small>Queue the campaign immediately</small>
+                  </button>
+                  <button type="button" [class.selected]="campaignStartMode() === 'scheduled'"
+                    [attr.aria-pressed]="campaignStartMode() === 'scheduled'" (click)="setCampaignStartMode('scheduled')">
+                    <strong>Schedule</strong><small>Start automatically later</small>
+                  </button>
+                </div>
+                @if (campaignStartMode() === 'scheduled') {
+                <div class="campaign-start-datetime">
+                  <label><span>Start date</span><input type="date" [min]="campaignMinimumStartDate"
+                    [ngModel]="campaignScheduledDate()" (ngModelChange)="campaignScheduledDate.set($event)" /></label>
+                  <label><span>Start time</span><input type="time" [ngModel]="campaignScheduledTime()"
+                    (ngModelChange)="campaignScheduledTime.set($event)" /></label>
+                  <small>{{ campaignSendingTimezone() }} · Sending-window rules still apply.</small>
+                </div>
+                }
+              </section>
               <div class="campaign-schedule-controls">
                 <label class="campaign-schedule-field campaign-timezone-field">
                   <span>Timezone</span>
@@ -1533,16 +1558,16 @@
               <path d="m5 12 4 4L19 6" />
             </svg>
           </span>
-          <h3>Campaign launched</h3>
-          <p>{{ launched.eligibleCount }} prospects are now enrolled in this campaign.</p>
+          <h3>{{ launched.status === 'scheduled' ? 'Campaign scheduled' : 'Campaign launched' }}</h3>
+          <p>{{ launched.eligibleCount }} prospects are enrolled in this campaign.</p>
           <dl>
             <div>
               <dt>Status</dt>
-              <dd>Running</dd>
+              <dd>{{ launched.status === 'scheduled' ? 'Scheduled' : 'Running' }}</dd>
             </div>
             <div>
-              <dt>First email</dt>
-              <dd>Queued now</dd>
+              <dt>Starts</dt>
+              <dd>{{ launched.startsAt | date:'medium' }}</dd>
             </div>
           </dl>
         </section>
@@ -1577,7 +1602,11 @@
                 <dd>{{ campaignSteps().length }} emails</dd>
               </div>
               <div>
-                <dt>Schedule</dt>
+                <dt>Starts</dt>
+                <dd>{{ campaignStartSummary() }}</dd>
+              </div>
+              <div>
+                <dt>Sending window</dt>
                 <dd>{{ campaignScheduleSummary() }}</dd>
               </div>
               <div>
@@ -1703,7 +1732,7 @@
           } @else {
           <button type="button" ecButton="primary" class="campaign-primary-action" [disabled]="campaignLaunchLoading()"
             [buttonLoading]="campaignLaunchLoading()" (click)="launchCampaign()">
-            {{ campaignLaunchLoading() ? 'Launching…' : 'Launch campaign' }}
+            {{ campaignLaunchLoading() ? 'Launching…' : (campaignStartMode() === 'scheduled' ? 'Schedule campaign' : 'Run campaign now') }}
           </button>
           }
           }

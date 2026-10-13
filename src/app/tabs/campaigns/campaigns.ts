@@ -178,6 +178,10 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected readonly campaignSendingTimezone = signal(
     Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   );
+  protected readonly campaignStartMode = signal<'now' | 'scheduled'>('now');
+  protected readonly campaignScheduledDate = signal('');
+  protected readonly campaignScheduledTime = signal('09:00');
+  protected readonly campaignMinimumStartDate = new Date().toISOString().slice(0, 10);
   protected readonly campaignTimezoneOptions = this.buildCampaignTimezoneOptions();
   protected readonly campaignSendingDays = signal(31);
   protected readonly campaignSendingStartTime = signal('09:00');
@@ -483,6 +487,22 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
 
   protected managedCampaignRate(value: number, total: number): string {
     return total ? `${((value / total) * 100).toFixed(1)}%` : '0%';
+  }
+
+  protected campaignStartSummary(): string {
+    if (this.campaignStartMode() === 'now') return 'Run now';
+    const date = this.campaignScheduledDate();
+    const time = this.campaignScheduledTime();
+    return date && time ? date + ' at ' + time + ' (' + this.campaignSendingTimezone() + ')' : 'Scheduled start not set';
+  }
+
+  protected setCampaignStartMode(mode: 'now' | 'scheduled'): void {
+    this.campaignStartMode.set(mode);
+    if (mode === 'scheduled' && !this.campaignScheduledDate()) {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      this.campaignScheduledDate.set(tomorrow.toISOString().slice(0, 10));
+    }
   }
 
   protected campaignScheduleSummary(): string {
@@ -1099,6 +1119,10 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       this.showToast('Choose at least one sending mailbox before reviewing the campaign.');
       return;
     }
+    if (this.campaignStartMode() === 'scheduled' && (!this.campaignScheduledDate() || !this.campaignScheduledTime())) {
+      this.showToast('Choose a start date and time for the scheduled campaign.');
+      return;
+    }
     if (!await this.saveCampaignDraft() || this.campaignId() === null) return;
     this.campaignLaunchError.set('');
     this.campaignWizardStage.set('launch');
@@ -1110,7 +1134,13 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignLaunchLoading.set(true);
     this.campaignLaunchError.set('');
     try {
-      this.campaignLaunchResult.set(await this.campaignsApi.launch(id));
+      this.campaignLaunchResult.set(await this.campaignsApi.launch(id, {
+        mode: this.campaignStartMode(),
+        ...(this.campaignStartMode() === 'scheduled' ? {
+          startDate: this.campaignScheduledDate(),
+          startTime: this.campaignScheduledTime(),
+        } : {}),
+      }));
     } catch (error) {
       this.campaignLaunchError.set(
         error instanceof Error ? error.message : 'The campaign could not be launched.',
@@ -1400,6 +1430,9 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignName.set('');
     this.campaignMailboxes.set([]);
     this.campaignMailboxIds.set([]);
+    this.campaignStartMode.set('now');
+    this.campaignScheduledDate.set('');
+    this.campaignScheduledTime.set('09:00');
     this.campaignSendingDays.set(31);
     this.campaignSendingStartTime.set('09:00');
     this.campaignSendingEndTime.set('17:00');

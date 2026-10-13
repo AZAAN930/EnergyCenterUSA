@@ -123,7 +123,13 @@ export interface CampaignLaunchResult {
   status: string;
   eligibleCount: number;
   exclusions: CampaignAudienceExclusions;
-  launchedAt: string;
+  startsAt: string;
+}
+
+export interface CampaignLaunchRequest {
+  mode: 'now' | 'scheduled';
+  startDate?: string;
+  startTime?: string;
 }
 
 export type CampaignStatus = 'draft' | 'scheduled' | 'running' | 'paused' | 'completed' | 'cancelled';
@@ -259,9 +265,9 @@ export class CampaignsService {
     );
   }
 
-  launch(id: number): Promise<CampaignLaunchResult> {
+  launch(id: number, request: CampaignLaunchRequest): Promise<CampaignLaunchResult> {
     return this.send(
-      this.http.post<CampaignLaunchResult>(`${this.apiUrl}/${id}/launch`, null, {
+      this.http.post<CampaignLaunchResult>(`${this.apiUrl}/${id}/launch`, request, {
         headers: this.headers(),
       }),
     );

@@ -168,6 +168,12 @@ public sealed record CampaignDetailsResponse(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TestCampaignRequest(string Email, int StepPosition);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CampaignLaunchRequest(
+    string Mode,
+    DateOnly? StartDate,
+    TimeOnly? StartTime);
+
 public sealed record CampaignTestMessage(
     Guid MailboxId,
     string Subject,
@@ -179,7 +185,7 @@ public sealed record CampaignLaunchResponse(
     string Status,
     long EligibleCount,
     CampaignAudienceExclusionsResponse Exclusions,
-    DateTimeOffset LaunchedAt);
+    DateTimeOffset StartsAt);
 
 public sealed record CampaignSummaryResponse(
     long Id,
