@@ -349,9 +349,31 @@ public sealed class CampaignsRepository(
         return details with { Steps = steps, MailboxIds = mailboxIds.Count == 0 ? [details.MailboxId] : mailboxIds, EnrolledProspects=enrolledProspects, RecipientStatuses=recipientStatuses };
     }
 
+    public async Task<DailyEmailUsageResponse> GetDailyEmailUsageAsync(CancellationToken token)
+    {
+        const string sql = """
+            SELECT
+                (SELECT COUNT_BIG(*)
+                 FROM lead_management.campaign_messages message
+                 WHERE message.company_id=company.id
+                   AND ((message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME()))
+                     OR (message.status='processing' AND message.lease_until>=SYSUTCDATETIME()))),
+                company.daily_email_limit
+            FROM auth.companies company
+            WHERE company.id=@companyId;
+            """;
+        await using var connection=factory.CreateConnection();
+        await connection.OpenAsync(token);
+        await using var command=new SqlCommand(sql,connection);
+        command.Parameters.AddWithValue("@companyId",tenantAccessor.RequireCurrent().CompanyId);
+        await using var reader=await command.ExecuteReaderAsync(token);
+        return await reader.ReadAsync(token)
+            ? new DailyEmailUsageResponse(reader.GetInt64(0),reader.GetInt32(1))
+            : new DailyEmailUsageResponse(0,0);
+    }
     public async Task<CampaignDetailsResponse?> UpdateAsync(
         long id, UpdateCampaignRequest request, CampaignAudienceFilters? effectiveFilters,
-        bool canManageDailyLimit, CancellationToken token)
+        bool canReassignMailboxes, CancellationToken token)
     {
         var tenant = tenantAccessor.RequireCurrent();
         await using var connection = factory.CreateConnection();
@@ -360,7 +382,7 @@ public sealed class CampaignsRepository(
         const string updateSql = """
             UPDATE campaign SET name=@name,mailbox_id=mailbox.id,sending_timezone=@timezone,
                 sending_days=@sendingDays,sending_start_time=@sendingStartTime,sending_end_time=@sendingEndTime,
-                daily_send_limit=CASE WHEN @canManageDailyLimit=1 THEN @dailySendLimit ELSE campaign.daily_send_limit END,
+                daily_send_limit=@dailySendLimit,
                 min_send_interval_seconds=@minSendIntervalSeconds,
                 track_opens=@trackOpens,track_links=@trackLinks,
                 audience_type=COALESCE(@audienceType,campaign.audience_type),
@@ -386,7 +408,6 @@ public sealed class CampaignsRepository(
             update.Parameters.AddWithValue("@sendingStartTime", TimeOnly.Parse(request.SendingStartTime).ToTimeSpan());
             update.Parameters.AddWithValue("@sendingEndTime", TimeOnly.Parse(request.SendingEndTime).ToTimeSpan());
             update.Parameters.AddWithValue("@dailySendLimit", request.DailySendLimit);
-            update.Parameters.AddWithValue("@canManageDailyLimit", canManageDailyLimit);
             update.Parameters.AddWithValue("@minSendIntervalSeconds", request.MinSendIntervalSeconds);
             update.Parameters.AddWithValue("@trackOpens", request.TrackOpens);
             update.Parameters.AddWithValue("@trackLinks", request.TrackLinks);
@@ -487,7 +508,7 @@ public sealed class CampaignsRepository(
         {
             replace.Parameters.AddWithValue("@companyId", tenant.CompanyId);
             replace.Parameters.AddWithValue("@campaignId", id);
-            replace.Parameters.AddWithValue("@canReassign", canManageDailyLimit);
+            replace.Parameters.AddWithValue("@canReassign", canReassignMailboxes);
             replace.Parameters.Add("@mailboxIds", SqlDbType.NVarChar, -1).Value = JsonSerializer.Serialize(request.MailboxIds);
             if (Convert.ToInt32(await replace.ExecuteScalarAsync(token)) != request.MailboxIds.Count)
             {

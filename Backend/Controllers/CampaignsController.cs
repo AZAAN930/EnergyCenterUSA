@@ -38,6 +38,10 @@ public sealed class CampaignsController(
         return Ok(new CampaignMessageMetricsResponse(metrics.Pending,metrics.Sent,metrics.Failed,metrics.Overdue));
     }
 
+    [HttpGet("daily-email-usage")]
+    public async Task<ActionResult<DailyEmailUsageResponse>> DailyEmailUsage(CancellationToken token) =>
+        Ok(await campaigns.GetDailyEmailUsageAsync(token));
+
     [HttpGet("audience-options")]
     [ProducesResponseType<CampaignAudienceOptionsResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<CampaignAudienceOptionsResponse>> GetAudienceOptions(
@@ -92,7 +96,9 @@ public sealed class CampaignsController(
         var scheduleError = ValidateSchedule(request.SendingDays, request.SendingStartTime, request.SendingEndTime, request.DailySendLimit, request.MinSendIntervalSeconds);
         if (scheduleError is not null) return BadRequest(new { message = scheduleError });
         var tenant=tenantAccessor.RequireCurrent();
-        if(!tenant.IsSuperAdmin&&request.DailySendLimit!=50)return Forbid();
+        var dailyUsage=await campaigns.GetDailyEmailUsageAsync(cancellationToken);
+        if(!tenant.IsSuperAdmin&&request.DailySendLimit>dailyUsage.DailyLimit)
+            return BadRequest(new{message=$"Daily cap cannot exceed the company limit of {dailyUsage.DailyLimit}."});
 
         var validation = NormalizeAudience(request.Audience);
         if (validation.Error is not null) return BadRequest(new { message = validation.Error });
@@ -100,7 +106,7 @@ public sealed class CampaignsController(
         {
             Name = request.Name.Trim(),
             SendingTimezone = request.SendingTimezone.Trim(),
-            DailySendLimit = tenant.IsSuperAdmin ? request.DailySendLimit : 50,
+            DailySendLimit = request.DailySendLimit,
             Audience = validation.Audience!
         };
         var campaign = await campaigns.CreateDraftAsync(
@@ -181,12 +187,9 @@ public sealed class CampaignsController(
         var error = ValidateDraft(request);
         if (error is not null) return BadRequest(new { message = error });
         var tenant=tenantAccessor.RequireCurrent();
-        if(!tenant.IsSuperAdmin)
-        {
-            var existing=await campaigns.GetAsync(id,cancellationToken);
-            if(existing is null)return NotFound();
-            if(request.DailySendLimit!=existing.DailySendLimit)return Forbid();
-        }
+        var dailyUsage=await campaigns.GetDailyEmailUsageAsync(cancellationToken);
+        if(!tenant.IsSuperAdmin&&request.DailySendLimit>dailyUsage.DailyLimit)
+            return BadRequest(new{message=$"Daily cap cannot exceed the company limit of {dailyUsage.DailyLimit}."});
         var audience=request.Audience is null?null:NormalizeAudience(request.Audience);
         if(audience?.Error is not null)return BadRequest(new{message=audience.Error});
         var sanitized=request with

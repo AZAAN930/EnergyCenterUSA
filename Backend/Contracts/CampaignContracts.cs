@@ -230,3 +230,5 @@ public sealed record CampaignResultsResponse(
     DateTimeOffset? LaunchedAt);
 
 public sealed record CampaignMessageMetricsResponse(long Pending,long Sent,long Failed,long Overdue);
+
+public sealed record DailyEmailUsageResponse(long UsedToday, int DailyLimit);

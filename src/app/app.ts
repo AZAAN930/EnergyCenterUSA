@@ -49,7 +49,7 @@ import {
   ProspectsPage,
   ProspectsService,
 } from './prospects.service';
-import { CampaignSummary, CampaignsService } from './campaigns.service';
+import { CampaignSummary, CampaignsService, DailyEmailUsage } from './campaigns.service';
 import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
 import { CompanySummary, TenantContextService } from './tenant-context.service';
 import {
@@ -521,6 +521,9 @@ export class App {
   protected readonly leadChatFailedMessage = signal<LeadChatMessageRequest | null>(null);
   protected readonly leadChatCanRetry = signal(false);
   protected readonly leadChatJob = signal<LeadChatProgressSnapshot | null>(null);
+  protected readonly dailyEmailUsage = signal<DailyEmailUsage | null>(null);
+  protected readonly dailyEmailUsageLoading = signal(false);
+  protected readonly dailyEmailUsageError = signal(false);
   protected readonly leadChatQuota = signal<LeadChatQuotaResponse | null>(null);
   protected readonly leadChatQuotaLoading = signal(false);
   protected readonly leadChatQuotaError = signal(false);
@@ -766,6 +769,18 @@ export class App {
     const job = this.leadChatJob();
     return job?.deliveredLeads ?? 0;
   });
+  protected readonly dailyEmailUsageProgress = computed(() => {
+    const usage = this.dailyEmailUsage();
+    if (!usage?.dailyLimit) return 0;
+    return Math.min(100, Math.round((usage.usedToday / usage.dailyLimit) * 100));
+  });
+  protected readonly dailyEmailRemaining = computed(() => {
+    const usage = this.dailyEmailUsage();
+    return usage ? Math.max(0, usage.dailyLimit - usage.usedToday) : 0;
+  });
+  protected readonly dailyEmailUsageExhausted = computed(() =>
+    this.dailyEmailUsage() !== null && this.dailyEmailRemaining() === 0,
+  );
   protected readonly leadChatQuotaProgress = computed(() => {
     const quota = this.leadChatQuota();
     if (!quota?.dailyLimit) return 0;
@@ -1118,6 +1133,8 @@ export class App {
     this.notificationPanelOpen.set(false);
     this.newLeadSearch();
     this.leadChatRecentConversations.set([]);
+    this.dailyEmailUsage.set(null);
+    this.dailyEmailUsageError.set(false);
     this.mailboxes.set([]);
     this.inboxMessages.set([]);
     this.selectedInboxMailboxId.set('');
@@ -1305,6 +1322,7 @@ export class App {
       requests.push(this.loadLeadChatQuota());
       requests.push(this.startInboxPolling());
     }
+    if (this.hasModule('Campaigns')) requests.push(this.loadDailyEmailUsage());
     if (this.hasModule('Prospects')) this.startCampaignSummaryPolling();
     if (this.canManageUsers() && !this.workspaceUsers().length)
       requests.push(this.loadWorkspaceUsers());
@@ -1342,6 +1360,7 @@ export class App {
       void this.loadProspects().then(() => this.acknowledgeNewProspects());
     }
     if (page === 'activity-logs') void this.loadActivityLogs();
+    if (page === 'campaigns') void this.loadDailyEmailUsage();
     if (page === 'scraper') void this.loadLeadChatQuota();
     if (page === 'inbox-placement') {
       if ('Notification' in window && Notification.permission === 'default')
@@ -2303,6 +2322,19 @@ export class App {
         return;
       }
       this.leadChatRecoveryError.set('Could not restore your lead search.');
+    }
+  }
+
+  protected async loadDailyEmailUsage(): Promise<void> {
+    if (!this.auth.user() || !this.hasModule('Campaigns') || this.dailyEmailUsageLoading()) return;
+    this.dailyEmailUsageLoading.set(true);
+    this.dailyEmailUsageError.set(false);
+    try {
+      this.dailyEmailUsage.set(await this.campaignsApi.dailyEmailUsage());
+    } catch {
+      this.dailyEmailUsageError.set(true);
+    } finally {
+      this.dailyEmailUsageLoading.set(false);
     }
   }
 

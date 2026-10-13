@@ -303,47 +303,35 @@
       </nav>
 
       <div class="sidebar-footer">
-        @if (hasModule('Prospect Finder')) {
+        @if (hasModule('Campaigns')) {
           <div
             class="usage-panel"
-            [class.is-exhausted]="leadChatQuotaExhausted()"
+            [class.is-exhausted]="dailyEmailUsageExhausted()"
             aria-live="polite"
           >
-            @if (leadChatQuotaLoading() && !leadChatQuota()) {
-              <div><span>Daily prospects</span><strong>Loading…</strong></div>
-            } @else if (leadChatQuotaError() && !leadChatQuota()) {
+            @if (dailyEmailUsageLoading() && !dailyEmailUsage()) {
+              <div><span>Daily emails</span><strong>Loading…</strong></div>
+            } @else if (dailyEmailUsageError() && !dailyEmailUsage()) {
               <div>
-                <span>Daily prospects</span
-                ><button ecButton="link" buttonSize="sm" type="button" (click)="loadLeadChatQuota()">Retry</button>
+                <span>Daily emails</span>
+                <button ecButton="link" buttonSize="sm" type="button" (click)="loadDailyEmailUsage()">Retry</button>
               </div>
-              <small>Capacity unavailable</small>
-            } @else if (leadChatQuota(); as quota) {
+              <small>Usage unavailable</small>
+            } @else if (dailyEmailUsage(); as usage) {
               <div>
-                <span>Daily prospects</span>
-                <strong>{{
-                  quota.dailyLimit === null ? 'Unlimited' : quota.remaining + ' left'
-                }}</strong>
+                <span>Daily emails</span>
+                <strong>{{ usage.usedToday }} / {{ usage.dailyLimit }}</strong>
               </div>
-              @if (quota.dailyLimit !== null) {
-                <i
-                  role="progressbar"
-                  aria-label="Daily prospect capacity used"
-                  aria-valuemin="0"
-                  [attr.aria-valuemax]="quota.dailyLimit"
-                  [attr.aria-valuenow]="quota.usedToday + quota.reserved"
-                >
-                  <span [style.transform]="'scaleX(' + leadChatQuotaProgress() / 100 + ')'"></span>
-                </i>
-                <small
-                  >{{ quota.usedToday }} delivered
-                  @if (quota.reserved > 0) {
-                    · {{ quota.reserved }} reserved
-                  }
-                  · Resets UTC</small
-                >
-              } @else {
-                <small>{{ quota.usedToday }} delivered today · No daily limit</small>
-              }
+              <i
+                role="progressbar"
+                aria-label="Daily email usage"
+                aria-valuemin="0"
+                [attr.aria-valuemax]="usage.dailyLimit"
+                [attr.aria-valuenow]="usage.usedToday"
+              >
+                <span [style.transform]="'scaleX(' + dailyEmailUsageProgress() / 100 + ')'" ></span>
+              </i>
+              <small>{{ dailyEmailRemaining() }} remaining · Resets UTC</small>
             }
           </div>
         }

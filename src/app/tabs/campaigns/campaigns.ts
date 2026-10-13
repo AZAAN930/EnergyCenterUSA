@@ -72,9 +72,6 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     const tenant = this.tenantContext.current();
     return !!tenant && (tenant.isSuperAdmin || tenant.permissions.includes('prospects.update'));
   });
-  protected readonly canManageCampaignSendLimit = computed(() =>
-    this.tenantContext.current()?.isSuperAdmin === true,
-  );
   protected readonly campaignManagerLoading = signal(false);
   protected readonly campaignManagerError = signal('');
   protected readonly managedCampaigns = signal<CampaignSummary[]>([]);
@@ -244,12 +241,24 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       (total, mailbox) => total + Math.max(0, mailbox.dailySendingLimit - mailbox.usedToday), 0,
     ),
   );
-  protected readonly campaignCompanyRemainingCapacity = computed(() => {
-    const mailbox = this.campaignMailboxes()[0];
-    return mailbox
-      ? Math.max(0, mailbox.companyDailySendingLimit - mailbox.companyUsedToday)
-      : 0;
-  });
+  protected readonly campaignCompanyDailyLimit = computed(() =>
+    this.campaignMailboxes()[0]?.companyDailySendingLimit ?? 0,
+  );
+  protected readonly campaignCompanyUsedToday = computed(() =>
+    this.campaignMailboxes()[0]?.companyUsedToday ?? 0,
+  );
+  protected readonly campaignCanOverrideCompanyDailyLimit = computed(() =>
+    this.tenantContext.current()?.isSuperAdmin === true,
+  );
+  protected readonly campaignDailySendLimitMaximum = computed(() =>
+    this.campaignCanOverrideCompanyDailyLimit() ? 1000 : Math.max(1, this.campaignCompanyDailyLimit()),
+  );
+  protected readonly campaignDailySendLimitInvalid = computed(() =>
+    this.campaignDailySendLimit() < 1 || this.campaignDailySendLimit() > this.campaignDailySendLimitMaximum(),
+  );
+  protected readonly campaignCompanyRemainingCapacity = computed(() =>
+    Math.max(0, this.campaignCompanyDailyLimit() - this.campaignCompanyUsedToday()),
+  );
   protected readonly campaignRemainingCapacity = computed(() =>
     Math.max(0, this.campaignDailySendLimit() - this.campaignUsedToday()),
   );
@@ -895,6 +904,8 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
         (mailbox) => mailbox.status === 'connected',
       );
       this.campaignMailboxes.set(mailboxes);
+      if (!this.tenantContext.current()?.isSuperAdmin && mailboxes[0])
+        this.campaignDailySendLimit.set(Math.min(this.campaignDailySendLimit(), mailboxes[0].companyDailySendingLimit));
       this.campaignMailboxIds.set(mailboxes[0] ? [mailboxes[0].id] : []);
       if (mailboxes.length) await this.saveCampaignDraft();
       else this.showToast('Connect a sending mailbox before saving this campaign.');
@@ -1049,6 +1060,11 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     })[character]!);
   }
 
+  protected setCampaignDailySendLimit(value: number): void {
+    this.campaignDailySendLimit.set(Number.isFinite(value) ? Math.trunc(value) : 0);
+    this.campaignFieldChanged();
+  }
+
   protected campaignFieldChanged(): void {
     this.scheduleCampaignSave();
   }
@@ -1056,7 +1072,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected async saveCampaignDraft(): Promise<boolean> {
     const mailboxIds = this.campaignMailboxIds();
     const name = this.campaignName().trim();
-    if (!mailboxIds.length || !name || !this.campaignStepsReady()) return false;
+    if (!mailboxIds.length || !name || !this.campaignStepsReady() || this.campaignDailySendLimitInvalid()) return false;
     if (this.campaignSaveTimer) clearTimeout(this.campaignSaveTimer);
     this.campaignSaveState.set('saving');
     try {

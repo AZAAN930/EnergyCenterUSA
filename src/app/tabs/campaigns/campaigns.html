@@ -1474,10 +1474,17 @@
                 </label>
                 <label class="campaign-schedule-field campaign-limit-field">
                   <span>Daily cap</span>
-                  <input type="number" min="1" max="1000" [readOnly]="!canManageCampaignSendLimit()"
+                  <input type="number" min="1" [attr.max]="campaignDailySendLimitMaximum()"
+                    [class.ng-invalid]="campaignDailySendLimitInvalid()"
                     [ngModel]="campaignDailySendLimit()"
-                    (ngModelChange)="campaignDailySendLimit.set(+$event); campaignFieldChanged()" />
-                  @if (!canManageCampaignSendLimit()) { <small>Managed by Super Admin</small> }
+                    (ngModelChange)="setCampaignDailySendLimit(+$event)" />
+                  <small>
+                    {{ campaignCompanyUsedToday() }} / {{ campaignCompanyDailyLimit() }} emails used today
+                    @if (campaignCanOverrideCompanyDailyLimit()) { · Super Admin maximum {{ campaignDailySendLimitMaximum() }} }
+                  </small>
+                  @if (campaignDailySendLimitInvalid()) {
+                    <small class="field-error">Daily cap must be between 1 and {{ campaignDailySendLimitMaximum() }}.</small>
+                  }
                 </label>
                 <label class="campaign-schedule-field campaign-limit-field">
                   <span>Min gap</span>

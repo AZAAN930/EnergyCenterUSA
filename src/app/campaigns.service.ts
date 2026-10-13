@@ -119,6 +119,11 @@ export interface CampaignDraft {
   pauseReason?: string | null;
 }
 
+export interface DailyEmailUsage {
+  usedToday: number;
+  dailyLimit: number;
+}
+
 export interface CampaignLaunchResult {
   campaignId: number;
   status: string;
@@ -217,6 +222,10 @@ export class CampaignsService {
         params: status ? { status } : {},
       }),
     );
+  }
+
+  dailyEmailUsage(): Promise<DailyEmailUsage> {
+    return this.send(this.http.get<DailyEmailUsage>(`${this.apiUrl}/daily-email-usage`, { headers: this.headers() }));
   }
 
   results(id: number): Promise<CampaignResults> {
