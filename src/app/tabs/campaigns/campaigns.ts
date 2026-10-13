@@ -511,9 +511,9 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       ]);
       this.resetCampaignWizard();
       this.editingExistingCampaign.set(true);
-      this.editingCompletedCampaignSourceId.set(editingCompletedCampaign ? campaign.id : null);
+      this.editingCompletedCampaignSourceId.set(null);
       this.editingPausedCampaign.set(details.status === 'paused');
-      this.campaignId.set(editingCompletedCampaign ? null : details.id);
+      this.campaignId.set(details.id);
       this.campaignName.set(details.name === 'Untitled campaign' ? '' : details.name);
       this.campaignMailboxIds.set(this.availableCampaignMailboxIds(
         details.mailboxIds?.length ? details.mailboxIds : [details.mailboxId],
@@ -1011,12 +1011,6 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignSaveState.set('saving');
     try {
       let id = this.campaignId();
-      if (id === null && this.editingCompletedCampaignSourceId() !== null) {
-        const created = await this.campaignsApi.duplicate(this.editingCompletedCampaignSourceId()!);
-        id = created.id;
-        this.campaignId.set(id);
-        this.editingCompletedCampaignSourceId.set(null);
-      }
       if (id === null) {
         const created = await this.campaignsApi.create({
           name,

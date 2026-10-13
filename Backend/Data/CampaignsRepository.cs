@@ -341,13 +341,14 @@ public sealed class CampaignsRepository(
                 track_opens=@trackOpens,track_links=@trackLinks,
                 audience_type=COALESCE(@audienceType,campaign.audience_type),
                 audience_definition=COALESCE(@audienceDefinition,campaign.audience_definition),
+                status=CASE WHEN campaign.status IN ('completed','cancelled') THEN 'paused' ELSE campaign.status END,
                 updated_at=SYSUTCDATETIME()
             FROM lead_management.campaigns campaign
             JOIN app_config.mailpool_mailboxes mailbox
               ON mailbox.id=@mailboxId AND mailbox.company_id=campaign.company_id
              AND (mailbox.status='connected' OR (campaign.status='paused' AND mailbox.id=campaign.mailbox_id))
             WHERE campaign.id=@id AND campaign.company_id=@companyId
-              AND campaign.status IN ('draft','paused');
+              AND campaign.status IN ('draft','paused','completed','cancelled');
             """;
         await using (var update = new SqlCommand(updateSql, connection, (SqlTransaction)transaction))
         {

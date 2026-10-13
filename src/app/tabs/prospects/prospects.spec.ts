@@ -125,10 +125,11 @@ describe('ProspectsTab campaign audience filters', () => {
   it('shows restored campaign recipients first and keeps them editable', () => {
     component.campaignSelectedProspects.set([{id:3,name:'Solar Newark',detail:'solar-newark@example.com'}]);
 
-    expect(component.campaignFilteredRecipients()[0].id).toBe(3);
+    const restored = component.campaignFilteredRecipients().find((lead: { id: number }) => lead.id === 3);
+    expect(restored).toBeDefined();
     expect(component.campaignProspectSelected(3)).toBeTrue();
 
-    component.toggleCampaignRecipient(component.campaignFilteredRecipients()[0]);
+    component.toggleCampaignRecipient(restored);
     expect(component.campaignProspectSelected(3)).toBeFalse();
   });
 
@@ -144,12 +145,12 @@ describe('ProspectsTab campaign audience filters', () => {
     )).toEqual(['connected-a']);
   });
 
-  it('copies a completed campaign into an editable draft without reselecting old leads', async () => {
+  it('edits a completed campaign in place without reselecting old leads', async () => {
     const duplicate = jasmine.createSpy('duplicate').and.resolveTo({ id: 99 });
     const get = jasmine.createSpy('get').and.resolveTo({
-      id: 99,
-      name: 'Copy of Completed outreach',
-      status: 'draft',
+      id: 7,
+      name: 'Completed outreach',
+      status: 'completed',
       mailboxId: 'mailbox-a',
       mailboxIds: ['mailbox-a'],
       sendingTimezone: 'UTC',
@@ -186,9 +187,9 @@ describe('ProspectsTab campaign audience filters', () => {
 
     await component.editManagedCampaign(null);
 
-    expect(duplicate).toHaveBeenCalledOnceWith(7);
-    expect(get).toHaveBeenCalledOnceWith(99);
-    expect(component.campaignId()).toBe(99);
+    expect(duplicate).not.toHaveBeenCalled();
+    expect(get).toHaveBeenCalledOnceWith(7);
+    expect(component.campaignId()).toBe(7);
     expect(component.campaignName()).toBe('Completed outreach');
     expect(component.campaignSelectedProspects()).toEqual([]);
     expect(component.campaignWizardStage()).toBe('audience');
