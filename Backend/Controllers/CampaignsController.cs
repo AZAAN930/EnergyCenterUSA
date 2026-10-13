@@ -245,9 +245,10 @@ public sealed class CampaignsController(
         if (mode is not ("now" or "scheduled"))
             return BadRequest(new { message = "Choose Run now or Schedule." });
         DateTimeOffset startsAt;
+        CampaignDetailsResponse? details;
         try
         {
-            var details = await campaigns.GetAsync(id, cancellationToken);
+            details = await campaigns.GetAsync(id, cancellationToken);
             if (details is null) return NotFound(new { message = "The campaign draft was not found." });
             foreach (var mailboxId in details.MailboxIds)
                 if (await mailboxes.GetConnectionSettingsAsync(mailboxId, cancellationToken) is null)
@@ -263,6 +264,17 @@ public sealed class CampaignsController(
         {
             return Conflict(new { message = "The sending mailbox credentials cannot be decrypted on this server. Reconnect the mailbox before launching." });
         }
+        if (details.Status == "paused")
+        {
+            var scheduled = mode == "scheduled";
+            if (!await campaigns.RestartAsync(id, startsAt, scheduled, cancellationToken))
+                return Conflict(new { message = "The edited campaign could not be restarted. Refresh and try again." });
+            var activeRecipients = details.RecipientStatuses.LongCount(recipient => recipient.EnrollmentStatus == "active");
+            return Ok(new CampaignLaunchResponse(id, scheduled ? "scheduled" : "running", activeRecipients,
+                new CampaignAudienceExclusionsResponse(0, 0, 0), startsAt));
+        }
+        if (details.Status != "draft")
+            return Conflict(new { message = "Only draft or paused campaigns can be started." });
         var result = await campaigns.LaunchAsync(id, startsAt, mode == "scheduled", cancellationToken);
         if (result.Campaign is not null) return Ok(result.Campaign);
         return result.NotFound

@@ -75,12 +75,12 @@ public sealed class CampaignsRepository(
     {
         var tenant=tenantAccessor.RequireCurrent();
         var sql=status=="paused"
-            ? "UPDATE lead_management.campaigns SET status='paused',updated_at=SYSUTCDATETIME() WHERE id=@id AND company_id=@companyId AND owner_user_id=@userId AND status='running';"
+            ? "UPDATE lead_management.campaigns SET status='paused',updated_at=SYSUTCDATETIME() WHERE id=@id AND company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND status='running';"
             : """
               UPDATE campaign SET status='running',updated_at=SYSUTCDATETIME()
               FROM lead_management.campaigns campaign
               WHERE campaign.id=@id AND campaign.company_id=@companyId
-                AND campaign.owner_user_id=@userId AND campaign.status='paused'
+                AND (@ownerUserId IS NULL OR campaign.owner_user_id=@ownerUserId) AND campaign.status='paused'
                 AND EXISTS(
                     SELECT 1 FROM lead_management.campaign_mailboxes selected
                     WHERE selected.company_id=campaign.company_id AND selected.campaign_id=campaign.id
@@ -99,10 +99,32 @@ public sealed class CampaignsRepository(
                     AND message.status='processing' AND message.lease_until<SYSUTCDATETIME();
               """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);
-        command.Parameters.AddWithValue("@id",id);command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@userId",tenant.UserId);
+        command.Parameters.AddWithValue("@id",id);command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@ownerUserId",(object?)tenant.OwnerUserIdFilter??DBNull.Value);
         return await command.ExecuteNonQueryAsync(token)==1;
     }
 
+    public async Task<bool> RestartAsync(long id, DateTimeOffset startsAt, bool scheduled, CancellationToken token)
+    {
+        var tenant=tenantAccessor.RequireCurrent();
+        const string sql="""
+            DECLARE @now datetimeoffset=SYSUTCDATETIME();
+            UPDATE lead_management.campaigns
+            SET status=@status,scheduled_at=@startsAt,
+                launched_at=CASE WHEN @status='running' THEN COALESCE(launched_at,@now) ELSE launched_at END,
+                updated_at=@now
+            WHERE id=@id AND company_id=@companyId
+              AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND status='paused';
+            """;
+        await using var connection=factory.CreateConnection();
+        await connection.OpenAsync(token);
+        await using var command=new SqlCommand(sql,connection);
+        command.Parameters.AddWithValue("@id",id);
+        command.Parameters.AddWithValue("@companyId",tenant.CompanyId);
+        command.Parameters.AddWithValue("@ownerUserId",(object?)tenant.OwnerUserIdFilter??DBNull.Value);
+        command.Parameters.AddWithValue("@status",scheduled?"scheduled":"running");
+        command.Parameters.AddWithValue("@startsAt",startsAt);
+        return await command.ExecuteNonQueryAsync(token)==1;
+    }
     public async Task<bool> StopAsync(long id,CancellationToken token)
     {
         var tenant=tenantAccessor.RequireCurrent();const string sql="""
@@ -693,7 +715,7 @@ public sealed class CampaignsRepository(
             JOIN app_config.mailpool_mailboxes mailbox
               ON mailbox.company_id=campaign.company_id AND mailbox.id=campaign.mailbox_id
             WHERE campaign.id=@id AND campaign.company_id=@companyId
-              AND campaign.owner_user_id=@userId;
+              AND (@ownerUserId IS NULL OR campaign.owner_user_id=@ownerUserId);
 
             SELECT COUNT_BIG(*)
             FROM lead_management.campaign_steps
@@ -714,7 +736,7 @@ public sealed class CampaignsRepository(
         {
             command.Parameters.AddWithValue("@id", id);
             command.Parameters.AddWithValue("@companyId", tenant.CompanyId);
-            command.Parameters.AddWithValue("@userId", tenant.UserId);
+            command.Parameters.AddWithValue("@ownerUserId", (object?)tenant.OwnerUserIdFilter ?? DBNull.Value);
             await using var reader = await command.ExecuteReaderAsync(token);
             if (!await reader.ReadAsync(token))
             {
@@ -879,8 +901,8 @@ public sealed class CampaignsRepository(
             SET status=@launchStatus,scheduled_at=@launchedAt,
                 launched_at=CASE WHEN @launchStatus='running' THEN @launchedAt ELSE NULL END,
                 updated_at=@requestedAt
-            WHERE id=@campaignId AND company_id=@companyId AND owner_user_id=@userId
-              AND status='draft';
+            WHERE id=@campaignId AND company_id=@companyId
+              AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND status='draft';
 
             INSERT lead_management.activity_logs(
                 company_id,owner_user_id,event_type,source,new_status,message,actor,metadata)
@@ -892,6 +914,7 @@ public sealed class CampaignsRepository(
             await using var command = new SqlCommand(launchSql, connection, transaction);
             command.Parameters.AddWithValue("@companyId", tenant.CompanyId);
             command.Parameters.AddWithValue("@userId", tenant.UserId);
+            command.Parameters.AddWithValue("@ownerUserId", (object?)tenant.OwnerUserIdFilter ?? DBNull.Value);
             command.Parameters.AddWithValue("@campaignId", id);
             command.Parameters.AddWithValue("@firstStepId", firstStepId);
             command.Parameters.AddWithValue("@firstDelay", firstDelayMinutes);
