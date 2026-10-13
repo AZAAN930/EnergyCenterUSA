@@ -123,6 +123,13 @@
   0%, 100% { box-shadow: 0 0 0 0 rgba(79, 224, 131, 0); transform: scale(0.98); }
   50% { box-shadow: 0 0 0 10px rgba(79, 224, 131, 0.08); transform: scale(1.02); }
 }
+.login-brand-copy {
+  position: absolute;
+  top: calc(50% + clamp(130px, 13.5vw, 180px));
+  left: 50%;
+  width: min(590px, calc(100% - 72px));
+  transform: translateX(-50%);
+}
 .login-brand-panel p {
   margin: 0 0 18px;
   color: #83d8a5;
