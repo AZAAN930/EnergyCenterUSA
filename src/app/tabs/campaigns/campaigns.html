@@ -239,11 +239,11 @@
             <header><h4>Campaign prospects</h4><span>Loading recipients…</span></header>
             <div class="campaign-recipient-status-scroll">
               <table aria-hidden="true">
-                <thead><tr><th>Prospect</th><th>Email</th><th>Enrollment</th><th>Sent</th><th>Opened</th><th>Clicked</th><th>Last sent</th></tr></thead>
+                <thead><tr><th>Prospect</th><th>Email</th><th>Status</th></tr></thead>
                 <tbody>
                   @for (row of [1, 2, 3, 4, 5, 6]; track row) {
                   <tr>
-                    @for (column of [1, 2, 3, 4, 5, 6, 7]; track column) {
+                    @for (column of [1, 2, 3]; track column) {
                     <td><span class="campaign-recipient-skeleton-line"></span></td>
                     }
                   </tr>
@@ -257,19 +257,17 @@
             <header><h4 id="campaign-recipient-status-title">Campaign prospects</h4><span>{{ recipients.length }} recipients</span></header>
             <div class="campaign-recipient-status-scroll" tabindex="0" aria-label="Campaign prospects table">
               <table>
-                <thead><tr><th>Prospect</th><th>Email</th><th>Enrollment</th><th>Sent</th><th>Opened</th><th>Clicked</th><th>Last sent</th></tr></thead>
+                <thead><tr><th>Prospect</th><th>Email</th><th>Status</th></tr></thead>
                 <tbody>
                   @for (recipient of recipients; track recipient.prospect.id) {
                   <tr>
                     <td><strong>{{ recipient.prospect.name }}</strong><small>{{ recipient.prospect.type }}</small></td>
                     <td>{{ recipient.prospect.email }}</td>
-                    <td><span class="campaign-recipient-status" [attr.data-status]="recipient.enrollmentStatus">{{ recipient.enrollmentStatus }}</span></td>
-                    <td>{{ recipient.sentCount }} / {{ recipient.messageCount }}</td><td>{{ recipient.openCount }}</td><td>{{ recipient.clickCount }}</td>
-                    <td>{{ recipient.lastSentAt ? (recipient.lastSentAt | date: 'short') : '—' }}</td>
+                    <td><span class="campaign-recipient-status" [attr.data-status]="campaignRecipientDeliveryStatus(recipient)">{{ campaignRecipientDeliveryStatus(recipient) }}</span></td>
                   </tr>
                   } @empty {
                   <tr>
-                    <td colspan="7" class="campaign-recipient-status-empty">No prospects are enrolled in this campaign.</td>
+                    <td colspan="3" class="campaign-recipient-status-empty">No prospects are enrolled in this campaign.</td>
                   </tr>
                   }
                 </tbody>

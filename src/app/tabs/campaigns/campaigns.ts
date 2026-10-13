@@ -13,6 +13,7 @@ import {
   CampaignAudienceType,
   CampaignDraft,
   CampaignLaunchResult,
+  CampaignRecipientStatus,
   CampaignResults,
   CampaignStatus,
   CampaignStep,
@@ -653,6 +654,12 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
         ? selected.filter((value) => value !== category)
         : [...selected, category],
     );
+  }
+
+  protected campaignRecipientDeliveryStatus(recipient: CampaignRecipientStatus): 'queued' | 'sent' | 'opened' {
+    if (recipient.openCount > 0) return 'opened';
+    if (recipient.sentCount > 0 || recipient.lastSentAt) return 'sent';
+    return 'queued';
   }
 
   protected formatCategoryLabel(name: string): string {
