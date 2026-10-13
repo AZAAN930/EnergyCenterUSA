@@ -6,7 +6,10 @@
 } @else if (!auth.user()) {
   <main class="login-page">
     <section class="login-brand-panel">
-      <img class="pulse-logo" src="pulse-logo.png" alt="Pulse" />
+      <div class="login-pulse-logo" role="img" aria-label="Pulse">
+        <img class="pulse-logo" src="pulse-logo.png" alt="" aria-hidden="true" />
+        <span class="pulse-prospect-orbit" aria-hidden="true"><i></i></span>
+      </div>
       <div>
         <p>The lead engine for energy growth.</p>
         <h1>Turn every lead into measurable growth.</h1>
@@ -16,7 +19,10 @@
     <section class="login-form-panel">
       <form class="login-card" (ngSubmit)="login()">
         <div class="login-mobile-logo">
-          <img class="pulse-logo" src="pulse-logo.png" alt="Pulse" />
+          <div class="login-pulse-logo login-pulse-logo--mobile" role="img" aria-label="Pulse">
+            <img class="pulse-logo" src="pulse-logo.png" alt="" aria-hidden="true" />
+            <span class="pulse-prospect-orbit" aria-hidden="true"><i></i></span>
+          </div>
         </div>
         <p class="login-eyebrow">Welcome back</p>
         <h2>Sign in to your workspace</h2>
