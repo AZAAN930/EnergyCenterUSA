@@ -200,37 +200,29 @@
 
           @if (managedCampaignResults(); as results) {
           <dl class="campaign-manager-metrics">
-            <div>
-              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2" /><path d="M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5" /></svg>Audience</dt>
+            <div class="campaign-kpi-card" [class.active]="managedCampaignKpiFilter() === 'audience'" role="button" tabindex="0" (click)="setManagedCampaignKpiFilter('audience')" (keydown.enter)="setManagedCampaignKpiFilter('audience')" (keydown.space)="$event.preventDefault(); setManagedCampaignKpiFilter('audience')"><dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2" /><path d="M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5" /></svg>Audience</dt>
               <dd>{{ results.audienceSize }}</dd>
             </div>
-            <div>
-              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></svg>Sent</dt>
+            <div class="campaign-kpi-card" [class.active]="managedCampaignKpiFilter() === 'sent'" role="button" tabindex="0" (click)="setManagedCampaignKpiFilter('sent')" (keydown.enter)="setManagedCampaignKpiFilter('sent')" (keydown.space)="$event.preventDefault(); setManagedCampaignKpiFilter('sent')"><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></svg>Sent</dt>
               <dd>{{ results.sentCount }}</dd>
             </div>
-            <div>
-              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>Open rate</dt>
+            <div class="campaign-kpi-card" [class.active]="managedCampaignKpiFilter() === 'opened'" role="button" tabindex="0" (click)="setManagedCampaignKpiFilter('opened')" (keydown.enter)="setManagedCampaignKpiFilter('opened')" (keydown.space)="$event.preventDefault(); setManagedCampaignKpiFilter('opened')"><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>Open rate</dt>
               <dd>{{ results.openCount === null ? 'Not tracked' : managedCampaignRate(results.openCount,
                 results.sentCount) }}</dd>
             </div>
-            <div>
-              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z" /></svg>Reply rate</dt>
+            <div class="campaign-kpi-card" [class.active]="managedCampaignKpiFilter() === 'replied'" role="button" tabindex="0" (click)="setManagedCampaignKpiFilter('replied')" (keydown.enter)="setManagedCampaignKpiFilter('replied')" (keydown.space)="$event.preventDefault(); setManagedCampaignKpiFilter('replied')"><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z" /></svg>Reply rate</dt>
               <dd>{{ managedCampaignRate(results.replyCount, results.sentCount) }}</dd>
             </div>
-            <div>
-              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>Mailboxes</dt>
+            <div class="campaign-kpi-card" [class.active]="managedCampaignKpiFilter() === 'mailboxes'" role="button" tabindex="0" (click)="setManagedCampaignKpiFilter('mailboxes')" (keydown.enter)="setManagedCampaignKpiFilter('mailboxes')" (keydown.space)="$event.preventDefault(); setManagedCampaignKpiFilter('mailboxes')"><dt><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>Mailboxes</dt>
               <dd>{{ managedCampaignDetails()?.mailboxIds?.length || 1 }}</dd>
             </div>
-            <div>
-              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 18H2L12 3Z" /><path d="M12 9v5M12 17h.01" /></svg>Bounces</dt>
+            <div class="campaign-kpi-card" [class.active]="managedCampaignKpiFilter() === 'bounced'" role="button" tabindex="0" (click)="setManagedCampaignKpiFilter('bounced')" (keydown.enter)="setManagedCampaignKpiFilter('bounced')" (keydown.space)="$event.preventDefault(); setManagedCampaignKpiFilter('bounced')"><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 18H2L12 3Z" /><path d="M12 9v5M12 17h.01" /></svg>Bounces</dt>
               <dd>{{ results.bounceCount }}</dd>
             </div>
-            <div>
-              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 10-4.5" /><path d="m17 14 5 5m0-5-5 5" /></svg>Unsubscribed</dt>
+            <div class="campaign-kpi-card" [class.active]="managedCampaignKpiFilter() === 'unsubscribed'" role="button" tabindex="0" (click)="setManagedCampaignKpiFilter('unsubscribed')" (keydown.enter)="setManagedCampaignKpiFilter('unsubscribed')" (keydown.space)="$event.preventDefault(); setManagedCampaignKpiFilter('unsubscribed')"><dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 10-4.5" /><path d="m17 14 5 5m0-5-5 5" /></svg>Unsubscribed</dt>
               <dd>{{ results.unsubscribeCount }}</dd>
             </div>
-            <div>
-              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></svg>Completed</dt>
+            <div class="campaign-kpi-card" [class.active]="managedCampaignKpiFilter() === 'completed'" role="button" tabindex="0" (click)="setManagedCampaignKpiFilter('completed')" (keydown.enter)="setManagedCampaignKpiFilter('completed')" (keydown.space)="$event.preventDefault(); setManagedCampaignKpiFilter('completed')"><dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></svg>Completed</dt>
               <dd>{{ results.completedCount }}</dd>
             </div>
           </dl>
@@ -239,7 +231,7 @@
             <header><h4>Campaign prospects</h4><span>Loading recipients…</span></header>
             <div class="campaign-recipient-status-scroll">
               <table aria-hidden="true">
-                <thead><tr><th>Prospect</th><th>Email</th><th>Status</th><th>Timestamp</th></tr></thead>
+                <thead><tr><th>Prospect</th><th>Email</th>@if (managedCampaignKpiFilter() === 'mailboxes') {<th>Mailbox</th>}<th>Status</th><th>Timestamp</th></tr></thead>
                 <tbody>
                   @for (row of [1, 2, 3, 4, 5, 6]; track row) {
                   <tr>
@@ -252,23 +244,24 @@
               </table>
             </div>
           </section>
-          } @else if (managedCampaignDetails()?.recipientStatuses; as recipients) {
+          } @else if (filteredManagedCampaignRecipients(); as recipients) {
           <section class="campaign-recipient-status-table" aria-labelledby="campaign-recipient-status-title">
-            <header><h4 id="campaign-recipient-status-title">Campaign prospects</h4><span>{{ recipients.length }} recipients</span></header>
+            <header><h4 id="campaign-recipient-status-title">Campaign prospects · {{ managedCampaignKpiFilterLabel() }}</h4><span>{{ recipients.length }} of {{ managedCampaignDetails()?.recipientStatuses?.length || 0 }} recipients</span></header>
             <div class="campaign-recipient-status-scroll" tabindex="0" aria-label="Campaign prospects table">
               <table>
-                <thead><tr><th>Prospect</th><th>Email</th><th>Status</th><th>Timestamp</th></tr></thead>
+                <thead><tr><th>Prospect</th><th>Email</th>@if (managedCampaignKpiFilter() === 'mailboxes') {<th>Mailbox</th>}<th>Status</th><th>Timestamp</th></tr></thead>
                 <tbody>
                   @for (recipient of recipients; track recipient.prospect.id) {
                   <tr>
                     <td><strong>{{ recipient.prospect.name }}</strong><small>{{ recipient.prospect.type }}</small></td>
                     <td>{{ recipient.prospect.email }}</td>
+                    @if (managedCampaignKpiFilter() === 'mailboxes') {<td>{{ recipient.mailboxEmail }}</td>}
                     <td><span class="campaign-recipient-status" [attr.data-status]="campaignRecipientDeliveryStatus(recipient)">{{ campaignRecipientDeliveryStatus(recipient) }}</span></td>
                     <td>{{ recipient.statusAt | date: 'MMM d, y, h:mm a' }}</td>
                   </tr>
                   } @empty {
                   <tr>
-                    <td colspan="4" class="campaign-recipient-status-empty">No prospects are enrolled in this campaign.</td>
+                    <td [attr.colspan]="managedCampaignKpiFilter() === 'mailboxes' ? 5 : 4" class="campaign-recipient-status-empty">No prospects match this KPI.</td>
                   </tr>
                   }
                 </tbody>

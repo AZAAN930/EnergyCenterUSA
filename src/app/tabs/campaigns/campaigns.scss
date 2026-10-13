@@ -7135,6 +7135,10 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 .campaigns-only .campaign-manager-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 18px; padding: 0; overflow: visible; border: 0; border-radius: 0; background: transparent; }
 .campaigns-only .campaign-manager-metrics > div { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 94px; padding: 15px 14px; border: 1px solid #39334f; border-radius: 10px; background: color-mix(in srgb, var(--surface-soft) 85%, var(--surface)); box-shadow: none; transition: border-color 150ms ease; }
 .campaigns-only .campaign-manager-metrics > div:hover { border-color: #6e579a; }
+.campaigns-only .campaign-manager-metrics > .campaign-kpi-card { cursor: pointer; user-select: none; }
+.campaigns-only .campaign-manager-metrics > .campaign-kpi-card:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.campaigns-only .campaign-manager-metrics > .campaign-kpi-card.active { border-color: var(--green); background: color-mix(in srgb, var(--green) 10%, var(--campaign-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 24%, transparent); }
+.campaigns-only .campaign-manager-metrics > .campaign-kpi-card.active dt svg { stroke: var(--green); }
 .campaigns-only .campaign-manager-metrics dt { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--text-soft); font-size: 11px; font-weight: 500; line-height: 1.4; }
 .campaigns-only .campaign-manager-metrics dt svg { width: 17px; height: 17px; flex: 0 0 auto; fill: none; stroke: #afa3d1; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .campaigns-only .campaign-manager-metrics dd { margin: 11px 0 0; color: var(--text); font-size: 23px; font-weight: 750; line-height: 1.15; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -8141,6 +8145,8 @@ body :is(.campaign-mailbox-select-panel,.campaign-timezone-select-panel,.campaig
 .campaign-recipient-status[data-status='opened'] { color: var(--status-opened); border-color: color-mix(in srgb,var(--status-opened) 40%,var(--campaign-line)); background: color-mix(in srgb,var(--status-opened) 12%,var(--campaign-soft)); }
 .campaign-recipient-status[data-status='sent'] { color: var(--status-sent); border-color: color-mix(in srgb,var(--status-sent) 40%,var(--campaign-line)); background: color-mix(in srgb,var(--status-sent) 12%,var(--campaign-soft)); }
 .campaign-recipient-status[data-status='queued'] { color: var(--status-queued); border-color: color-mix(in srgb,var(--status-queued) 40%,var(--campaign-line)); background: color-mix(in srgb,var(--status-queued) 12%,var(--campaign-soft)); }
+.campaign-recipient-status[data-status='completed'],.campaign-recipient-status[data-status='replied'] { color: #65d994; border-color: color-mix(in srgb,#65d994 40%,var(--campaign-line)); background: color-mix(in srgb,#65d994 12%,var(--campaign-soft)); }
+.campaign-recipient-status[data-status='bounced'],.campaign-recipient-status[data-status='unsubscribed'] { color: #ff7d7d; border-color: color-mix(in srgb,#ff7d7d 40%,var(--campaign-line)); background: color-mix(in srgb,#ff7d7d 12%,var(--campaign-soft)); }
 
 .campaign-manager { position: relative; }
 .campaign-page-loading-indicator { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; align-content: center; gap: 10px; color: var(--campaign-muted); background: var(--campaign-canvas); font-size: 11px; font-weight: 600; }

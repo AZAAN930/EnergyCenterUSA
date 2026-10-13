@@ -40,6 +40,7 @@ type CampaignEditorStep = CampaignStep & {
   sendTimeEnd: string;
 };
 type CampaignProspectSelection = { id: number; name: string; detail: string };
+type CampaignKpiFilter = 'audience' | 'sent' | 'opened' | 'replied' | 'mailboxes' | 'bounced' | 'unsubscribed' | 'completed';
 type CampaignConfirmation = { title: string; message: string; confirmLabel: string; resolve: (confirmed: boolean) => void };
 
 const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
@@ -81,6 +82,20 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected readonly selectedManagedCampaignId = signal<number | null>(null);
   protected readonly managedCampaignResults = signal<CampaignResults | null>(null);
   protected readonly managedCampaignDetails = signal<CampaignDraft | null>(null);
+  protected readonly managedCampaignKpiFilter = signal<CampaignKpiFilter>('audience');
+  protected readonly filteredManagedCampaignRecipients = computed(() => {
+    const recipients = this.managedCampaignDetails()?.recipientStatuses ?? [];
+    switch (this.managedCampaignKpiFilter()) {
+      case 'sent': return recipients.filter(recipient => recipient.sentCount > 0);
+      case 'opened': return recipients.filter(recipient => recipient.openCount > 0);
+      case 'replied': return recipients.filter(recipient => recipient.enrollmentStatus === 'replied');
+      case 'bounced': return recipients.filter(recipient => recipient.enrollmentStatus === 'bounced');
+      case 'unsubscribed': return recipients.filter(recipient => recipient.enrollmentStatus === 'unsubscribed');
+      case 'completed': return recipients.filter(recipient => recipient.enrollmentStatus === 'completed');
+      case 'mailboxes': return [...recipients].sort((left, right) => left.mailboxEmail.localeCompare(right.mailboxEmail));
+      default: return recipients;
+    }
+  });
   protected readonly campaignDetailsLoading = signal(false);
   protected readonly managedCampaignAction = signal('');
   protected readonly campaignConfirmation = signal<CampaignConfirmation | null>(null);
@@ -383,6 +398,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   }
 
   protected async selectManagedCampaign(id: number): Promise<void> {
+    this.managedCampaignKpiFilter.set('audience');
     this.selectedManagedCampaignId.set(id); this.managedCampaignResults.set(null); this.managedCampaignDetails.set(null); this.campaignManagerError.set('');
     this.campaignDetailsLoading.set(true);
     const campaign = this.managedCampaigns().find(item => item.id === id);
@@ -483,6 +499,18 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     if (status === 'all') return this.managedCampaigns().length;
     if (status === 'active') return this.managedCampaigns().filter(campaign => ['scheduled', 'running', 'paused'].includes(campaign.status)).length;
     return this.managedCampaigns().filter(campaign => status === 'completed' ? campaign.status === 'completed' || campaign.status === 'cancelled' : campaign.status === status).length;
+  }
+
+  protected setManagedCampaignKpiFilter(filter: CampaignKpiFilter): void {
+    this.managedCampaignKpiFilter.set(filter);
+  }
+
+  protected managedCampaignKpiFilterLabel(): string {
+    const labels: Record<CampaignKpiFilter, string> = {
+      audience: 'All audience', sent: 'Sent', opened: 'Opened', replied: 'Replied',
+      mailboxes: 'By mailbox', bounced: 'Bounced', unsubscribed: 'Unsubscribed', completed: 'Completed',
+    };
+    return labels[this.managedCampaignKpiFilter()];
   }
 
   protected managedCampaignRate(value: number, total: number): string {
@@ -677,8 +705,10 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     );
   }
 
-  protected campaignRecipientDeliveryStatus(recipient: CampaignRecipientStatus): 'queued' | 'sent' | 'opened' {
+  protected campaignRecipientDeliveryStatus(recipient: CampaignRecipientStatus): string {
+    if (['bounced', 'unsubscribed', 'replied'].includes(recipient.enrollmentStatus)) return recipient.enrollmentStatus;
     if (recipient.openCount > 0) return 'opened';
+    if (recipient.enrollmentStatus === 'completed') return 'completed';
     if (recipient.sentCount > 0 || recipient.lastSentAt) return 'sent';
     return 'queued';
   }

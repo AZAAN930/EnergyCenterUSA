@@ -65,7 +65,8 @@ public sealed record CampaignRecipientStatusResponse(
     DateTimeOffset? LastSentAt,
     int OpenCount,
     int ClickCount,
-    DateTimeOffset StatusAt);
+    DateTimeOffset StatusAt,
+    string MailboxEmail);
 
 public sealed record CampaignAudiencePreviewResponse(
     long EligibleCount,

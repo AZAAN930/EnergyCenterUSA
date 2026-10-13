@@ -91,6 +91,7 @@ export interface CampaignRecipientStatus {
   openCount: number;
   clickCount: number;
   statusAt: string;
+  mailboxEmail: string;
 }
 
 export interface CampaignDraft {
