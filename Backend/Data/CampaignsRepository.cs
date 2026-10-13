@@ -592,8 +592,7 @@ public sealed class CampaignsRepository(
                     IF (SELECT COUNT(*) FROM @selected)<>
                        (SELECT COUNT(*) FROM lead_management.campaign_enrollments enrollment
                         JOIN @selected selected ON selected.prospect_id=enrollment.prospect_id
-                        WHERE enrollment.company_id=@companyId AND enrollment.campaign_id=@campaignId
-                          AND enrollment.status='active')
+                        WHERE enrollment.company_id=@companyId AND enrollment.campaign_id=@campaignId)
                       THROW 51016,'One or more selected prospects are no longer eligible. Refresh the campaign audience and try again.',1;
                 END;
                 """;
