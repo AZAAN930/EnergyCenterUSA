@@ -18,6 +18,9 @@ public sealed class MailboxInboxService
     private static readonly Regex FailedRecipientPattern=new(
         @$"(?:delivered\s+to|delivery\s+to|failed[-\s]+recipient|final[-\s]+recipient|original[-\s]+recipient)\s*(?:rfc822\s*;\s*)?(?<email>{EmailExpression})",
         RegexOptions.Compiled|RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1));
+    private static readonly Regex PostfixFailedRecipientPattern=new(
+        @$"^\s*<(?<email>{EmailExpression})>\s*:\s*(?:host\s+|mailbox\s+|.*\b(?:4|5)\d{{2}}\b)",
+        RegexOptions.Compiled|RegexOptions.IgnoreCase|RegexOptions.Multiline,TimeSpan.FromSeconds(1));
 
     public async Task<IReadOnlyList<CampaignMailboxSignal>> GetCampaignSignalsAsync(MailboxConnectionSettings settings,uint afterUid,int limit,CancellationToken token)
     {
@@ -50,10 +53,18 @@ public sealed class MailboxInboxService
             if(match.Success)return match.Value.ToLowerInvariant();
         }
 
+        foreach(var deliveryStatus in message.BodyParts.OfType<MessageDeliveryStatus>())
+        foreach(var statusGroup in deliveryStatus.StatusGroups)
+        foreach(var header in deliveryHeaders)
+        {
+            var match=EmailPattern.Match(statusGroup[header]??string.Empty);
+            if(match.Success)return match.Value.ToLowerInvariant();
+        }
         // Gmail commonly places the rejected address only in the human-readable
         // delivery notice (for example: "wasn't delivered to user@example.com").
         var body=string.Join('\n',message.TextBody??string.Empty,StripHtml(message.HtmlBody));
         var bodyMatch=FailedRecipientPattern.Match(body);
+        if(!bodyMatch.Success)bodyMatch=PostfixFailedRecipientPattern.Match(body);
         return bodyMatch.Success?bodyMatch.Groups["email"].Value.ToLowerInvariant():null;
     }
 

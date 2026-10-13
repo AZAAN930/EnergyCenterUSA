@@ -52,7 +52,7 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
     public async Task<IReadOnlyList<CampaignMailboxScan>> GetMailboxScansAsync(CancellationToken token)
     {
         const string sql="""
-            SELECT mailbox.company_id,mailbox.id,CASE WHEN COALESCE(mailbox_cursor.parser_version,1)<2 THEN 0 ELSE COALESCE(mailbox_cursor.last_uid,0) END
+            SELECT mailbox.company_id,mailbox.id,CASE WHEN COALESCE(mailbox_cursor.parser_version,1)<3 THEN 0 ELSE COALESCE(mailbox_cursor.last_uid,0) END
             FROM app_config.mailpool_mailboxes mailbox
             LEFT JOIN lead_management.campaign_mailbox_cursors mailbox_cursor ON mailbox_cursor.company_id=mailbox.company_id AND mailbox_cursor.mailbox_id=mailbox.id
             WHERE mailbox.status='connected' AND EXISTS(
@@ -106,8 +106,8 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             MERGE lead_management.campaign_mailbox_cursors WITH(HOLDLOCK) AS target
             USING(SELECT @companyId company_id,@mailboxId mailbox_id) source
             ON source.company_id=target.company_id AND source.mailbox_id=target.mailbox_id
-            WHEN MATCHED THEN UPDATE SET last_uid=CASE WHEN target.last_uid<@lastUid THEN @lastUid ELSE target.last_uid END,parser_version=2,updated_at=SYSUTCDATETIME()
-            WHEN NOT MATCHED THEN INSERT(company_id,mailbox_id,last_uid,parser_version) VALUES(@companyId,@mailboxId,@lastUid,2);
+            WHEN MATCHED THEN UPDATE SET last_uid=CASE WHEN target.last_uid<@lastUid THEN @lastUid ELSE target.last_uid END,parser_version=3,updated_at=SYSUTCDATETIME()
+            WHEN NOT MATCHED THEN INSERT(company_id,mailbox_id,last_uid,parser_version) VALUES(@companyId,@mailboxId,@lastUid,3);
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);
         command.Parameters.AddWithValue("@companyId",scan.CompanyId);command.Parameters.AddWithValue("@mailboxId",scan.MailboxId);command.Parameters.AddWithValue("@lastUid",checked((long)lastUid));await command.ExecuteNonQueryAsync(token);
