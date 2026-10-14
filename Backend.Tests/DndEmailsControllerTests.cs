@@ -22,6 +22,7 @@ public sealed class DndEmailsControllerTests
     {
         Assert.Contains("dnd", ReadModuleSet<WorkspaceUsersController>("AllowedModules"));
         Assert.Contains("dnd", ReadModuleSet<ControlHubController>("AllowedUserModules"));
+        Assert.Contains("campaigns", ReadModuleSet<ControlHubController>("AllowedUserModules"));
     }
 
     private static HashSet<string> ReadModuleSet<TController>(string fieldName)
