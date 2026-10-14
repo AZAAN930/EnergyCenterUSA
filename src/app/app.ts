@@ -349,6 +349,7 @@ export class App {
   // after session restoration. Subsequent loads set this signal synchronously
   // on page entry as well.
   protected readonly overviewLoading = signal(true);
+  private readonly overviewLoaded = signal(false);
   protected readonly overviewError = signal('');
   protected readonly overviewMapPoints = signal<ProspectMapPoint[]>([]);
   protected readonly overviewMapOmitted = signal(0);
@@ -1122,6 +1123,7 @@ export class App {
     this.overviewCampaignsLoadedAt = 0;
     this.overviewCampaignsLoading.set(true);
     this.overviewLoading.set(true);
+    this.overviewLoaded.set(false);
     this.loginPassword.set('');
     this.loginPasswordVisible.set(false);
     this.newPassword.set('');
@@ -1387,7 +1389,7 @@ export class App {
   protected navigateTo(page: Page): void {
     if (page === 'live-feed' || page === 'offers') page = 'prospects';
     if (!this.canAccessPage(page)) return;
-    if (page === 'overview') this.overviewLoading.set(true);
+    if (page === 'overview' && !this.overviewLoaded()) this.overviewLoading.set(true);
     this.activePage.set(page);
     window.sessionStorage.setItem(this.activePageStorageKey, page);
     this.mobileMenuOpen.set(false);
@@ -1630,6 +1632,7 @@ export class App {
   }
 
   private applyOverview(data: ProspectOverviewResponse): void {
+    this.overviewLoaded.set(true);
     this.overviewProspects.set(data.prospects);
     this.overviewActivityRows.set(data.activity ?? []);
     this.overviewTotal.set(data.totalCount);
@@ -1669,6 +1672,7 @@ export class App {
     this.clearOverviewCache();
     this.overviewInFlight.clear();
     this.overviewLoadSequence++;
+    this.overviewLoaded.set(false);
   }
 
   private loadOverview(force = false): Promise<void> {
@@ -1687,11 +1691,13 @@ export class App {
     }
 
     const requestSequence = ++this.overviewLoadSequence;
-    // Keep the shared overview loader visible while a stale/forced range is refreshed.
-    // Otherwise the old range remains visible during the request and looks like a
-    // partially-applied filter.
-    if (!cached || !isFresh || force) this.overviewLoading.set(true);
-    if (!cached) this.clearOverviewData();
+    // Only cover the first load. Realtime events, campaign polling, and stale-cache
+    // refreshes keep the existing dashboard visible while values update in place.
+    const showInitialLoading = !this.overviewLoaded();
+    if (showInitialLoading) {
+      this.overviewLoading.set(true);
+      this.clearOverviewData();
+    }
     this.overviewError.set('');
     const bounds = this.overviewDateBounds();
     const ownerUserId = this.selectedOwnerUserId() || undefined;
@@ -1705,11 +1711,11 @@ export class App {
           await this.loadDndEmails();
       })
       .catch(() => {
-        if (requestSequence === this.overviewLoadSequence)
+        if (requestSequence === this.overviewLoadSequence && showInitialLoading)
           this.overviewError.set('Overview data could not be loaded. Try refreshing the workspace.');
       })
       .finally(() => {
-        if (requestSequence === this.overviewLoadSequence) this.overviewLoading.set(false);
+        if (requestSequence === this.overviewLoadSequence && showInitialLoading) this.overviewLoading.set(false);
         if (this.overviewInFlight.get(key) === request) this.overviewInFlight.delete(key);
       });
 
