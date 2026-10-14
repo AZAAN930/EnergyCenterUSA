@@ -263,6 +263,8 @@ export class App {
   private readonly ngZone = inject(NgZone);
   private inboxPollTimer?: number;
   private campaignSummaryPollTimer?: number;
+  private permissionRefreshTimer?: number;
+  private permissionRefreshInFlight = false;
   private inboxPollInFlight = false;
   private inboxMessageRequestId = 0;
   private lastPolledMailboxId = '';
@@ -970,6 +972,12 @@ export class App {
       this.loginError.set(message || 'Your company access is no longer active.');
     };
     window.addEventListener('ecusa:tenant-access-revoked', handleAccessRevoked);
+    const refreshPermissions = () => {
+      if (document.visibilityState === 'visible') void this.refreshActivePermissions();
+    };
+    window.addEventListener('focus', refreshPermissions);
+    document.addEventListener('visibilitychange', refreshPermissions);
+    this.permissionRefreshTimer = window.setInterval(refreshPermissions, 15_000);
     for (const event of ['pointerdown','keydown','scroll','touchstart'])
       window.addEventListener(event,this.recordSessionActivity,{passive:true});
     effect(() => {
@@ -986,6 +994,9 @@ export class App {
       document.documentElement.classList.remove('scraper-viewport-locked');
       document.body.classList.remove('scraper-viewport-locked');
       window.removeEventListener('ecusa:tenant-access-revoked', handleAccessRevoked);
+      window.removeEventListener('focus', refreshPermissions);
+      document.removeEventListener('visibilitychange', refreshPermissions);
+      if (this.permissionRefreshTimer) window.clearInterval(this.permissionRefreshTimer);
       for (const event of ['pointerdown','keydown','scroll','touchstart'])
         window.removeEventListener(event,this.recordSessionActivity);
       if(this.idleTimer) window.clearTimeout(this.idleTimer);
@@ -1237,6 +1248,34 @@ export class App {
     this.currentUserRole.set(this.resolveUserRole(user?.roles ?? []));
   }
 
+  private async refreshActivePermissions(): Promise<void> {
+    if (this.permissionRefreshInFlight || !this.auth.user() || this.auth.idleLocked() || !this.tenantContext.current()) return;
+    this.permissionRefreshInFlight = true;
+    const previousModules = [...(this.auth.user()?.modules ?? [])].sort().join('|');
+    const previousRole = this.currentUserRole();
+    try {
+      await this.auth.refreshSession();
+      const context = await this.tenantContext.refreshCurrent();
+      this.applyAgencyBranding(context.companyName, context.logoDataUrl, context.theme);
+      const nextRole = context.isSuperAdmin
+        ? 'Super Admin'
+        : this.resolveUserRole(context.role ? [context.role] : this.auth.user()?.roles ?? []);
+      this.currentUserRole.set(nextRole);
+      this.auth.user.update((user) => (user ? { ...user, modules: context.modules } : user));
+      const nextModules = [...context.modules].sort().join('|');
+      if (previousModules === nextModules && previousRole === nextRole) return;
+
+      if (!this.hasModule('Inbox')) this.stopInboxPolling();
+      if (!this.hasModule('Campaigns')) this.stopCampaignSummaryPolling();
+      if (!this.canAccessPage(this.activePage())) this.navigateTo(this.firstAccessiblePage());
+      await this.loadAuthorizedWorkspaceData();
+      this.showToast('Your access permissions were updated');
+    } catch {
+      // A transient refresh failure should not interrupt the active workspace.
+    } finally {
+      this.permissionRefreshInFlight = false;
+    }
+  }
   private async initializeTenantContext(): Promise<void> {
     const context = await this.tenantContext.initialize(this.currentUserRole() === 'Super Admin');
     this.applyAgencyBranding(context.companyName, context.logoDataUrl, context.theme);
