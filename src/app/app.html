@@ -187,7 +187,7 @@
 
       <nav class="space-y-1" aria-label="Workspace navigation">
         <p class="nav-label">Workspace</p>
-        @if (hasModule('Prospects')) {
+        @if (hasModule('Overview')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'overview'"
@@ -200,7 +200,7 @@
             <span class="nav-text">Overview</span>
           </button>
         }
-        @if (canViewDndEmails()) {
+        @if (hasModule('Prospects')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'prospects'"
@@ -236,7 +236,7 @@
             <span class="nav-text">Campaigns</span>
           </button>
         }
-        @if (hasModule('Prospects')) {
+        @if (hasModule('DND')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'dnd-emails'"
@@ -248,7 +248,7 @@
             ><span class="nav-text">DND</span>
           </button>
         }
-        @if (hasModule('Prospect Finder')) {
+        @if (hasModule('Inbox')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'inbox-placement'"
@@ -263,6 +263,8 @@
               <span class="nav-count" [attr.aria-label]="unreadInboxCount() + ' unread emails'">{{ unreadInboxCount() > 99 ? '99+' : unreadInboxCount() }}</span>
             }
           </button>
+        }
+        @if (hasModule('Prospect Finder')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'scraper'"
@@ -290,7 +292,7 @@
             <span class="nav-text">Activity Logs</span>
           </button>
         }
-        @if (hasModule('Settings')) {
+        @if (hasAnySettingsAccess()) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'settings'"

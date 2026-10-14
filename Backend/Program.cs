@@ -210,11 +210,13 @@ builder.Services.AddAuthorization(options =>
   var modulePermissions = new Dictionary<string, string>
   {
     ["live_feed"] = "live_feed.read",
+    ["overview"] = "prospects.read",
     ["prospects"] = "prospects.read",
     ["campaigns"] = "prospects.read",
     ["dnd"] = "suppression.read",
     ["offers"] = "offers.read",
     ["offer_approvals"] = "offers.approve",
+    ["inbox"] = "lead_search.jobs.read",
     ["scraper"] = "lead_search.jobs.read",
     ["activity_logs"] = "activity_logs.read",
     ["settings"] = "company.settings.read"
@@ -248,7 +250,7 @@ builder.Services.AddAuthorization(options =>
   options.AddPolicy("settings:background-services", policy => policy.RequireAssertion(context =>
       HasActiveModule(context, "settings_background_services")));
   options.AddPolicy("mailboxes:read", policy => policy.RequireAssertion(context =>
-      HasActiveModule(context, "settings_mailboxes") || HasActiveModule(context, "scraper")));
+      HasActiveModule(context, "settings_mailboxes") || HasActiveModule(context, "inbox")));
   foreach (var permission in new[]
   {
         "members.manage","prospects.create","prospects.update","suppression.read",

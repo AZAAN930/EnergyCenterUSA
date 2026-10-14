@@ -101,11 +101,13 @@ type UserRole = 'Super Admin' | 'Admin' | 'User';
 type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
 type UserModule =
   | 'Live Feed'
+  | 'Overview'
   | 'Prospects'
   | 'Campaigns'
   | 'DND'
   | 'Offers'
   | 'Offer Approvals'
+  | 'Inbox'
   | 'Prospect Finder'
   | 'Activity Logs'
   | 'Settings'
@@ -729,19 +731,20 @@ export class App {
   ];
   protected readonly availableUserStatuses: UserAccountStatus[] = ['Active', 'Suspended'];
   protected readonly availableUserModules: UserModule[] = [
+    'Overview',
     'Prospects',
     'Campaigns',
     'DND',
+    'Inbox',
     'Prospect Finder',
     'Activity Logs',
     'Settings',
-  ];
-  protected readonly availableSettingsModules: UserModule[] = [
     'Settings: Agency Setup',
     'Settings: User Management',
     'Settings: Connected Mailboxes',
     'Settings: Background Services',
   ];
+  protected readonly availableSettingsModules: UserModule[] = [];
   private readonly prospectEmailOverrides = signal<Record<number, EmailDraft>>({});
 
   protected readonly leadChatHasConversation = computed(() => this.leadChatMessages().length > 0);
@@ -1263,11 +1266,13 @@ export class App {
     if (this.currentUserRole() === 'Super Admin') return true;
     const moduleCodes: Record<UserModule, string> = {
       'Live Feed': 'live_feed',
+      Overview: 'overview',
       Prospects: 'prospects',
       Campaigns: 'campaigns',
       DND: 'dnd',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',
+      Inbox: 'inbox',
       'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
@@ -1281,14 +1286,15 @@ export class App {
 
   private canAccessPage(page: Page): boolean {
     if (page === 'dnd-emails') return this.canViewDndEmails();
+    if (page === 'settings') return this.hasAnySettingsAccess();
     const pageModules: Record<Page, UserModule> = {
-      overview: 'Prospects',
+      overview: 'Overview',
       'live-feed': 'Live Feed',
       prospects: 'Prospects',
       campaigns: 'Campaigns',
       'dnd-emails': 'DND',
       offers: 'Offers',
-      'inbox-placement': 'Prospect Finder',
+      'inbox-placement': 'Inbox',
       scraper: 'Prospect Finder',
       'activity-logs': 'Activity Logs',
       settings: 'Settings',
@@ -1312,18 +1318,14 @@ export class App {
 
   private async loadAuthorizedWorkspaceData(): Promise<void> {
     const requests: Promise<void>[] = [];
-    if (this.hasModule('Prospects')) {
-      requests.push(this.loadOverview());
-      requests.push(this.loadCampaignSummary());
-    }
+    if (this.hasModule('Overview')) requests.push(this.loadOverview());
+    if (this.hasModule('Campaigns')) requests.push(this.loadCampaignSummary());
     if (this.hasModule('Prospects')) requests.push(this.loadProspects());
     if (this.hasModule('Prospects')) requests.push(this.loadOffers());
-    if (this.hasModule('Prospect Finder')) {
-      requests.push(this.loadLeadChatQuota());
-      requests.push(this.startInboxPolling());
-    }
+    if (this.hasModule('Prospect Finder')) requests.push(this.loadLeadChatQuota());
+    if (this.hasModule('Inbox')) requests.push(this.startInboxPolling());
     if (this.hasModule('Campaigns')) requests.push(this.loadDailyEmailUsage());
-    if (this.hasModule('Prospects')) this.startCampaignSummaryPolling();
+    if (this.hasModule('Campaigns')) this.startCampaignSummaryPolling();
     if (this.canManageUsers() && !this.workspaceUsers().length)
       requests.push(this.loadWorkspaceUsers());
     if (!this.canAccessPage(this.activePage())) {
@@ -1631,7 +1633,7 @@ export class App {
   }
 
   private loadOverview(force = false): Promise<void> {
-    if (!this.auth.user() || !this.hasModule('Prospects')) {
+    if (!this.auth.user() || !this.hasModule('Overview')) {
       this.overviewLoading.set(false);
       return Promise.resolve();
     }
@@ -1677,7 +1679,7 @@ export class App {
   }
 
   private loadCampaignSummary(force = false): Promise<void> {
-    if (!this.auth.user() || !this.hasModule('Prospects')) {
+    if (!this.auth.user() || !this.hasModule('Campaigns')) {
       this.overviewCampaignsLoading.set(false);
       return Promise.resolve();
     }
@@ -1704,6 +1706,16 @@ export class App {
     return request;
   }
 
+  protected hasAnySettingsAccess(): boolean {
+    return this.currentUserRole() === 'Super Admin' || [
+      'Settings',
+      'Settings: Agency Setup',
+      'Settings: User Management',
+      'Settings: Connected Mailboxes',
+      'Settings: Background Services',
+    ].some((module) => this.hasModule(module as UserModule));
+  }
+
   protected canAccessSettingsTab(tab: SettingsTab): boolean {
     if (this.currentUserRole() === 'Super Admin') return true;
     if (tab === 'companies') return false;
@@ -1713,7 +1725,9 @@ export class App {
       mailboxes: 'Settings: Connected Mailboxes',
       'background-services': 'Settings: Background Services',
     };
-    return this.hasModule('Settings') && this.hasModule(modules[tab]);
+    return tab === 'account'
+      ? this.hasModule('Settings') || this.hasModule(modules[tab])
+      : this.hasModule(modules[tab]);
   }
 
   protected async selectAgencyLogo(event: Event): Promise<void> {
@@ -3288,7 +3302,7 @@ export class App {
     this.addUserRole.set('User');
     this.addUserStatus.set('Active');
     this.addUserDailyProspectLimit.set(null);
-    this.addUserModules.set(['Prospects', 'DND', 'Prospect Finder']);
+    this.addUserModules.set(['Overview', 'Prospects', 'Campaigns', 'DND', 'Inbox', 'Prospect Finder']);
     this.addUserError.set('');
     this.addUserOpen.set(true);
   }
@@ -3538,11 +3552,13 @@ export class App {
   private moduleCode(module: UserModule): string {
     const codes: Record<UserModule, string> = {
       'Live Feed': 'live_feed',
+      Overview: 'overview',
       Prospects: 'prospects',
       Campaigns: 'campaigns',
       DND: 'dnd',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',
+      Inbox: 'inbox',
       'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
@@ -3558,7 +3574,7 @@ export class App {
     if (role === 'Super Admin' || role === 'Admin') {
       return [...this.availableUserModules, ...this.availableSettingsModules];
     }
-    return ['Prospects', 'Campaigns', 'DND', 'Prospect Finder'];
+    return ['Overview', 'Prospects', 'Campaigns', 'DND', 'Inbox', 'Prospect Finder'];
   }
 
   protected userCanReceiveModule(module: UserModule): boolean {
@@ -3719,6 +3735,7 @@ export class App {
     const role = this.resolveUserRole(user.roles);
     const moduleLabels: Record<string, UserModule> = {
       live_feed: 'Live Feed',
+      overview: 'Overview',
       prospects: 'Prospects',
       campaigns: 'Campaigns',
       dnd: 'DND',

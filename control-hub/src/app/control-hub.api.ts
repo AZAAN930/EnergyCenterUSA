@@ -13,9 +13,11 @@ const API = CONFIGURED_API || (IS_LOCAL
       ? 'https://qa.ecusabackend.scalecarepros.com/api'
       : 'https://ecusabackend.scalecarepros.com/api');
 const MANAGEABLE_MODULES = [
+  'overview',
   'prospects',
   'campaigns',
   'dnd',
+  'inbox',
   'scraper',
   'activity_logs',
   'settings',
@@ -28,7 +30,6 @@ const MANAGEABLE_MODULES = [
 function normalizedModules(role:string, modules:string[]):string[] {
   if (role === 'Admin') return [...MANAGEABLE_MODULES];
   const selected = MANAGEABLE_MODULES.filter(module => modules.includes(module));
-  if (selected.some(module => module.startsWith('settings_')) && !selected.includes('settings')) selected.push('settings');
   return selected;
 }
 
