@@ -31,6 +31,7 @@ var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ECUSA.Frontend";
 
 builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
 builder.Services.AddSingleton<DatabaseMigrationRunner>();
+builder.Services.AddSingleton<OneTimeCredentialRecovery>();
 builder.Services.AddScoped<ControlHubRepository>();
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<AuthSessionRepository>();
@@ -275,6 +276,8 @@ if (app.Environment.IsProduction() && !mailboxCredentialProtector.HasDedicatedKe
 // same idempotent migrations as deployed environments before serving requests.
 await app.Services.GetRequiredService<DatabaseMigrationRunner>()
     .ApplyCampaignMigrationsAsync(CancellationToken.None);
+await app.Services.GetRequiredService<OneTimeCredentialRecovery>()
+    .ApplyAsync(CancellationToken.None);
 
 app.UseForwardedHeaders();
 app.UseCors("Frontend");

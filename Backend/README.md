@@ -8,6 +8,20 @@ The backend uses Microsoft SQL Server. The default development connection target
 local `SQLEXPRESS` instance and the `ECUSA` database with Windows authentication.
 Override `ConnectionStrings__ECUSA` in production rather than committing credentials.
 
+## One-time account recovery
+
+If an existing password hash was overwritten, configure these secret runtime variables for one deployment:
+
+```text
+AuthRecovery__Enabled=true
+AuthRecovery__Identifier=<existing username or email>
+AuthRecovery__Password=<new password, at least 12 characters>
+AuthRecovery__Ticket=<new random value, at least 16 characters>
+```
+
+The ticket is stored only as a SHA-256 hash and can run once. After the deployment log confirms recovery,
+remove all four variables and redeploy. Passwords and recovery tickets must never be committed or shared.
+
 Configure the JWT signing key once:
 
 ```powershell
