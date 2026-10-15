@@ -83,6 +83,9 @@ export class AuthService {
           : ' Please wait a minute and try again.';
         throw new Error(`Too many sign-in attempts from this network.${wait}`);
       }
+      if (error instanceof HttpErrorResponse && error.status >= 500) {
+        throw new Error('The login service encountered a server error. Please try again shortly.');
+      }
       throw new Error('The username/email or password is incorrect.');
     }
   }
