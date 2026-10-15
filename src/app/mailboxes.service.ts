@@ -48,8 +48,12 @@ export class ConnectedMailboxesService {
     catch (error) {
       if (error instanceof HttpErrorResponse && typeof error.error?.message === 'string')
         throw new MailboxRequestError(error.error.message,error.status);
+      if (error instanceof HttpErrorResponse && error.status === 401)
+        throw new MailboxRequestError('Your session expired. Please sign in again.',401);
+      if (error instanceof HttpErrorResponse && error.status === 403)
+        throw new MailboxRequestError('Mailbox access is not enabled for this account. Ask an administrator to enable Campaigns or Inbox access.',403);
       if (error instanceof HttpErrorResponse && error.status === 0)
-        throw new Error('The mailbox API could not be reached.');
+        throw new Error('The mailbox service is temporarily unavailable. Please try again.');
       throw new MailboxRequestError('The mailbox request failed.',error instanceof HttpErrorResponse?error.status:0);
     }
   }

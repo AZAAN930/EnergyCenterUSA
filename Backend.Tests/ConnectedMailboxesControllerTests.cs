@@ -8,7 +8,7 @@ namespace Backend.Tests;
 public sealed class ConnectedMailboxesControllerTests
 {
     [Fact]
-    public void Mailbox_reads_accept_scraper_or_mailbox_settings_access()
+    public void Mailbox_reads_use_the_shared_read_policy_for_campaigns_inbox_and_settings()
     {
         var authorization = Assert.Single(
             typeof(ConnectedMailboxesController)

@@ -250,7 +250,7 @@ builder.Services.AddAuthorization(options =>
   options.AddPolicy("settings:background-services", policy => policy.RequireAssertion(context =>
       HasActiveModule(context, "settings_background_services")));
   options.AddPolicy("mailboxes:read", policy => policy.RequireAssertion(context =>
-      HasActiveModule(context, "settings_mailboxes") || HasActiveModule(context, "inbox")));
+      HasActiveModule(context, "settings_mailboxes") || HasActiveModule(context, "inbox") || HasActiveModule(context, "campaigns")));
   foreach (var permission in new[]
   {
         "members.manage","prospects.create","prospects.update","suppression.read",
