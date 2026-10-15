@@ -31,10 +31,20 @@ public sealed class CampaignTrackingController(SqlConnectionFactory factory) : C
     private async Task RecordAsync(Guid token,string eventType,string targetUrl,CancellationToken cancellationToken)
     {
         const string sql="""
+            SET XACT_ABORT ON;
+            BEGIN TRANSACTION;
             EXEC sys.sp_set_session_context @key=N'app.actor', @value=N'Campaign tracking';
+            DECLARE @opened table(
+                company_id uniqueidentifier NOT NULL,
+                prospect_id bigint NOT NULL,
+                owner_user_id uniqueidentifier NOT NULL,
+                prospect_name nvarchar(200) NOT NULL,
+                campaign_id bigint NOT NULL);
             IF @eventType='open'
                 UPDATE prospect
                 SET status='Email Opened',opened_at=COALESCE(prospect.opened_at,SYSUTCDATETIME()),updated_at=SYSUTCDATETIME()
+                OUTPUT inserted.company_id,inserted.id,inserted.owner_user_id,inserted.name,message.campaign_id
+                    INTO @opened(company_id,prospect_id,owner_user_id,prospect_name,campaign_id)
                 FROM lead_management.prospects prospect
                 JOIN lead_management.campaign_enrollments enrollment
                   ON enrollment.company_id=prospect.company_id AND enrollment.prospect_id=prospect.id
@@ -48,6 +58,49 @@ public sealed class CampaignTrackingController(SqlConnectionFactory factory) : C
               AND NOT EXISTS(
                 SELECT 1 FROM lead_management.campaign_tracking_events existing
                 WHERE existing.message_id=message.id AND existing.event_type=@eventType AND existing.target_url=@targetUrl);
+
+            INSERT lead_management.notifications(
+                company_id,dedupe_key,kind,title,message,prospect_id,campaign_id)
+            SELECT opened.company_id,
+                   'campaign-email-opened:'+CONVERT(varchar(20),opened.prospect_id),
+                   'campaign_email_opened',N'Email opened',opened.prospect_name+N' opened your email',
+                   opened.prospect_id,opened.campaign_id
+            FROM @opened opened
+            WHERE NOT EXISTS(
+                SELECT 1 FROM lead_management.notifications existing WITH(UPDLOCK,HOLDLOCK)
+                WHERE existing.company_id=opened.company_id
+                  AND existing.dedupe_key='campaign-email-opened:'+CONVERT(varchar(20),opened.prospect_id));
+
+            ;WITH opened_notifications AS
+            (
+                SELECT opened.company_id,opened.owner_user_id,notification.id notification_id
+                FROM @opened opened
+                JOIN lead_management.notifications notification
+                  ON notification.company_id=opened.company_id
+                 AND notification.dedupe_key='campaign-email-opened:'+CONVERT(varchar(20),opened.prospect_id)
+            ), recipients AS
+            (
+                SELECT target.company_id,target.notification_id,membership.user_id
+                FROM opened_notifications target
+                JOIN auth.company_memberships membership ON membership.company_id=target.company_id
+                JOIN auth.users app_user ON app_user.id=membership.user_id AND app_user.is_active=1
+                WHERE membership.status='active'
+                  AND (membership.user_id=target.owner_user_id OR membership.role IN('company_admin','manager'))
+                  AND EXISTS(SELECT 1 FROM auth.role_permissions permission
+                      WHERE permission.role=membership.role AND permission.permission_code='prospects.read')
+                UNION
+                SELECT target.company_id,target.notification_id,app_user.id
+                FROM opened_notifications target
+                JOIN auth.users app_user ON app_user.is_active=1
+                JOIN auth.user_roles user_role ON user_role.user_id=app_user.id
+                JOIN auth.roles role ON role.id=user_role.role_id AND role.code='super_admin'
+            )
+            INSERT lead_management.notification_recipients(company_id,notification_id,user_id)
+            SELECT recipient.company_id,recipient.notification_id,recipient.user_id
+            FROM recipients recipient
+            WHERE NOT EXISTS(SELECT 1 FROM lead_management.notification_recipients existing
+                WHERE existing.notification_id=recipient.notification_id AND existing.user_id=recipient.user_id);
+            COMMIT TRANSACTION;
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(cancellationToken);
         await using var command=new SqlCommand(sql,connection);

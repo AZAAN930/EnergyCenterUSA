@@ -189,7 +189,7 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
             createdFrom, createdTo, updatedFrom, updatedTo, kpi,
             ownerUserId,
             cancellationToken);
-        return Ok(new ProspectsPageResponse(result.Items, result.TotalCount, page, pageSize,
+        return Ok(new ProspectsPageResponse(result.Items, result.TotalCount, result.AvailableTotalCount, page, pageSize,
             result.FollowUpNeededCount, result.NoResponseCount, result.EngagedOpenedCount, result.RepliesToHandleCount));
     }
 

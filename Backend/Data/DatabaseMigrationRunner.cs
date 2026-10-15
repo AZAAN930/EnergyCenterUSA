@@ -31,6 +31,7 @@ public sealed class DatabaseMigrationRunner(
         "041_campaign_step_delay_modes.sql",
         "042_campaign_bounce_parser_replay.sql",
         "043_split_workspace_modules.sql",
+        "044_notifications.sql",
     ];
 
     public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)

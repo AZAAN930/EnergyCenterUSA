@@ -54,4 +54,23 @@ describe('tenantContextInterceptor', () => {
 
     await expectAsync(result).toBeResolved();
   });
+
+  it('does not revoke the active client state when login rejects credentials', async () => {
+    const client = TestBed.inject(HttpClient);
+    const accessRevoked = jasmine.createSpy('accessRevoked');
+    window.addEventListener('ecusa:tenant-access-revoked', accessRevoked);
+    const result = firstValueFrom(client.post(`${API_BASE_URL}/auth/login`, {
+      identifier: 'user', password: 'incorrect',
+    }));
+
+    controller.expectOne(`${API_BASE_URL}/auth/login`).flush(
+      { message: 'Invalid username/email or password.' },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+
+    await expectAsync(result).toBeRejected();
+    expect(sessionStorage.getItem(AuthService.storageKey)).toBe('expired-token');
+    expect(accessRevoked).not.toHaveBeenCalled();
+    window.removeEventListener('ecusa:tenant-access-revoked', accessRevoked);
+  });
 });

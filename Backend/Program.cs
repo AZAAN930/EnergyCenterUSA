@@ -37,6 +37,7 @@ builder.Services.AddScoped<AuthSessionRepository>();
 builder.Services.AddScoped<IAuthSessionValidator>(services =>
     services.GetRequiredService<AuthSessionRepository>());
 builder.Services.AddScoped<ProspectsRepository>();
+builder.Services.AddScoped<NotificationsRepository>();
 builder.Services.AddScoped<CampaignsRepository>();
 builder.Services.AddScoped<CampaignMessageRepository>();
 builder.Services.AddScoped<OffersRepository>();

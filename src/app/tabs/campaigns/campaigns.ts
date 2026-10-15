@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, computed, inject, Input, OnDestroy, OnInit, QueryList, signal, ViewChildren, ViewEncapsulation } from '@angular/core';
+import { Component, computed, effect, inject, Input, OnDestroy, OnInit, QueryList, signal, ViewChildren, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MultiSelectModule } from 'primeng/multiselect';
@@ -29,6 +29,7 @@ import { EcButtonDirective } from '../../shared/ui/button';
 type CampaignDelayUnit = 'hours' | 'days' | 'business_days';
 type CampaignDelayMode = 'fixed' | 'random' | 'fixed_time' | 'random_time';
 type CampaignPreviewMode = 'edit' | 'desktop' | 'mobile' | 'plain';
+type CampaignWizardStage = 'name' | 'audience' | 'preview' | 'confirmed' | 'settings' | 'launch';
 type CampaignManagerFilter = 'all' | 'active' | 'draft' | 'completed';
 type CampaignEditorStep = CampaignStep & {
   clientId: number;
@@ -66,6 +67,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   private campaignManagerTrigger: HTMLElement | null = null;
   private campaignManagerRefreshTimer?: number;
   private campaignLinkSelection = { start: 0, end: 0 };
+  private readonly campaignLocationReady = signal(false);
 
   protected readonly campaignManagerOpen = signal(false);
   protected readonly canManageCampaigns = computed(() => {
@@ -136,9 +138,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected readonly editingExistingCampaign = signal(false);
   private readonly editingCompletedCampaignSourceId = signal<number | null>(null);
   protected readonly editingPausedCampaign = signal(false);
-  protected readonly campaignWizardStage = signal<'name' | 'audience' | 'preview' | 'confirmed' | 'settings' | 'launch'>(
-    'name',
-  );
+  protected readonly campaignWizardStage = signal<CampaignWizardStage>('name');
   protected readonly campaignDiscardOpen = signal(false);
   protected readonly campaignAudienceLoading = signal(false);
   protected readonly campaignAudienceError = signal('');
@@ -185,19 +185,38 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected readonly campaignPreviewError = signal('');
   protected readonly campaignId = signal<number | null>(null);
   protected readonly campaignName = signal('');
+  protected readonly campaignNameRequired = signal(false);
   protected readonly campaignMailboxes = signal<ConnectedMailbox[]>([]);
   protected readonly campaignMailboxIds = signal<string[]>([]);
-  protected readonly campaignSendingTimezone = signal(
-    Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-  );
+  protected readonly campaignSendingTimezone = signal('America/New_York');
   protected readonly campaignStartMode = signal<'now' | 'scheduled'>('now');
   protected readonly campaignScheduledDate = signal('');
+  protected readonly campaignScheduledDateValue = computed(() =>
+    this.parseCampaignDateKey(this.campaignScheduledDate()),
+  );
   protected readonly campaignScheduledTime = signal('09:00');
-  protected readonly campaignMinimumStartDate = new Date().toISOString().slice(0, 10);
+  protected readonly campaignScheduledTimeValue = computed(() => this.campaignTimeValue(this.campaignScheduledTime()));
+  protected readonly campaignMinimumStartDate = this.campaignDateKey(new Date());
+  protected readonly campaignMinimumStartDateValue = this.parseCampaignDateKey(this.campaignMinimumStartDate);
+  protected readonly campaignScheduledStartError = computed(() => {
+    if (this.campaignStartMode() !== 'scheduled') return '';
+    const date = this.campaignScheduledDate();
+    const time = this.campaignScheduledTime();
+    if (!date || !time) return 'Choose a start date and time.';
+    if (date < this.campaignMinimumStartDate) return 'Choose a future date.';
+    const day = new Date(`${date}T12:00:00`).getDay();
+    const dayBit = 1 << (day === 0 ? 6 : day - 1);
+    if (!this.campaignSendingDaySelected(dayBit)) return 'Choose one of your active sending days.';
+    if (time < this.campaignSendingStartTime() || time >= this.campaignSendingEndTime())
+      return `Choose a time from ${this.campaignSendingStartTime()} to ${this.campaignSendingEndTime()}.`;
+    return '';
+  });
   protected readonly campaignTimezoneOptions = this.buildCampaignTimezoneOptions();
   protected readonly campaignSendingDays = signal(31);
   protected readonly campaignSendingStartTime = signal('09:00');
   protected readonly campaignSendingEndTime = signal('17:00');
+  protected readonly campaignSendingStartTimeValue = computed(() => this.campaignTimeValue(this.campaignSendingStartTime()));
+  protected readonly campaignSendingEndTimeValue = computed(() => this.campaignTimeValue(this.campaignSendingEndTime()));
   protected readonly campaignDailySendLimit = signal(50);
   protected readonly campaignUsedToday = signal(0);
   protected readonly campaignMinSendIntervalSeconds = signal(60);
@@ -222,6 +241,20 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected readonly campaignTestSending = signal(false);
   protected readonly campaignTestMessage = signal('');
   protected readonly campaignLaunchLoading = signal(false);
+
+  private readonly campaignLocationSync = effect(() => {
+    if (!this.campaignLocationReady()) return;
+    const url = new URL(window.location.href);
+    const draftId = this.campaignWizardOpen() ? this.campaignId() : null;
+    if (draftId !== null) {
+      url.searchParams.set('campaign', String(draftId));
+      url.searchParams.set('stage', this.campaignWizardStage());
+    } else {
+      url.searchParams.delete('campaign');
+      url.searchParams.delete('stage');
+    }
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  });
   protected readonly campaignLaunchError = signal('');
   protected readonly campaignLaunchResult = signal<CampaignLaunchResult | null>(null);
   protected readonly selectedCampaignStep = computed(
@@ -241,6 +274,11 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       (total, mailbox) => total + Math.max(0, mailbox.dailySendingLimit - mailbox.usedToday), 0,
     ),
   );
+  protected readonly campaignMailboxDailyLimit = computed(() =>
+    this.selectedCampaignMailboxes().reduce(
+      (total, mailbox) => total + Math.max(0, mailbox.dailySendingLimit), 0,
+    ),
+  );
   protected readonly campaignCompanyDailyLimit = computed(() =>
     this.campaignMailboxes()[0]?.companyDailySendingLimit ?? 0,
   );
@@ -250,9 +288,13 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected readonly campaignCanOverrideCompanyDailyLimit = computed(() =>
     this.tenantContext.current()?.isSuperAdmin === true,
   );
-  protected readonly campaignDailySendLimitMaximum = computed(() =>
-    this.campaignCanOverrideCompanyDailyLimit() ? 1000 : Math.max(1, this.campaignCompanyDailyLimit()),
-  );
+  protected readonly campaignDailySendLimitMaximum = computed(() => {
+    const mailboxLimit = this.campaignMailboxDailyLimit();
+    if (!mailboxLimit) return 0;
+    return this.campaignCanOverrideCompanyDailyLimit()
+      ? mailboxLimit
+      : Math.min(mailboxLimit, this.campaignCompanyDailyLimit());
+  });
   protected readonly campaignDailySendLimitInvalid = computed(() =>
     this.campaignDailySendLimit() < 1 || this.campaignDailySendLimit() > this.campaignDailySendLimitMaximum(),
   );
@@ -310,7 +352,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   );
   protected readonly campaignRecipientBatchOptions = computed(() =>
     (this.campaignAudienceOptions()?.batches ?? []).map((batch) => ({
-      label: batch.name,
+      label: batch.name.replaceAll('Â·', '·'),
       value: batch.id,
       eligibleCount: batch.eligibleCount,
       totalCount: batch.totalCount,
@@ -371,7 +413,20 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   });
 
   ngOnInit(): void {
-    if (this.campaignsOnly) queueMicrotask(() => void this.openCampaignManager(null));
+    if (!this.campaignsOnly) return;
+    queueMicrotask(async () => {
+      const params = new URLSearchParams(window.location.search);
+      const draftId = Number(params.get('campaign'));
+      const stage = params.get('stage') as CampaignWizardStage;
+      await this.openCampaignManager(null);
+      if (Number.isInteger(draftId) && draftId > 0 && this.managedCampaigns().some(item => item.id === draftId)) {
+        await this.selectManagedCampaign(draftId);
+        await this.editManagedCampaign(null);
+        if (['audience', 'preview', 'confirmed', 'settings', 'launch'].includes(stage))
+          this.campaignWizardStage.set(stage);
+      }
+      this.campaignLocationReady.set(true);
+    });
   }
 
   public async openCampaignManager(trigger: EventTarget | null): Promise<void> {
@@ -527,7 +582,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   }
 
   protected campaignStartSummary(): string {
-    if (this.campaignStartMode() === 'now') return 'Run now';
+    if (this.campaignStartMode() === 'now') return 'Immediately after review';
     const date = this.campaignScheduledDate();
     const time = this.campaignScheduledTime();
     return date && time ? date + ' at ' + time + ' (' + this.campaignSendingTimezone() + ')' : 'Scheduled start not set';
@@ -536,10 +591,26 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected setCampaignStartMode(mode: 'now' | 'scheduled'): void {
     this.campaignStartMode.set(mode);
     if (mode === 'scheduled' && !this.campaignScheduledDate()) {
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      this.campaignScheduledDate.set(tomorrow.toISOString().slice(0, 10));
+      const nextStart = new Date();
+      do nextStart.setDate(nextStart.getDate() + 1);
+      while (!this.campaignSendingDaySelected(1 << (nextStart.getDay() === 0 ? 6 : nextStart.getDay() - 1)));
+      this.campaignScheduledDate.set(this.campaignDateKey(nextStart));
+      this.campaignScheduledTime.set(this.campaignSendingStartTime());
     }
+  }
+
+  protected updateCampaignScheduledDate(value: Date | null): void {
+    this.campaignScheduledDate.set(value ? this.campaignDateKey(value) : '');
+  }
+
+  protected updateCampaignScheduledTime(value: Date | null): void {
+    this.campaignScheduledTime.set(this.campaignTimeKey(value));
+  }
+
+  protected updateCampaignSendingTime(kind: 'start' | 'end', value: Date | null): void {
+    const time = this.campaignTimeKey(value);
+    (kind === 'start' ? this.campaignSendingStartTime : this.campaignSendingEndTime).set(time);
+    this.campaignFieldChanged();
   }
 
   protected campaignScheduleSummary(): string {
@@ -585,6 +656,9 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       this.campaignTrackOpens.set(details.trackOpens ?? false);
       this.campaignTrackLinks.set(details.trackLinks ?? false);
       this.campaignMailboxes.set(mailboxes.filter((mailbox) => mailbox.status === 'connected'));
+      const dailyLimitMaximum = this.campaignDailySendLimitMaximum();
+      if (dailyLimitMaximum && this.campaignDailySendLimit() > dailyLimitMaximum)
+        this.campaignDailySendLimit.set(dailyLimitMaximum);
       this.campaignAudienceOptions.set(options);
       const enrolled = details.enrolledProspects ?? [];
       const recipientMap = new Map(recipients.prospects.map((prospect) => [prospect.id, prospect]));
@@ -840,8 +914,15 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignSelectedProspects.update((selected) => selected.filter((item) => item.id !== id));
   }
 
-  protected async reviewCampaignAudience(): Promise<void> {
+  protected async reviewCampaignAudience(nameInput?: HTMLInputElement): Promise<void> {
     if (!this.canReviewCampaignAudience() || this.campaignPreviewLoading()) return;
+    if (!this.campaignName().trim()) {
+      this.campaignNameRequired.set(true);
+      nameInput?.reportValidity();
+      nameInput?.focus();
+      return;
+    }
+    this.campaignNameRequired.set(false);
     if (this.editingPausedCampaign()) {
       const selectedIds = new Set(this.campaignSelectedProspects().map((prospect) => prospect.id));
       this.campaignAudiencePreview.set({
@@ -906,7 +987,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       this.campaignMailboxes.set(mailboxes);
       if (!this.tenantContext.current()?.isSuperAdmin && mailboxes[0])
         this.campaignDailySendLimit.set(Math.min(this.campaignDailySendLimit(), mailboxes[0].companyDailySendingLimit));
-      this.campaignMailboxIds.set(mailboxes[0] ? [mailboxes[0].id] : []);
+      this.setCampaignMailboxIds(mailboxes[0] ? [mailboxes[0].id] : []);
       if (mailboxes.length) await this.saveCampaignDraft();
       else this.showToast('Connect a sending mailbox before saving this campaign.');
     } catch (error) {
@@ -1061,7 +1142,17 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   }
 
   protected setCampaignDailySendLimit(value: number): void {
-    this.campaignDailySendLimit.set(Number.isFinite(value) ? Math.trunc(value) : 0);
+    const maximum = this.campaignDailySendLimitMaximum();
+    const normalized = Number.isFinite(value) ? Math.trunc(value) : 1;
+    this.campaignDailySendLimit.set(maximum ? Math.min(maximum, Math.max(1, normalized)) : 1);
+    this.campaignFieldChanged();
+  }
+
+  protected setCampaignMailboxIds(mailboxIds: string[]): void {
+    this.campaignMailboxIds.set(mailboxIds);
+    const maximum = this.campaignDailySendLimitMaximum();
+    if (maximum && this.campaignDailySendLimit() > maximum)
+      this.campaignDailySendLimit.set(maximum);
     this.campaignFieldChanged();
   }
 
@@ -1165,8 +1256,8 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       this.showToast('Choose at least one sending mailbox before reviewing the campaign.');
       return;
     }
-    if (this.campaignStartMode() === 'scheduled' && (!this.campaignScheduledDate() || !this.campaignScheduledTime())) {
-      this.showToast('Choose a start date and time for the scheduled campaign.');
+    if (this.campaignScheduledStartError()) {
+      this.showToast(this.campaignScheduledStartError());
       return;
     }
     if (!await this.saveCampaignDraft() || this.campaignId() === null) return;
@@ -1275,6 +1366,18 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     const month = String(value.getMonth() + 1).padStart(2, '0');
     const day = String(value.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
+  }
+
+  private campaignTimeValue(value: string): Date {
+    const [hours, minutes] = value.split(':').map(Number);
+    const date = new Date();
+    date.setHours(hours || 0, minutes || 0, 0, 0);
+    return date;
+  }
+
+  private campaignTimeKey(value: Date | null): string {
+    if (!value) return '';
+    return `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
   }
 
   private parseCampaignDateKey(value: string): Date | null {
@@ -1474,6 +1577,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignPreviewLoading.set(false);
     this.campaignId.set(null);
     this.campaignName.set('');
+    this.campaignNameRequired.set(false);
     this.campaignMailboxes.set([]);
     this.campaignMailboxIds.set([]);
     this.campaignStartMode.set('now');

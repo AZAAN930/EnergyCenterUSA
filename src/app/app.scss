@@ -2196,6 +2196,18 @@ main.scraper-main {
   font-weight: 600;
 }
 
+.notification-item-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notification-item-actions button {
+  min-height: 24px;
+  padding-inline: 7px;
+}
+
 .notification-empty {
   padding: 44px 18px;
   color: var(--text-soft);
@@ -2204,7 +2216,6 @@ main.scraper-main {
 }
 
 .notification-panel footer {
-  justify-content: flex-end;
   padding-block: 10px;
   border-top: 1px solid var(--line);
   background: var(--surface-soft);
@@ -5566,17 +5577,17 @@ html.dark-theme[data-agency-theme] {
 .toast {
   position: fixed;
   z-index: 100;
+  top: 24px;
   right: 24px;
-  bottom: 24px;
   display: flex;
   align-items: center;
   gap: 9px;
   padding: 13px 17px;
-  border: 1px solid #2d6843;
+  border: 1px solid color-mix(in srgb, var(--green) 58%, var(--sidebar));
   border-radius: 10px;
   color: #fff;
-  background: #123a26;
-  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+  background: color-mix(in srgb, var(--sidebar) 88%, var(--green));
+  box-shadow: 0 15px 35px color-mix(in srgb, var(--sidebar) 34%, transparent);
   font-size: 11px;
   animation: toast-in 0.2s ease;
 }
@@ -5587,7 +5598,8 @@ html.dark-theme[data-agency-theme] {
   height: 18px;
   place-items: center;
   border-radius: 50%;
-  background: #29a957;
+  color: var(--sidebar);
+  background: var(--lime);
 }
 
 @keyframes toast-in {
@@ -5857,8 +5869,8 @@ html.dark-theme[data-agency-theme] {
   }
 
   .toast {
+    top: 15px;
     right: 15px;
-    bottom: 15px;
     left: 15px;
   }
 }
@@ -6713,7 +6725,18 @@ html.dark-theme[data-agency-theme] {
 
 .prospect-kpi-card.is-active {
   border-color: var(--kpi-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--kpi-accent) 22%, transparent), 0 16px 32px color-mix(in srgb, var(--shadow) 24%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--kpi-accent) 18%, var(--surface-soft)), color-mix(in srgb, var(--kpi-accent) 8%, var(--surface-soft)));
+  box-shadow: 0 14px 32px color-mix(in srgb, var(--kpi-accent) 14%, var(--shadow));
+}
+
+.prospect-kpi-card:focus-visible {
+  outline: 2px solid var(--kpi-accent);
+  outline-offset: 3px;
+}
+
+.prospect-kpi-card.is-active .prospect-kpi-tab {
+  width: 104px;
+  box-shadow: 0 7px 18px color-mix(in srgb, var(--kpi-accent) 46%, transparent);
 }
 
 .prospect-kpi-tab {
@@ -6808,6 +6831,64 @@ html.dark-theme[data-agency-theme] {
 .prospect-kpi-sent .prospect-kpi-heading::after { content: '➤'; }
 .prospect-kpi-opened .prospect-kpi-heading::after { content: '◉'; }
 .prospect-kpi-heading::after { font-size: 20px; line-height: 1; }
+
+.prospect-kpi-filter-state {
+  display: flex;
+  min-height: 28px;
+  margin: -2px 2px 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.prospect-kpi-filter-state span {
+  letter-spacing: .01em;
+}
+
+.prospect-kpi-filter-state strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.prospect-kpi-filter-state button {
+  display: inline-flex;
+  min-height: 28px;
+  padding: 0;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  color: var(--green);
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.prospect-kpi-filter-state button:hover {
+  color: var(--green-dark);
+}
+
+.prospect-kpi-filter-state button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+  transition: transform 160ms ease-out;
+}
+
+.prospect-kpi-filter-state button:hover svg {
+  transform: translateX(2px);
+}
+
+.prospect-kpi-filter-state button:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
 
 .overview-custom-range-control {
   display: flex;
@@ -9363,34 +9444,36 @@ html.dark-theme[data-agency-theme] {
 .topbar-overview-greeting strong { color: var(--text); font-size: 15px; line-height: 1.15; }
 .topbar-overview-greeting strong span { color: var(--green); }
 .topbar-overview-greeting small { color: var(--text-soft); font-size: 9px; }
-.topbar .overview-custom-range-control { margin-left: auto; margin-right: 14px; }
+.topbar .overview-custom-range-control { justify-self: start; margin-right: 14px; }
 @media (max-width: 900px) { .topbar-overview-greeting small { display: none; } .topbar-overview-greeting { min-width: 0; } }
 @media (max-width: 700px) { .topbar-overview-greeting { display: none; } .topbar .overview-custom-range-control { margin-left: 0; margin-right: 6px; } }
-
-@media (min-width: 821px) {
-  main.overview-main.keep-topbar-space .topbar {
-    grid-template-columns: minmax(220px, 1fr) auto auto;
-    gap: 16px;
-    height: 76px;
-    padding-inline: 28px;
-  }
-
-  main.overview-main .topbar-overview-greeting { grid-column: 1; min-width: 0; }
-  main.overview-main .topbar .overview-custom-range-control { grid-column: 2; margin: 0; }
-  main.overview-main .topbar-actions { grid-column: 3; margin: 0; }
-  main.overview-main.keep-topbar-space .content { min-height: calc(100vh - 76px); }
-}
-
-@media (min-width: 821px) and (max-width: 1150px) {
-  main.overview-main.keep-topbar-space .topbar { grid-template-columns: minmax(0, 1fr) auto; }
-  main.overview-main .topbar-overview-greeting { display: none; }
-  main.overview-main .topbar .overview-custom-range-control { grid-column: 1; justify-self: start; }
-  main.overview-main .topbar-actions { grid-column: 2; }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .pulse-prospect-orbit,
   .pulse-prospect-orbit::before,
   .pulse-prospect-orbit i { animation: none; }
   .pulse-prospect-orbit i { opacity: 1; transform: rotate(35deg); }
+}
+
+.app-shell .topbar-button.topbar-export-button {
+  border-color: var(--green);
+  color: color-mix(in srgb, var(--green-dark) 82%, var(--text));
+  background: transparent;
+  box-shadow: none;
+  font-family: inherit;
+  font-weight: 500;
+  transform: none;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.app-shell .topbar-button.topbar-export-button:hover:not(:disabled) {
+  border-color: var(--green);
+  color: #fff;
+  background: var(--green);
+  box-shadow: none;
+  transform: none;
+}
+
+.app-shell .topbar-button.topbar-export-button:active:not(:disabled) {
+  transform: none;
 }

@@ -361,7 +361,7 @@
           <div class="recipient-flow-step" [class.active]="campaignWizardStage() === 'settings'"
             [class.completed]="campaignWizardStage() === 'launch'">
             <span class="recipient-flow-number">{{ campaignWizardStage() === 'launch' ? '✓' : '4' }}</span>
-            <span>Delivery settings</span>
+            <span>Sending plan</span>
           </div>
           <span class="recipient-flow-line" [class.active]="campaignWizardStage() === 'launch'"></span>
           <div class="recipient-flow-step" [class.active]="campaignWizardStage() === 'launch'">
@@ -546,8 +546,11 @@
                 <path d="M12 20h9" />
                 <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z" />
               </svg>
-              <input type="text" maxlength="200" aria-label="Campaign name" [ngModel]="campaignName()"
-                (ngModelChange)="campaignName.set($event)" placeholder="Name your campaign" />
+              <input #campaignNameInput type="text" maxlength="200" required aria-label="Campaign name"
+                [ngModel]="campaignName()"
+                (ngModelChange)="campaignName.set($event); campaignNameRequired.set(false)"
+                placeholder="Name your campaign" />
+              @if (campaignNameRequired()) { <small class="campaign-name-required">Required</small> }
             </label>
             <label class="recipient-search">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1363,81 +1366,72 @@
         }
         } @else if (campaignWizardStage() === 'settings') {
         <section class="campaign-settings-stage" aria-labelledby="campaign-settings-title">
-          <header class="campaign-settings-hero">
-            <div>
-              <h3 id="campaign-settings-title">Delivery settings</h3>
-              <p>Choose where, when, and how safely your campaign sends.</p>
-            </div>
+          <header class="campaign-plan-heading">
+            <h3 id="campaign-settings-title">Plan your send</h3>
+            <p>Set the launch time and daily delivery window.</p>
           </header>
 
-          <div class="campaign-settings-grid">
-            <section class="campaign-settings-card campaign-settings-card-wide" aria-labelledby="campaign-timing-title">
-              <div class="campaign-settings-card-heading">
-                <div>
-                  <h4 id="campaign-timing-title">Sending window</h4>
-                  <p>Set the mailboxes, schedule, and daily sending limits.</p>
-                </div>
-                <span class="campaign-schedule-badge">Mailbox guardrails</span>
-              </div>
-              <div class="campaign-settings-mailbox-row">
-                <div>
-                  <strong>Sending mailboxes</strong>
-                  <small>Choose one or more assigned inboxes for this campaign.</small>
-                </div>
-                <div class="campaign-mailbox-control">
-                  <div class="campaign-mailbox-pill">
-                    <span class="mailbox-pill-label">From</span>
-                    <p-multiselect class="campaign-mailbox-select" panelStyleClass="campaign-mailbox-select-panel"
-                      [appendTo]="'body'" [options]="campaignMailboxes()" optionLabel="emailAddress" optionValue="id"
-                      placeholder="Choose mailboxes" ariaLabel="Campaign sending mailboxes" [showToggleAll]="false"
-                      [filter]="campaignMailboxes().length > 6" filterBy="emailAddress,senderName"
-                      [maxSelectedLabels]="1" selectedItemsLabel="{0} mailboxes selected"
-                      [ngModel]="campaignMailboxIds()"
-                      (ngModelChange)="campaignMailboxIds.set($event); campaignFieldChanged()">
-                      <ng-template #item let-mailbox>
-                        <div class="campaign-mailbox-item-row">
-                          <div class="mailbox-item-details">
-                            <span class="mailbox-item-email">{{ mailbox.emailAddress }}</span>
-                            <small class="mailbox-item-sender">{{ mailbox.senderName || 'No sender name' }}</small>
-                          </div>
-                          <span class="campaign-mailbox-meta"><b>{{ mailbox.status }}</b><small>{{ mailbox.usedToday }}
-                              / {{ mailbox.dailySendingLimit }} used today</small></span>
-                        </div>
-                      </ng-template>
-                    </p-multiselect>
-                  </div>
-                  <div class="campaign-mailbox-capacity" aria-live="polite">
-                    <span>{{ campaignMailboxIds().length }} selected</span>
-                    <strong>{{ campaignEffectiveCapacity() }} sends available today</strong>
-                  </div>
-                </div>
-              </div>
-              <section class="campaign-start-control" aria-labelledby="campaign-start-title">
-                <div>
-                  <strong id="campaign-start-title">Campaign start</strong>
-                  <small>Start now or choose a future time in the campaign timezone.</small>
+          <div class="campaign-plan-grid">
+            <div class="campaign-plan-main">
+              <section class="campaign-plan-panel campaign-plan-start" aria-labelledby="campaign-start-title">
+                <div class="campaign-plan-panel-heading">
+                  <span class="campaign-plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span>
+                  <div><h4 id="campaign-start-title">When should it start?</h4><p>Launch immediately or choose a date.</p></div>
                 </div>
                 <div class="campaign-start-options" role="group" aria-label="Campaign start mode">
                   <button type="button" [class.selected]="campaignStartMode() === 'now'"
                     [attr.aria-pressed]="campaignStartMode() === 'now'" (click)="setCampaignStartMode('now')">
-                    <strong>Run now</strong><small>Queue the campaign immediately</small>
+                    <span class="campaign-choice-dot" aria-hidden="true"></span><span><strong>Run now</strong><small>Start after review</small></span>
                   </button>
                   <button type="button" [class.selected]="campaignStartMode() === 'scheduled'"
                     [attr.aria-pressed]="campaignStartMode() === 'scheduled'" (click)="setCampaignStartMode('scheduled')">
-                    <strong>Schedule</strong><small>Start automatically later</small>
+                    <span class="campaign-choice-dot" aria-hidden="true"></span><span><strong>Schedule</strong><small>Choose a future time</small></span>
                   </button>
                 </div>
-                @if (campaignStartMode() === 'scheduled') {
+                @if (campaignStartMode() === 'now') {
+                <div class="campaign-start-confirmation" role="status">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
+                  <span><strong>Starts immediately after review</strong><small>Delivery follows the sending hours below.</small></span>
+                </div>
+                } @else {
                 <div class="campaign-start-datetime">
-                  <label><span>Start date</span><input type="date" [min]="campaignMinimumStartDate"
-                    [ngModel]="campaignScheduledDate()" (ngModelChange)="campaignScheduledDate.set($event)" /></label>
-                  <label><span>Start time</span><input type="time" [ngModel]="campaignScheduledTime()"
-                    (ngModelChange)="campaignScheduledTime.set($event)" /></label>
-                  <small>{{ campaignSendingTimezone() }} · Sending-window rules still apply.</small>
+                  <label class="campaign-start-date"><span>Start date</span>
+                    <span class="overview-range-editor campaign-picker-shell">
+                      <p-datepicker inputId="campaign-start-date" styleClass="overview-date-picker"
+                        inputStyleClass="overview-date-input" ariaLabel="Campaign start date" dateFormat="mm/dd/yy"
+                        [defaultDate]="campaignMinimumStartDateValue" [minDate]="campaignMinimumStartDateValue"
+                        [showIcon]="true" [readonlyInput]="true" iconDisplay="input" [fluid]="true"
+                        appendTo="body" [baseZIndex]="1001" panelStyleClass="overview-date-panel"
+                        [ngModel]="campaignScheduledDateValue()"
+                        (ngModelChange)="updateCampaignScheduledDate($event)" />
+                    </span>
+                  </label>
+                  <label class="campaign-start-time"><span>Start time</span>
+                    <span class="overview-range-editor campaign-time-control campaign-picker-shell">
+                      <p-datepicker inputId="campaign-start-time" styleClass="overview-date-picker"
+                        inputStyleClass="overview-date-input" ariaLabel="Campaign start time" [timeOnly]="true"
+                        hourFormat="12" [showIcon]="true" iconDisplay="input" [readonlyInput]="true" [fluid]="true"
+                        appendTo="body" [baseZIndex]="1001" panelStyleClass="overview-date-panel campaign-time-panel"
+                        [ngModel]="campaignScheduledTimeValue()" (ngModelChange)="updateCampaignScheduledTime($event)">
+                        <ng-template #inputicon let-clickCallBack="clickCallBack"><svg class="campaign-time-icon" viewBox="0 0 24 24" aria-hidden="true" (click)="clickCallBack($event)"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg></ng-template>
+                      </p-datepicker>
+                    </span>
+                  </label>
+                  @if (campaignScheduledStartError()) {
+                  <small class="field-error" role="alert">{{ campaignScheduledStartError() }}</small>
+                  } @else {
+                  <small class="campaign-scheduled-confirmation">Starts {{ campaignStartSummary() }}</small>
+                  }
                 </div>
                 }
               </section>
-              <div class="campaign-schedule-controls">
+
+              <section class="campaign-plan-panel campaign-plan-window" aria-labelledby="campaign-window-title">
+                <div class="campaign-plan-panel-heading">
+                  <span class="campaign-plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5zM8 3v4M16 3v4M5 9h14"/></svg></span>
+                  <div><h4 id="campaign-window-title">Sending hours</h4><p>Messages send only inside this window.</p></div>
+                </div>
+                <div class="campaign-schedule-controls">
                 <label class="campaign-schedule-field campaign-timezone-field">
                   <span>Timezone</span>
                   <p-select class="campaign-timezone-select" panelStyleClass="campaign-timezone-select-panel"
@@ -1447,7 +1441,6 @@
                     emptyFilterMessage="No matching timezone" [virtualScroll]="true" [virtualScrollItemSize]="36"
                     [ngModel]="campaignSendingTimezone()"
                     (ngModelChange)="campaignSendingTimezone.set($event); campaignFieldChanged()" />
-                  <small>Sending hours follow this location, including daylight-saving changes.</small>
                 </label>
                 <div class="campaign-schedule-field campaign-days-field">
                   <span>Days</span>
@@ -1464,70 +1457,68 @@
                 </div>
                 <label class="campaign-schedule-field">
                   <span>From</span>
-                  <input type="time" [ngModel]="campaignSendingStartTime()"
-                    (ngModelChange)="campaignSendingStartTime.set($event); campaignFieldChanged()" />
+                  <span class="overview-range-editor campaign-time-control campaign-picker-shell">
+                    <p-datepicker inputId="campaign-sending-from" styleClass="overview-date-picker"
+                      inputStyleClass="overview-date-input" ariaLabel="Sending window start time" [timeOnly]="true"
+                      hourFormat="12" [showIcon]="true" iconDisplay="input" [readonlyInput]="true" [fluid]="true"
+                      appendTo="body" [baseZIndex]="1001" panelStyleClass="overview-date-panel campaign-time-panel"
+                      [ngModel]="campaignSendingStartTimeValue()" (ngModelChange)="updateCampaignSendingTime('start', $event)">
+                      <ng-template #inputicon let-clickCallBack="clickCallBack"><svg class="campaign-time-icon" viewBox="0 0 24 24" aria-hidden="true" (click)="clickCallBack($event)"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg></ng-template>
+                    </p-datepicker>
+                  </span>
                 </label>
                 <label class="campaign-schedule-field">
                   <span>To</span>
-                  <input type="time" [ngModel]="campaignSendingEndTime()"
-                    (ngModelChange)="campaignSendingEndTime.set($event); campaignFieldChanged()" />
+                  <span class="overview-range-editor campaign-time-control campaign-picker-shell">
+                    <p-datepicker inputId="campaign-sending-to" styleClass="overview-date-picker"
+                      inputStyleClass="overview-date-input" ariaLabel="Sending window end time" [timeOnly]="true"
+                      hourFormat="12" [showIcon]="true" iconDisplay="input" [readonlyInput]="true" [fluid]="true"
+                      appendTo="body" [baseZIndex]="1001" panelStyleClass="overview-date-panel campaign-time-panel"
+                      [ngModel]="campaignSendingEndTimeValue()" (ngModelChange)="updateCampaignSendingTime('end', $event)">
+                      <ng-template #inputicon let-clickCallBack="clickCallBack"><svg class="campaign-time-icon" viewBox="0 0 24 24" aria-hidden="true" (click)="clickCallBack($event)"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg></ng-template>
+                    </p-datepicker>
+                  </span>
                 </label>
-                <label class="campaign-schedule-field campaign-limit-field">
-                  <span>Daily cap</span>
-                  <input type="number" min="1" [attr.max]="campaignDailySendLimitMaximum()"
-                    [class.ng-invalid]="campaignDailySendLimitInvalid()"
-                    [ngModel]="campaignDailySendLimit()"
-                    (ngModelChange)="setCampaignDailySendLimit(+$event)" />
-                  <small>
-                    {{ campaignCompanyUsedToday() }} / {{ campaignCompanyDailyLimit() }} emails used today
-                    @if (campaignCanOverrideCompanyDailyLimit()) { · Super Admin maximum {{ campaignDailySendLimitMaximum() }} }
-                  </small>
-                  @if (campaignDailySendLimitInvalid()) {
-                    <small class="field-error">Daily cap must be between 1 and {{ campaignDailySendLimitMaximum() }}.</small>
-                  }
-                </label>
-                <label class="campaign-schedule-field campaign-limit-field">
-                  <span>Min gap</span>
-                  <div class="campaign-gap-input">
-                    <input type="number" min="0" max="86400" [ngModel]="campaignMinSendIntervalSeconds()"
-                      (ngModelChange)="campaignMinSendIntervalSeconds.set(+$event); campaignFieldChanged()" />
-                    <em>sec</em>
-                  </div>
-                </label>
-              </div>
-              <div class="campaign-capacity-breakdown" aria-label="Effective daily sending capacity">
-                <span>Campaign remaining <strong>{{ campaignRemainingCapacity() }}</strong></span>
-                <span>Company remaining <strong>{{ campaignCompanyRemainingCapacity() }}</strong></span>
-                <span>Selected inboxes remaining <strong>{{ campaignMailboxCapacity() }}</strong></span>
-                <span class="effective">Effective today <strong>{{ campaignEffectiveCapacity() }}</strong></span>
-              </div>
-            </section>
-
-            <aside class="campaign-settings-rail" aria-label="Campaign safeguards">
-            <section class="campaign-settings-card" aria-labelledby="campaign-safety-title">
-              <div class="campaign-settings-card-heading">
-                <div>
-                  <h4 id="campaign-safety-title">Safety rules</h4>
                 </div>
-                <span class="campaign-settings-lock" aria-hidden="true">Protected</span>
-              </div>
-              <ul class="campaign-protection-list">
-                <li><span class="campaign-protection-check">✓</span><strong>Replies stop the sequence</strong></li>
-                <li><span class="campaign-protection-check">✓</span><strong>Bounces and unsubscribes stop the
-                    sequence</strong></li>
-                <li><span class="campaign-protection-check">✓</span><strong>Conversions and removals stop the
-                    sequence</strong></li>
-              </ul>
-            </section>
+              </section>
+            </div>
 
-            <section class="campaign-settings-card" aria-labelledby="campaign-tracking-title">
-              <div class="campaign-settings-card-heading">
-                <div>
-                  <h4 id="campaign-tracking-title">Tracking</h4>
+            <aside class="campaign-plan-side">
+              <section class="campaign-plan-panel" aria-labelledby="campaign-sender-title">
+                <div class="campaign-plan-panel-heading compact">
+                  <span class="campaign-plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16v11H4zM4 8l8 6 8-6"/></svg></span>
+                  <div><h4 id="campaign-sender-title">Send from</h4></div>
                 </div>
-                <span class="campaign-settings-optional">Optional</span>
-              </div>
-              <div class="campaign-setting-toggles">
+                <div class="campaign-mailbox-pill">
+                  <p-multiselect class="campaign-mailbox-select" panelStyleClass="campaign-mailbox-select-panel"
+                    [appendTo]="'body'" [options]="campaignMailboxes()" optionLabel="emailAddress" optionValue="id"
+                    placeholder="Choose mailboxes" ariaLabel="Campaign sending mailboxes" [showToggleAll]="false"
+                    [filter]="campaignMailboxes().length > 6" filterBy="emailAddress,senderName"
+                    [maxSelectedLabels]="1" selectedItemsLabel="{0} mailboxes selected" [ngModel]="campaignMailboxIds()"
+                    (ngModelChange)="setCampaignMailboxIds($event)">
+                    <ng-template #item let-mailbox><div class="campaign-mailbox-item-row"><div class="mailbox-item-details"><span class="mailbox-item-email">{{ mailbox.emailAddress }}</span><small class="mailbox-item-sender">{{ mailbox.senderName || 'No sender name' }}</small></div><span class="campaign-mailbox-meta"><b>{{ mailbox.status }}</b><small>{{ mailbox.usedToday }} / {{ mailbox.dailySendingLimit }} used today</small></span></div></ng-template>
+                  </p-multiselect>
+                </div>
+                <div class="campaign-mailbox-capacity" aria-live="polite"><span>{{ campaignMailboxIds().length }} selected</span><strong>{{ campaignEffectiveCapacity() }} available today</strong></div>
+              </section>
+
+              <section class="campaign-plan-panel" aria-labelledby="campaign-pace-title">
+                <div class="campaign-plan-panel-heading compact"><span class="campaign-plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></span><div><h4 id="campaign-pace-title">Delivery pace</h4></div></div>
+                <div class="campaign-pace-fields">
+                  <label class="campaign-schedule-field"><span>Daily cap</span><input type="number" min="1" [attr.max]="campaignDailySendLimitMaximum()" [disabled]="!campaignMailboxIds().length" [class.ng-invalid]="campaignDailySendLimitInvalid()" [ngModel]="campaignDailySendLimit()" (ngModelChange)="setCampaignDailySendLimit(+$event)" /></label>
+                  <label class="campaign-schedule-field"><span>Gap</span><div class="campaign-gap-input"><input type="number" min="0" max="86400" [ngModel]="campaignMinSendIntervalSeconds()" (ngModelChange)="campaignMinSendIntervalSeconds.set(+$event); campaignFieldChanged()" /><em>sec</em></div></label>
+                </div>
+                @if (campaignMailboxIds().length) {
+                  <p class="campaign-pace-note">Maximum {{ campaignDailySendLimitMaximum() }} per day across {{ campaignMailboxIds().length }} selected {{ campaignMailboxIds().length === 1 ? 'mailbox' : 'mailboxes' }} · {{ campaignCompanyUsedToday() }} of {{ campaignCompanyDailyLimit() }} company sends used today</p>
+                } @else {
+                  <p class="campaign-pace-note">Select a sending mailbox to set the daily cap.</p>
+                }
+                @if (campaignDailySendLimitInvalid()) { <small class="field-error">Enter a daily cap from 1 to {{ campaignDailySendLimitMaximum() }}.</small> }
+              </section>
+
+              <section class="campaign-plan-panel" aria-labelledby="campaign-tracking-title">
+                <div class="campaign-plan-panel-heading compact"><span class="campaign-plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12s3-5 9-5 9 5 9 5-3 5-9 5-9-5-9-5Z"/><circle cx="12" cy="12" r="2"/></svg></span><div><h4 id="campaign-tracking-title">Tracking</h4></div></div>
+                <div class="campaign-setting-toggles compact">
                 <button type="button" class="campaign-setting-toggle" [class.on]="campaignTrackOpens()" role="switch"
                   [attr.aria-checked]="campaignTrackOpens()" (click)="toggleCampaignTracking('opens')">
                   <span class="campaign-toggle-control" aria-hidden="true"><i></i></span>
@@ -1545,8 +1536,8 @@
                     }
                   </span>
                 </button>
-              </div>
-            </section>
+                </div>
+              </section>
             </aside>
           </div>
         </section>
@@ -1698,7 +1689,7 @@
                 !canReviewCampaignAudience() ||
                 campaignPreviewLoading() ||
                 !campaignAudienceOptions()?.totalEligibleCount
-              " [buttonLoading]="campaignPreviewLoading()" (click)="reviewCampaignAudience()">
+              " [buttonLoading]="campaignPreviewLoading()" (click)="reviewCampaignAudience(campaignNameInput)">
             @if (campaignPreviewLoading()) {
             Checking recipients…
             } @else {

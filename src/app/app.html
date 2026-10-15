@@ -435,9 +435,6 @@
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
         </button>
-        @if (activePage() === 'overview') {
-          <div class="topbar-overview-greeting"><strong>Good to see you, <span>{{ userFirstName() }}</span>.</strong><small>Let us turn prospects into opportunities.</small></div>
-        }
         @if (activePage() === 'overview' || activePage() === 'prospects') {
           <div class="overview-custom-range-control">
             <div class="overview-range-editor" role="group" aria-label="Date range filter">
@@ -462,8 +459,12 @@
         }
         <div class="topbar-actions">
           @if (activePage() === 'prospects') {
-            <button ecButton="primary" iconOnly type="button" class="topbar-button rounded-xl" (click)="exportProspects()" aria-label="Export Excel" title="Export Excel">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M5 19h14" /></svg>
+            <button ecButton="outline" type="button" class="topbar-button topbar-action-wide topbar-export-button rounded-xl" (click)="exportProspects()" [disabled]="prospectsExporting()" [buttonLoading]="prospectsExporting()" aria-label="Export Excel" title="Export Excel">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+                <path d="M14 2v6h6M8 13l4 5m0-5-4 5M15 13h2M15 16h2M15 19h2" />
+              </svg>
+              <span>Export Excel</span>
             </button>
           }
           @if (false) {
@@ -529,21 +530,6 @@
               }
             </div>
           }
-            <button
-              ecButton="ghost"
-              iconOnly
-              buttonSize="lg"
-              class="topbar-button min-h-11 min-w-11 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
-              type="button"
-              (click)="openProspectSearch()"
-              aria-label="Search prospects"
-              title="Search prospects (/)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m16 16 5 5" />
-              </svg>
-            </button>
           <button
             ecButton="ghost"
             iconOnly
@@ -592,24 +578,36 @@
                   }
                 </header>
                 <div class="notification-list">
-                  @for (notification of notifications(); track notification.eventId) {
+                  @for (notification of notifications(); track notification.id) {
                     <article [class.unread]="!notification.read">
                       <i></i>
                       <div>
                         <strong>{{ notification.title }}</strong>
                         <p>{{ notification.message }}</p>
-                        <time>{{ formatDateTime(notification.createdAt) }}</time>
+                        <div class="notification-item-actions">
+                          <time>{{ formatDateTime(notification.createdAt) }}</time>
+                          <button
+                            type="button"
+                            (click)="replayNotification(notification)"
+                            aria-label="Show this notification popup"
+                          >
+                            Show popup
+                          </button>
+                        </div>
                       </div>
                     </article>
                   } @empty {
                     <div class="notification-empty">No new notifications.</div>
                   }
                 </div>
-                @if (notifications().length) {
-                  <footer>
+                <footer>
+                  <button ecButton="link" buttonSize="sm" (click)="previewNotificationPopup()">
+                    Preview popup
+                  </button>
+                  @if (notifications().length) {
                     <button ecButton="link" buttonSize="sm" (click)="clearNotifications()">Clear notifications</button>
-                  </footer>
-                }
+                  }
+                </footer>
               </section>
             }
           </div>

@@ -57,7 +57,7 @@ export const tenantContextInterceptor: HttpInterceptorFn = (request, next) => {
           );
         }
         if (
-          error.status === 401 ||
+          (!authRequest && error.status === 401) ||
           ['inactive_user', 'inactive_company', 'inactive_membership', 'company_not_found'].includes(code)
         ) revokeAccess(error);
       }

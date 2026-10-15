@@ -1,9 +1,21 @@
 <div class="prospects-tab-layout" [class.campaigns-only]="campaignsOnly">
 <div class="prospect-kpi-grid" aria-label="Prospect status KPIs">
-    <article class="prospect-kpi-card prospect-kpi-queued" [class.is-active]="activeProspectKpi() === 'queued'" role="button" tabindex="0" aria-pressed="{{ activeProspectKpi() === 'queued' }}" (click)="toggleProspectKpi('queued')" (keydown.enter)="toggleProspectKpi('queued')"><div class="prospect-kpi-tab"></div><div class="prospect-kpi-heading"><span>Queued</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H4z"/><path d="M8 21h8M12 17v4M8 9h8M8 12h5"/></svg></div><div class="prospect-kpi-value"><strong>{{ prospectFollowUpNeededCount() }}</strong></div><small>Waiting to be sent</small><div class="prospect-kpi-bar"><i></i></div></article>
-    <article class="prospect-kpi-card prospect-kpi-sent" [class.is-active]="activeProspectKpi() === 'sent'" role="button" tabindex="0" aria-pressed="{{ activeProspectKpi() === 'sent' }}" (click)="toggleProspectKpi('sent')" (keydown.enter)="toggleProspectKpi('sent')"><div class="prospect-kpi-tab"></div><div class="prospect-kpi-heading"><span>Total Emails Sent</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6M8 21h8"/></svg></div><div class="prospect-kpi-value"><strong>{{ prospectNoResponseCount() }}</strong></div><small>Includes sent and opened emails</small><div class="prospect-kpi-bar"><i></i></div></article>
-    <article class="prospect-kpi-card prospect-kpi-opened" [class.is-active]="activeProspectKpi() === 'opened'" role="button" tabindex="0" aria-pressed="{{ activeProspectKpi() === 'opened' }}" (click)="toggleProspectKpi('opened')" (keydown.enter)="toggleProspectKpi('opened')"><div class="prospect-kpi-tab"></div><div class="prospect-kpi-heading"><span>Opened</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2 2.2 3 4.8 3 8s-1 5.8-3 8c-2-2.2-3 4.8-3 8Z"/></svg></div><div class="prospect-kpi-value"><strong>{{ prospectEngagedOpenedCount() }}</strong></div><small>Prospects who opened an email</small><div class="prospect-kpi-bar"><i></i></div></article>
+    <article class="prospect-kpi-card prospect-kpi-queued" [class.is-active]="activeProspectKpi() === 'queued'" role="button" tabindex="0" aria-pressed="{{ activeProspectKpi() === 'queued' }}" (click)="toggleProspectKpi('queued')" (keydown.enter)="toggleProspectKpi('queued')" (keydown.space)="$event.preventDefault(); toggleProspectKpi('queued')"><div class="prospect-kpi-tab"></div><div class="prospect-kpi-heading"><span>Queued</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H4z"/><path d="M8 21h8M12 17v4M8 9h8M8 12h5"/></svg></div><div class="prospect-kpi-value"><strong>{{ prospectFollowUpNeededCount() }}</strong></div><small>Waiting to be sent</small><div class="prospect-kpi-bar"><i></i></div></article>
+    <article class="prospect-kpi-card prospect-kpi-sent" [class.is-active]="activeProspectKpi() === 'sent'" role="button" tabindex="0" aria-pressed="{{ activeProspectKpi() === 'sent' }}" (click)="toggleProspectKpi('sent')" (keydown.enter)="toggleProspectKpi('sent')" (keydown.space)="$event.preventDefault(); toggleProspectKpi('sent')"><div class="prospect-kpi-tab"></div><div class="prospect-kpi-heading"><span>Total Emails Sent</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6M8 21h8"/></svg></div><div class="prospect-kpi-value"><strong>{{ prospectNoResponseCount() }}</strong></div><small>Includes sent and opened emails</small><div class="prospect-kpi-bar"><i></i></div></article>
+    <article class="prospect-kpi-card prospect-kpi-opened" [class.is-active]="activeProspectKpi() === 'opened'" role="button" tabindex="0" aria-pressed="{{ activeProspectKpi() === 'opened' }}" (click)="toggleProspectKpi('opened')" (keydown.enter)="toggleProspectKpi('opened')" (keydown.space)="$event.preventDefault(); toggleProspectKpi('opened')"><div class="prospect-kpi-tab"></div><div class="prospect-kpi-heading"><span>Opened</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2 2.2 3 4.8 3 8s-1 5.8-3 8c-2-2.2-3 4.8-3 8Z"/></svg></div><div class="prospect-kpi-value"><strong>{{ prospectEngagedOpenedCount() }}</strong></div><small>Prospects who opened an email</small><div class="prospect-kpi-bar"><i></i></div></article>
   </div>
+
+  @if (activeProspectKpi(); as selectedKpi) {
+    <div class="prospect-kpi-filter-state" aria-live="polite">
+      <span>Viewing <strong>{{ prospectKpiLabel(selectedKpi) }}</strong> prospects</span>
+      <button type="button" (click)="clearProspectKpi()">
+        Show all prospects
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5" />
+        </svg>
+      </button>
+    </div>
+  }
 
 <section class="data-card prospects-table-card">
   <div class="table-toolbar prospects-toolbar !top-[5px] gap-3">
@@ -251,6 +263,11 @@
               <button type="button" ecButton="secondary" (click)="refreshProspects()">
                 Try again
               </button>
+            </div>
+            } @else if (!prospectAvailableTotalCount()) {
+            <div class="prospect-table-state">
+              <strong>No prospects yet</strong>
+              <span>Discover or add prospects to start building this company’s pipeline.</span>
             </div>
             } @else if (prospectSearchTerm()) {
             <div class="prospect-table-state">
@@ -1428,24 +1445,16 @@
       }
       } @else if (campaignWizardStage() === 'settings') {
       <section class="campaign-settings-stage" aria-labelledby="campaign-settings-title">
-        <header class="campaign-settings-hero">
-          <div>
-            <h3 id="campaign-settings-title">Delivery settings</h3>
-          </div>
-        </header>
-
         <div class="campaign-settings-grid">
-          <section class="campaign-settings-card campaign-settings-card-wide" aria-labelledby="campaign-timing-title">
+          <section class="campaign-settings-card campaign-settings-card-wide" aria-labelledby="campaign-settings-title">
             <div class="campaign-settings-card-heading">
               <div>
-                <h4 id="campaign-timing-title">Sending window</h4>
+                <h3 id="campaign-settings-title">Sending plan</h3>
               </div>
-              <span class="campaign-schedule-badge">Mailbox guardrails</span>
             </div>
             <div class="campaign-settings-mailbox-row">
               <div>
                 <strong>Sending mailboxes</strong>
-                <small>Choose one or more assigned inboxes for this campaign.</small>
               </div>
               <div class="campaign-mailbox-control">
                 <div class="campaign-mailbox-pill">
@@ -1484,7 +1493,6 @@
                   emptyFilterMessage="No matching timezone" [virtualScroll]="true" [virtualScrollItemSize]="36"
                   [ngModel]="campaignSendingTimezone()"
                   (ngModelChange)="campaignSendingTimezone.set($event); campaignFieldChanged()" />
-                <small>Sending hours follow this location, including daylight-saving changes.</small>
               </label>
               <div class="campaign-schedule-field campaign-days-field">
                 <span>Days</span>
@@ -1522,26 +1530,6 @@
                 </div>
               </label>
             </div>
-            <div class="campaign-capacity-breakdown" aria-label="Effective daily sending capacity">
-              <span>Campaign remaining <strong>{{ campaignRemainingCapacity() }}</strong></span>
-              <span>Company remaining <strong>{{ campaignCompanyRemainingCapacity() }}</strong></span>
-              <span>Selected inboxes remaining <strong>{{ campaignMailboxCapacity() }}</strong></span>
-              <span class="effective">Effective today <strong>{{ campaignEffectiveCapacity() }}</strong></span>
-            </div>
-          </section>
-
-          <section class="campaign-settings-card" aria-labelledby="campaign-safety-title">
-            <div class="campaign-settings-card-heading">
-              <div>
-                <h4 id="campaign-safety-title">Safety rules</h4>
-              </div>
-              <span class="campaign-settings-lock" aria-hidden="true">Protected</span>
-            </div>
-            <ul class="campaign-protection-list">
-              <li><span class="campaign-protection-check">✓</span><strong>Replies stop the sequence</strong></li>
-              <li><span class="campaign-protection-check">✓</span><strong>Bounces and unsubscribes stop the sequence</strong></li>
-              <li><span class="campaign-protection-check">✓</span><strong>Conversions and removals stop the sequence</strong></li>
-            </ul>
           </section>
 
           <section class="campaign-settings-card" aria-labelledby="campaign-tracking-title">
@@ -1549,7 +1537,6 @@
               <div>
                 <h4 id="campaign-tracking-title">Tracking</h4>
               </div>
-              <span class="campaign-settings-optional">Optional</span>
             </div>
             <div class="campaign-setting-toggles">
               <button type="button" class="campaign-setting-toggle" [class.on]="campaignTrackOpens()" role="switch"
