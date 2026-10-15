@@ -600,14 +600,11 @@
                     <div class="notification-empty">No new notifications.</div>
                   }
                 </div>
-                <footer>
-                  <button ecButton="link" buttonSize="sm" (click)="previewNotificationPopup()">
-                    Preview popup
-                  </button>
-                  @if (notifications().length) {
+                @if (notifications().length) {
+                  <footer>
                     <button ecButton="link" buttonSize="sm" (click)="clearNotifications()">Clear notifications</button>
-                  }
-                </footer>
+                  </footer>
+                }
               </section>
             }
           </div>

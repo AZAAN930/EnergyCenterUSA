@@ -2844,14 +2844,6 @@ export class App {
     this.showToast(notification.message);
   }
 
-  protected previewNotificationPopup(): void {
-    this.notificationPanelOpen.set(false);
-    const emailOpen = this.notifications().find(
-      (notification) => notification.kind === 'campaign_email_opened',
-    );
-    this.showToast(emailOpen?.message ?? 'Example Prospect opened your email');
-  }
-
   private handleProspectCreated(event: LeadPulseEvent<ApiProspect>): void {
     this.clearOverviewCache();
     if (this.activePage() === 'overview') void this.loadOverview(true);
