@@ -1430,6 +1430,8 @@
                 <div class="campaign-paper-canvas">
                   <textarea #bodyEditor class="campaign-studio-textarea" [ngModel]="step.htmlBody"
                     (ngModelChange)="updateCampaignBody($event)"
+                    (paste)="pasteCampaignBody($event, bodyEditor)"
+                    (keydown.enter)="insertCampaignLineBreak($event, bodyEditor)"
                     placeholder="Write your email copy here... (use {{name}}, {{company}}, or {{email}} to personalize)"></textarea>
                 </div>
                 } @else {

@@ -25,6 +25,7 @@ import { ApiProspect, ProspectsService } from '../../prospects.service';
 import { TenantContextService } from '../../tenant-context.service';
 import { TabComponentBase } from '../tab-component-base';
 import { EcButtonDirective } from '../../shared/ui/button';
+import { campaignHtmlToPlainText, campaignPastedHtml, campaignPlainTextToHtml } from './campaign-body-formatting';
 
 type CampaignDelayUnit = 'hours' | 'days' | 'business_days';
 type CampaignDelayMode = 'fixed' | 'random' | 'fixed_time' | 'random_time';
@@ -1065,6 +1066,27 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.updateCampaignStep({ htmlBody: value, plainTextBody: this.htmlToPlainText(value) });
   }
 
+  protected pasteCampaignBody(event: ClipboardEvent, editor: HTMLTextAreaElement): void {
+    const clipboard=event.clipboardData;
+    if(!clipboard)return;
+    event.preventDefault();
+    const pastedHtml=clipboard.getData('text/html');
+    const insertion=pastedHtml
+      ? campaignPastedHtml(pastedHtml)
+      : campaignPlainTextToHtml(clipboard.getData('text/plain'));
+    const start=editor.selectionStart; const end=editor.selectionEnd;
+    this.updateCampaignBody(`${editor.value.slice(0,start)}${insertion}${editor.value.slice(end)}`);
+    this.restoreCampaignEditor(editor,start+insertion.length,start+insertion.length);
+  }
+
+  protected insertCampaignLineBreak(event: Event, editor: HTMLTextAreaElement): void {
+    event.preventDefault();
+    const insertion='<br>\n';
+    const start=editor.selectionStart; const end=editor.selectionEnd;
+    this.updateCampaignBody(`${editor.value.slice(0,start)}${insertion}${editor.value.slice(end)}`);
+    this.restoreCampaignEditor(editor,start+insertion.length,start+insertion.length);
+  }
+
   protected setCampaignPreviewMode(mode: CampaignPreviewMode): void {
     if (this.campaignPreviewMode() === mode && mode !== 'edit') {
       this.campaignPreviewMode.set('edit');
@@ -1403,8 +1425,8 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       subject: position === 1 ? 'A quick idea for {{company}}' : `Following up · Email ${position}`,
       htmlBody:
         position === 1
-          ? 'Hi {{name}},\n\nI wanted to share an idea that may help {{company}}.'
-          : 'Hi {{name}},\n\nI wanted to follow up on my previous email.',
+          ? '<p>Hi {{name}},</p><p>I wanted to share an idea that may help {{company}}.</p>'
+          : '<p>Hi {{name}},</p><p>I wanted to follow up on my previous email.</p>',
       plainTextBody:
         position === 1
           ? 'Hi {{name}},\n\nI wanted to share an idea that may help {{company}}.'
@@ -1511,12 +1533,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   }
 
   private htmlToPlainText(value: string): string {
-    return value
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/p>/gi, '\n')
-      .replace(/<[^>]+>/g, '')
-      .replace(/&nbsp;/g, ' ')
-      .trim();
+    return campaignHtmlToPlainText(value);
   }
 
   private scheduleCampaignSave(): void {
