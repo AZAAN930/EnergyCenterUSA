@@ -1,5 +1,7 @@
 using System.Data;
+using System.Net;
 using Backend.Data;
+using Backend.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 
@@ -30,17 +32,48 @@ public sealed class CampaignTrackingController(SqlConnectionFactory factory) : C
 
     private async Task RecordAsync(Guid token,string eventType,string targetUrl,CancellationToken cancellationToken)
     {
+        var ip=HttpContext.Connection.RemoteIpAddress;
+        var userAgent=Request.Headers.UserAgent.ToString();
+        userAgent=userAgent[..Math.Min(500,userAgent.Length)];
+        CampaignOpenDecision? openDecision=null;
+        await using var connection=factory.CreateConnection();await connection.OpenAsync(cancellationToken);
+        if(eventType=="open")
+        {
+            const string contextSql="""
+                SELECT message.sent_at,
+                       (SELECT COUNT(DISTINCT recent.message_id)
+                        FROM lead_management.campaign_tracking_requests recent
+                        WHERE recent.ip_address=@ip AND recent.message_id<>message.id
+                          AND recent.occurred_at>=DATEADD(minute,-1,SYSUTCDATETIME()))
+                FROM lead_management.campaign_messages message
+                WHERE message.tracking_token=@token AND message.status='sent';
+                """;
+            await using var contextCommand=new SqlCommand(contextSql,connection);
+            contextCommand.Parameters.Add("@token",SqlDbType.UniqueIdentifier).Value=token;
+            contextCommand.Parameters.Add("@ip",SqlDbType.VarChar,64).Value=(object?)ip?.ToString()??DBNull.Value;
+            await using var reader=await contextCommand.ExecuteReaderAsync(cancellationToken);
+            if(!await reader.ReadAsync(cancellationToken)||reader.IsDBNull(0))return;
+            var sentAt=reader.GetFieldValue<DateTimeOffset>(0);
+            var recentMessages=reader.GetInt32(1);
+            openDecision=CampaignOpenClassifier.Classify(sentAt,DateTimeOffset.UtcNow,ip,userAgent,recentMessages);
+        }
         const string sql="""
             SET XACT_ABORT ON;
             BEGIN TRANSACTION;
             EXEC sys.sp_set_session_context @key=N'app.actor', @value=N'Campaign tracking';
+            IF @eventType='open'
+                INSERT lead_management.campaign_tracking_requests(
+                    company_id,campaign_id,message_id,ip_address,user_agent,classification,classification_reason)
+                SELECT message.company_id,message.campaign_id,message.id,@ip,@userAgent,@classification,@classificationReason
+                FROM lead_management.campaign_messages message
+                WHERE message.tracking_token=@token AND message.status='sent';
             DECLARE @opened table(
                 company_id uniqueidentifier NOT NULL,
                 prospect_id bigint NOT NULL,
                 owner_user_id uniqueidentifier NOT NULL,
                 prospect_name nvarchar(200) NOT NULL,
                 campaign_id bigint NOT NULL);
-            IF @eventType='open'
+            IF @eventType='open' AND @acceptOpen=1
                 UPDATE prospect
                 SET status='Email Opened',opened_at=COALESCE(prospect.opened_at,SYSUTCDATETIME()),updated_at=SYSUTCDATETIME()
                 OUTPUT inserted.company_id,inserted.id,inserted.owner_user_id,inserted.name,message.campaign_id
@@ -54,7 +87,7 @@ public sealed class CampaignTrackingController(SqlConnectionFactory factory) : C
             INSERT lead_management.campaign_tracking_events(company_id,campaign_id,message_id,event_type,target_url,ip_address,user_agent)
             SELECT message.company_id,message.campaign_id,message.id,@eventType,@targetUrl,@ip,@userAgent
             FROM lead_management.campaign_messages message
-            WHERE message.tracking_token=@token AND message.status='sent'
+            WHERE message.tracking_token=@token AND message.status='sent' AND (@eventType<>'open' OR @acceptOpen=1)
               AND NOT EXISTS(
                 SELECT 1 FROM lead_management.campaign_tracking_events existing
                 WHERE existing.message_id=message.id AND existing.event_type=@eventType AND existing.target_url=@targetUrl);
@@ -102,13 +135,15 @@ public sealed class CampaignTrackingController(SqlConnectionFactory factory) : C
                 WHERE existing.notification_id=recipient.notification_id AND existing.user_id=recipient.user_id);
             COMMIT TRANSACTION;
             """;
-        await using var connection=factory.CreateConnection();await connection.OpenAsync(cancellationToken);
         await using var command=new SqlCommand(sql,connection);
         command.Parameters.Add("@token",SqlDbType.UniqueIdentifier).Value=token;
         command.Parameters.Add("@eventType",SqlDbType.VarChar,10).Value=eventType;
         command.Parameters.Add("@targetUrl",SqlDbType.NVarChar,512).Value=targetUrl;
-        command.Parameters.Add("@ip",SqlDbType.VarChar,64).Value=(object?)HttpContext.Connection.RemoteIpAddress?.ToString()??DBNull.Value;
-        var userAgent=Request.Headers.UserAgent.ToString();command.Parameters.Add("@userAgent",SqlDbType.NVarChar,500).Value=userAgent[..Math.Min(500,userAgent.Length)];
+        command.Parameters.Add("@ip",SqlDbType.VarChar,64).Value=(object?)ip?.ToString()??DBNull.Value;
+        command.Parameters.Add("@userAgent",SqlDbType.NVarChar,500).Value=userAgent;
+        command.Parameters.Add("@acceptOpen",SqlDbType.Bit).Value=openDecision?.IsAccepted??false;
+        command.Parameters.Add("@classification",SqlDbType.VarChar,20).Value=openDecision?.DatabaseValue??"accepted";
+        command.Parameters.Add("@classificationReason",SqlDbType.VarChar,50).Value=openDecision?.Reason??"click";
         try
         {
             await command.ExecuteNonQueryAsync(cancellationToken);

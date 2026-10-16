@@ -1,4 +1,5 @@
 using Backend.Services;
+using System.Net;
 
 namespace Backend.Tests;
 
@@ -27,4 +28,51 @@ public sealed class CampaignTrackingTests
         Assert.DoesNotContain("campaign-tracking/click",preview,StringComparison.OrdinalIgnoreCase);
         Assert.Contains("href=\"https://example.test/book?slot=1\"",preview,StringComparison.Ordinal);
         Assert.Contains("<p>Hello",preview,StringComparison.Ordinal);
-    }}
+    }
+
+    [Fact]
+    public void Immediate_google_image_request_is_machine_generated()
+    {
+        var sent=DateTimeOffset.Parse("2026-10-16T16:11:10Z");
+
+        var result=CampaignOpenClassifier.Classify(
+            sent,sent.AddSeconds(4),IPAddress.Parse("66.249.92.203"),"Mozilla/5.0",0);
+
+        Assert.Equal(CampaignOpenClassification.Machine,result.Classification);
+        Assert.Equal("google_image_network",result.Reason);
+    }
+
+    [Fact]
+    public void Immediate_unknown_request_stays_uncertain()
+    {
+        var sent=DateTimeOffset.Parse("2026-10-16T16:11:10Z");
+
+        var result=CampaignOpenClassifier.Classify(
+            sent,sent.AddSeconds(10),IPAddress.Parse("203.0.113.10"),"Mozilla/5.0",0);
+
+        Assert.Equal(CampaignOpenClassification.Uncertain,result.Classification);
+    }
+
+    [Fact]
+    public void Later_normal_request_is_accepted()
+    {
+        var sent=DateTimeOffset.Parse("2026-10-16T16:11:10Z");
+
+        var result=CampaignOpenClassifier.Classify(
+            sent,sent.AddMinutes(2),IPAddress.Parse("203.0.113.10"),"Mozilla/5.0",0);
+
+        Assert.True(result.IsAccepted);
+    }
+
+    [Fact]
+    public void Rapid_requests_for_different_messages_are_machine_generated()
+    {
+        var sent=DateTimeOffset.Parse("2026-10-16T16:11:10Z");
+
+        var result=CampaignOpenClassifier.Classify(
+            sent,sent.AddMinutes(2),IPAddress.Parse("203.0.113.10"),"Mozilla/5.0",1);
+
+        Assert.Equal(CampaignOpenClassification.Machine,result.Classification);
+        Assert.Equal("rapid_batch_pattern",result.Reason);
+    }
+}
