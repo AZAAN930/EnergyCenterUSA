@@ -4338,8 +4338,8 @@ export class App {
         },
       );
       this.showToast(`${rows.length} prospect records exported to Excel`);
-    } catch (error) {
-      this.showToast(error instanceof Error ? error.message : 'Prospects could not be exported');
+    } catch {
+      this.showToast('Prospects could not be exported. Please try again.');
     } finally {
       this.prospectsExporting.set(false);
     }
@@ -4519,8 +4519,8 @@ export class App {
     sheetName: string,
     style: { title: string; subtitle: string; colors: string[] },
   ): Promise<void> {
-    const { Workbook } = await import('exceljs');
-    const workbook = new Workbook();
+    const excelJs = await import('exceljs');
+    const workbook = new (excelJs as unknown as { default: typeof excelJs }).default.Workbook();
     workbook.creator = 'Pulse';
     workbook.created = new Date();
 

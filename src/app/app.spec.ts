@@ -626,6 +626,22 @@ describe('App', () => {
     expect(exportArguments[4].colors.length).toBe(3);
   });
 
+  it('shows a user-friendly message when prospect export fails', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const component = fixture.componentInstance as any;
+    spyOn<any>(component, 'downloadProspectsExcel').and.rejectWith(
+      new TypeError('d is not a constructor'),
+    );
+    const showToast = spyOn<any>(component, 'showToast');
+
+    await component.exportProspects();
+
+    expect(showToast).toHaveBeenCalledWith('Prospects could not be exported. Please try again.');
+    expect(component.prospectsExporting()).toBeFalse();
+  });
+
   it('clears the selected prospect KPI and returns to all prospects', () => {
     const fixture = TestBed.createComponent(App);
     const component = fixture.componentInstance as any;
