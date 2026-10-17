@@ -15,6 +15,26 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             OUTPUT inserted.campaign_id,inserted.id INTO @stopped(campaign_id,enrollment_id)
             WHERE company_id=@companyId AND prospect_id=@prospectId
               AND (status='active' OR (status='completed' AND @status IN ('replied','bounced','unsubscribed')));
+            IF @status='replied'
+            BEGIN
+                UPDATE lead_management.prospects
+                SET status=CASE WHEN status IN('Queued','Email Sent') THEN 'Email Opened' ELSE status END,
+                    opened_at=COALESCE(opened_at,@now),updated_at=@now
+                WHERE company_id=@companyId AND id=@prospectId;
+                ;WITH latest_sent AS
+                (
+                    SELECT message.*,ROW_NUMBER() OVER(PARTITION BY message.enrollment_id ORDER BY message.sent_at DESC,message.id DESC) AS message_rank
+                    FROM lead_management.campaign_messages message
+                    JOIN @stopped stopped ON stopped.enrollment_id=message.enrollment_id
+                    WHERE message.company_id=@companyId AND message.status='sent'
+                )
+                INSERT lead_management.campaign_tracking_events(company_id,campaign_id,message_id,event_type,target_url,occurred_at,user_agent)
+                SELECT company_id,campaign_id,id,'open',N'',@now,N'Prospect reply'
+                FROM latest_sent message
+                WHERE message_rank=1 AND NOT EXISTS(
+                    SELECT 1 FROM lead_management.campaign_tracking_events existing WITH(UPDLOCK,HOLDLOCK)
+                    WHERE existing.message_id=message.id AND existing.event_type='open' AND existing.target_url=N'');
+            END;
             UPDATE message SET status='cancelled',lease_token=NULL,lease_until=NULL,
                 error_message=@reason,updated_at=@now
             FROM lead_management.campaign_messages message

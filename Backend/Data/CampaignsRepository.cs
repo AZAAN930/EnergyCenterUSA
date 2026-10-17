@@ -33,11 +33,13 @@ public sealed class CampaignsRepository(
                 FROM lead_management.campaign_messages
                 WHERE company_id=@companyId GROUP BY campaign_id
             ), tracking_counts AS (
-                SELECT campaign_id,
-                       SUM(CASE WHEN event_type='open' THEN CAST(1 AS bigint) ELSE 0 END) open_count,
-                       SUM(CASE WHEN event_type='click' THEN CAST(1 AS bigint) ELSE 0 END) click_count
-                FROM lead_management.campaign_tracking_events
-                WHERE company_id=@companyId GROUP BY campaign_id
+                SELECT message.campaign_id,
+                       COUNT_BIG(DISTINCT CASE WHEN tracking.event_type='open' THEN message.enrollment_id END) open_count,
+                       SUM(CASE WHEN tracking.event_type='click' THEN CAST(1 AS bigint) ELSE 0 END) click_count
+                FROM lead_management.campaign_tracking_events tracking
+                JOIN lead_management.campaign_messages message
+                  ON message.company_id=tracking.company_id AND message.id=tracking.message_id
+                WHERE tracking.company_id=@companyId GROUP BY message.campaign_id
             )
             SELECT campaign.id,campaign.name,campaign.status,campaign.mailbox_id,mailbox.email_address,
                    campaign.audience_type,campaign.track_opens,campaign.track_links,

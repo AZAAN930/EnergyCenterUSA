@@ -94,6 +94,24 @@ public sealed class CampaignDeliverySqlServerIntegrationTests
     }
 
     [SqlServerFact]
+    public async Task Reply_marks_the_prospect_and_campaign_recipient_open_once()
+    {
+        await using var scope=await Scope.CreateAsync(connectionString,100,[100]);
+        var campaign=await scope.AddCampaignAsync(100,scope.Mailboxes,steps:2);
+        var enrollment=await scope.AddFollowUpAsync(campaign,scope.Mailboxes[0]);
+        var prospect=await scope.ProspectForEnrollmentAsync(enrollment);
+        var repository=new CampaignMessageRepository(new(connectionString));
+
+        await repository.StopAsync(scope.CompanyId,prospect,"replied","Prospect replied.",default);
+        await repository.StopAsync(scope.CompanyId,prospect,"replied","Duplicate reply signal.",default);
+
+        var result=await scope.ReplyOpenStateAsync(campaign,prospect);
+        Assert.True(result.OpenedAt.HasValue);
+        Assert.Equal("Email Opened",result.Status);
+        Assert.Equal(1,result.OpenCount);
+    }
+
+    [SqlServerFact]
     public async Task Unsent_prospect_switches_from_disconnected_mailbox()
     {
         await using var scope=await Scope.CreateAsync(connectionString,100,[100,100]);
@@ -176,11 +194,15 @@ public sealed class CampaignDeliverySqlServerIntegrationTests
             await using var message=new SqlCommand("INSERT lead_management.campaign_messages(company_id,campaign_id,enrollment_id,step_id,status,scheduled_at) SELECT @company,@campaign,@enrollment,id,'pending',DATEADD(minute,-1,SYSUTCDATETIME()) FROM lead_management.campaign_steps WHERE company_id=@company AND campaign_id=@campaign AND position=1",connection);message.Parameters.AddWithValue("@company",CompanyId);message.Parameters.AddWithValue("@campaign",campaign);message.Parameters.AddWithValue("@enrollment",enrollmentId);await message.ExecuteNonQueryAsync();return enrollmentId;
         }
 
-        public async Task AddFollowUpAsync(long campaign,Guid mailbox)
+        public async Task<long> AddFollowUpAsync(long campaign,Guid mailbox)
         {
             var enrollment=await AddMessageAsync(campaign,mailbox);await using var connection=new SqlConnection(connectionString);await connection.OpenAsync();
             await using var command=new SqlCommand("UPDATE lead_management.campaign_messages SET status='sent',sent_at=DATEADD(minute,-2,SYSUTCDATETIME()),provider_message_id=@provider WHERE enrollment_id=@enrollment; INSERT lead_management.campaign_messages(company_id,campaign_id,enrollment_id,step_id,status,scheduled_at) SELECT @company,@campaign,@enrollment,id,'pending',DATEADD(minute,-1,SYSUTCDATETIME()) FROM lead_management.campaign_steps WHERE company_id=@company AND campaign_id=@campaign AND position=2;",connection);command.Parameters.AddWithValue("@provider",Guid.NewGuid().ToString("N"));command.Parameters.AddWithValue("@enrollment",enrollment);command.Parameters.AddWithValue("@company",CompanyId);command.Parameters.AddWithValue("@campaign",campaign);await command.ExecuteNonQueryAsync();
+            return enrollment;
         }
+
+        public async Task<long> ProspectForEnrollmentAsync(long enrollment){await using var connection=new SqlConnection(connectionString);await connection.OpenAsync();await using var command=new SqlCommand("SELECT prospect_id FROM lead_management.campaign_enrollments WHERE id=@id",connection);command.Parameters.AddWithValue("@id",enrollment);return Convert.ToInt64(await command.ExecuteScalarAsync());}
+        public async Task<(string Status,DateTimeOffset? OpenedAt,int OpenCount)> ReplyOpenStateAsync(long campaign,long prospect){await using var connection=new SqlConnection(connectionString);await connection.OpenAsync();await using var command=new SqlCommand("SELECT prospect.status,prospect.opened_at,(SELECT COUNT(*) FROM lead_management.campaign_tracking_events tracking JOIN lead_management.campaign_messages message ON message.company_id=tracking.company_id AND message.id=tracking.message_id JOIN lead_management.campaign_enrollments enrollment ON enrollment.company_id=message.company_id AND enrollment.id=message.enrollment_id WHERE enrollment.prospect_id=prospect.id AND message.campaign_id=@campaign AND tracking.event_type='open') FROM lead_management.prospects prospect WHERE prospect.company_id=@company AND prospect.id=@prospect",connection);command.Parameters.AddWithValue("@campaign",campaign);command.Parameters.AddWithValue("@company",CompanyId);command.Parameters.AddWithValue("@prospect",prospect);await using var reader=await command.ExecuteReaderAsync();Assert.True(await reader.ReadAsync());return(reader.GetString(0),reader.IsDBNull(1)?null:reader.GetFieldValue<DateTimeOffset>(1),reader.GetInt32(2));}
 
         public async Task<int[]> AssignmentCountsAsync(long campaign){await using var connection=new SqlConnection(connectionString);await connection.OpenAsync();await using var command=new SqlCommand("SELECT COUNT(*) FROM lead_management.campaign_enrollments WHERE company_id=@company AND campaign_id=@campaign GROUP BY mailbox_id",connection);command.Parameters.AddWithValue("@company",CompanyId);command.Parameters.AddWithValue("@campaign",campaign);await using var reader=await command.ExecuteReaderAsync();var counts=new List<int>();while(await reader.ReadAsync())counts.Add(reader.GetInt32(0));return counts.ToArray();}
         public async Task<Guid?> EnrollmentMailboxAsync(long enrollment){await using var connection=new SqlConnection(connectionString);await connection.OpenAsync();await using var command=new SqlCommand("SELECT mailbox_id FROM lead_management.campaign_enrollments WHERE id=@id",connection);command.Parameters.AddWithValue("@id",enrollment);return await command.ExecuteScalarAsync() as Guid?;}

@@ -27,7 +27,6 @@ public sealed class MailboxTestTrackingController(MailboxTestRepository reposito
         var context=await repository.TrackingContextAsync(token,ipText,tokenCancellation);if(context is null)return null;
         var requestedAt=DateTimeOffset.UtcNow;
         var decision=CampaignOpenClassifier.Classify(context.SentAt,requestedAt,ip,userAgent,context.RecentMessagesFromAddress);
-        if(eventType=="open")decision=CampaignOpenClassifier.AcceptRepeatMachineOpen(decision,context.PreviousMachineOpenAt,requestedAt);
         var reason=eventType=="click"&&decision.Reason=="opened_too_quickly"?"clicked_too_quickly":decision.Reason;
         await repository.RecordTrackingAsync(context,eventType,ipText,userAgent,decision.DatabaseValue,reason,tokenCancellation);return context;
     }

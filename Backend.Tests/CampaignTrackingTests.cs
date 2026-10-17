@@ -39,7 +39,7 @@ public sealed class CampaignTrackingTests
             sent,sent.AddSeconds(4),IPAddress.Parse("66.249.92.203"),"Mozilla/5.0",0);
 
         Assert.Equal(CampaignOpenClassification.Machine,result.Classification);
-        Assert.Equal("google_image_network",result.Reason);
+        Assert.Equal("google_image_request_too_quickly",result.Reason);
     }
 
     [Fact]
@@ -77,24 +77,25 @@ public sealed class CampaignTrackingTests
     }
 
     [Fact]
-    public void Second_machine_request_after_thirty_seconds_is_accepted()
+    public void First_google_image_request_after_thirty_seconds_is_accepted()
     {
-        var requested=DateTimeOffset.Parse("2026-10-16T16:13:10Z");
-        var machine=new CampaignOpenDecision(CampaignOpenClassification.Machine,"machine_user_agent");
+        var sent=DateTimeOffset.Parse("2026-10-16T16:11:10Z");
 
-        var result=CampaignOpenClassifier.AcceptRepeatMachineOpen(machine,requested.AddSeconds(-31),requested);
+        var result=CampaignOpenClassifier.Classify(
+            sent,sent.AddSeconds(31),IPAddress.Parse("142.250.32.98"),
+            "Mozilla/5.0 (via ggpht.com GoogleImageProxy)",0);
 
         Assert.True(result.IsAccepted);
-        Assert.Equal("repeat_machine_request",result.Reason);
+        Assert.Equal("google_image_request_after_delay",result.Reason);
     }
 
     [Fact]
-    public void Repeat_machine_request_before_thirty_seconds_stays_excluded()
+    public void Other_machine_scanners_stay_excluded_after_thirty_seconds()
     {
-        var requested=DateTimeOffset.Parse("2026-10-16T16:13:10Z");
-        var machine=new CampaignOpenDecision(CampaignOpenClassification.Machine,"machine_user_agent");
+        var sent=DateTimeOffset.Parse("2026-10-16T16:11:10Z");
 
-        var result=CampaignOpenClassifier.AcceptRepeatMachineOpen(machine,requested.AddSeconds(-29),requested);
+        var result=CampaignOpenClassifier.Classify(
+            sent,sent.AddMinutes(2),IPAddress.Parse("203.0.113.10"),"Proofpoint scanner",0);
 
         Assert.Equal(CampaignOpenClassification.Machine,result.Classification);
     }
