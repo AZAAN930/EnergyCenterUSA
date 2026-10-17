@@ -157,7 +157,8 @@ public sealed class CampaignHardeningTests
         var end=source.IndexOf("LaunchAsync",start,StringComparison.Ordinal);
         var testMessageQuery=source[start..end];
 
-        Assert.Contains("campaign.owner_user_id=@userId",testMessageQuery,StringComparison.Ordinal);
+        Assert.Contains("@ownerUserId IS NULL OR campaign.owner_user_id=@ownerUserId",testMessageQuery,StringComparison.Ordinal);
+        Assert.Contains("tenant.OwnerUserIdFilter",testMessageQuery,StringComparison.Ordinal);
         Assert.Contains("step.position=@position",testMessageQuery,StringComparison.Ordinal);
         Assert.DoesNotContain("campaign.status='draft'",testMessageQuery,StringComparison.Ordinal);
     }
