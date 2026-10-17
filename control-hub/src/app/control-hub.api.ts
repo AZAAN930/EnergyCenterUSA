@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
-import { Agency, AuditEvent, CampaignCapacity, DomainHealth, HubUser, Mailbox, ProviderConfig } from './control-hub.models';
+import { Agency, AuditEvent, CampaignCapacity, DomainHealth, HubUser, Mailbox, MailboxTestDetails, MailboxTestSummary, ProviderConfig } from './control-hub.models';
 
 const HOST = location.hostname.toLowerCase();
 const IS_LOCAL = HOST === 'localhost' || HOST === '127.0.0.1';
@@ -101,5 +101,8 @@ export class ControlHubApi {
   updateMailbox(mailbox:Mailbox){return this.request(()=>this.http.patch<HubDashboard>(`${API}/control-hub/mailboxes/${mailbox.id}`,{dailySendingLimit:mailbox.limit,status:mailbox.status},this.options()));}
   archiveMailbox(mailbox:Mailbox){return this.request(()=>this.http.delete<HubDashboard>(`${API}/control-hub/mailboxes/${mailbox.id}`,this.options()));}
   removeMailbox(mailbox:Mailbox){return this.request(()=>this.http.delete<HubDashboard>(`${API}/control-hub/mailboxes/${mailbox.id}/permanent`,this.options()));}
+  createMailboxTest(mailbox:Mailbox,request:{recipients:string[];subject:string;body:string;trackedUrl:string|null;linkLabel:string|null}){return this.request(()=>this.http.post<MailboxTestDetails>(`${API}/control-hub/mailboxes/${mailbox.id}/tests`,request,this.options()));}
+  mailboxTests(mailbox:Mailbox){return this.request(()=>this.http.get<MailboxTestSummary[]>(`${API}/control-hub/mailboxes/${mailbox.id}/tests`,this.options()));}
+  mailboxTest(mailbox:Mailbox,id:number){return this.request(()=>this.http.get<MailboxTestDetails>(`${API}/control-hub/mailboxes/${mailbox.id}/tests/${id}`,this.options()));}
   updateProvider(request:any){return this.request(()=>this.http.put<HubDashboard>(`${API}/control-hub/provider`,request,this.options()));}
 }

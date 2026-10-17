@@ -34,6 +34,7 @@ public sealed class DatabaseMigrationRunner(
         "044_notifications.sql",
         "045_one_time_auth_recovery.sql",
         "046_campaign_open_request_classification.sql",
+        "047_mailbox_delivery_tests.sql",
     ];
 
     public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)

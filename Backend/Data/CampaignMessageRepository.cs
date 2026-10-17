@@ -55,7 +55,7 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             SELECT mailbox.company_id,mailbox.id,CASE WHEN COALESCE(mailbox_cursor.parser_version,1)<3 THEN 0 ELSE COALESCE(mailbox_cursor.last_uid,0) END
             FROM app_config.mailpool_mailboxes mailbox
             LEFT JOIN lead_management.campaign_mailbox_cursors mailbox_cursor ON mailbox_cursor.company_id=mailbox.company_id AND mailbox_cursor.mailbox_id=mailbox.id
-            WHERE mailbox.status='connected' AND EXISTS(
+            WHERE mailbox.status='connected' AND (EXISTS(
                 SELECT 1
                 FROM lead_management.campaign_enrollments enrollment
                 JOIN lead_management.campaigns campaign
@@ -68,7 +68,12 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                       WHERE message.company_id=campaign.company_id
                         AND message.campaign_id=campaign.id
                         AND message.enrollment_id=enrollment.id
-                        AND message.status='sent'));
+                        AND message.status='sent'))
+                OR EXISTS(
+                    SELECT 1 FROM lead_management.mailbox_test_runs test_run
+                    JOIN lead_management.mailbox_test_messages test_message ON test_message.run_id=test_run.id
+                    WHERE test_run.company_id=mailbox.company_id AND test_run.mailbox_id=mailbox.id
+                      AND test_message.sent_at IS NOT NULL));
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);
         await using var reader=await command.ExecuteReaderAsync(token);var result=new List<CampaignMailboxScan>();

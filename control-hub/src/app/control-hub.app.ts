@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ControlHubApi, HubDashboard } from './control-hub.api';
-import { Agency, AuditEvent, CampaignCapacity, DomainHealth, Health, HubPage, HubUser, Mailbox, ProviderConfig } from './control-hub.models';
+import { Agency, AuditEvent, CampaignCapacity, DomainHealth, Health, HubPage, HubUser, Mailbox, MailboxTestDetails, MailboxTestRecipient, MailboxTestSummary, ProviderConfig } from './control-hub.models';
 import { HubIconComponent } from './hub-icon.component';
 import { parseMailboxCredentials } from '../../../src/app/shared/mailbox-credentials';
 
@@ -24,6 +24,7 @@ export class ControlHubApp {
   readonly mailboxCreateOpen=signal(false);readonly mailboxSaving=signal(false);readonly reconnectingMailboxId=signal<string|null>(null);
   readonly mailboxCredentialPaste=signal('');readonly mailboxCredentialPasteStatus=signal<{kind:'success'|'error';message:string}|null>(null);
   readonly reassigningMailbox=signal(false);
+  readonly mailboxTestOpen=signal(false);readonly mailboxTestMailbox=signal<Mailbox|null>(null);readonly mailboxTestBusy=signal(false);readonly mailboxTestError=signal('');readonly mailboxTestHistory=signal<MailboxTestSummary[]>([]);readonly mailboxTestDetails=signal<MailboxTestDetails|null>(null);readonly mailboxTestFilter=signal<'audience'|'sent'|'opened'|'replied'|'mailboxes'|'bounced'|'unsubscribed'|'completed'|'clicked'>('audience');
   readonly agencies=signal<Agency[]>([]);readonly users=signal<HubUser[]>([]);readonly mailboxes=signal<Mailbox[]>([]);readonly campaignCapacity=signal<CampaignCapacity[]>([]);
   readonly domains=signal<DomainHealth[]>([]);readonly providers=signal<ProviderConfig[]>([]);readonly activity=signal<AuditEvent[]>([]);
   readonly newAgency={name:'',slug:'',plan:'Growth',emailLimit:5000,leadLimit:2500};
@@ -44,6 +45,7 @@ export class ControlHubApp {
   readonly newUser={companyId:'',email:'',username:'',fullName:'',role:'User',dailyLeadLimit:null as number|null,modules:['overview','prospects','campaigns','dnd','inbox','scraper','settings','settings_account']};
   readonly providerForm={discoveryProvider:'google_only',intentProvider:'groq',primaryModel:'',googlePlacesApiKey:'',primaryApiKey:''};
   readonly newMailbox={companyId:'',emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100};
+  readonly newMailboxTest={recipients:'',subject:'Mailbox delivery test',body:'This is a delivery test from the Pulse Control Hub.',trackedUrl:'',linkLabel:'Open test link'};
   readonly agencyNames=computed(()=>['All agencies',...this.agencies().filter(x=>x.status!=='deactivated').map(x=>x.name)]);
   readonly activityModules=computed(()=>['All modules',...Array.from(new Set(this.activity().map(x=>x.module))).sort()]);
   readonly filteredAgencies=computed(()=>this.agencies().filter(x=>x.status!=='deactivated'&&this.match(x.name+' '+x.slug)&&this.healthMatches(x.health)));
@@ -53,6 +55,7 @@ export class ControlHubApp {
   readonly capacityWaiting=computed(()=>this.filteredCapacity().reduce((total,campaign)=>total+campaign.waitingProspects,0));
   readonly filteredDomains=computed(()=>this.domains().filter(x=>(this.agencyFilter()==='All agencies'||x.agencies.includes(this.agencyFilter()))&&this.healthMatches(x.health)&&this.match(x.domain+' '+x.agencies.join(' '))));
   readonly filteredProviders=computed(()=>this.providers().filter(x=>this.agencyMatches(x.agency)&&this.healthMatches(x.health)&&this.match(x.agency+' '+x.discovery+' '+x.ai)));
+  readonly filteredMailboxTestRecipients=computed<MailboxTestRecipient[]>(()=>{const recipients=this.mailboxTestDetails()?.recipients??[];switch(this.mailboxTestFilter()){case'sent':return recipients.filter(x=>!!x.sentAt);case'opened':return recipients.filter(x=>x.opened);case'clicked':return recipients.filter(x=>x.clicked);case'replied':return recipients.filter(x=>!!x.repliedAt);case'bounced':return recipients.filter(x=>!!x.bouncedAt);case'unsubscribed':return recipients.filter(x=>!!x.unsubscribedAt);case'completed':return recipients.filter(x=>!['pending','processing'].includes(x.status));default:return recipients;}});
   readonly filteredActivity=computed(()=>this.activity().filter(x=>{
     const time=new Date(x.time).getTime();const from=this.activityFrom()?new Date(this.activityFrom()+'T00:00:00').getTime():null;const to=this.activityTo()?new Date(this.activityTo()+'T23:59:59.999').getTime():null;
     return this.agencyMatches(x.agency)&&(this.activityModule()==='All modules'||x.module===this.activityModule())&&(!from||time>=from)&&(!to||time<=to)&&this.match(x.actor+' '+x.module+' '+x.action+' '+x.target+' '+x.agency);
@@ -128,6 +131,14 @@ export class ControlHubApp {
     try{this.applyDashboard(await this.api.removeMailbox(m));this.selectedMailbox.set(null);}
     catch(error){this.dataError.set(this.apiError(error,'Mailbox could not be removed. Disconnect it if campaign history still references it.'));}
   }
+  async openMailboxTest(m:Mailbox){this.mailboxTestMailbox.set(m);this.mailboxTestOpen.set(true);this.mailboxTestError.set('');this.mailboxTestDetails.set(null);this.mailboxTestFilter.set('audience');this.mailboxTestBusy.set(true);try{const history=await this.api.mailboxTests(m);this.mailboxTestHistory.set(history);if(history[0])this.mailboxTestDetails.set(await this.api.mailboxTest(m,history[0].id));}catch(error){this.mailboxTestError.set(this.apiError(error,'Mailbox test history could not be loaded.'));}finally{this.mailboxTestBusy.set(false);}}
+  closeMailboxTest(){this.mailboxTestOpen.set(false);this.mailboxTestMailbox.set(null);this.mailboxTestDetails.set(null);this.mailboxTestHistory.set([]);this.mailboxTestError.set('');}
+  async createMailboxTest(){const mailbox=this.mailboxTestMailbox();if(!mailbox||this.mailboxTestBusy())return;const recipients=this.newMailboxTest.recipients.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean);this.mailboxTestBusy.set(true);this.mailboxTestError.set('');try{const details=await this.api.createMailboxTest(mailbox,{recipients,subject:this.newMailboxTest.subject,body:this.newMailboxTest.body,trackedUrl:this.newMailboxTest.trackedUrl.trim()||null,linkLabel:this.newMailboxTest.trackedUrl.trim()?(this.newMailboxTest.linkLabel.trim()||null):null});this.mailboxTestDetails.set(details);this.mailboxTestFilter.set('audience');this.mailboxTestHistory.set(await this.api.mailboxTests(mailbox));void this.pollMailboxTest(mailbox,details.summary.id,0);}catch(error){this.mailboxTestError.set(this.apiError(error,'The mailbox test could not be started. Check the recipients and mailbox connection.'));}finally{this.mailboxTestBusy.set(false);}}
+  async selectMailboxTest(id:number){const mailbox=this.mailboxTestMailbox();if(!mailbox)return;this.mailboxTestBusy.set(true);this.mailboxTestError.set('');try{this.mailboxTestDetails.set(await this.api.mailboxTest(mailbox,id));this.mailboxTestFilter.set('audience');}catch(error){this.mailboxTestError.set(this.apiError(error,'The mailbox test results could not be loaded.'));}finally{this.mailboxTestBusy.set(false);}}
+  async refreshMailboxTest(){const details=this.mailboxTestDetails();if(details)await this.selectMailboxTest(details.summary.id);}
+  mailboxTestRate(value:number,total:number){return total?`${(value/total*100).toFixed(1)}%`:'0.0%';}
+  mailboxTestStatus(recipient:MailboxTestRecipient){if(recipient.bouncedAt)return'Bounced';if(recipient.unsubscribedAt)return'Unsubscribed';if(recipient.repliedAt)return'Replied';if(recipient.clicked)return'Clicked';if(recipient.opened)return'Opened';if(recipient.sentAt)return'Sent';return recipient.status==='failed'?'Failed':'Pending';}
+  private async pollMailboxTest(mailbox:Mailbox,id:number,attempt:number){if(!this.mailboxTestOpen()||this.mailboxTestMailbox()?.id!==mailbox.id||attempt>=20)return;await new Promise(resolve=>setTimeout(resolve,1500));try{const details=await this.api.mailboxTest(mailbox,id);if(!this.mailboxTestOpen()||this.mailboxTestMailbox()?.id!==mailbox.id)return;this.mailboxTestDetails.set(details);if(details.summary.status!=='completed')void this.pollMailboxTest(mailbox,id,attempt+1);else this.mailboxTestHistory.set(await this.api.mailboxTests(mailbox));}catch{/* Manual refresh remains available after a transient poll failure. */}}
   manageMailboxes(){const first=this.filteredMailboxes()[0];if(first)this.selectedMailbox.set({...first});else this.dataError.set('No mailbox is assigned to the selected company. Connect one from Control Hub.');}
   openProvider(){const p=this.providers()[0];if(p){this.providerForm.discoveryProvider=p.discovery.toLowerCase().includes('serper')?'serper_google':'google_only';this.providerForm.intentProvider=p.ai.toLowerCase();this.providerForm.primaryModel=p.model;}this.providerForm.googlePlacesApiKey='';this.providerForm.primaryApiKey='';this.providerEditorOpen.set(true);}
   async saveProvider(){try{this.applyDashboard(await this.api.updateProvider(this.providerForm));this.providerEditorOpen.set(false);}catch{this.dataError.set('Provider configuration could not be saved.');}}

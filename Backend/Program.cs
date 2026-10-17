@@ -41,6 +41,7 @@ builder.Services.AddScoped<ProspectsRepository>();
 builder.Services.AddScoped<NotificationsRepository>();
 builder.Services.AddScoped<CampaignsRepository>();
 builder.Services.AddScoped<CampaignMessageRepository>();
+builder.Services.AddScoped<MailboxTestRepository>();
 builder.Services.AddScoped<OffersRepository>();
 builder.Services.AddScoped<DndEmailsRepository>();
 builder.Services.AddScoped<LiveFeedRepository>();
@@ -71,6 +72,7 @@ builder.Services.AddSignalR();
 builder.Services.AddHostedService<LeadPulseSqlServerListener>();
 builder.Services.AddHostedService<CampaignEmailWorker>();
 builder.Services.AddHostedService<CampaignMailboxStopWorker>();
+builder.Services.AddHostedService<MailboxTestWorker>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
