@@ -113,12 +113,14 @@ public sealed class MailboxTestRepository(SqlConnectionFactory factory)
         const string sql="""
             SELECT message.id,message.run_id,message.sent_at,run.tracked_url,
               (SELECT COUNT(DISTINCT recent.message_id) FROM lead_management.mailbox_test_tracking_requests recent
-               WHERE recent.ip_address=@ip AND recent.message_id<>message.id AND recent.occurred_at>=DATEADD(minute,-1,SYSUTCDATETIME()))
+               WHERE recent.ip_address=@ip AND recent.message_id<>message.id AND recent.occurred_at>=DATEADD(minute,-1,SYSUTCDATETIME())),
+              (SELECT MAX(recent.occurred_at) FROM lead_management.mailbox_test_tracking_requests recent
+               WHERE recent.message_id=message.id AND recent.event_type='open' AND recent.classification='machine')
             FROM lead_management.mailbox_test_messages message JOIN lead_management.mailbox_test_runs run ON run.id=message.run_id
             WHERE message.tracking_token=@token AND message.sent_at IS NOT NULL;
             """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(cancellationToken);await using var command=new SqlCommand(sql,connection);command.Parameters.AddWithValue("@token",token);command.Parameters.Add("@ip",SqlDbType.VarChar,64).Value=(object?)ip??DBNull.Value;await using var r=await command.ExecuteReaderAsync(cancellationToken);
-        return await r.ReadAsync(cancellationToken)?new(r.GetInt64(0),r.GetInt64(1),r.GetFieldValue<DateTimeOffset>(2),r.IsDBNull(3)?null:r.GetString(3),r.GetInt32(4)):null;
+        return await r.ReadAsync(cancellationToken)?new(r.GetInt64(0),r.GetInt64(1),r.GetFieldValue<DateTimeOffset>(2),r.IsDBNull(3)?null:r.GetString(3),r.GetInt32(4),r.IsDBNull(5)?null:r.GetFieldValue<DateTimeOffset>(5)):null;
     }
 
     public async Task RecordTrackingAsync(MailboxTestTrackingContext context,string eventType,string? ip,string userAgent,string classification,string reason,CancellationToken token)
@@ -190,4 +192,4 @@ public sealed class MailboxTestRepository(SqlConnectionFactory factory)
 
 public sealed record MailboxTestClaim(long MessageId,long RunId,Guid LeaseToken);
 public sealed record MailboxTestDelivery(long MessageId,long RunId,Guid CompanyId,Guid MailboxId,string Recipient,Guid TrackingToken,string Subject,string Body,string? TrackedUrl,string? LinkLabel,short AttemptCount);
-public sealed record MailboxTestTrackingContext(long MessageId,long RunId,DateTimeOffset SentAt,string? TrackedUrl,int RecentMessagesFromAddress);
+public sealed record MailboxTestTrackingContext(long MessageId,long RunId,DateTimeOffset SentAt,string? TrackedUrl,int RecentMessagesFromAddress,DateTimeOffset? PreviousMachineOpenAt);

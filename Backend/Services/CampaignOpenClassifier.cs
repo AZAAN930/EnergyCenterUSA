@@ -14,6 +14,7 @@ public readonly record struct CampaignOpenDecision(
 
 public static class CampaignOpenClassifier
 {
+    private static readonly TimeSpan RepeatMachineOpenDelay=TimeSpan.FromSeconds(30);
     private static readonly string[] MachineUserAgentMarkers =
     [
         "GoogleImageProxy", "Applebot", "Barracuda", "Mimecast", "Proofpoint",
@@ -37,6 +38,15 @@ public static class CampaignOpenClassifier
             return new(CampaignOpenClassification.Uncertain,"opened_too_quickly");
         return new(CampaignOpenClassification.Accepted,"human_likely");
     }
+
+    public static CampaignOpenDecision AcceptRepeatMachineOpen(
+        CampaignOpenDecision decision,
+        DateTimeOffset? previousMachineOpenAt,
+        DateTimeOffset requestedAt)
+        => decision.Classification==CampaignOpenClassification.Machine
+           && previousMachineOpenAt<=requestedAt-RepeatMachineOpenDelay
+            ? new(CampaignOpenClassification.Accepted,"repeat_machine_request")
+            : decision;
 
     private static bool IsGoogleImageInfrastructure(IPAddress? address)
     {

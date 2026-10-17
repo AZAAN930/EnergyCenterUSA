@@ -39,12 +39,16 @@ public sealed class CampaignTrackingController(SqlConnectionFactory factory) : C
         await using var connection=factory.CreateConnection();await connection.OpenAsync(cancellationToken);
         if(eventType=="open")
         {
+            var requestedAt=DateTimeOffset.UtcNow;
             const string contextSql="""
                 SELECT message.sent_at,
                        (SELECT COUNT(DISTINCT recent.message_id)
                         FROM lead_management.campaign_tracking_requests recent
                         WHERE recent.ip_address=@ip AND recent.message_id<>message.id
-                          AND recent.occurred_at>=DATEADD(minute,-1,SYSUTCDATETIME()))
+                          AND recent.occurred_at>=DATEADD(minute,-1,SYSUTCDATETIME())),
+                       (SELECT MAX(recent.occurred_at)
+                        FROM lead_management.campaign_tracking_requests recent
+                        WHERE recent.message_id=message.id AND recent.classification='machine')
                 FROM lead_management.campaign_messages message
                 WHERE message.tracking_token=@token AND message.status='sent';
                 """;
@@ -55,7 +59,10 @@ public sealed class CampaignTrackingController(SqlConnectionFactory factory) : C
             if(!await reader.ReadAsync(cancellationToken)||reader.IsDBNull(0))return;
             var sentAt=reader.GetFieldValue<DateTimeOffset>(0);
             var recentMessages=reader.GetInt32(1);
-            openDecision=CampaignOpenClassifier.Classify(sentAt,DateTimeOffset.UtcNow,ip,userAgent,recentMessages);
+            DateTimeOffset? previousMachineOpenAt=reader.IsDBNull(2)?null:reader.GetFieldValue<DateTimeOffset>(2);
+            openDecision=CampaignOpenClassifier.AcceptRepeatMachineOpen(
+                CampaignOpenClassifier.Classify(sentAt,requestedAt,ip,userAgent,recentMessages),
+                previousMachineOpenAt,requestedAt);
         }
         const string sql="""
             SET XACT_ABORT ON;

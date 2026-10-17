@@ -75,4 +75,27 @@ public sealed class CampaignTrackingTests
         Assert.Equal(CampaignOpenClassification.Machine,result.Classification);
         Assert.Equal("rapid_batch_pattern",result.Reason);
     }
+
+    [Fact]
+    public void Second_machine_request_after_thirty_seconds_is_accepted()
+    {
+        var requested=DateTimeOffset.Parse("2026-10-16T16:13:10Z");
+        var machine=new CampaignOpenDecision(CampaignOpenClassification.Machine,"machine_user_agent");
+
+        var result=CampaignOpenClassifier.AcceptRepeatMachineOpen(machine,requested.AddSeconds(-31),requested);
+
+        Assert.True(result.IsAccepted);
+        Assert.Equal("repeat_machine_request",result.Reason);
+    }
+
+    [Fact]
+    public void Repeat_machine_request_before_thirty_seconds_stays_excluded()
+    {
+        var requested=DateTimeOffset.Parse("2026-10-16T16:13:10Z");
+        var machine=new CampaignOpenDecision(CampaignOpenClassification.Machine,"machine_user_agent");
+
+        var result=CampaignOpenClassifier.AcceptRepeatMachineOpen(machine,requested.AddSeconds(-29),requested);
+
+        Assert.Equal(CampaignOpenClassification.Machine,result.Classification);
+    }
 }
