@@ -708,7 +708,7 @@ public sealed class CampaignsRepository(
             JOIN lead_management.campaign_steps step
               ON step.company_id=campaign.company_id AND step.campaign_id=campaign.id
             WHERE campaign.id=@id AND campaign.company_id=@companyId
-              AND campaign.owner_user_id=@userId AND campaign.status='draft'
+              AND (@ownerUserId IS NULL OR campaign.owner_user_id=@ownerUserId)
               AND step.position=@position;
             """;
         await using var connection = factory.CreateConnection();
@@ -716,7 +716,7 @@ public sealed class CampaignsRepository(
         await using var command = new SqlCommand(sql, connection);
         command.Parameters.AddWithValue("@id", id);
         command.Parameters.AddWithValue("@companyId", tenant.CompanyId);
-        command.Parameters.AddWithValue("@userId", tenant.UserId);
+        command.Parameters.AddWithValue("@ownerUserId", (object?)tenant.OwnerUserIdFilter ?? DBNull.Value);
         command.Parameters.AddWithValue("@position", position);
         await using var reader = await command.ExecuteReaderAsync(token);
         return await reader.ReadAsync(token)

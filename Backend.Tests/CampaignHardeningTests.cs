@@ -150,6 +150,20 @@ public sealed class CampaignHardeningTests
     }
 
     [Fact]
+    public void Test_email_can_use_a_saved_step_regardless_of_campaign_status()
+    {
+        var source=ReadRepositoryFile("Backend", "Data", "CampaignsRepository.cs");
+        var start=source.IndexOf("GetTestMessageAsync",StringComparison.Ordinal);
+        var end=source.IndexOf("LaunchAsync",start,StringComparison.Ordinal);
+        var testMessageQuery=source[start..end];
+
+        Assert.Contains("@ownerUserId IS NULL OR campaign.owner_user_id=@ownerUserId",testMessageQuery,StringComparison.Ordinal);
+        Assert.Contains("tenant.OwnerUserIdFilter",testMessageQuery,StringComparison.Ordinal);
+        Assert.Contains("step.position=@position",testMessageQuery,StringComparison.Ordinal);
+        Assert.DoesNotContain("campaign.status='draft'",testMessageQuery,StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Campaign_module_policy_is_registered()
     {
         var source=ReadRepositoryFile("Backend", "Program.cs");
