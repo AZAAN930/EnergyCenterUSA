@@ -63,3 +63,33 @@ public static class CampaignSchedule
         throw new InvalidOperationException("The campaign has no valid sending day in the next week.");
     }
 }
+
+public static class CampaignStepSchedule
+{
+    public static DateTimeOffset Next(
+        DateTimeOffset sentAt, string timeZoneId, string mode, int delayMinutes,
+        int? delayMaxMinutes, TimeOnly? sendTimeStart, TimeOnly? sendTimeEnd,
+        Random? random = null)
+    {
+        random ??= Random.Shared;
+        var maximum = Math.Max(delayMinutes, delayMaxMinutes ?? delayMinutes);
+        var chosenDelay = mode == "random" && maximum > delayMinutes
+            ? random.Next(delayMinutes, maximum + 1)
+            : delayMinutes;
+        var due = sentAt.AddMinutes(chosenDelay);
+        if (mode is not ("fixed_time" or "random_time") || sendTimeStart is null) return due;
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        var localDue = TimeZoneInfo.ConvertTime(due, zone);
+        var startSeconds = (int)sendTimeStart.Value.ToTimeSpan().TotalSeconds;
+        var endSeconds = (int)(sendTimeEnd ?? sendTimeStart).Value.ToTimeSpan().TotalSeconds;
+        var chosenSeconds = mode == "random_time" && endSeconds > startSeconds
+            ? random.Next(startSeconds, endSeconds + 1)
+            : startSeconds;
+        var localCandidate = DateOnly.FromDateTime(localDue.DateTime)
+            .ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromSeconds(chosenSeconds)), DateTimeKind.Unspecified);
+        if (localCandidate < localDue.DateTime) localCandidate = localCandidate.AddDays(1);
+        if (zone.IsInvalidTime(localCandidate)) localCandidate = localCandidate.AddHours(1);
+        return new DateTimeOffset(localCandidate, zone.GetUtcOffset(localCandidate)).ToUniversalTime();
+    }
+}

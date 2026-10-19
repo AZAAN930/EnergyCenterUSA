@@ -6,7 +6,6 @@ import {
   HostListener,
   NgZone,
   ViewEncapsulation,
-  ViewChild,
   computed,
   effect,
   inject,
@@ -47,10 +46,11 @@ import {
   OverviewRanking,
   ProspectMapPoint,
   ProspectOverviewResponse,
+  ProspectDateFilters,
   ProspectsPage,
   ProspectsService,
 } from './prospects.service';
-import { CampaignSummary, CampaignsService } from './campaigns.service';
+import { CampaignSummary, CampaignsService, DailyEmailUsage } from './campaigns.service';
 import { ApiWorkspaceUser, WorkspaceUsersService } from './workspace-users.service';
 import { CompanySummary, TenantContextService } from './tenant-context.service';
 import {
@@ -66,15 +66,18 @@ import { LiveFeedTab } from './tabs/live-feed/live-feed';
 import { DndEmailsTab } from './tabs/dnd-emails/dnd-emails';
 import { OffersTab as OffersTabComponent } from './tabs/offers/offers';
 import { ProspectsTab } from './tabs/prospects/prospects';
+import { CampaignsTab } from './tabs/campaigns/campaigns';
 import { ScraperTabComponent } from './tabs/scraper/scraper';
 import { ActivityLogsTab } from './tabs/activity-logs/activity-logs';
 import { SettingsTab as SettingsTabComponent } from './tabs/settings/settings';
 import { EcButtonDirective } from './shared/ui/button';
+import { AppNotification, NotificationsService } from './notifications.service';
 
 type Page =
   | 'overview'
   | 'live-feed'
   | 'prospects'
+  | 'campaigns'
   | 'dnd-emails'
   | 'offers'
   | 'inbox-placement'
@@ -100,10 +103,13 @@ type UserRole = 'Super Admin' | 'Admin' | 'User';
 type UserAccountStatus = 'Active' | 'Pending' | 'Suspended' | 'Locked';
 type UserModule =
   | 'Live Feed'
+  | 'Overview'
   | 'Prospects'
+  | 'Campaigns'
   | 'DND'
   | 'Offers'
   | 'Offer Approvals'
+  | 'Inbox'
   | 'Prospect Finder'
   | 'Activity Logs'
   | 'Settings'
@@ -121,6 +127,11 @@ type SettingsTab =
   | 'account' | 'companies' | 'users' | 'mailboxes'
   | 'background-services';
 type AgencyTheme = 'emerald' | 'ocean' | 'royal' | 'violet' | 'rose' | 'sunset' | 'amber' | 'slate' | 'teal' | 'crimson';
+
+const workspacePages: Page[] = [
+  'overview', 'live-feed', 'prospects', 'campaigns', 'dnd-emails', 'offers',
+  'inbox-placement', 'scraper', 'activity-logs', 'settings',
+];
 
 interface LeadFeedRow {
   id: number;
@@ -174,15 +185,6 @@ interface TemporaryCredentials {
   reason: 'created' | 'reset';
 }
 
-interface AppNotification {
-  eventId: string;
-  recordId: number;
-  title: string;
-  message: string;
-  createdAt: string;
-  read: boolean;
-}
-
 interface LiveFeedDateFilters {
   openedFrom: string;
   openedTo: string;
@@ -229,6 +231,7 @@ interface LeadChatProgressSnapshot {
     DndEmailsTab,
     OffersTabComponent,
     ProspectsTab,
+    CampaignsTab,
     ScraperTabComponent,
     ActivityLogsTab,
     SettingsTabComponent,
@@ -240,12 +243,7 @@ interface LeadChatProgressSnapshot {
   encapsulation: ViewEncapsulation.None,
 })
 export class App {
-  @ViewChild(ProspectsTab) private prospectsTab?: ProspectsTab;
   protected readonly self = this;
-
-  protected openProspectCampaignManager(trigger: EventTarget | null): void {
-    void this.prospectsTab?.openCampaignManager(trigger);
-  }
   protected readonly auth = inject(AuthService);
   private readonly prospectsApi = inject(ProspectsService);
   private readonly dndEmailsApi = inject(DndEmailsService);
@@ -255,6 +253,7 @@ export class App {
   private readonly workspaceUsersApi = inject(WorkspaceUsersService);
   protected readonly tenantContext = inject(TenantContextService);
   private readonly campaignsApi = inject(CampaignsService);
+  private readonly notificationsApi = inject(NotificationsService);
   private readonly backgroundServicesApi = inject(BackgroundServicesService);
   private readonly mailboxesApi = inject(ConnectedMailboxesService);
   protected readonly leadPulse = inject(LeadPulseService);
@@ -263,10 +262,12 @@ export class App {
   private readonly ngZone = inject(NgZone);
   private inboxPollTimer?: number;
   private campaignSummaryPollTimer?: number;
+  private permissionRefreshTimer?: number;
+  private permissionRefreshInFlight = false;
   private inboxPollInFlight = false;
   private inboxMessageRequestId = 0;
   private lastPolledMailboxId = '';
-  private knownInboxMessageIds = new Set<number>();
+  private knownInboxMessageIds = new Set<string>();
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
   protected readonly loginPasswordVisible = signal(false);
@@ -347,6 +348,7 @@ export class App {
   // after session restoration. Subsequent loads set this signal synchronously
   // on page entry as well.
   protected readonly overviewLoading = signal(true);
+  private readonly overviewLoaded = signal(false);
   protected readonly overviewError = signal('');
   protected readonly overviewMapPoints = signal<ProspectMapPoint[]>([]);
   protected readonly overviewMapOmitted = signal(0);
@@ -496,6 +498,7 @@ export class App {
   protected readonly liveNotifications = signal(true);
   protected readonly notificationPanelOpen = signal(false);
   protected readonly notifications = signal<AppNotification[]>([]);
+  protected readonly notificationUnreadCount = signal(0);
   protected readonly selectedLead = signal<LeadFeedRow | ProspectRow | null>(null);
   protected readonly emailEditMode = signal(false);
   protected readonly emailDraftRecipient = signal('');
@@ -523,6 +526,9 @@ export class App {
   protected readonly leadChatFailedMessage = signal<LeadChatMessageRequest | null>(null);
   protected readonly leadChatCanRetry = signal(false);
   protected readonly leadChatJob = signal<LeadChatProgressSnapshot | null>(null);
+  protected readonly dailyEmailUsage = signal<DailyEmailUsage | null>(null);
+  protected readonly dailyEmailUsageLoading = signal(false);
+  protected readonly dailyEmailUsageError = signal(false);
   protected readonly leadChatQuota = signal<LeadChatQuotaResponse | null>(null);
   protected readonly leadChatQuotaLoading = signal(false);
   protected readonly leadChatQuotaError = signal(false);
@@ -617,6 +623,7 @@ export class App {
   protected readonly composeSubject = signal('');
   protected readonly composeBody = signal('');
   protected readonly composeReplyToId = signal<number | null>(null);
+  protected readonly composeMailboxId = signal('');
   protected readonly composeSending = signal(false);
   protected readonly scraperDiscoveryProvider = signal('google_only');
   protected readonly scraperGoogleKey = signal('');
@@ -727,18 +734,20 @@ export class App {
   ];
   protected readonly availableUserStatuses: UserAccountStatus[] = ['Active', 'Suspended'];
   protected readonly availableUserModules: UserModule[] = [
+    'Overview',
     'Prospects',
+    'Campaigns',
     'DND',
+    'Inbox',
     'Prospect Finder',
     'Activity Logs',
     'Settings',
-  ];
-  protected readonly availableSettingsModules: UserModule[] = [
     'Settings: Agency Setup',
     'Settings: User Management',
     'Settings: Connected Mailboxes',
     'Settings: Background Services',
   ];
+  protected readonly availableSettingsModules: UserModule[] = [];
   private readonly prospectEmailOverrides = signal<Record<number, EmailDraft>>({});
 
   protected readonly leadChatHasConversation = computed(() => this.leadChatMessages().length > 0);
@@ -766,6 +775,18 @@ export class App {
     const job = this.leadChatJob();
     return job?.deliveredLeads ?? 0;
   });
+  protected readonly dailyEmailUsageProgress = computed(() => {
+    const usage = this.dailyEmailUsage();
+    if (!usage?.dailyLimit) return 0;
+    return Math.min(100, Math.round((usage.usedToday / usage.dailyLimit) * 100));
+  });
+  protected readonly dailyEmailRemaining = computed(() => {
+    const usage = this.dailyEmailUsage();
+    return usage ? Math.max(0, usage.dailyLimit - usage.usedToday) : 0;
+  });
+  protected readonly dailyEmailUsageExhausted = computed(() =>
+    this.dailyEmailUsage() !== null && this.dailyEmailRemaining() === 0,
+  );
   protected readonly leadChatQuotaProgress = computed(() => {
     const quota = this.leadChatQuota();
     if (!quota?.dailyLimit) return 0;
@@ -815,6 +836,7 @@ export class App {
   protected readonly liveFeedError = signal('');
   protected readonly prospectRows = signal<ProspectRow[]>([]);
   protected readonly prospectTotalCount = signal(0);
+  protected readonly prospectAvailableTotalCount = signal(0);
   protected readonly prospectFollowUpNeededCount = signal(0);
   protected readonly prospectNoResponseCount = signal(0);
   protected readonly prospectEngagedOpenedCount = signal(0);
@@ -822,7 +844,8 @@ export class App {
   protected readonly activeProspectKpi = signal<'queued' | 'sent' | 'opened' | null>(null);
   private readonly unreadProspectIds = signal<ReadonlySet<number>>(new Set());
   protected readonly unreadProspectCount = computed(() => this.unreadProspectIds().size);
-  protected readonly prospectsLoading = signal(false);
+  protected readonly prospectsLoading = signal(true);
+  protected readonly prospectsExporting = signal(false);
   protected readonly prospectsError = signal('');
   protected readonly activityLogRows = signal<ActivityLogRecord[]>([]);
   protected readonly activityLogTotalCount = signal(0);
@@ -854,9 +877,7 @@ export class App {
   private prospectHighlightTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly filteredActivities = computed(() => this.liveFeedRows());
-  protected readonly unreadNotificationCount = computed(
-    () => this.notifications().filter((notification) => !notification.read).length,
-  );
+  protected readonly unreadNotificationCount = computed(() => this.notificationUnreadCount());
 
   protected readonly totalPages = computed(() =>
     Math.max(1, Math.ceil(this.liveFeedTotalCount() / this.pageSize)),
@@ -952,6 +973,12 @@ export class App {
       this.loginError.set(message || 'Your company access is no longer active.');
     };
     window.addEventListener('ecusa:tenant-access-revoked', handleAccessRevoked);
+    const refreshPermissions = () => {
+      if (document.visibilityState === 'visible') void this.refreshActivePermissions();
+    };
+    window.addEventListener('focus', refreshPermissions);
+    document.addEventListener('visibilitychange', refreshPermissions);
+    this.permissionRefreshTimer = window.setInterval(refreshPermissions, 15_000);
     for (const event of ['pointerdown','keydown','scroll','touchstart'])
       window.addEventListener(event,this.recordSessionActivity,{passive:true});
     effect(() => {
@@ -968,6 +995,9 @@ export class App {
       document.documentElement.classList.remove('scraper-viewport-locked');
       document.body.classList.remove('scraper-viewport-locked');
       window.removeEventListener('ecusa:tenant-access-revoked', handleAccessRevoked);
+      window.removeEventListener('focus', refreshPermissions);
+      document.removeEventListener('visibilitychange', refreshPermissions);
+      if (this.permissionRefreshTimer) window.clearInterval(this.permissionRefreshTimer);
       for (const event of ['pointerdown','keydown','scroll','touchstart'])
         window.removeEventListener(event,this.recordSessionActivity);
       if(this.idleTimer) window.clearTimeout(this.idleTimer);
@@ -978,6 +1008,9 @@ export class App {
     this.leadPulse.prospectUpdated$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => this.handleProspectUpdated(event));
+    this.leadPulse.notificationCreated$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((event) => this.handleNotificationCreated(event));
     this.leadPulse.liveFeedChanged$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       if (this.hasModule('Live Feed')) void this.loadLiveFeed();
     });
@@ -994,20 +1027,16 @@ export class App {
     this.darkMode.set(savedTheme ? savedTheme === 'dark' : prefersDark);
     document.documentElement.classList.toggle('dark-theme', this.darkMode());
 
-    const savedActivePage = window.sessionStorage.getItem(this.activePageStorageKey) as Page | null;
+    const workspaceLocation = new URLSearchParams(window.location.search);
+    const requestedPage = workspaceLocation.get('page') as Page | null;
+    const savedActivePage = (
+      requestedPage && workspacePages.includes(requestedPage)
+        ? requestedPage
+        : window.sessionStorage.getItem(this.activePageStorageKey)
+    ) as Page | null;
     if (
       savedActivePage &&
-      [
-        'overview',
-        'live-feed',
-        'prospects',
-        'dnd-emails',
-        'offers',
-        'inbox-placement',
-        'scraper',
-        'activity-logs',
-        'settings',
-      ].includes(savedActivePage)
+      workspacePages.includes(savedActivePage)
     ) {
       this.activePage.set(
         savedActivePage === 'live-feed' || savedActivePage === 'offers'
@@ -1015,6 +1044,15 @@ export class App {
           : savedActivePage,
       );
     }
+    const requestedSettingsTab = workspaceLocation.get('settings') as SettingsTab | null;
+    if (requestedSettingsTab && ['account', 'companies', 'users', 'mailboxes', 'background-services'].includes(requestedSettingsTab))
+      this.settingsTab.set(requestedSettingsTab);
+    const requestedScraperTab = workspaceLocation.get('finder') as ScraperTab | null;
+    if (requestedScraperTab && ['single', 'bulk', 'scheduled'].includes(requestedScraperTab))
+      this.scraperTab.set(requestedScraperTab);
+    const requestedOffersTab = workspaceLocation.get('offers') as OffersTab | null;
+    if (requestedOffersTab && ['library', 'pending-approvals'].includes(requestedOffersTab))
+      this.offersTab.set(requestedOffersTab);
     const hasSavedLeadSearch =
       window.sessionStorage.getItem(this.leadChatConversationStorageKey) ||
       window.sessionStorage.getItem(this.leadChatJobStorageKey);
@@ -1061,6 +1099,8 @@ export class App {
       const user = await this.auth.login(this.loginIdentifier().trim(), this.loginPassword());
       this.scheduleIdleLock();
       this.applyAuthenticatedRole(user);
+      this.navigateTo('overview');
+      this.showToast(`Good to see you, ${this.userFirstName()}.`);
       if (!user.mustChangePassword) {
         if (!this.tenantContext.current()) await this.initializeTenantContext();
         await Promise.all([
@@ -1093,6 +1133,7 @@ export class App {
     this.overviewCampaignsLoadedAt = 0;
     this.overviewCampaignsLoading.set(true);
     this.overviewLoading.set(true);
+    this.overviewLoaded.set(false);
     this.loginPassword.set('');
     this.loginPasswordVisible.set(false);
     this.newPassword.set('');
@@ -1100,10 +1141,12 @@ export class App {
     this.passwordChangeError.set('');
     this.activePage.set('overview');
     window.sessionStorage.removeItem(this.activePageStorageKey);
+    this.updateWorkspaceLocation({ page: null, settings: null, finder: null, offers: null });
     this.liveFeedRows.set([]);
     this.liveFeedTotalCount.set(0);
     this.prospectRows.set([]);
     this.prospectTotalCount.set(0);
+    this.prospectAvailableTotalCount.set(0);
     this.unreadProspectIds.set(new Set());
     this.activityLogRows.set([]);
     this.activityLogTotalCount.set(0);
@@ -1118,6 +1161,8 @@ export class App {
     this.notificationPanelOpen.set(false);
     this.newLeadSearch();
     this.leadChatRecentConversations.set([]);
+    this.dailyEmailUsage.set(null);
+    this.dailyEmailUsageError.set(false);
     this.mailboxes.set([]);
     this.inboxMessages.set([]);
     this.selectedInboxMailboxId.set('');
@@ -1217,6 +1262,34 @@ export class App {
     this.currentUserRole.set(this.resolveUserRole(user?.roles ?? []));
   }
 
+  private async refreshActivePermissions(): Promise<void> {
+    if (this.permissionRefreshInFlight || !this.auth.user() || this.auth.idleLocked() || !this.tenantContext.current()) return;
+    this.permissionRefreshInFlight = true;
+    const previousModules = [...(this.auth.user()?.modules ?? [])].sort().join('|');
+    const previousRole = this.currentUserRole();
+    try {
+      await this.auth.refreshSession();
+      const context = await this.tenantContext.refreshCurrent();
+      this.applyAgencyBranding(context.companyName, context.logoDataUrl, context.theme);
+      const nextRole = context.isSuperAdmin
+        ? 'Super Admin'
+        : this.resolveUserRole(context.role ? [context.role] : this.auth.user()?.roles ?? []);
+      this.currentUserRole.set(nextRole);
+      this.auth.user.update((user) => (user ? { ...user, modules: context.modules } : user));
+      const nextModules = [...context.modules].sort().join('|');
+      if (previousModules === nextModules && previousRole === nextRole) return;
+
+      if (!this.hasModule('Inbox')) this.stopInboxPolling();
+      if (!this.hasModule('Campaigns')) this.stopCampaignSummaryPolling();
+      if (!this.canAccessPage(this.activePage())) this.navigateTo(this.firstAccessiblePage());
+      await this.loadAuthorizedWorkspaceData();
+      this.showToast('Your access permissions were updated');
+    } catch {
+      // A transient refresh failure should not interrupt the active workspace.
+    } finally {
+      this.permissionRefreshInFlight = false;
+    }
+  }
   private async initializeTenantContext(): Promise<void> {
     const context = await this.tenantContext.initialize(this.currentUserRole() === 'Super Admin');
     this.applyAgencyBranding(context.companyName, context.logoDataUrl, context.theme);
@@ -1246,10 +1319,13 @@ export class App {
     if (this.currentUserRole() === 'Super Admin') return true;
     const moduleCodes: Record<UserModule, string> = {
       'Live Feed': 'live_feed',
+      Overview: 'overview',
       Prospects: 'prospects',
+      Campaigns: 'campaigns',
       DND: 'dnd',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',
+      Inbox: 'inbox',
       'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
@@ -1263,13 +1339,15 @@ export class App {
 
   private canAccessPage(page: Page): boolean {
     if (page === 'dnd-emails') return this.canViewDndEmails();
+    if (page === 'settings') return this.hasAnySettingsAccess();
     const pageModules: Record<Page, UserModule> = {
-      overview: 'Prospects',
+      overview: 'Overview',
       'live-feed': 'Live Feed',
       prospects: 'Prospects',
+      campaigns: 'Campaigns',
       'dnd-emails': 'DND',
       offers: 'Offers',
-      'inbox-placement': 'Prospect Finder',
+      'inbox-placement': 'Inbox',
       scraper: 'Prospect Finder',
       'activity-logs': 'Activity Logs',
       settings: 'Settings',
@@ -1281,6 +1359,7 @@ export class App {
     const pages: Page[] = [
       'overview',
       'prospects',
+      'campaigns',
       'dnd-emails',
       'inbox-placement',
       'scraper',
@@ -1291,24 +1370,20 @@ export class App {
   }
 
   private async loadAuthorizedWorkspaceData(): Promise<void> {
-    const requests: Promise<void>[] = [];
-    if (this.hasModule('Prospects')) {
-      requests.push(this.loadOverview());
-      requests.push(this.loadCampaignSummary());
-    }
+    const requests: Promise<void>[] = [this.loadNotifications()];
+    if (this.hasModule('Overview')) requests.push(this.loadOverview());
+    if (this.hasModule('Campaigns')) requests.push(this.loadCampaignSummary());
     if (this.hasModule('Prospects')) requests.push(this.loadProspects());
     if (this.hasModule('Prospects')) requests.push(this.loadOffers());
-    if (this.hasModule('Prospect Finder')) {
-      requests.push(this.loadLeadChatQuota());
-      requests.push(this.startInboxPolling());
-    }
-    if (this.hasModule('Prospects')) this.startCampaignSummaryPolling();
+    if (this.hasModule('Prospect Finder')) requests.push(this.loadLeadChatQuota());
+    if (this.hasModule('Inbox')) requests.push(this.startInboxPolling());
+    if (this.hasModule('Campaigns')) requests.push(this.loadDailyEmailUsage());
+    if (this.hasModule('Campaigns')) this.startCampaignSummaryPolling();
     if (this.canManageUsers() && !this.workspaceUsers().length)
       requests.push(this.loadWorkspaceUsers());
     if (!this.canAccessPage(this.activePage())) {
       const page = this.firstAccessiblePage();
-      this.activePage.set(page);
-      window.sessionStorage.setItem(this.activePageStorageKey, page);
+      this.navigateTo(page);
     }
     await Promise.all(requests);
   }
@@ -1325,7 +1400,7 @@ export class App {
   protected navigateTo(page: Page): void {
     if (page === 'live-feed' || page === 'offers') page = 'prospects';
     if (!this.canAccessPage(page)) return;
-    if (page === 'overview') this.overviewLoading.set(true);
+    if (page === 'overview' && !this.overviewLoaded()) this.overviewLoading.set(true);
     this.activePage.set(page);
     window.sessionStorage.setItem(this.activePageStorageKey, page);
     this.mobileMenuOpen.set(false);
@@ -1339,6 +1414,7 @@ export class App {
       void this.loadProspects().then(() => this.acknowledgeNewProspects());
     }
     if (page === 'activity-logs') void this.loadActivityLogs();
+    if (page === 'campaigns') void this.loadDailyEmailUsage();
     if (page === 'scraper') void this.loadLeadChatQuota();
     if (page === 'inbox-placement') {
       if ('Notification' in window && Notification.permission === 'default')
@@ -1347,7 +1423,21 @@ export class App {
     }
     if (page === 'dnd-emails') void this.loadDndEmails();
     if (page === 'settings') this.settingsTab.set(this.firstAccessibleSettingsTab());
-    if (this.activePage() === 'offers') window.scrollTo({ top: 0, behavior: 'smooth' });
+    this.updateWorkspaceLocation({
+      page: page === 'overview' ? null : page,
+      settings: page === 'settings' && this.settingsTab() !== 'account' ? this.settingsTab() : null,
+      finder: page === 'scraper' && this.scraperTab() !== 'single' ? this.scraperTab() : null,
+      offers: page === 'prospects' && this.offersTab() !== 'library' ? this.offersTab() : null,
+    });
+  }
+
+  private updateWorkspaceLocation(values: Record<string, string | null>): void {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(values)) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }
 
   private overviewDateKey(value: Date): string {
@@ -1567,6 +1657,7 @@ export class App {
   }
 
   private applyOverview(data: ProspectOverviewResponse): void {
+    this.overviewLoaded.set(true);
     this.overviewProspects.set(data.prospects);
     this.overviewActivityRows.set(data.activity ?? []);
     this.overviewTotal.set(data.totalCount);
@@ -1606,10 +1697,11 @@ export class App {
     this.clearOverviewCache();
     this.overviewInFlight.clear();
     this.overviewLoadSequence++;
+    this.overviewLoaded.set(false);
   }
 
   private loadOverview(force = false): Promise<void> {
-    if (!this.auth.user() || !this.hasModule('Prospects')) {
+    if (!this.auth.user() || !this.hasModule('Overview')) {
       this.overviewLoading.set(false);
       return Promise.resolve();
     }
@@ -1624,11 +1716,13 @@ export class App {
     }
 
     const requestSequence = ++this.overviewLoadSequence;
-    // Keep the shared overview loader visible while a stale/forced range is refreshed.
-    // Otherwise the old range remains visible during the request and looks like a
-    // partially-applied filter.
-    if (!cached || !isFresh || force) this.overviewLoading.set(true);
-    if (!cached) this.clearOverviewData();
+    // Only cover the first load. Realtime events, campaign polling, and stale-cache
+    // refreshes keep the existing dashboard visible while values update in place.
+    const showInitialLoading = !this.overviewLoaded();
+    if (showInitialLoading) {
+      this.overviewLoading.set(true);
+      this.clearOverviewData();
+    }
     this.overviewError.set('');
     const bounds = this.overviewDateBounds();
     const ownerUserId = this.selectedOwnerUserId() || undefined;
@@ -1642,11 +1736,11 @@ export class App {
           await this.loadDndEmails();
       })
       .catch(() => {
-        if (requestSequence === this.overviewLoadSequence)
+        if (requestSequence === this.overviewLoadSequence && showInitialLoading)
           this.overviewError.set('Overview data could not be loaded. Try refreshing the workspace.');
       })
       .finally(() => {
-        if (requestSequence === this.overviewLoadSequence) this.overviewLoading.set(false);
+        if (requestSequence === this.overviewLoadSequence && showInitialLoading) this.overviewLoading.set(false);
         if (this.overviewInFlight.get(key) === request) this.overviewInFlight.delete(key);
       });
 
@@ -1655,7 +1749,7 @@ export class App {
   }
 
   private loadCampaignSummary(force = false): Promise<void> {
-    if (!this.auth.user() || !this.hasModule('Prospects')) {
+    if (!this.auth.user() || !this.hasModule('Campaigns')) {
       this.overviewCampaignsLoading.set(false);
       return Promise.resolve();
     }
@@ -1682,6 +1776,16 @@ export class App {
     return request;
   }
 
+  protected hasAnySettingsAccess(): boolean {
+    return this.currentUserRole() === 'Super Admin' || [
+      'Settings',
+      'Settings: Agency Setup',
+      'Settings: User Management',
+      'Settings: Connected Mailboxes',
+      'Settings: Background Services',
+    ].some((module) => this.hasModule(module as UserModule));
+  }
+
   protected canAccessSettingsTab(tab: SettingsTab): boolean {
     if (this.currentUserRole() === 'Super Admin') return true;
     if (tab === 'companies') return false;
@@ -1691,7 +1795,9 @@ export class App {
       mailboxes: 'Settings: Connected Mailboxes',
       'background-services': 'Settings: Background Services',
     };
-    return this.hasModule('Settings') && this.hasModule(modules[tab]);
+    return tab === 'account'
+      ? this.hasModule('Settings') || this.hasModule(modules[tab])
+      : this.hasModule(modules[tab]);
   }
 
   protected async selectAgencyLogo(event: Event): Promise<void> {
@@ -1780,6 +1886,7 @@ export class App {
     if (!this.canAccessSettingsTab(tab)) return;
 
     this.settingsTab.set(tab);
+    this.updateWorkspaceLocation({ settings: tab === 'account' ? null : tab });
     if (tab === 'users') void this.loadWorkspaceUsers();
     if (tab === 'companies') void this.loadCompanies();
     if (tab === 'mailboxes') void this.loadMailboxes();
@@ -1827,6 +1934,7 @@ export class App {
 
   protected setScraperTab(tab: ScraperTab): void {
     this.scraperTab.set(tab);
+    this.updateWorkspaceLocation({ finder: tab === 'single' ? null : tab });
   }
 
   protected sendLeadChatMessage(message = this.leadChatInput()): void {
@@ -2303,6 +2411,19 @@ export class App {
     }
   }
 
+  protected async loadDailyEmailUsage(): Promise<void> {
+    if (!this.auth.user() || !this.hasModule('Campaigns') || this.dailyEmailUsageLoading()) return;
+    this.dailyEmailUsageLoading.set(true);
+    this.dailyEmailUsageError.set(false);
+    try {
+      this.dailyEmailUsage.set(await this.campaignsApi.dailyEmailUsage());
+    } catch {
+      this.dailyEmailUsageError.set(true);
+    } finally {
+      this.dailyEmailUsageLoading.set(false);
+    }
+  }
+
   protected async loadLeadChatQuota(): Promise<void> {
     if (!this.auth.user() || !this.hasModule('Prospect Finder') || this.leadChatQuotaLoading())
       return;
@@ -2350,12 +2471,7 @@ export class App {
       for (const prospect of matches.filter((item) => !previousIds.has(item.id))) {
         this.pendingLeadSearchProspects.delete(prospect.id);
         if (announceNew) {
-          this.announceProspect(
-            prospect,
-            `prospect-reconciled:${prospect.id}`,
-            prospect.createdAt,
-            true,
-          );
+          this.announceProspect(prospect);
         }
       }
     } catch {
@@ -2695,15 +2811,37 @@ export class App {
     this.notificationPanelOpen.update((open) => !open);
   }
 
-  protected markAllNotificationsRead(): void {
-    this.notifications.update((notifications) =>
-      notifications.map((notification) => ({ ...notification, read: true })),
-    );
+  protected async markAllNotificationsRead(): Promise<void> {
+    try {
+      await this.notificationsApi.markAllRead();
+      this.notifications.update((items) => items.map((item) => ({ ...item, read: true })));
+      this.notificationUnreadCount.set(0);
+    } catch {
+      this.showToast('Notifications could not be marked as read');
+    }
   }
 
-  protected clearNotifications(): void {
-    this.notifications.set([]);
+  protected async clearNotifications(): Promise<void> {
+    try {
+      await this.notificationsApi.dismissAll();
+      this.notifications.set([]);
+      this.notificationUnreadCount.set(0);
+      this.notificationPanelOpen.set(false);
+    } catch {
+      this.showToast('Notifications could not be cleared');
+    }
+  }
+
+  protected replayNotification(notification: AppNotification): void {
     this.notificationPanelOpen.set(false);
+    if (!notification.read) {
+      this.notifications.update((items) =>
+        items.map((item) => item.id === notification.id ? { ...item, read: true } : item),
+      );
+      this.notificationUnreadCount.update((count) => Math.max(0, count - 1));
+      void this.notificationsApi.markRead(notification.id).catch(() => this.loadNotifications());
+    }
+    this.showToast(notification.message);
   }
 
   private handleProspectCreated(event: LeadPulseEvent<ApiProspect>): void {
@@ -2735,7 +2873,6 @@ export class App {
       this.flushPendingLeadSearchProspects();
       return;
     }
-    this.announceProspect(event.record, event.eventId, event.occurredAt);
   }
 
   private flushPendingLeadSearchProspects(): void {
@@ -2750,46 +2887,41 @@ export class App {
       this.leadSearchProspects.update((prospects) =>
         [...prospects, event.record].slice(-Math.max(job.targetLeads, 10)),
       );
-      this.announceProspect(event.record, event.eventId, event.occurredAt, true);
+      this.announceProspect(event.record);
       available -= 1;
     }
   }
 
-  private announceProspect(
-    prospect: ApiProspect,
-    eventId: string,
-    occurredAt: string,
-    updateSearchActivity = false,
-  ): void {
-    if (updateSearchActivity) {
-      this.leadSearchActivityOverride.set(`Added ${prospect.name}`);
-      if (this.leadSearchActivityTimer) clearTimeout(this.leadSearchActivityTimer);
-      this.leadSearchActivityTimer = setTimeout(() => {
-        this.leadSearchActivityOverride.set('');
-        this.leadSearchActivityTimer = null;
-      }, 1800);
-    }
-    if (
-      !this.liveNotifications() ||
-      this.notifications().some((notification) => notification.recordId === prospect.id)
-    )
-      return;
+  private announceProspect(prospect: ApiProspect): void {
+    this.leadSearchActivityOverride.set(`Added ${prospect.name}`);
+    if (this.leadSearchActivityTimer) clearTimeout(this.leadSearchActivityTimer);
+    this.leadSearchActivityTimer = setTimeout(() => {
+      this.leadSearchActivityOverride.set('');
+      this.leadSearchActivityTimer = null;
+    }, 1800);
+  }
 
-    const message = `New prospect created: ${prospect.displayId} — ${prospect.name}`;
-    this.notifications.update((notifications) =>
-      [
-        {
-          eventId,
-          recordId: prospect.id,
-          title: 'New prospect',
-          message,
-          createdAt: occurredAt,
-          read: false,
-        },
-        ...notifications,
-      ].slice(0, 50),
-    );
-    this.showToast(message);
+  private async loadNotifications(): Promise<void> {
+    try {
+      const page = await this.notificationsApi.getPage();
+      this.notifications.set(page.items);
+      this.notificationUnreadCount.set(page.unreadCount);
+    } catch {
+      // Notification availability must not block the rest of the workspace.
+    }
+  }
+
+  private resetNotificationView(): void {
+    this.notifications.set([]);
+    this.notificationUnreadCount.set(0);
+    this.notificationPanelOpen.set(false);
+  }
+
+  private handleNotificationCreated(event: LeadPulseEvent<AppNotification>): void {
+    if (this.notifications().some((notification) => notification.id === event.record.id)) return;
+    this.notifications.update((items) => [event.record, ...items].slice(0, 50));
+    if (!event.record.read) this.notificationUnreadCount.update((count) => count + 1);
+    if (this.liveNotifications()) this.showToast(event.record.message);
   }
 
   protected isNewProspect(prospectId: number): boolean {
@@ -2948,25 +3080,37 @@ export class App {
     try {
       const mailboxes = await this.mailboxesApi.list();
       this.mailboxes.set(mailboxes);
-      const selected = mailboxes.some((item) => item.id === this.selectedInboxMailboxId())
+      const connectedMailboxes = mailboxes.filter((item) => item.status === 'connected');
+      const selected = this.selectedInboxMailboxId() === 'all'
+        ? 'all'
+        : connectedMailboxes.some((item) => item.id === this.selectedInboxMailboxId())
         ? this.selectedInboxMailboxId()
-        : (mailboxes[0]?.id ?? '');
+        : (connectedMailboxes.length > 1 ? 'all' : (connectedMailboxes[0]?.id ?? ''));
       this.selectedInboxMailboxId.set(selected);
       if (!selected) {
         this.inboxMessages.set([]);
         this.selectedInboxMessage.set(null);
         return;
       }
-      const messages = await this.mailboxesApi.messages(selected);
+      const messages = (selected === 'all'
+        ? (await Promise.all(connectedMailboxes.map(async (mailbox) =>
+            (await this.mailboxesApi.messages(mailbox.id)).map((message) => ({ ...message, mailboxId: mailbox.id, mailboxEmail: mailbox.emailAddress })),
+          ))).flat()
+        : (await this.mailboxesApi.messages(selected)).map((message) => ({
+            ...message,
+            mailboxId: selected,
+            mailboxEmail: connectedMailboxes.find((mailbox) => mailbox.id === selected)?.emailAddress,
+          })))
+        .sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
       const sameMailbox = this.lastPolledMailboxId === selected;
       const newUnread = sameMailbox && notifyNew
-        ? messages.filter((message) => !message.isRead && !this.knownInboxMessageIds.has(message.id))
+        ? messages.filter((message) => !message.isRead && !this.knownInboxMessageIds.has(`${message.mailboxId}:${message.id}`))
         : [];
       this.inboxMessages.set(messages);
       this.lastPolledMailboxId = selected;
-      this.knownInboxMessageIds = new Set(messages.map((message) => message.id));
+      this.knownInboxMessageIds = new Set(messages.map((message) => `${message.mailboxId}:${message.id}`));
       const opened = this.selectedInboxMessage();
-      const openedStillExists = !!opened && messages.some((message) => message.id === opened.id);
+      const openedStillExists = !!opened && messages.some((message) => message.id === opened.id && message.mailboxId === opened.mailboxId);
       if (opened && !openedStillExists)
         this.selectedInboxMessage.set(null);
       if (!openedStillExists && messages[0]) void this.openInboxMessage(messages[0]);
@@ -3007,11 +3151,12 @@ export class App {
     const requestId = ++this.inboxMessageRequestId;
     this.inboxMessageLoading.set(true);
     try {
-      const opened = await this.mailboxesApi.message(this.selectedInboxMailboxId(), message.id);
+      const mailboxId = message.mailboxId || this.selectedInboxMailboxId();
+      const opened = { ...(await this.mailboxesApi.message(mailboxId, message.id)), mailboxId, mailboxEmail: message.mailboxEmail };
       if (requestId !== this.inboxMessageRequestId) return;
       this.selectedInboxMessage.set(opened);
       this.inboxMessages.update((items) =>
-        items.map((item) => item.id === message.id ? { ...item, isRead: true } : item),
+        items.map((item) => item.id === message.id && item.mailboxId === mailboxId ? { ...item, isRead: true } : item),
       );
     } catch (error) {
       if (requestId === this.inboxMessageRequestId)
@@ -3024,6 +3169,7 @@ export class App {
   protected openCompose(reply: MailboxMessage | null = null): void {
     this.inboxError.set('');
     this.composeReplyToId.set(reply?.id ?? null);
+    this.composeMailboxId.set(reply?.mailboxId ?? (this.selectedInboxMailboxId()==='all'?'':this.selectedInboxMailboxId()));
     this.composeTo.set(reply ? this.replyAddress(reply.from) : '');
     this.composeSubject.set(
       reply ? (reply.subject.toLowerCase().startsWith('re:') ? reply.subject : `Re: ${reply.subject}`) : '',
@@ -3037,11 +3183,12 @@ export class App {
   }
 
   protected async sendInboxMessage(): Promise<void> {
-    if (this.composeSending() || !this.selectedInboxMailboxId()) return;
+    const mailboxId=this.composeMailboxId() || this.selectedInboxMailboxId();
+    if (this.composeSending() || !mailboxId || mailboxId==='all') return;
     this.composeSending.set(true);
     this.inboxError.set('');
     try {
-      await this.mailboxesApi.sendMessage(this.selectedInboxMailboxId(), {
+      await this.mailboxesApi.sendMessage(mailboxId, {
         to: this.composeTo().split(',').map((value) => value.trim()).filter(Boolean),
         cc: [],
         subject: this.composeSubject().trim(),
@@ -3238,7 +3385,7 @@ export class App {
     this.addUserRole.set('User');
     this.addUserStatus.set('Active');
     this.addUserDailyProspectLimit.set(null);
-    this.addUserModules.set(['Prospects', 'DND', 'Prospect Finder']);
+    this.addUserModules.set(['Overview', 'Prospects', 'Campaigns', 'DND', 'Inbox', 'Prospect Finder']);
     this.addUserError.set('');
     this.addUserOpen.set(true);
   }
@@ -3364,12 +3511,14 @@ export class App {
     if (company.status !== 'active' || company.id === this.tenantContext.current()?.companyId)
       return;
     this.companyAdminLoading.set(true);
+    this.prospectsLoading.set(true);
     this.companyAdminError.set('');
     try {
       await this.leadPulse.stop();
       const context = await this.tenantContext.switchCompany(company.id);
       this.auth.user.update((user) => (user ? { ...user, modules: context.modules } : user));
       this.resetOverviewCache();
+      this.resetNotificationView();
       this.workspaceUsers.set([]);
       this.selectedOwnerUserId.set('');
       await Promise.all([this.loadAuthorizedWorkspaceData(), this.leadPulse.start()]);
@@ -3387,11 +3536,13 @@ export class App {
     const company = this.tenantContext.availableCompanies().find((item) => item.id === companyId);
     if (!company || company.id === this.tenantContext.current()?.companyId) return;
     this.companyAdminLoading.set(true);
+    this.prospectsLoading.set(true);
     try {
       await this.leadPulse.stop();
       const context = await this.tenantContext.switchCompany(company.id);
       this.auth.user.update((user) => (user ? { ...user, modules: context.modules } : user));
       this.resetOverviewCache();
+      this.resetNotificationView();
       this.currentUserRole.set(
         context.isSuperAdmin
           ? 'Super Admin'
@@ -3432,6 +3583,7 @@ export class App {
     }
 
     this.companyAdminLoading.set(true);
+    this.prospectsLoading.set(true);
     this.companySwitcherOpen.set(false);
     try {
       await this.tenantContext.switchCompany(company.id);
@@ -3488,10 +3640,13 @@ export class App {
   private moduleCode(module: UserModule): string {
     const codes: Record<UserModule, string> = {
       'Live Feed': 'live_feed',
+      Overview: 'overview',
       Prospects: 'prospects',
+      Campaigns: 'campaigns',
       DND: 'dnd',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',
+      Inbox: 'inbox',
       'Prospect Finder': 'scraper',
       'Activity Logs': 'activity_logs',
       Settings: 'settings',
@@ -3507,7 +3662,7 @@ export class App {
     if (role === 'Super Admin' || role === 'Admin') {
       return [...this.availableUserModules, ...this.availableSettingsModules];
     }
-    return ['Prospects', 'DND', 'Prospect Finder'];
+    return ['Overview', 'Prospects', 'Campaigns', 'DND', 'Inbox', 'Prospect Finder'];
   }
 
   protected userCanReceiveModule(module: UserModule): boolean {
@@ -3561,6 +3716,13 @@ export class App {
 
   protected toggleProspectKpi(kpi: 'queued' | 'sent' | 'opened'): void {
     this.activeProspectKpi.update(current => current === kpi ? null : kpi);
+    this.prospectCurrentPage.set(1);
+    void this.loadProspects();
+  }
+
+  protected clearProspectKpi(): void {
+    if (!this.activeProspectKpi()) return;
+    this.activeProspectKpi.set(null);
     this.prospectCurrentPage.set(1);
     void this.loadProspects();
   }
@@ -3668,7 +3830,9 @@ export class App {
     const role = this.resolveUserRole(user.roles);
     const moduleLabels: Record<string, UserModule> = {
       live_feed: 'Live Feed',
+      overview: 'Overview',
       prospects: 'Prospects',
+      campaigns: 'Campaigns',
       dnd: 'DND',
       offers: 'Offers',
       offer_approvals: 'Offer Approvals',
@@ -3736,6 +3900,7 @@ export class App {
   protected setOffersTab(tab: OffersTab): void {
     if (tab === 'pending-approvals' && !this.hasModule('Offer Approvals')) return;
     this.offersTab.set(tab);
+    this.updateWorkspaceLocation({ offers: tab === 'library' ? null : tab });
     this.offerMenuId.set(null);
     if (tab === 'pending-approvals') void this.loadPendingOffers();
   }
@@ -3961,22 +4126,15 @@ export class App {
     this.prospectsLoading.set(true);
     this.prospectsError.set('');
     try {
-      const bounds = this.overviewDateBounds();
       const result = await this.prospectsApi.getPage(
         this.prospectCurrentPage(),
         this.prospectPageSize(),
-        {
-          createdFrom: bounds.fromKey,
-          createdTo: bounds.toKey,
-          searchField: this.prospectSearchField(),
-          search: this.prospectSearchTerm().trim() || undefined,
-          kpi: this.activeProspectKpi() ?? undefined,
-          ownerUserId: this.selectedOwnerUserId() || undefined,
-        },
+        this.currentProspectFilters(),
       );
       if (requestSequence === this.prospectLoadSequence) {
         this.prospectRows.set(result.items.map((item) => this.mapProspect(item)));
         this.prospectTotalCount.set(result.totalCount);
+        this.prospectAvailableTotalCount.set(result.availableTotalCount);
         this.prospectFollowUpNeededCount.set(result.followUpNeededCount);
         this.prospectNoResponseCount.set(result.noResponseCount);
         this.prospectEngagedOpenedCount.set(result.engagedOpenedCount);
@@ -3986,6 +4144,7 @@ export class App {
       if (requestSequence === this.prospectLoadSequence) {
         this.prospectRows.set([]);
         this.prospectTotalCount.set(0);
+        this.prospectAvailableTotalCount.set(0);
         this.prospectsError.set(
           'Prospects could not be loaded. Check that the backend is running.',
         );
@@ -4129,38 +4288,77 @@ export class App {
     this.showToast(`${rows.length} Live Feed records exported to Excel`);
   }
 
-  protected exportProspects(): void {
-    const rows = this.filteredProspectRows().map((prospect) => [
-      prospect.displayId,
-      prospect.name,
-      prospect.type,
-      prospect.phone,
-      prospect.email,
-      prospect.website,
-      prospect.address,
-      prospect.zipcode,
-      prospect.status,
-      prospect.createdAt,
-    ]);
+  protected async exportProspects(): Promise<void> {
+    if (this.prospectsExporting()) return;
+    this.prospectsExporting.set(true);
+    try {
+      const filters = this.currentProspectFilters();
+      const prospects: ApiProspect[] = [];
+      let page = 1;
+      let totalCount = 0;
+      do {
+        const result = await this.prospectsApi.getPage(page, 1000, filters);
+        prospects.push(...result.items);
+        totalCount = result.totalCount;
+        if (!result.items.length) break;
+        page += 1;
+      } while (prospects.length < totalCount);
 
-    this.downloadExcel(
-      'energy-center-prospects.xls',
-      [
-        'ID',
-        'Name',
-        'Type',
-        'Phone #',
-        'Email',
-        'Website',
-        'Address',
-        'ZipCode',
-        'Status',
-        'Created Date',
-      ],
-      rows,
-      'All Prospects',
-    );
-    this.showToast(`${rows.length} prospect records exported to Excel`);
+      if (!prospects.length) {
+        this.showToast('No prospects match the selected export');
+        return;
+      }
+
+      const kpi = this.activeProspectKpi();
+      const scopeLabel = kpi ? `${this.prospectKpiLabel(kpi)} Prospects` : 'All Prospects';
+      const theme = this.agencyThemeOptions.find((option) => option.value === this.agencyTheme())
+        ?? this.agencyThemeOptions[0];
+      const rows = prospects.map((item) => this.mapProspect(item)).map((prospect) => [
+        prospect.name,
+        prospect.type,
+        prospect.phone,
+        prospect.email,
+        prospect.website,
+        prospect.address,
+        prospect.zipcode,
+        prospect.status,
+        prospect.createdAt,
+        prospect.updatedAt,
+      ]);
+
+      await this.downloadProspectsExcel(
+        `Pulse-${kpi ?? 'all'}-prospects.xlsx`,
+        ['Name', 'Type', 'Phone #', 'Email', 'Website', 'Address', 'ZipCode', 'Status', 'Created Date', 'Updated Date'],
+        rows,
+        scopeLabel,
+        {
+          title: `${this.agencyName() || 'Pulse'} — ${scopeLabel}`,
+          subtitle: `${rows.length} records · Exported ${this.formatDateTime(new Date().toISOString())}`,
+          colors: theme.colors,
+        },
+      );
+      this.showToast(`${rows.length} prospect records exported to Excel`);
+    } catch {
+      this.showToast('Prospects could not be exported. Please try again.');
+    } finally {
+      this.prospectsExporting.set(false);
+    }
+  }
+
+  private currentProspectFilters(): ProspectDateFilters {
+    const bounds = this.overviewDateBounds();
+    return {
+      createdFrom: bounds.fromKey,
+      createdTo: bounds.toKey,
+      searchField: this.prospectSearchField(),
+      search: this.prospectSearchTerm().trim() || undefined,
+      kpi: this.activeProspectKpi() ?? undefined,
+      ownerUserId: this.selectedOwnerUserId() || undefined,
+    };
+  }
+
+  protected prospectKpiLabel(kpi: 'queued' | 'sent' | 'opened'): string {
+    return kpi === 'queued' ? 'Queued' : kpi === 'sent' ? 'Emails Sent' : 'Opened';
   }
 
   protected exportActivityLogs(): void {
@@ -4289,18 +4487,102 @@ export class App {
     rows: Array<Array<string | number>>,
     sheetName: string,
   ): void {
-    const escapeCell = (value: string | number) =>
-      String(value)
+    const escapeCell = (value: string | number) => {
+      const text = String(value);
+      const spreadsheetSafe = /^[=+\-@]/.test(text) ? `'${text}` : text;
+      return spreadsheetSafe
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    };
     const headerHtml = headers.map((header) => `<th>${escapeCell(header)}</th>`).join('');
     const rowsHtml = rows
       .map((row) => `<tr>${row.map((value) => `<td>${escapeCell(value)}</td>`).join('')}</tr>`)
       .join('');
-    const workbook = `<!doctype html><html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><title>${escapeCell(sheetName)}</title></head><body><table><thead><tr>${headerHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+    const workbook = `<!doctype html><html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><meta name="ProgId" content="Excel.Sheet"><title>${escapeCell(sheetName)}</title></head><body><table><thead><tr>${headerHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
     const blob = new Blob([workbook], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  private async downloadProspectsExcel(
+    filename: string,
+    headers: string[],
+    rows: Array<Array<string | number>>,
+    sheetName: string,
+    style: { title: string; subtitle: string; colors: string[] },
+  ): Promise<void> {
+    const excelJs = await import('exceljs');
+    const workbook = new (excelJs as unknown as { default: typeof excelJs }).default.Workbook();
+    workbook.creator = 'Pulse';
+    workbook.created = new Date();
+
+    const worksheet = workbook.addWorksheet(sheetName.slice(0, 31), {
+      views: [{ state: 'frozen', ySplit: 3 }],
+    });
+    const toArgb = (color: string) => `FF${color.replace('#', '').toUpperCase()}`;
+    const [dark, accent, highlight] = style.colors.map(toArgb);
+    const borderColor = 'FFD8E0DA';
+    const safeValue = (value: string | number) => {
+      const text = String(value ?? '');
+      return /^[=+\-@]/.test(text) ? `'${text}` : text;
+    };
+
+    worksheet.mergeCells(1, 1, 1, headers.length);
+    const titleCell = worksheet.getCell(1, 1);
+    titleCell.value = style.title;
+    titleCell.font = { name: 'Arial', size: 18, bold: true, color: { argb: 'FFFFFFFF' } };
+    titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: dark } };
+    titleCell.alignment = { vertical: 'middle', horizontal: 'left' };
+    worksheet.getRow(1).height = 32;
+
+    worksheet.mergeCells(2, 1, 2, headers.length);
+    const subtitleCell = worksheet.getCell(2, 1);
+    subtitleCell.value = style.subtitle;
+    subtitleCell.font = { name: 'Arial', size: 10, color: { argb: dark } };
+    subtitleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: highlight } };
+    subtitleCell.alignment = { vertical: 'middle', horizontal: 'left' };
+    worksheet.getRow(2).height = 22;
+
+    const headerRow = worksheet.addRow(headers);
+    headerRow.height = 24;
+    headerRow.eachCell((cell) => {
+      cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: accent } };
+      cell.alignment = { vertical: 'middle', horizontal: 'left' };
+      cell.border = { bottom: { style: 'thin', color: { argb: dark } } };
+    });
+
+    rows.forEach((row, index) => {
+      const excelRow = worksheet.addRow(row.map(safeValue));
+      excelRow.height = 20;
+      excelRow.eachCell((cell) => {
+        cell.font = { name: 'Arial', size: 10, color: { argb: 'FF17231D' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'left' };
+        cell.border = { bottom: { style: 'hair', color: { argb: borderColor } } };
+        if (index % 2 === 1) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F7F5' } };
+        }
+      });
+    });
+
+    const widths = [34, 24, 18, 34, 36, 42, 12, 18, 22, 22];
+    worksheet.columns.forEach((column, index) => {
+      column.width = widths[index] ?? 20;
+    });
+    worksheet.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: headers.length } };
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([new Uint8Array(buffer)], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

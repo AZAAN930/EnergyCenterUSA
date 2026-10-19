@@ -56,6 +56,20 @@ public sealed record CampaignAudienceProspectResponse(
     string Status,
     Guid? SourceJobId);
 
+public sealed record CampaignRecipientStatusResponse(
+    CampaignAudienceProspectResponse Prospect,
+    string EnrollmentStatus,
+    int CurrentStep,
+    int MessageCount,
+    int SentCount,
+    DateTimeOffset? LastSentAt,
+    int OpenCount,
+    int ClickCount,
+    DateTimeOffset StatusAt,
+    string MailboxEmail,
+    string? UnsubscribeFeedbackCode,
+    string? UnsubscribeFeedbackText);
+
 public sealed record CampaignAudiencePreviewResponse(
     long EligibleCount,
     CampaignAudienceExclusionsResponse Exclusions,
@@ -97,7 +111,11 @@ public sealed record CampaignStepRequest(
     int DelayMinutes,
     string Subject,
     string HtmlBody,
-    string PlainTextBody);
+    string PlainTextBody,
+    string DelayMode = "fixed",
+    int? DelayMaxMinutes = null,
+    string? SendTimeStart = null,
+    string? SendTimeEnd = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UpdateCampaignRequest(
@@ -120,7 +138,11 @@ public sealed record CampaignStepResponse(
     int DelayMinutes,
     string Subject,
     string HtmlBody,
-    string PlainTextBody);
+    string PlainTextBody,
+    string DelayMode,
+    int? DelayMaxMinutes,
+    string? SendTimeStart,
+    string? SendTimeEnd);
 
 public sealed record CampaignDetailsResponse(
     long Id,
@@ -141,10 +163,19 @@ public sealed record CampaignDetailsResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     CampaignAudienceRequest Audience,
-    IReadOnlyList<CampaignStepResponse> Steps);
+    IReadOnlyList<CampaignStepResponse> Steps,
+    IReadOnlyList<CampaignAudienceProspectResponse> EnrolledProspects,
+    IReadOnlyList<CampaignRecipientStatusResponse> RecipientStatuses,
+    string? PauseReason);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TestCampaignRequest(string Email, int StepPosition);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CampaignLaunchRequest(
+    string Mode,
+    DateOnly? StartDate,
+    TimeOnly? StartTime);
 
 public sealed record CampaignTestMessage(
     Guid MailboxId,
@@ -157,7 +188,7 @@ public sealed record CampaignLaunchResponse(
     string Status,
     long EligibleCount,
     CampaignAudienceExclusionsResponse Exclusions,
-    DateTimeOffset LaunchedAt);
+    DateTimeOffset StartsAt);
 
 public sealed record CampaignSummaryResponse(
     long Id,
@@ -201,3 +232,5 @@ public sealed record CampaignResultsResponse(
     DateTimeOffset? LaunchedAt);
 
 public sealed record CampaignMessageMetricsResponse(long Pending,long Sent,long Failed,long Overdue);
+
+public sealed record DailyEmailUsageResponse(long UsedToday, int DailyLimit);

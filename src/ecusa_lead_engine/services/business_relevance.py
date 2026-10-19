@@ -98,6 +98,13 @@ GENERIC_ALL_TYPES: Final[frozenset[str]] = frozenset(
 )
 
 REQUEST_TYPE_MAPPINGS: Final[dict[str, str]] = {
+    # energy broker
+    "energy broker": "energy broker",
+    "energy brokers": "energy broker",
+    "energy brokerage": "energy broker",
+    "energy brokerages": "energy broker",
+    "energy brokerage company": "energy broker",
+    "energy brokerage companies": "energy broker",
     # plumber
     "plumber": "plumber",
     "plumbers": "plumber",

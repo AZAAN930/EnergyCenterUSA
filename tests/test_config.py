@@ -179,9 +179,10 @@ def test_settings_allow_no_database_configuration() -> None:
     assert settings.dotnet_duplicate_lookup_enabled is False
     assert settings.dotnet_duplicate_lookup_endpoint == "/api/internal/prospects/duplicates:lookup"
     assert settings.dotnet_duplicate_lookup_batch_size == 50
-    assert settings.dotnet_auth_login_endpoint == "/api/auth/login"
+    assert settings.dotnet_auth_login_endpoint == "/api/auth/worker-login"
     assert settings.dotnet_auth_identifier is None
     assert settings.dotnet_auth_password is None
+    assert settings.dotnet_auth_worker_key is None
     assert settings.dotnet_request_timeout_seconds == 30.0
     assert settings.delivery_concurrency == 5
     assert settings.delivery_batch_size == 10
@@ -254,6 +255,19 @@ def test_job_progress_reuses_required_backend_credentials() -> None:
         Settings(
             job_progress_enabled=True,
             dotnet_base_url="http://localhost:5080",
+            _env_file=None,
+        )
+
+
+def test_worker_integration_rejects_the_interactive_login_endpoint() -> None:
+    with pytest.raises(ValidationError, match="must use /api/auth/worker-login"):
+        Settings(
+            delivery_enabled=True,
+            dotnet_base_url="http://localhost:5080",
+            dotnet_auth_login_endpoint="/api/auth/login",
+            dotnet_auth_identifier="service-user",
+            dotnet_auth_password="service-password",
+            dotnet_auth_worker_key="worker-key-value",
             _env_file=None,
         )
     with pytest.raises(ValidationError, match="ECUSA_DOTNET_AUTH_PASSWORD"):
@@ -436,6 +450,7 @@ def test_bootstrap_defers_provider_keys_until_database_configuration_is_loaded()
         dotnet_base_url="https://backend.example",
         dotnet_auth_identifier="service-user",
         dotnet_auth_password="service-password",
+        dotnet_auth_worker_key="worker-key-value",
         _env_file=None,
     )
 
@@ -538,6 +553,7 @@ def test_production_job_worker_requires_strict_smtp_configuration(
         "dotnet_base_url": "https://backend.example",
         "dotnet_auth_identifier": "service-user",
         "dotnet_auth_password": "service-password",
+        "dotnet_auth_worker_key": "worker-key-value",
         "_env_file": None,
     }
     values.update(overrides)
@@ -559,6 +575,7 @@ def test_production_job_worker_allows_smtp_to_be_disabled() -> None:
         dotnet_base_url="https://backend.example",
         dotnet_auth_identifier="service-user",
         dotnet_auth_password="service-password",
+        dotnet_auth_worker_key="worker-key-value",
         smtp_verification_enabled=False,
         _env_file=None,
     )
@@ -580,6 +597,7 @@ def test_production_job_worker_accepts_complete_strict_smtp_configuration() -> N
         dotnet_base_url="https://backend.example",
         dotnet_auth_identifier="service-user",
         dotnet_auth_password="service-password",
+        dotnet_auth_worker_key="worker-key-value",
         smtp_verification_enabled=True,
         smtp_probe_from_email="probe@example.com",
         smtp_helo_hostname="scraper.example.com",

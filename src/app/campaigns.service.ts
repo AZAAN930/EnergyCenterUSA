@@ -75,6 +75,25 @@ export interface CampaignStep {
   subject: string;
   htmlBody: string;
   plainTextBody: string;
+  delayMode?: 'fixed' | 'random' | 'fixed_time' | 'random_time';
+  delayMaxMinutes?: number | null;
+  sendTimeStart?: string | null;
+  sendTimeEnd?: string | null;
+}
+
+export interface CampaignRecipientStatus {
+  prospect: CampaignAudienceProspect;
+  enrollmentStatus: string;
+  currentStep: number;
+  messageCount: number;
+  sentCount: number;
+  lastSentAt: string | null;
+  openCount: number;
+  clickCount: number;
+  statusAt: string;
+  mailboxEmail: string;
+  unsubscribeFeedbackCode?: string | null;
+  unsubscribeFeedbackText?: string | null;
 }
 
 export interface CampaignDraft {
@@ -97,6 +116,14 @@ export interface CampaignDraft {
   updatedAt: string;
   audience?: CampaignAudienceRequest;
   steps?: CampaignStep[];
+  enrolledProspects?: CampaignAudienceProspect[];
+  recipientStatuses?: CampaignRecipientStatus[];
+  pauseReason?: string | null;
+}
+
+export interface DailyEmailUsage {
+  usedToday: number;
+  dailyLimit: number;
 }
 
 export interface CampaignLaunchResult {
@@ -104,7 +131,13 @@ export interface CampaignLaunchResult {
   status: string;
   eligibleCount: number;
   exclusions: CampaignAudienceExclusions;
-  launchedAt: string;
+  startsAt: string;
+}
+
+export interface CampaignLaunchRequest {
+  mode: 'now' | 'scheduled';
+  startDate?: string;
+  startTime?: string;
 }
 
 export type CampaignStatus = 'draft' | 'scheduled' | 'running' | 'paused' | 'completed' | 'cancelled';
@@ -193,6 +226,10 @@ export class CampaignsService {
     );
   }
 
+  dailyEmailUsage(): Promise<DailyEmailUsage> {
+    return this.send(this.http.get<DailyEmailUsage>(`${this.apiUrl}/daily-email-usage`, { headers: this.headers() }));
+  }
+
   results(id: number): Promise<CampaignResults> {
     return this.send(this.http.get<CampaignResults>(`${this.apiUrl}/${id}/results`, { headers: this.headers() }));
   }
@@ -240,9 +277,9 @@ export class CampaignsService {
     );
   }
 
-  launch(id: number): Promise<CampaignLaunchResult> {
+  launch(id: number, request: CampaignLaunchRequest): Promise<CampaignLaunchResult> {
     return this.send(
-      this.http.post<CampaignLaunchResult>(`${this.apiUrl}/${id}/launch`, null, {
+      this.http.post<CampaignLaunchResult>(`${this.apiUrl}/${id}/launch`, request, {
         headers: this.headers(),
       }),
     );

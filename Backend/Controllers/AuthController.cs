@@ -29,6 +29,20 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
         return Ok(await CreateSessionResponseAsync(user,cancellationToken));
     }
 
+    [HttpPost("worker-login")]
+    [AllowAnonymous]
+    [EnableRateLimiting("session-refresh")]
+    public async Task<ActionResult<LoginResponse>> WorkerLogin(
+        LoginRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Identifier) || string.IsNullOrEmpty(request.Password))
+            return BadRequest(new { message = "Worker identifier and password are required." });
+        var user = await repository.VerifyCredentialsAsync(request.Identifier, request.Password, cancellationToken);
+        if (user is null) return Unauthorized(new { message = "Worker authentication failed." });
+        return Ok(await CreateSessionResponseAsync(user,cancellationToken,worker:true));
+    }
+
     [HttpPost("refresh")]
     [AllowAnonymous]
     [EnableRateLimiting("session-refresh")]
@@ -62,7 +76,7 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
         var roles = User.FindAll(ClaimTypes.Role).Select(claim => claim.Value).ToArray();
         var modules = User.FindAll("module").Select(claim => claim.Value).ToArray();
         if (modules.Length == 0 && roles.Contains("super_admin"))
-            modules = ["live_feed", "prospects", "dnd", "scraper", "activity_logs", "settings"];
+            modules = ["live_feed", "overview", "prospects", "campaigns", "dnd", "inbox", "scraper", "activity_logs", "settings"];
 
         return Ok(new UserResponse(
             id,
@@ -128,10 +142,10 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
         return Ok(await CreateSessionResponseAsync(user,cancellationToken));
     }
 
-    private async Task<LoginResponse> CreateSessionResponseAsync(AuthUser user,CancellationToken cancellationToken)
+    private async Task<LoginResponse> CreateSessionResponseAsync(AuthUser user,CancellationToken cancellationToken,bool worker=false)
     {
-        var refresh=await sessions.CreateAsync(user,cancellationToken);
-        SetRefreshCookie(refresh.Token,refresh.ExpiresAt);
+        var refresh=await sessions.CreateAsync(user,cancellationToken,worker);
+        if(!worker)SetRefreshCookie(refresh.Token,refresh.ExpiresAt);
         var access=tokens.CreateAccessToken(user,refresh.SessionId);
         return new(access.Value,access.ExpiresAt,ToResponse(user));
     }

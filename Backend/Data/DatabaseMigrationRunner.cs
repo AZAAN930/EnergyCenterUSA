@@ -23,6 +23,20 @@ public sealed class DatabaseMigrationRunner(
         "033_campaign_mailbox_lifecycle.sql",
         "034_removed_mailbox_state.sql",
         "035_dnd_module.sql",
+        "036_worker_auth_sessions.sql",
+        "037_transferable_mailbox_assignments.sql",
+        "038_campaigns_module.sql",
+        "039_backfill_prospect_industries.sql",
+        "040_canonicalize_verified_industry_aliases.sql",
+        "041_campaign_step_delay_modes.sql",
+        "042_campaign_bounce_parser_replay.sql",
+        "043_split_workspace_modules.sql",
+        "044_notifications.sql",
+        "045_one_time_auth_recovery.sql",
+        "046_campaign_open_request_classification.sql",
+        "047_mailbox_delivery_tests.sql",
+        "048_unsubscribe_feedback.sql",
+        "049_mailbox_test_unsubscribe_feedback.sql",
     ];
 
     public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)

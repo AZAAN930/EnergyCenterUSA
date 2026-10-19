@@ -131,7 +131,7 @@ public sealed class LeadEngineIdentityForwardingTests
             new BackgroundWebhookDispatcher(repository, new TestHttpClientFactory(new HttpClient())),
             new ConfigurationBuilder().Build(),
             tenant,
-            new EphemeralDataProtectionProvider(),
+            new UnsubscribeTokenService(new EphemeralDataProtectionProvider()),
             new TestHttpClientFactory(new HttpClient()),
             NullLogger<BackgroundServicesController>.Instance)
         {

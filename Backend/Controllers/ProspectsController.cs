@@ -7,11 +7,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize(Policy = "module:prospects")]
+[Authorize]
 [Route("api/prospects")]
 public sealed class ProspectsController(ProspectsRepository repository,CampaignMessageRepository? campaigns=null,Backend.Security.ITenantContextAccessor? tenantAccessor=null) : ControllerBase
 {
     [HttpPost]
+    [Authorize(Policy = "module:prospects")]
     [Authorize(Policy = "prospects.create")]
     [ProducesResponseType<ProspectResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProspectResponse>(StatusCodes.Status200OK)]
@@ -112,6 +113,7 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
     }
 
     [HttpGet("overview")]
+    [Authorize(Policy = "module:overview")]
     [ProducesResponseType<ProspectOverviewResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<ProspectOverviewResponse>> GetOverview(
@@ -131,6 +133,7 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
     }
 
     [HttpGet]
+    [Authorize(Policy = "module:prospects")]
     [ProducesResponseType<ProspectsPageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -186,11 +189,12 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
             createdFrom, createdTo, updatedFrom, updatedTo, kpi,
             ownerUserId,
             cancellationToken);
-        return Ok(new ProspectsPageResponse(result.Items, result.TotalCount, page, pageSize,
+        return Ok(new ProspectsPageResponse(result.Items, result.TotalCount, result.AvailableTotalCount, page, pageSize,
             result.FollowUpNeededCount, result.NoResponseCount, result.EngagedOpenedCount, result.RepliesToHandleCount));
     }
 
     [HttpGet("map")]
+    [Authorize(Policy = "module:prospects")]
     [ProducesResponseType<ProspectMapResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<ProspectMapResponse>> GetMap(
         [FromQuery] DateOnly? createdFrom = null,
@@ -221,6 +225,7 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
     }
 
     [HttpPatch("{id:long}/status")]
+    [Authorize(Policy = "module:prospects")]
     [Authorize(Policy = "prospects.update")]
     [ProducesResponseType<ProspectResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -247,6 +252,7 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
     }
 
     [HttpPatch("{id:long}/email-content")]
+    [Authorize(Policy = "module:prospects")]
     [Authorize(Policy = "prospects.update")]
     [ProducesResponseType<ProspectEmailContentResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -275,6 +281,7 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
     }
 
     [HttpDelete("{id:long}")]
+    [Authorize(Policy = "module:prospects")]
     [Authorize(Policy = "prospects.update")]
     public async Task<IActionResult> Remove(long id,CancellationToken cancellationToken)
     {

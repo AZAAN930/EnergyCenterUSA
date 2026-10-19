@@ -298,19 +298,37 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                   AND (@rangeFrom IS NULL OR created_at>=@rangeFrom)
                   AND (@rangeTo IS NULL OR created_at<@rangeTo);
 
-                SELECT TOP (@rankingLimit)
-                    COALESCE(NULLIF(LTRIM(RTRIM(type)),''),'Other') AS label,
+                SELECT
+                    industry.label,
                     COUNT_BIG(*) AS value
-                FROM lead_management.prospects
-                WHERE company_id=@companyId
-                  AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId)
-                  AND email_opted_out=0
-                  AND (@rangeFrom IS NULL OR created_at>=@rangeFrom)
-                  AND (@rangeTo IS NULL OR created_at<@rangeTo)
-                GROUP BY COALESCE(NULLIF(LTRIM(RTRIM(type)),''),'Other')
-                ORDER BY COUNT_BIG(*) DESC, label;
+                FROM lead_management.prospects AS prospect
+                CROSS APPLY (
+                    SELECT LOWER(LTRIM(RTRIM(REPLACE(COALESCE(prospect.type,''),'_',' ')))) AS value
+                ) AS normalized
+                CROSS APPLY (
+                    SELECT CASE
+                        WHEN normalized.value IN (
+                            'energy broker','energy brokers','energy brokerage','energy brokerages',
+                            'energy brokerage company','energy brokerage companies'
+                        ) THEN 'Energy Broker'
+                        WHEN normalized.value IN ('insurance agency','insurance agencies') THEN 'Insurance Agency'
+                        WHEN normalized.value IN ('real estate agency','real estate agencies') THEN 'Real Estate Agency'
+                        WHEN normalized.value IN (
+                            '','undefined','unknown','other','consultant','consultants','service','services',
+                            'point of interest','general contractor','finance','establishment'
+                        ) THEN 'Other / Unclassified'
+                        ELSE LTRIM(RTRIM(prospect.type))
+                    END AS label
+                ) AS industry
+                WHERE prospect.company_id=@companyId
+                  AND (@ownerUserId IS NULL OR prospect.owner_user_id=@ownerUserId)
+                  AND prospect.email_opted_out=0
+                  AND (@rangeFrom IS NULL OR prospect.created_at>=@rangeFrom)
+                  AND (@rangeTo IS NULL OR prospect.created_at<@rangeTo)
+                GROUP BY industry.label
+                ORDER BY COUNT_BIG(*) DESC, industry.label;
 
-                SELECT TOP (@rankingLimit)
+                SELECT
                     city.city_label AS label,
                     COUNT_BIG(*) AS value
                 FROM lead_management.prospects
@@ -358,8 +376,6 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             Add(command, "@createdTo", to);
             Add(command, "@timezoneOffsetMinutes", timezoneOffsetMinutes);
             Add(command, "@limit", 1000);
-            Add(command, "@rankingLimit", 5);
-
             await using var reader = await command.ExecuteReaderAsync(token);
             if (!await reader.ReadAsync(token))
                 throw new InvalidOperationException("SQL Server did not return Overview summary data.");
@@ -722,7 +738,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                $"{Summary(zipCodes, "All locations")} · {createdAt:MMM d, yyyy}";
     }
 
-    public async Task<(IReadOnlyList<ProspectResponse> Items,long TotalCount,long FollowUpNeededCount,long NoResponseCount,long EngagedOpenedCount,long RepliesToHandleCount)> GetPageAsync(int page,int pageSize,string? status,string? type,string searchField,string? search,DateOnly? createdFrom,DateOnly? createdTo,DateOnly? updatedFrom,DateOnly? updatedTo,string? kpi,Guid? ownerUserId,CancellationToken token)
+    public async Task<(IReadOnlyList<ProspectResponse> Items,long TotalCount,long AvailableTotalCount,long FollowUpNeededCount,long NoResponseCount,long EngagedOpenedCount,long RepliesToHandleCount)> GetPageAsync(int page,int pageSize,string? status,string? type,string searchField,string? search,DateOnly? createdFrom,DateOnly? createdTo,DateOnly? updatedFrom,DateOnly? updatedTo,string? kpi,Guid? ownerUserId,CancellationToken token)
     {
         const string sql="""
             SELECT p.id,p.display_id,p.name,p.type,p.phone,p.email,p.address,p.website,p.zipcode,p.status,p.created_at,p.updated_at,
@@ -736,13 +752,16 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             WHERE p.company_id=@companyId AND (@ownerUserId IS NULL OR p.owner_user_id=@ownerUserId) AND p.email_opted_out=0 AND (@status IS NULL OR p.status=@status) AND (@type IS NULL OR p.type=@type)
               AND (@search IS NULL OR (@field='all' AND (p.name LIKE @search OR p.normalized_email LIKE @search OR p.phone LIKE @search OR p.type LIKE @search OR p.address LIKE @search OR p.website LIKE @search OR p.zipcode LIKE @search OR p.display_id LIKE @search OR CONVERT(varchar(30),p.id) LIKE @search)) OR (@field='id' AND (p.display_id LIKE @search OR CONVERT(varchar(30),p.id) LIKE @search)) OR (@field='name' AND p.name LIKE @search) OR (@field='zipcode' AND p.zipcode LIKE @search) OR (@field='email' AND p.normalized_email=@search))
               AND (@cf IS NULL OR p.created_at>=@cf) AND (@ct IS NULL OR p.created_at<DATEADD(day,1,@ct)) AND (@uf IS NULL OR p.updated_at>=@uf) AND (@ut IS NULL OR p.updated_at<DATEADD(day,1,@ut))
-              AND (@kpi IS NULL OR (@kpi='queued' AND p.status='Queued') OR (@kpi='sent' AND p.status='Email Sent') OR (@kpi='opened' AND p.status='Email Opened'))
+              AND (@kpi IS NULL OR (@kpi='queued' AND p.status='Queued') OR (@kpi='sent' AND p.status IN('Email Sent','Email Opened')) OR (@kpi='opened' AND p.status='Email Opened'))
             ORDER BY p.created_at DESC,p.id DESC OFFSET ((@page-1)*@size) ROWS FETCH NEXT @size ROWS ONLY;
 
             SELECT COUNT_BIG(CASE WHEN p.status='Queued' THEN 1 END),
-                   COUNT_BIG(CASE WHEN p.status='Email Sent' THEN 1 END),
+                   COUNT_BIG(CASE WHEN p.status IN('Email Sent','Email Opened') THEN 1 END),
                    COUNT_BIG(CASE WHEN p.status='Email Opened' THEN 1 END),
-                   COUNT_BIG(CASE WHEN replies.has_reply=1 THEN 1 END)
+                   COUNT_BIG(CASE WHEN replies.has_reply=1 THEN 1 END),
+                   (SELECT COUNT_BIG(*) FROM lead_management.prospects available
+                    WHERE available.company_id=@companyId AND (@ownerUserId IS NULL OR available.owner_user_id=@ownerUserId)
+                      AND available.email_opted_out=0)
             FROM lead_management.prospects p
             OUTER APPLY (SELECT TOP (1) CONVERT(bit,1) AS has_reply
                          FROM lead_management.campaign_enrollments reply
@@ -752,7 +771,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
               AND (@uf IS NULL OR p.updated_at>=@uf) AND (@ut IS NULL OR p.updated_at<DATEADD(day,1,@ut));
             """;
         var tenant=tenantAccessor.RequireCurrent(); try { return await Page(sql); } catch(SqlException ex) when(ex.IsTransient && !token.IsCancellationRequested) { logger.LogWarning(ex,"SQL Server connection interrupted; retrying once."); await Task.Delay(150,token); return await Page(sql); }
-        async Task<(IReadOnlyList<ProspectResponse>,long,long,long,long,long)> Page(string query){ await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(query,c); Add(cmd,"@companyId",tenant.CompanyId);Add(cmd,"@ownerUserId",tenant.ResolveOwnerUserId(ownerUserId));Add(cmd,"@page",page);Add(cmd,"@size",pageSize);Add(cmd,"@status",status);Add(cmd,"@type",type);Add(cmd,"@field",searchField);Add(cmd,"@search",string.IsNullOrWhiteSpace(search)?null:searchField=="email"?search:$"%{search}%");Add(cmd,"@cf",createdFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ct",createdTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@uf",updatedFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ut",updatedTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@kpi",kpi); var items=new List<ProspectResponse>();long total=0,followUp=0,noResponse=0,engaged=0,replies=0;await using var r=await cmd.ExecuteReaderAsync(token);while(await r.ReadAsync(token)){total=r.GetInt64(17);var item=Read(r);items.Add(item with { EmailSubject=ProspectEmailTemplate.Merge(item.EmailSubject??string.Empty,item),EmailBody=ProspectEmailTemplate.Merge(item.EmailBody??string.Empty,item) });}if(await r.NextResultAsync(token)&&await r.ReadAsync(token)){followUp=r.GetInt64(0);noResponse=r.GetInt64(1);engaged=r.GetInt64(2);replies=r.GetInt64(3);}return(items,total,followUp,noResponse,engaged,replies);}
+        async Task<(IReadOnlyList<ProspectResponse>,long,long,long,long,long,long)> Page(string query){ await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(query,c); Add(cmd,"@companyId",tenant.CompanyId);Add(cmd,"@ownerUserId",tenant.ResolveOwnerUserId(ownerUserId));Add(cmd,"@page",page);Add(cmd,"@size",pageSize);Add(cmd,"@status",status);Add(cmd,"@type",type);Add(cmd,"@field",searchField);Add(cmd,"@search",string.IsNullOrWhiteSpace(search)?null:searchField=="email"?search:$"%{search}%");Add(cmd,"@cf",createdFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ct",createdTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@uf",updatedFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ut",updatedTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@kpi",kpi); var items=new List<ProspectResponse>();long total=0,availableTotal=0,followUp=0,noResponse=0,engaged=0,replies=0;await using var r=await cmd.ExecuteReaderAsync(token);while(await r.ReadAsync(token)){total=r.GetInt64(17);var item=Read(r);var mergedBody=ProspectEmailTemplate.Merge(item.EmailBody??string.Empty,item);items.Add(item with { EmailSubject=ProspectEmailTemplate.Merge(item.EmailSubject??string.Empty,item),EmailBody=CampaignTracking.ForInternalPreview(mergedBody) });}if(await r.NextResultAsync(token)&&await r.ReadAsync(token)){followUp=r.GetInt64(0);noResponse=r.GetInt64(1);engaged=r.GetInt64(2);replies=r.GetInt64(3);availableTotal=r.GetInt64(4);}return(items,total,availableTotal,followUp,noResponse,engaged,replies);}
     }
 
     private static void AddCampaignAudienceParameters(

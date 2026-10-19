@@ -8,6 +8,20 @@ The backend uses Microsoft SQL Server. The default development connection target
 local `SQLEXPRESS` instance and the `ECUSA` database with Windows authentication.
 Override `ConnectionStrings__ECUSA` in production rather than committing credentials.
 
+## One-time account recovery
+
+If an existing password hash was overwritten, configure these secret runtime variables for one deployment:
+
+```text
+AuthRecovery__Enabled=true
+AuthRecovery__Identifier=<existing username or email>
+AuthRecovery__Password=<new password, at least 12 characters>
+AuthRecovery__Ticket=<new random value, at least 16 characters>
+```
+
+The ticket is stored only as a SHA-256 hash and can run once. After the deployment log confirms recovery,
+remove all four variables and redeploy. Passwords and recovery tickets must never be committed or shared.
+
 Configure the JWT signing key once:
 
 ```powershell
@@ -32,6 +46,11 @@ Configure the same values on every backend instance:
 MailboxEncryption__ActiveKeyId=2026-10
 MailboxEncryption__Keys__2026-10=<base64 key from the secret manager>
 ```
+
+Keep the active mailbox key unchanged across deployments. During rotation, add a new key and retain every old
+`MailboxEncryption__Keys__<id>` value until all saved credentials have been re-encrypted. Mount a persistent volume
+at `/var/lib/ecusa/data-protection-keys` (or set `DataProtection__KeysPath`) so legacy protected values survive
+container replacement.
 
 Production startup fails safely if an active mailbox key is not configured. To rotate keys without
 mailbox downtime, add a new key, change `ActiveKeyId`, and retain every previous key. Credentials

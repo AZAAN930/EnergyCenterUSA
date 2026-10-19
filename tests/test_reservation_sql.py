@@ -113,7 +113,7 @@ async def test_delivery_authorization_uses_one_sql_execute() -> None:
 
     class Result:
         def one_or_none(self):
-            return (started_at,)
+            return (started_at, '["energy brokers"]')
 
     class Session:
         async def execute(self, statement, parameters):
@@ -121,10 +121,13 @@ async def test_delivery_authorization_uses_one_sql_execute() -> None:
             return Result()
 
     repository = CandidateRepository(Session())  # type: ignore[arg-type]
-    active, returned_started_at = await repository.delivery_attempt_context(candidate_id)
+    active, returned_started_at, business_types = await repository.delivery_attempt_context(
+        candidate_id
+    )
 
     assert active is True
     assert returned_started_at is started_at
+    assert business_types == ["energy brokers"]
     assert calls == [(DELIVERY_ATTEMPT_CONTEXT_SQL, {"candidate_id": candidate_id})]
 
 

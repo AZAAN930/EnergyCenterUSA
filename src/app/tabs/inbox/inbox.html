@@ -9,11 +9,22 @@
           </svg></span>
         <div>
           <h1 id="inbox-title">Inbox</h1>
-          <p>Replies from your connected mailbox.</p>
+          <p>{{ selectedInboxMailboxId() === 'all' ? 'Replies from all connected mailboxes.' : activeMailboxEmail() || 'Select a connected mailbox.' }}</p>
         </div>
       </div>
       <span class="inbox-total">{{ displayInboxMessages().length }}</span>
     </header>
+
+    <label class="inbox-mailbox-picker">
+      <span>Viewing inbox</span>
+      <select aria-label="Select inbox mailbox" [ngModel]="selectedInboxMailboxId()"
+        (ngModelChange)="selectInboxMailbox($event)">
+        @if (connectedInboxMailboxes().length > 1) { <option value="all">All mailboxes</option> }
+        @for (mailbox of connectedInboxMailboxes(); track mailbox.id) {
+          <option [value]="mailbox.id">{{ mailbox.emailAddress }}</option>
+        }
+      </select>
+    </label>
 
     <nav class="inbox-segments" aria-label="Message view">
       <button type="button" [class.active]="inboxView() === 'all'"
@@ -64,6 +75,7 @@
           </span>
           <span class="inbox-conversation-subject">{{ message.subject || '(No subject)' }}</span>
           <span class="inbox-conversation-preview">{{ message.preview }}</span>
+          @if (selectedInboxMailboxId() === 'all') { <span class="inbox-conversation-mailbox">To {{ message.mailboxEmail }}</span> }
         </span>
       </button>
       } @empty {

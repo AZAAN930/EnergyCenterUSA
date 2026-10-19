@@ -8,7 +8,6 @@ using Backend.Security;
 using Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.DataProtection;
 
 namespace Backend.Controllers;
 
@@ -21,7 +20,7 @@ public sealed class BackgroundServicesController(
     BackgroundWebhookDispatcher dispatcher,
     IConfiguration configuration,
     ITenantContextAccessor tenantAccessor,
-    IDataProtectionProvider dataProtection,
+    UnsubscribeTokenService unsubscribeTokens,
     IHttpClientFactory httpClientFactory,
     ILogger<BackgroundServicesController> logger) : ControllerBase
 {
@@ -163,8 +162,8 @@ public sealed class BackgroundServicesController(
         enriched["company_id"]=tenant.CompanyId;
         enriched["user_id"]=tenant.UserId;
         var portalBase=(configuration["Unsubscribe:PublicBaseUrl"]??"https://unsubscribe.ecusa.scalecarepros.com").TrimEnd('/');
-        var companyToken=dataProtection.CreateProtector("ECUSA.Unsubscribe.Company.v1").Protect(tenant.CompanyId.ToString("D"));
-        enriched["unsubscribeUrl"]=$"{portalBase}/?tenant={Uri.EscapeDataString(companyToken)}";
+        var unsubscribeToken=unsubscribeTokens.ForEmail(tenant.CompanyId,emailValue.GetString()!);
+        enriched["unsubscribeUrl"]=$"{portalBase}/?token={Uri.EscapeDataString(unsubscribeToken)}";
         using var document=JsonDocument.Parse(enriched.ToJsonString());
         return await Dispatch(BackgroundServicesRepository.SendEmailCode,document.RootElement.Clone(),cancellationToken);
     }

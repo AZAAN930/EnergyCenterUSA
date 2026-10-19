@@ -10,6 +10,7 @@ import { API_BASE_URL } from './api.config';
 import { AuthService } from './auth.service';
 import { ApiLiveFeedRecord } from './live-feed.service';
 import { ApiProspect } from './prospects.service';
+import { AppNotification } from './notifications.service';
 import { TenantContextService } from './tenant-context.service';
 
 export interface LeadPulseEvent<TRecord> {
@@ -49,6 +50,7 @@ export class LeadPulseService {
   private readonly hubUrl = `${API_BASE_URL.replace(/\/api$/, '')}/hubs/leads`;
   private readonly prospectCreatedSubject = new Subject<LeadPulseEvent<ApiProspect>>();
   private readonly prospectUpdatedSubject = new Subject<LeadPulseEvent<ApiProspect>>();
+  private readonly notificationCreatedSubject = new Subject<LeadPulseEvent<AppNotification>>();
   private readonly liveFeedChangedSubject = new Subject<LeadPulseEvent<ApiLiveFeedRecord>>();
   private readonly connectedSubject = new Subject<void>();
   private readonly jobProgressSubject = new Subject<LeadSearchJobProgressEvent>();
@@ -64,6 +66,7 @@ export class LeadPulseService {
   readonly connectionState = signal<LeadPulseConnectionState>('disconnected');
   readonly prospectCreated$ = this.prospectCreatedSubject.asObservable();
   readonly prospectUpdated$ = this.prospectUpdatedSubject.asObservable();
+  readonly notificationCreated$ = this.notificationCreatedSubject.asObservable();
   readonly liveFeedChanged$ = this.liveFeedChangedSubject.asObservable();
   readonly connected$ = this.connectedSubject.asObservable();
   readonly jobProgress$ = this.jobProgressSubject.asObservable();
@@ -113,6 +116,10 @@ export class LeadPulseService {
     connection.on('ProspectUpdated', (message: LeadPulseEvent<ApiProspect>) => {
       if (!this.acceptEvent(message.eventId)) return;
       this.runInAngular(() => this.prospectUpdatedSubject.next(message));
+    });
+    connection.on('NotificationCreated', (message: LeadPulseEvent<AppNotification>) => {
+      if (!this.acceptEvent(message.eventId)) return;
+      this.runInAngular(() => this.notificationCreatedSubject.next(message));
     });
     connection.on('LiveFeedRecordCreated', (message: LeadPulseEvent<ApiLiveFeedRecord>) => {
       if (!this.acceptEvent(message.eventId)) return;

@@ -24,6 +24,7 @@ public sealed record ProspectResponse(
 public sealed record ProspectsPageResponse(
     IReadOnlyList<ProspectResponse> Items,
     long TotalCount,
+    long AvailableTotalCount,
     int Page,
     int PageSize,
     long FollowUpNeededCount,

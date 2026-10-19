@@ -54,8 +54,11 @@ export class AuthService {
           await this.refreshSession();
         }
       }
-    } catch {
-      this.clearAccessToken();
+    } catch (error) {
+      // A local rebuild can briefly interrupt requests. Preserve the token for
+      // transient/network failures and clear it only when the API confirms that
+      // the session is no longer valid.
+      if (this.isDefinitiveAuthFailure(error)) this.clearAccessToken();
     } finally {
       this.checkingSession.set(false);
     }
@@ -79,6 +82,9 @@ export class AuthService {
           ? ` Try again in ${Math.ceil(retryAfter)} seconds.`
           : ' Please wait a minute and try again.';
         throw new Error(`Too many sign-in attempts from this network.${wait}`);
+      }
+      if (error instanceof HttpErrorResponse && error.status >= 500) {
+        throw new Error('The login service encountered a server error. Please try again shortly.');
       }
       throw new Error('The username/email or password is incorrect.');
     }
@@ -165,6 +171,10 @@ export class AuthService {
       if(this.idleLocked()) return;
       void this.refreshSession().catch(() => this.lockForIdle());
     },delay);
+  }
+
+  private isDefinitiveAuthFailure(error: unknown): boolean {
+    return error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403);
   }
 
   private clearAccessToken(): void {

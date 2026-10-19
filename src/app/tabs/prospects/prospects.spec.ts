@@ -121,4 +121,77 @@ describe('ProspectsTab campaign audience filters', () => {
       component.campaignRecipientPreview().prospects[0],
     )).toContain('Solar + HVAC');
   });
-});
+
+  it('shows restored campaign recipients first and keeps them editable', () => {
+    component.campaignSelectedProspects.set([{id:3,name:'Solar Newark',detail:'solar-newark@example.com'}]);
+
+    const restored = component.campaignFilteredRecipients().find((lead: { id: number }) => lead.id === 3);
+    expect(restored).toBeDefined();
+    expect(component.campaignProspectSelected(3)).toBeTrue();
+
+    component.toggleCampaignRecipient(restored);
+    expect(component.campaignProspectSelected(3)).toBeFalse();
+  });
+
+  it('removes hidden unavailable mailboxes from an edited campaign', () => {
+    const mailboxes = [
+      { id: 'connected-a', status: 'connected' },
+      { id: 'disabled-b', status: 'disabled' },
+    ];
+
+    expect(component.availableCampaignMailboxIds(
+      ['connected-a', 'disabled-b', 'moved-c'],
+      mailboxes,
+    )).toEqual(['connected-a']);
+  });
+
+  it('edits a completed campaign in place without reselecting old leads', async () => {
+    const duplicate = jasmine.createSpy('duplicate').and.resolveTo({ id: 99 });
+    const get = jasmine.createSpy('get').and.resolveTo({
+      id: 7,
+      name: 'Completed outreach',
+      status: 'completed',
+      mailboxId: 'mailbox-a',
+      mailboxIds: ['mailbox-a'],
+      sendingTimezone: 'UTC',
+      sendingDays: 31,
+      sendingStartTime: '09:00',
+      sendingEndTime: '17:00',
+      dailySendLimit: 50,
+      usedToday: 0,
+      minSendIntervalSeconds: 60,
+      trackOpens: true,
+      trackLinks: true,
+      audienceType: 'custom',
+      audience: { audienceType: 'custom', filters: { prospectIds: [1] } },
+      enrolledProspects: [{ id: 1, name: 'Old lead', email: 'old@example.com' }],
+      steps: [{ id: 1, position: 1, delayMinutes: 0, subject: 'Hello', htmlBody: '<p>Hello</p>', plainTextBody: 'Hello' }],
+    });
+    component.campaignsApi = {
+      duplicate,
+      get,
+      getAudienceOptions: async () => ({ totalEligibleCount: 1, exclusions: {}, categories: [] }),
+      previewAudience: async () => ({ eligibleCount: 1, exclusions: {}, prospects: [{ id: 1, name: 'Old lead', email: 'old@example.com' }] }),
+    };
+    component.mailboxesApi = {
+      list: async () => [{ id: 'mailbox-a', status: 'connected' }],
+    };
+    component.managedCampaigns.set([{
+      id: 7,
+      name: 'Completed outreach',
+      status: 'completed',
+      emailCount: 1,
+      mailboxEmail: 'sender@example.com',
+    }]);
+    component.selectedManagedCampaignId.set(7);
+
+    await component.editManagedCampaign(null);
+
+    expect(duplicate).not.toHaveBeenCalled();
+    expect(get).toHaveBeenCalledOnceWith(7);
+    expect(component.campaignId()).toBe(7);
+    expect(component.campaignName()).toBe('Completed outreach');
+    expect(component.campaignSelectedProspects()).toEqual([]);
+    expect(component.campaignWizardStage()).toBe('audience');
+    expect(component.campaignWizardOpen()).toBeTrue();
+  });});

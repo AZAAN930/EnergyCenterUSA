@@ -3,9 +3,14 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
+    "configure:env": "node scripts/write-frontend-env.mjs",
+    "prestart": "npm run configure:env",
     "start": "ng serve",
+    "prestart:control-hub": "npm run configure:env",
     "start:control-hub": "ng serve control-hub --port 4300",
+    "prebuild": "npm run configure:env",
     "build": "ng build",
+    "prebuild:control-hub": "npm run configure:env",
     "build:control-hub": "ng build control-hub",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
@@ -34,6 +39,7 @@
     "@angular/router": "^20.3.0",
     "@microsoft/signalr": "^10.0.11",
     "@primeuix/themes": "^3.0.0",
+    "exceljs": "^4.4.0",
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "^1.5.3",
     "primeng": "^20.4.0",

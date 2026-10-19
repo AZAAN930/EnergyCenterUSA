@@ -70,12 +70,16 @@ class Repository:
 
 
 class Mapper:
-    def build(self, candidate: object) -> dict[str, str]:
+    def build(
+        self, candidate: object, *, business_types: list[str] | None = None
+    ) -> dict[str, str]:
         return {}
 
 
 class FailingMapper:
-    def build(self, candidate: object) -> dict[str, str]:
+    def build(
+        self, candidate: object, *, business_types: list[str] | None = None
+    ) -> dict[str, str]:
         raise ProspectMappingError("missing_type")
 
 

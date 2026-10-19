@@ -10,7 +10,7 @@ using System.Security.Cryptography;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize(Policy="module:scraper")]
+[Authorize(Policy="module:inbox")]
 [Route("api/inbox")]
 public sealed class MailboxInboxController(ConnectedMailboxRepository repository,MailboxInboxService inbox):ControllerBase
 {

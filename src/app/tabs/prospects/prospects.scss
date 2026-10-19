@@ -5884,3 +5884,394 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 .campaign-confirm-dialog p { margin: 0; color: var(--text-soft); font-size: 12px; line-height: 1.6; }
 .campaign-confirm-dialog footer { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 9px; margin-top: 8px; }
 @media (max-width: 520px) { .campaign-confirm-dialog { grid-template-columns: 1fr; } .campaign-confirm-dialog footer { display: grid; grid-template-columns: 1fr 1fr; } }
+
+/* Dedicated Campaigns route: render the manager as page content, never as an overlay. */
+.prospects-tab-layout.campaigns-only > .prospect-kpi-grid,
+.prospects-tab-layout.campaigns-only > .prospects-table-card {
+  display: none;
+}
+
+.campaign-manager-backdrop.campaigns-page {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  display: block;
+  min-height: calc(100dvh - 76px);
+  padding: 0;
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+
+.campaign-manager.campaigns-page-surface {
+  width: 100%;
+  height: calc(100dvh - 76px);
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface) !important;
+  box-shadow: none !important;
+}
+
+@media (max-width: 760px) {
+  .campaign-manager-backdrop.campaigns-page,
+  .campaign-manager.campaigns-page-surface {
+    min-height: calc(100dvh - 64px);
+    height: calc(100dvh - 64px);
+  }
+}
+
+/* Campaigns page concept: a focused purple command center while preserving every existing interaction. */
+.prospects-tab-layout.campaigns-only {
+  --campaign-purple: #9a72ff;
+  --campaign-purple-soft: rgba(154, 114, 255, .16);
+  --campaign-page-bg: #0b0a19;
+}
+
+.campaign-manager.campaigns-page-surface {
+  background: var(--campaign-page-bg) !important;
+  color: #f6f3ff;
+}
+
+.campaigns-only .campaign-manager-header {
+  min-height: 112px;
+  padding: 26px 28px 20px;
+  border-bottom: 1px solid rgba(173, 150, 255, .16);
+  background: linear-gradient(180deg, #141126 0%, #0f0d1f 100%);
+}
+
+.campaigns-only .campaign-page-kicker {
+  display: block;
+  margin-bottom: 7px;
+  color: #9d91c5;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .17em;
+}
+
+.campaigns-only .campaign-manager-header h2 {
+  color: #faf8ff;
+  font-size: clamp(25px, 2vw, 31px);
+  letter-spacing: -.04em;
+}
+
+.campaigns-only .campaign-manager-header p {
+  margin-top: 6px;
+  color: #aaa2c2;
+  font-size: 12px;
+}
+
+.campaigns-only .campaign-manager-new {
+  min-height: 42px;
+  padding-inline: 17px;
+  border: 1px solid #b6a1ff;
+  border-radius: 11px;
+  background: #9064f4;
+  color: #fff;
+  box-shadow: 0 10px 28px rgba(122, 82, 229, .28);
+}
+
+.campaigns-only .campaign-page-kpis {
+  grid-template-columns: 1.35fr repeat(3, 1fr);
+  gap: 12px;
+  padding: 16px 28px;
+  border-bottom: 1px solid rgba(173, 150, 255, .14);
+  background: #0f0d1f;
+}
+
+.campaigns-only .campaign-page-kpis article {
+  min-height: 76px;
+  justify-content: space-between;
+  padding: 15px 16px;
+  border: 1px solid rgba(164, 143, 242, .24);
+  border-radius: 12px;
+  background: rgba(22, 19, 42, .88);
+  box-shadow: inset 0 1px rgba(255, 255, 255, .03);
+}
+
+.campaigns-only .campaign-page-kpis article:first-child {
+  border-color: rgba(154, 114, 255, .62);
+  background: linear-gradient(135deg, rgba(96, 55, 173, .32), rgba(22, 19, 42, .92));
+}
+
+.campaigns-only .campaign-page-kpis span { color: #aaa1c3; font-size: 10px; }
+.campaigns-only .campaign-page-kpis strong { color: #faf8ff; font-size: 22px; }
+
+.campaigns-only .campaign-manager-tabs {
+  gap: 8px;
+  padding: 14px 28px 12px;
+  border-bottom: 1px solid rgba(173, 150, 255, .14);
+  background: #0f0d1f;
+}
+
+.campaigns-only .campaign-manager-tabs button {
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  color: #aaa1c3;
+}
+
+.campaigns-only .campaign-manager-tabs button:hover { color: #f3efff; background: rgba(154, 114, 255, .08); }
+.campaigns-only .campaign-manager-tabs button.active { border-color: var(--campaign-purple); background: rgba(154, 114, 255, .12); color: #f3efff; box-shadow: none; }
+.campaigns-only .campaign-manager-tabs button span { background: rgba(154, 114, 255, .12); color: #bdaaff; }
+.campaigns-only .campaign-manager-tabs button.active span { background: var(--campaign-purple); color: #fff; }
+
+.campaigns-only .campaign-manager-body {
+  grid-template-columns: minmax(360px, 39%) minmax(0, 1fr);
+  background: #0f0d1f;
+}
+
+.campaigns-only .campaign-manager-list {
+  padding: 14px 14px 20px 20px;
+  border-right: 1px solid rgba(173, 150, 255, .16);
+  background: #100e20;
+}
+
+.campaigns-only .campaign-manager-row-wrap {
+  margin-bottom: 6px;
+  border-radius: 13px;
+}
+
+.campaigns-only .campaign-manager-row-wrap.active {
+  border-color: var(--campaign-purple);
+  background: rgba(104, 68, 183, .18);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .18);
+}
+
+.campaigns-only .campaign-manager-row { min-height: 88px; padding: 15px 14px; }
+.campaigns-only .campaign-manager-row strong { color: #f8f5ff; font-size: 12px; }
+.campaigns-only .campaign-manager-row small { color: #9188aa; }
+.campaigns-only .campaign-manager-row-meta b { background: rgba(154, 114, 255, .18); color: #bca9ff; }
+.campaigns-only .campaign-manager-row-meta small { color: #7f7598; }
+
+.campaigns-only .campaign-manager-detail {
+  padding: 24px 28px 20px;
+  background: #0f0d1f;
+}
+
+.campaigns-only .campaign-manager-detail > header { padding-bottom: 18px; border-bottom-color: rgba(173, 150, 255, .16); }
+.campaigns-only .campaign-manager-detail h3 { color: #fbf9ff; font-size: 21px; }
+.campaigns-only .campaign-manager-detail header p { color: #9289aa; }
+.campaigns-only .campaign-manager-status { background: rgba(154, 114, 255, .18); color: #c4b3ff; }
+
+.campaigns-only .campaign-manager-metrics {
+  gap: 7px;
+  margin: 18px 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+}
+
+.campaigns-only .campaign-manager-metrics div {
+  min-height: 82px;
+  padding: 13px 14px;
+  border: 1px solid rgba(164, 143, 242, .22);
+  border-radius: 11px;
+  background: rgba(22, 19, 42, .9);
+}
+
+.campaigns-only .campaign-manager-metrics dt { color: #9b92b2; }
+.campaigns-only .campaign-manager-metrics dd { color: #f7f4ff; font-size: 20px; }
+
+.campaigns-only .campaign-manager-sequence {
+  max-height: 240px;
+  padding: 14px;
+  border-color: rgba(164, 143, 242, .22);
+  background: rgba(22, 19, 42, .82);
+}
+
+.campaigns-only .campaign-manager-sequence > div { margin-bottom: 12px; }
+.campaigns-only .campaign-manager-sequence h4 { color: #f7f4ff; }
+.campaigns-only .campaign-manager-sequence > div > span { color: #9b92b2; }
+.campaigns-only .campaign-manager-sequence li { border-color: rgba(164, 143, 242, .2); background: #141126; }
+.campaigns-only .campaign-manager-sequence li > b { background: var(--campaign-purple-soft); color: #c4b3ff; }
+.campaigns-only .campaign-manager-sequence li small { color: #8f86a7; }
+
+.campaigns-only .campaign-manager-actions { border-top-color: rgba(173, 150, 255, .16); }
+.campaigns-only .campaign-manager-actions button { border-radius: 10px; }
+
+@media (max-width: 900px) {
+  .campaigns-only .campaign-page-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .campaigns-only .campaign-manager-body { grid-template-columns: minmax(290px, 42%) minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+  .campaigns-only .campaign-manager-header { padding: 20px 16px 16px; }
+  .campaigns-only .campaign-page-kpis { padding: 12px 16px; }
+  .campaigns-only .campaign-manager-tabs { padding-inline: 16px; }
+  .campaigns-only .campaign-manager-list { padding: 12px; }
+  .campaigns-only .campaign-manager-detail { padding: 18px 16px; }
+}
+
+.campaign-page-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface-soft) 72%, var(--surface)); }
+.campaign-page-kpis article { display: flex; min-width: 0; min-height: 64px; flex-direction: column; justify-content: center; gap: 6px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.campaign-page-kpis span { color: var(--text-soft); font-size: 10px; font-weight: 700; }
+.campaign-page-kpis strong { overflow: hidden; color: var(--text); font-size: 21px; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .campaign-page-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 14px; } }
+
+/* Keep the route-specific KPI treatment last in the cascade. */
+.campaigns-only .campaign-page-kpis {
+  grid-template-columns: 1.35fr repeat(3, 1fr);
+  gap: 12px;
+  padding: 16px 28px;
+  border-bottom-color: rgba(173, 150, 255, .14);
+  background: #0f0d1f;
+}
+.campaigns-only .campaign-page-kpis article { min-height: 76px; padding: 15px 16px; border-color: rgba(164, 143, 242, .24); border-radius: 12px; background: rgba(22, 19, 42, .88); }
+.campaigns-only .campaign-page-kpis article:first-child { border-color: rgba(154, 114, 255, .62); background: linear-gradient(135deg, rgba(96, 55, 173, .32), rgba(22, 19, 42, .92)); }
+.campaigns-only .campaign-page-kpis span { color: #aaa1c3; }
+.campaigns-only .campaign-page-kpis strong { color: #faf8ff; }
+@media (max-width: 900px) { .campaigns-only .campaign-page-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .campaigns-only .campaign-page-kpis { padding: 12px 16px; } }
+
+/* Theme bridge: the Campaigns concept follows the active app and agency theme. */
+.prospects-tab-layout.campaigns-only {
+  --campaign-accent: var(--green);
+  --campaign-accent-soft: color-mix(in srgb, var(--green) 16%, transparent);
+}
+.campaigns-only .campaign-manager.campaigns-page-surface,
+.campaigns-only .campaign-manager-header,
+.campaigns-only .campaign-page-kpis,
+.campaigns-only .campaign-manager-tabs,
+.campaigns-only .campaign-manager-body,
+.campaigns-only .campaign-manager-detail { background: var(--surface) !important; color: var(--text); }
+.campaigns-only .campaign-manager-header { background: color-mix(in srgb, var(--surface-soft) 72%, var(--surface)) !important; border-color: var(--line); }
+.campaigns-only .campaign-manager-header h2,
+.campaigns-only .campaign-manager-detail h3,
+.campaigns-only .campaign-page-kpis strong { color: var(--text); }
+.campaigns-only .campaign-manager-header p,
+.campaigns-only .campaign-page-kpis span,
+.campaigns-only .campaign-manager-detail header p,
+.campaigns-only .campaign-manager-metrics dt { color: var(--text-soft); }
+.campaigns-only .campaign-manager-new { border-color: var(--campaign-accent); background: var(--campaign-accent); color: var(--on-green, #fff); box-shadow: 0 10px 28px color-mix(in srgb, var(--campaign-accent) 28%, transparent); }
+.campaigns-only .campaign-page-kpis article,
+.campaigns-only .campaign-manager-metrics div { border-color: color-mix(in srgb, var(--campaign-accent) 24%, var(--line)); background: var(--surface-soft); }
+.campaigns-only .campaign-page-kpis article:first-child { border-color: color-mix(in srgb, var(--campaign-accent) 62%, var(--line-strong)); background: color-mix(in srgb, var(--campaign-accent) 12%, var(--surface-soft)); }
+.campaigns-only .campaign-page-kpis article::before { background: color-mix(in srgb, var(--campaign-accent) 20%, var(--surface-soft)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--campaign-accent) 18%, transparent); }
+.campaigns-only .campaign-page-kpis article::after { color: var(--campaign-accent); }
+.campaigns-only .campaign-manager-tabs button { color: var(--text-soft); }
+.campaigns-only .campaign-manager-tabs button:hover,
+.campaigns-only .campaign-manager-tabs button.active { border-color: var(--campaign-accent); background: color-mix(in srgb, var(--campaign-accent) 12%, var(--surface)); color: var(--text); }
+.campaigns-only .campaign-manager-tabs button span { background: color-mix(in srgb, var(--campaign-accent) 12%, var(--surface-soft)); color: var(--campaign-accent); }
+.campaigns-only .campaign-manager-tabs button.active span { background: var(--campaign-accent); color: var(--on-green, #fff); }
+.campaigns-only .campaign-manager-list { background: var(--surface-soft); border-color: var(--line); }
+.campaigns-only .campaign-manager-row-wrap.active { border-color: var(--campaign-accent); background: color-mix(in srgb, var(--campaign-accent) 14%, var(--surface)); }
+.campaigns-only .campaign-manager-row strong,
+.campaigns-only .campaign-manager-metrics dd { color: var(--text); }
+.campaigns-only .campaign-manager-row small,
+.campaigns-only .campaign-manager-row-meta small { color: var(--text-faint); }
+.campaigns-only .campaign-manager-row-meta b,
+.campaigns-only .campaign-manager-status { background: color-mix(in srgb, var(--campaign-accent) 18%, var(--surface-soft)); color: var(--campaign-accent); }
+.campaigns-only .campaign-manager-sequence { border-color: var(--line); background: var(--surface-soft); }
+.campaigns-only .campaign-manager-sequence h4 { color: var(--text); }
+.campaigns-only .campaign-manager-sequence > div > span,
+.campaigns-only .campaign-manager-sequence li small { color: var(--text-soft); }
+.campaigns-only .campaign-manager-sequence li { border-color: var(--line); background: var(--surface); }
+.campaigns-only .campaign-manager-sequence li > b { background: var(--campaign-accent-soft); color: var(--campaign-accent); }
+.campaigns-only .campaign-manager-detail > header,
+.campaigns-only .campaign-manager-actions { border-color: var(--line); }
+
+/* Compact Campaigns header/KPI composition matching the supplied reference view. */
+.campaigns-only .campaign-manager-header {
+  min-height: 76px;
+  padding: 12px 18px 10px;
+  border-bottom: 0;
+  background: color-mix(in srgb, var(--surface-soft) 78%, var(--surface)) !important;
+}
+.campaigns-only .campaign-manager-header h2 {
+  font-size: 22px;
+  line-height: 1.05;
+  letter-spacing: -.035em;
+}
+.campaigns-only .campaign-manager-header p {
+  margin-top: 5px;
+  font-size: 10px;
+  line-height: 1.2;
+}
+.campaigns-only .campaign-manager-new {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 10px;
+}
+.campaigns-only .campaign-page-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 18px 10px;
+  border-bottom: 0;
+  background: color-mix(in srgb, var(--surface-soft) 78%, var(--surface)) !important;
+}
+.campaigns-only .campaign-page-kpis article {
+  min-height: 69px;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 12px 10px 66px;
+  border-radius: 9px;
+}
+.campaigns-only .campaign-page-kpis article::before {
+  left: 12px;
+  top: 14px;
+  width: 39px;
+  height: 39px;
+  border-radius: 10px;
+}
+.campaigns-only .campaign-page-kpis article::after {
+  left: 22px;
+  top: 23px;
+  font-size: 18px;
+}
+.campaigns-only .campaign-page-kpis span { font-size: 9px; line-height: 1; }
+.campaigns-only .campaign-page-kpis strong { font-size: 19px; line-height: 1; }
+.campaigns-only .campaign-manager-tabs { padding-top: 12px; }
+
+@media (max-width: 900px) {
+  .campaigns-only .campaign-page-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Reference-match pass: keep the original screen's compact rhythm and proportions. */
+.campaigns-only .campaign-manager-header {
+  min-height: 96px;
+  padding: 18px 28px 16px;
+}
+.campaigns-only .campaign-manager-header h2 { font-size: 27px; }
+.campaigns-only .campaign-manager-header p { margin-top: 4px; }
+.campaigns-only .campaign-page-kpis { padding-block: 16px; }
+.campaigns-only .campaign-page-kpis article { position: relative; padding-left: 70px; }
+.campaigns-only .campaign-page-kpis article::before {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 17px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: rgba(141, 91, 245, .2);
+  box-shadow: inset 0 0 0 1px rgba(173, 140, 255, .12);
+}
+.campaigns-only .campaign-page-kpis article::after {
+  position: absolute;
+  left: 25px;
+  top: 25px;
+  color: #d3c4ff;
+  font-size: 19px;
+  line-height: 1;
+}
+.campaigns-only .campaign-page-kpis article:nth-child(1)::after { content: '➤'; }
+.campaigns-only .campaign-page-kpis article:nth-child(2)::after { content: '✉'; }
+.campaigns-only .campaign-page-kpis article:nth-child(3)::after { content: '○'; }
+.campaigns-only .campaign-page-kpis article:nth-child(4)::after { content: '□'; }
+.campaigns-only .campaign-manager-tabs { padding: 12px 28px; }
+.campaigns-only .campaign-manager-body { grid-template-columns: minmax(0, 35.5%) minmax(0, 1fr); }
+.campaigns-only .campaign-manager-list { padding: 14px 12px 20px 20px; }
+.campaigns-only .campaign-manager-row { min-height: 92px; }
+.campaigns-only .campaign-manager-detail { padding: 21px 22px 18px; }
+.campaigns-only .campaign-manager-metrics { margin: 16px 0; }
+.campaigns-only .campaign-manager-metrics div { min-height: 78px; }
+.campaigns-only .campaign-manager-sequence { max-height: 178px; }
+.campaigns-only .campaign-manager-actions { padding-top: 11px; }
+
+@media (max-width: 760px) {
+  .campaigns-only .campaign-manager-header { min-height: 88px; padding: 16px; }
+  .campaigns-only .campaign-page-kpis article { padding-left: 54px; }
+  .campaigns-only .campaign-page-kpis article::before { left: 10px; width: 32px; height: 32px; }
+  .campaigns-only .campaign-page-kpis article::after { left: 18px; top: 22px; font-size: 15px; }
+}

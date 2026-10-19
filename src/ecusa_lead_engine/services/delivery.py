@@ -60,9 +60,11 @@ class CandidateDeliveryService:
         started = time.perf_counter()
         context_started = time.perf_counter()
         async with self._session_factory.begin() as session:
-            active, job_started_at = await CandidateRepository(session).delivery_attempt_context(
+            context = await CandidateRepository(session).delivery_attempt_context(
                 candidate.id
             )
+            active, job_started_at = context[:2]
+            business_types = context[2] if len(context) > 2 else []
         logger.info(
             "DELIVERY_DB_CONTEXT_TIMING",
             job_id=str(candidate.job_id),
@@ -95,7 +97,11 @@ class CandidateDeliveryService:
             )
         else:
             try:
-                payload = self._payload_mapper.build(candidate)
+                payload = (
+                    self._payload_mapper.build(candidate, business_types=business_types)
+                    if business_types
+                    else self._payload_mapper.build(candidate)
+                )
             except ProspectMappingError as exc:
                 result = DeliveryAttemptResult(
                     disposition=DeliveryDisposition.TERMINAL_FAILURE,

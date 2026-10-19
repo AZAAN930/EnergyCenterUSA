@@ -195,9 +195,10 @@ class Settings(BaseSettings):
         min_length=1,
     )
     dotnet_duplicate_lookup_batch_size: int = Field(default=50, ge=1, le=500)
-    dotnet_auth_login_endpoint: str = Field(default="/api/auth/login", min_length=1)
+    dotnet_auth_login_endpoint: str = Field(default="/api/auth/worker-login", min_length=1)
     dotnet_auth_identifier: str | None = Field(default=None, min_length=1)
     dotnet_auth_password: SecretStr | None = Field(default=None, min_length=1)
+    dotnet_auth_worker_key: SecretStr | None = Field(default=None, min_length=16)
     dotnet_request_timeout_seconds: float = Field(default=30.0, gt=0)
     delivery_concurrency: int = Field(default=5, ge=1)
     delivery_batch_size: int = Field(default=10, ge=1)
@@ -286,6 +287,11 @@ class Settings(BaseSettings):
             )
         if dotnet_enabled and self.dotnet_auth_password is None:
             raise ValueError("ECUSA_DOTNET_AUTH_PASSWORD is required for enabled .NET integration")
+        if dotnet_enabled and self.dotnet_auth_login_endpoint.rstrip("/") == "/api/auth/login":
+            raise ValueError(
+                "ECUSA_DOTNET_AUTH_LOGIN_ENDPOINT must use /api/auth/worker-login; "
+                "interactive login would revoke the browser session"
+            )
         if self.job_worker_enabled and not self.sql_server_configured:
             raise ValueError(
                 "complete ECUSA_SQL_SERVER_* settings are required when job worker is enabled"

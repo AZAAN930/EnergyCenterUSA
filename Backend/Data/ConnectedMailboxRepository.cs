@@ -10,6 +10,32 @@ public sealed class ConnectedMailboxRepository(
     ITenantContextAccessor tenantAccessor,
     MailboxCredentialProtector credentialProtector)
 {
+    public async Task<int?> GetCombinedDailySendingLimitAsync(
+        IReadOnlyCollection<Guid> mailboxIds,
+        CancellationToken cancellationToken)
+    {
+        if (mailboxIds.Count == 0) return null;
+
+        var ids = mailboxIds.Distinct().ToArray();
+        var parameterNames = ids.Select((_, index) => $"@mailbox{index}").ToArray();
+        var sql = $"""
+            SELECT COUNT_BIG(*),COALESCE(SUM(CAST(daily_sending_limit AS bigint)),0)
+            FROM app_config.mailpool_mailboxes
+            WHERE company_id=@companyId AND status='connected'
+              AND id IN ({string.Join(',', parameterNames)});
+            """;
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand(sql, connection);
+        AddCompany(command);
+        for (var index = 0; index < ids.Length; index++)
+            command.Parameters.AddWithValue(parameterNames[index], ids[index]);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await reader.ReadAsync(cancellationToken);
+        if (reader.GetInt64(0) != ids.Length) return null;
+        return checked((int)reader.GetInt64(1));
+    }
+
     public async Task<IReadOnlyList<ConnectedMailboxResponse>> GetAllAsync(
         CancellationToken cancellationToken)
     {

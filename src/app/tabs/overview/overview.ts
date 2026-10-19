@@ -78,6 +78,31 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
     this.activityTooltipIndex.set(Math.round(progress * (points.length - 1)));
   }
 
+  protected showActivityTooltip(): void {
+    if (this.activityTooltipIndex() !== null || !this.overviewActivity().length) return;
+    this.activityTooltipIndex.set(0);
+  }
+
+  protected navigateActivityTooltip(event: KeyboardEvent): void {
+    const points = this.overviewActivity();
+    if (!points.length) return;
+
+    const current = this.activityTooltipIndex() ?? 0;
+    let next = current;
+
+    if (event.key === 'ArrowRight') next = Math.min(points.length - 1, current + 1);
+    else if (event.key === 'ArrowLeft') next = Math.max(0, current - 1);
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = points.length - 1;
+    else if (event.key === 'Escape') {
+      this.hideActivityTooltip();
+      return;
+    } else return;
+
+    event.preventDefault();
+    this.activityTooltipIndex.set(next);
+  }
+
   protected hideActivityTooltip(): void {
     this.activityTooltipIndex.set(null);
   }
@@ -91,6 +116,19 @@ export class OverviewTab extends TabComponentBase implements AfterViewInit {
     const index = this.activityTooltipIndex();
     const total = this.overviewActivity().length;
     return index === null || total < 2 ? 50 : index / (total - 1) * 100;
+  }
+
+  protected activityTooltipSeriesPosition(series: 'prospects' | 'sent' | 'opened'): number {
+    const point = this.activityTooltipPoint();
+    const max = this.overviewActivityMax();
+    return point && max > 0 ? 100 - point[series] / max * 100 : 100;
+  }
+
+  protected activityTooltipAriaLabel(): string {
+    const point = this.activityTooltipPoint();
+    return point
+      ? `${point.label}: ${point.prospects} new prospects, ${point.sent} emails sent, ${point.opened} email opens.`
+      : 'Prospecting activity chart. Focus and use the left and right arrow keys to inspect each date.';
   }
 
   protected activityTooltipAlignment(): 'start' | 'center' | 'end' {

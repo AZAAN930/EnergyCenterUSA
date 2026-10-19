@@ -25,6 +25,7 @@ export interface ApiProspect {
 export interface ProspectsPage {
   items: ApiProspect[];
   totalCount: number;
+  availableTotalCount: number;
   page: number;
   pageSize: number;
   followUpNeededCount: number;

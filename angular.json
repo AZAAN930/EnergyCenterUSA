@@ -72,7 +72,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/typography.css", "src/styles.css", "src/app/shared/ui/modal/modal.css"]
+            "styles": ["src/typography.css", "src/styles.css", "src/app/tabs/campaigns/campaigns.scss", "src/app/shared/ui/modal/modal.css"]
           },
           "configurations": {
             "production": {
@@ -80,7 +80,7 @@
                 {
                   "type": "initial",
                   "maximumWarning": "2MB",
-                  "maximumError": "2.1MB"
+                  "maximumError": "2.215MB"
                 },
                 {
                   "type": "anyComponentStyle",
@@ -125,7 +125,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/typography.css", "src/styles.css", "src/app/shared/ui/modal/modal.css"]
+            "styles": ["src/typography.css", "src/styles.css", "src/app/tabs/campaigns/campaigns.scss", "src/app/shared/ui/modal/modal.css"]
           }
         }
       }

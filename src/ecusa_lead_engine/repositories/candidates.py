@@ -219,7 +219,7 @@ DELIVERY_ATTEMPT_CONTEXT_SQL = text(
             AND job.status = 'running'
       );
 
-    SELECT job.started_at
+    SELECT job.started_at, job.business_types
     FROM lead_scraper.candidates AS candidate
     INNER JOIN lead_scraper.jobs AS job ON job.id = candidate.job_id
     WHERE candidate.id = :candidate_id
@@ -1466,21 +1466,28 @@ class CandidateRepository:
 
     async def delivery_attempt_is_active(self, candidate_id: UUID) -> bool:
         """Make inactive-job work inert and authorize HTTP only for a live claim."""
-        active, _ = await self.delivery_attempt_context(candidate_id)
+        active, *_ = await self.delivery_attempt_context(candidate_id)
         return active
 
     async def delivery_attempt_context(
         self,
         candidate_id: UUID,
-    ) -> tuple[bool, datetime | None]:
-        """Authorize delivery and return its job start in one server round trip."""
+    ) -> tuple[bool, datetime | None, list[str]]:
+        """Authorize delivery and return job context in one server round trip."""
         row = (
             await self._session.execute(
                 DELIVERY_ATTEMPT_CONTEXT_SQL,
                 {"candidate_id": candidate_id},
             )
         ).one_or_none()
-        return (row is not None, row[0] if row is not None else None)
+        if row is None:
+            return False, None, []
+        business_types = row[1]
+        if isinstance(business_types, str):
+            import json
+
+            business_types = json.loads(business_types)
+        return True, row[0], list(business_types or [])
 
     async def complete_delivery_success(self, candidate_id: UUID) -> bool:
         """Conditionally mark one owned attempt delivered and increment once."""

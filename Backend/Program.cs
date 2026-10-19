@@ -7,6 +7,7 @@ using Backend.Hubs;
 using Backend.Services;
 using Backend.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Data.SqlClient;
@@ -30,16 +31,20 @@ var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ECUSA.Frontend";
 
 builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
 builder.Services.AddSingleton<DatabaseMigrationRunner>();
+builder.Services.AddSingleton<OneTimeCredentialRecovery>();
 builder.Services.AddScoped<ControlHubRepository>();
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<AuthSessionRepository>();
 builder.Services.AddScoped<IAuthSessionValidator>(services =>
     services.GetRequiredService<AuthSessionRepository>());
 builder.Services.AddScoped<ProspectsRepository>();
+builder.Services.AddScoped<NotificationsRepository>();
 builder.Services.AddScoped<CampaignsRepository>();
 builder.Services.AddScoped<CampaignMessageRepository>();
+builder.Services.AddScoped<MailboxTestRepository>();
 builder.Services.AddScoped<OffersRepository>();
 builder.Services.AddScoped<DndEmailsRepository>();
+builder.Services.AddSingleton<UnsubscribeTokenService>();
 builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddScoped<ActivityLogsRepository>();
 builder.Services.AddScoped<WorkspaceUsersRepository>();
@@ -68,6 +73,7 @@ builder.Services.AddSignalR();
 builder.Services.AddHostedService<LeadPulseSqlServerListener>();
 builder.Services.AddHostedService<CampaignEmailWorker>();
 builder.Services.AddHostedService<CampaignMailboxStopWorker>();
+builder.Services.AddHostedService<MailboxTestWorker>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -184,7 +190,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         }
       };
     });
-builder.Services.AddDataProtection();
+var dataProtectionKeysPath=builder.Configuration["DataProtection:KeysPath"]
+    ?? (builder.Environment.IsProduction()?"/var/lib/ecusa/data-protection-keys":Path.Combine(builder.Environment.ContentRootPath,".data-protection-keys"));
+Directory.CreateDirectory(dataProtectionKeysPath);
+builder.Services.AddDataProtection()
+    .SetApplicationName("ECUSA.Backend")
+    .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
 builder.Services.AddAuthorization(options =>
 {
   options.AddPolicy("active-session", policy => policy.RequireAssertion(context =>
@@ -204,10 +215,13 @@ builder.Services.AddAuthorization(options =>
   var modulePermissions = new Dictionary<string, string>
   {
     ["live_feed"] = "live_feed.read",
+    ["overview"] = "prospects.read",
     ["prospects"] = "prospects.read",
+    ["campaigns"] = "prospects.read",
     ["dnd"] = "suppression.read",
     ["offers"] = "offers.read",
     ["offer_approvals"] = "offers.approve",
+    ["inbox"] = "lead_search.jobs.read",
     ["scraper"] = "lead_search.jobs.read",
     ["activity_logs"] = "activity_logs.read",
     ["settings"] = "company.settings.read"
@@ -241,7 +255,7 @@ builder.Services.AddAuthorization(options =>
   options.AddPolicy("settings:background-services", policy => policy.RequireAssertion(context =>
       HasActiveModule(context, "settings_background_services")));
   options.AddPolicy("mailboxes:read", policy => policy.RequireAssertion(context =>
-      HasActiveModule(context, "settings_mailboxes") || HasActiveModule(context, "scraper")));
+      HasActiveModule(context, "settings_mailboxes") || HasActiveModule(context, "inbox") || HasActiveModule(context, "campaigns")));
   foreach (var permission in new[]
   {
         "members.manage","prospects.create","prospects.update","suppression.read",
@@ -265,6 +279,8 @@ if (app.Environment.IsProduction() && !mailboxCredentialProtector.HasDedicatedKe
 // same idempotent migrations as deployed environments before serving requests.
 await app.Services.GetRequiredService<DatabaseMigrationRunner>()
     .ApplyCampaignMigrationsAsync(CancellationToken.None);
+await app.Services.GetRequiredService<OneTimeCredentialRecovery>()
+    .ApplyAsync(CancellationToken.None);
 
 app.UseForwardedHeaders();
 app.UseCors("Frontend");

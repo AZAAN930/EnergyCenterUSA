@@ -143,29 +143,51 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
   {const string sql="""
     SET XACT_ABORT ON;
     BEGIN TRANSACTION;
-    DECLARE @existingId uniqueidentifier,@existingCompany uniqueidentifier;
+    DECLARE @existingId uniqueidentifier,@existingCompany uniqueidentifier,@blockingCampaigns nvarchar(1500);
     SELECT @existingId=id,@existingCompany=company_id
     FROM app_config.mailpool_mailboxes WITH(UPDLOCK,HOLDLOCK)
-    WHERE email_address=@email;
-    IF @existingId IS NOT NULL AND @existingCompany<>@company
-      THROW 51014,'That mailbox is already assigned to another company.',1;
+    WHERE email_address=@email AND status<>'removed';
+    SELECT @blockingCampaigns=STRING_AGG(CONVERT(nvarchar(max),campaign.name),N', ')
+    FROM lead_management.campaigns campaign
+    JOIN app_config.mailpool_mailboxes historical
+      ON historical.company_id=campaign.company_id AND historical.email_address=@email
+    WHERE historical.company_id<>@company
+      AND campaign.status IN('scheduled','running','paused')
+      AND (campaign.mailbox_id=historical.id OR EXISTS(
+        SELECT 1 FROM lead_management.campaign_mailboxes selected
+        WHERE selected.company_id=campaign.company_id AND selected.campaign_id=campaign.id
+          AND selected.mailbox_id=historical.id AND selected.is_active=1));
+    IF @blockingCampaigns IS NOT NULL
+    BEGIN
+      DECLARE @blockedMessage nvarchar(2048)=CONCAT(N'This mailbox cannot be moved while these campaigns are active: ',LEFT(@blockingCampaigns,1800),N'. Pause is still active; stop or complete them before moving the mailbox.');
+      THROW 51014,@blockedMessage,1;
+    END;
     IF NOT EXISTS(SELECT 1 FROM auth.companies WHERE id=@company AND status='active')
       THROW 51004,'Active company was not found.',1;
-    IF @existingId IS NULL
+    IF @existingId IS NULL OR @existingCompany<>@company
+    BEGIN
+      IF @existingId IS NOT NULL
+        UPDATE app_config.mailpool_mailboxes
+        SET status='removed',imap_password_encrypted=N'',use_imap_credentials=1,
+            smtp_username=NULL,smtp_password_encrypted=NULL,updated_at=SYSUTCDATETIME()
+        WHERE id=@existingId;
       INSERT app_config.mailpool_mailboxes(id,company_id,provider,email_address,sender_name,
         imap_host,imap_port,imap_security,imap_username,imap_password_encrypted,
         smtp_host,smtp_port,smtp_security,use_imap_credentials,smtp_username,smtp_password_encrypted,
         status,tested_at,created_by,daily_sending_limit)
       VALUES(@id,@company,'mailpool',@email,@sender,@imapHost,@imapPort,@imapSecurity,@imapUser,@imapPassword,
         @smtpHost,@smtpPort,@smtpSecurity,@shared,@smtpUser,@smtpPassword,'connected',SYSUTCDATETIME(),@actor,@limit);
+    END
     ELSE
+    BEGIN
       UPDATE app_config.mailpool_mailboxes
       SET sender_name=@sender,imap_host=@imapHost,imap_port=@imapPort,imap_security=@imapSecurity,
         imap_username=@imapUser,imap_password_encrypted=@imapPassword,smtp_host=@smtpHost,
         smtp_port=@smtpPort,smtp_security=@smtpSecurity,use_imap_credentials=@shared,
         smtp_username=@smtpUser,smtp_password_encrypted=@smtpPassword,status='connected',
         daily_sending_limit=@limit,tested_at=SYSUTCDATETIME(),updated_at=SYSUTCDATETIME()
-      WHERE id=@existingId AND company_id=@company;
+      WHERE id=@existingId;
+    END;
     COMMIT TRANSACTION;
     """;var shared=request.UseImapCredentials;await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand(sql,c);cmd.Parameters.AddWithValue("@id",Guid.NewGuid());cmd.Parameters.AddWithValue("@company",request.CompanyId);cmd.Parameters.AddWithValue("@email",request.EmailAddress.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@sender",request.SenderName.Trim());cmd.Parameters.AddWithValue("@imapHost",request.ImapHost.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@imapPort",request.ImapPort);cmd.Parameters.AddWithValue("@imapSecurity",request.ImapSecurity);cmd.Parameters.AddWithValue("@imapUser",request.ImapUsername.Trim());cmd.Parameters.AddWithValue("@imapPassword",credentialProtector.Protect(request.ImapPassword));cmd.Parameters.AddWithValue("@smtpHost",request.SmtpHost.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@smtpPort",request.SmtpPort);cmd.Parameters.AddWithValue("@smtpSecurity",request.SmtpSecurity);cmd.Parameters.AddWithValue("@shared",shared);cmd.Parameters.AddWithValue("@smtpUser",shared?DBNull.Value:(object)request.SmtpUsername!.Trim());cmd.Parameters.AddWithValue("@smtpPassword",shared?DBNull.Value:(object)credentialProtector.Protect(request.SmtpPassword!));cmd.Parameters.AddWithValue("@actor",actor);cmd.Parameters.AddWithValue("@limit",request.DailySendingLimit);await cmd.ExecuteNonQueryAsync(token);}
   public Task<bool> ArchiveMailboxAsync(Guid id,CancellationToken token)=>SetMailboxStateAsync(id,null,"disabled",token);

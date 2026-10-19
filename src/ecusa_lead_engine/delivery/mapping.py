@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from ecusa_lead_engine.db.models import Candidate
 from ecusa_lead_engine.services.business_normalization import extract_us_zip
+from ecusa_lead_engine.services.business_relevance import normalize_requested_business_type
 
 type JsonScalar = str | int | float | bool | None
 type JsonValue = JsonScalar | list[JsonValue] | dict[str, JsonValue]
@@ -43,13 +44,19 @@ class ProspectPayload(BaseModel):
 class ProspectPayloadMapper:
     """Build the approved DTO exclusively from persisted candidate fields."""
 
-    def build(self, candidate: Candidate) -> Mapping[str, JsonValue]:
-        if not candidate.category or not candidate.category.strip():
+    def build(
+        self,
+        candidate: Candidate,
+        *,
+        business_types: list[str] | None = None,
+    ) -> Mapping[str, JsonValue]:
+        industry = _resolve_industry(candidate, business_types)
+        if not industry:
             raise ProspectMappingError("missing_type")
         try:
             payload = ProspectPayload(
                 name=candidate.normalized_business_name,
-                type=candidate.category,
+                type=industry,
                 phone=candidate.phone or candidate.normalized_phone,
                 email=candidate.final_verified_email,
                 address=candidate.address or candidate.normalized_address,
@@ -65,3 +72,41 @@ class ProspectPayloadMapper:
             reason = "field_too_long" if error_type == "string_too_long" else "invalid_field"
             raise ProspectMappingError(f"{reason}:{field}") from exc
         return payload.model_dump(by_alias=True)
+
+
+def _resolve_industry(candidate: Candidate, business_types: list[str] | None) -> str:
+    """Choose an exact job niche without network I/O or semantic-model work."""
+    niches = list(
+        dict.fromkeys(
+            normalized
+            for value in business_types or []
+            if (normalized := normalize_requested_business_type(value))
+            and normalized != "businesses"
+        )
+    )
+    if not niches:
+        return (candidate.category or "").strip()
+    if len(niches) == 1:
+        return _display_industry(niches[0])
+
+    haystack = " ".join(
+        part
+        for part in (
+            getattr(candidate, "normalized_business_name", ""),
+            getattr(candidate, "category", "") or "",
+        )
+        if part
+    ).casefold()
+    selected = max(
+        niches,
+        key=lambda niche: (
+            sum(token in haystack for token in niche.casefold().split()),
+            -niches.index(niche),
+        ),
+    )
+    return _display_industry(selected)
+
+
+def _display_industry(value: str) -> str:
+    acronyms = {"hvac": "HVAC", "seo": "SEO", "saas": "SaaS"}
+    return " ".join(acronyms.get(word, word.capitalize()) for word in value.split())

@@ -1146,14 +1146,16 @@
   min-height: 0;
   flex: 1 1 auto;
 
-  grid-auto-rows: minmax(24px, 1fr);
-
-  gap: 6px;
+  grid-auto-rows: 36px;
+  align-content: start;
+  gap: 0;
 
   overflow-y: auto;
 
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
+
+  border-top: 1px solid var(--line);
 }
 
 
@@ -1176,8 +1178,12 @@
 
   gap: 8px;
 
-  min-height: 18px;
+  min-height: 36px;
+  padding: 0 3px;
+  border-bottom: 1px solid var(--line);
 }
+
+.ranking-row:hover { background: color-mix(in srgb,var(--surface-hover) 72%,transparent); }
 
 
 .ranking-label,
@@ -1383,10 +1389,45 @@
   cursor: crosshair;
 }
 
+.activity-plot:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--green) 72%, white);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.activity-hover-layer {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 28px;
+  pointer-events: none;
+}
+
+.activity-hover-guide {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--text-soft) 58%, transparent);
+  transform: translateX(-50%);
+}
+
+.activity-hover-point {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 2px 7px rgb(8 45 25 / 24%);
+  transform: translate(-50%, -50%);
+}
+
+.activity-hover-point--prospects { background: var(--green); }
+.activity-hover-point--sent { background: #55c985; }
+.activity-hover-point--opened { background: #f18b0e; }
+
 
 .activity-tooltip {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   top: 8px;
 
   display: grid;
@@ -1923,17 +1964,19 @@
  * panels below the fold.
  */
 @media (min-width: 1181px) {
-  .content.overview-content > app-overview-tab {
+  :host {
     display: flex;
-    min-height: 0;
-    flex: 1 1 auto;
-  }
-
-  .content.overview-content > app-overview-tab > .overview {
     width: 100%;
     height: 100%;
     min-height: 0;
-    grid-template-rows: auto auto auto minmax(0, 1fr) minmax(0, 1fr);
+    flex: 0 0 auto;
+  }
+
+  .overview {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: auto minmax(200px, .9fr) minmax(230px, 1.1fr);
     gap: 9px;
   }
 
@@ -2268,4 +2311,47 @@
     transition: none;
   }
 
+}
+
+/* Keep both analytics rows at the same height while giving the map more width. */
+@media (min-width: 1181px) {
+  .overview-bottom-grid {
+    height: 100%;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1.7fr) minmax(560px, 1fr);
+  }
+
+  .location-panel,
+  .overview-side-column {
+    min-height: 0;
+  }
+
+  .location-map,
+  .location-map.leaflet-container {
+    height: calc(100% - 35px);
+    min-height: 0;
+  }
+
+  .location-map-state {
+    height: calc(100% - 35px);
+    min-height: 0;
+    margin-top: calc(-100% + 35px);
+  }
+
+  .overview-side-column {
+    display: grid;
+    grid-template-rows: 92px minmax(0, 1fr);
+  }
+
+  .overview-side-column .ranking-grid { align-items: stretch; }
+  .overview-side-column .ranking-card { height: 100%; }
+  .overview-side-column .ranking-list {
+    grid-auto-rows: 36px;
+    align-content: start;
+    gap: 0;
+  }
+  .overview-side-column .ranking-row {
+    grid-template-columns: minmax(100px, 1.3fr) minmax(64px, .9fr) 32px;
+    gap: 10px;
+  }
 }

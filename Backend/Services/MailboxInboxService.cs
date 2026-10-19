@@ -13,7 +13,14 @@ namespace Backend.Services;
 public sealed class MailboxInboxService
 {
     private static readonly Regex MessageIdPattern=new(@"<[^<>\s]+@[^<>\s]+>",RegexOptions.Compiled,TimeSpan.FromSeconds(1));
-    private static readonly Regex EmailPattern=new(@"[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}",RegexOptions.Compiled|RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1));
+    private const string EmailExpression=@"[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}";
+    private static readonly Regex EmailPattern=new(EmailExpression,RegexOptions.Compiled|RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1));
+    private static readonly Regex FailedRecipientPattern=new(
+        @$"(?:delivered\s+to|delivery\s+to|failed[-\s]+recipient|final[-\s]+recipient|original[-\s]+recipient)\s*(?:rfc822\s*;\s*)?(?<email>{EmailExpression})",
+        RegexOptions.Compiled|RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1));
+    private static readonly Regex PostfixFailedRecipientPattern=new(
+        @$"^\s*<(?<email>{EmailExpression})>\s*:\s*(?:host\s+|mailbox\s+|.*\b(?:4|5)\d{{2}}\b)",
+        RegexOptions.Compiled|RegexOptions.IgnoreCase|RegexOptions.Multiline,TimeSpan.FromSeconds(1));
 
     public async Task<IReadOnlyList<CampaignMailboxSignal>> GetCampaignSignalsAsync(MailboxConnectionSettings settings,uint afterUid,int limit,CancellationToken token)
     {
@@ -36,15 +43,29 @@ public sealed class MailboxInboxService
         return signals;
     }
 
-    private static string? ExtractFailedRecipient(MimeMessage message)
+    internal static string? ExtractFailedRecipient(MimeMessage message)
     {
-        foreach (var header in new[] { "X-Failed-Recipients", "Final-Recipient", "Original-Recipient" })
+        var deliveryHeaders=new[] { "X-Failed-Recipients", "Final-Recipient", "Original-Recipient" };
+        foreach(var headers in new[] { message.Headers }.Concat(message.BodyParts.Select(part=>part.Headers)))
+        foreach(var header in deliveryHeaders)
         {
-            var value=message.Headers[header];
-            var match=EmailPattern.Match(value??string.Empty);
-            if (match.Success) return match.Value.ToLowerInvariant();
+            var match=EmailPattern.Match(headers[header]??string.Empty);
+            if(match.Success)return match.Value.ToLowerInvariant();
         }
-        return null;
+
+        foreach(var deliveryStatus in message.BodyParts.OfType<MessageDeliveryStatus>())
+        foreach(var statusGroup in deliveryStatus.StatusGroups)
+        foreach(var header in deliveryHeaders)
+        {
+            var match=EmailPattern.Match(statusGroup[header]??string.Empty);
+            if(match.Success)return match.Value.ToLowerInvariant();
+        }
+        // Gmail commonly places the rejected address only in the human-readable
+        // delivery notice (for example: "wasn't delivered to user@example.com").
+        var body=string.Join('\n',message.TextBody??string.Empty,StripHtml(message.HtmlBody));
+        var bodyMatch=FailedRecipientPattern.Match(body);
+        if(!bodyMatch.Success)bodyMatch=PostfixFailedRecipientPattern.Match(body);
+        return bodyMatch.Success?bodyMatch.Groups["email"].Value.ToLowerInvariant():null;
     }
 
     public async Task<IReadOnlyList<MailboxMessageSummaryResponse>> GetInboxAsync(MailboxConnectionSettings settings,int limit,CancellationToken token)

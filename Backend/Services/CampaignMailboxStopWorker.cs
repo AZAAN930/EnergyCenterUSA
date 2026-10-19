@@ -33,11 +33,13 @@ public sealed class CampaignMailboxStopWorker(
     {
         await using var scope=scopeFactory.CreateAsyncScope();
         var repository=scope.ServiceProvider.GetRequiredService<CampaignMessageRepository>();
+        var mailboxTests=scope.ServiceProvider.GetRequiredService<MailboxTestRepository>();
         var mailbox=await scope.ServiceProvider.GetRequiredService<ConnectedMailboxRepository>().GetConnectionSettingsAsync(scan.CompanyId,scan.MailboxId,token);
         if(mailbox is null)return;
         var signals=await scope.ServiceProvider.GetRequiredService<MailboxInboxService>().GetCampaignSignalsAsync(mailbox,scan.LastUid,50,token);
         foreach(var signal in signals)
         {
+            await mailboxTests.MarkSignalAsync(scan.CompanyId,scan.MailboxId,signal,token);
             var email=signal.IsBounce?signal.FailedRecipient:signal.SenderEmail;
             var prospects=await repository.FindSignalProspectsAsync(scan.CompanyId,scan.MailboxId,signal.RelatedMessageIds,email,signal.ReceivedAt,token);
             var status=signal.IsBounce?"bounced":"replied";

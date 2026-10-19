@@ -21,7 +21,7 @@
                       <th>Prospect ID</th>
                       <th>Name</th>
                       <th>Source</th>
-                      <th>Reason</th>
+                      <th>Feedback</th>
                       <th>Suppressed on</th>
                     </tr>
                   </thead>
@@ -46,7 +46,7 @@
                           <td data-label="Prospect ID">{{ item.prospectDisplayId || '—' }}</td>
                           <td data-label="Name">{{ item.prospectName || '—' }}</td>
                           <td data-label="Source">{{ item.source }}</td>
-                          <td data-label="Reason" class="dnd-reason">{{ item.reason || '—' }}</td>
+                          <td data-label="Feedback" class="dnd-reason">{{ unsubscribeFeedback(item) }}</td>
                           <td data-label="Suppressed on" class="date-cell">
                             {{ item.unsubscribedAt | date: 'MMM d, y, h:mm a' }}
                           </td>

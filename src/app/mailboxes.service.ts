@@ -12,8 +12,8 @@ export interface ConnectedMailbox {
   testedAt: string; createdAt: string; dailySendingLimit: number; usedToday: number;
   companyDailySendingLimit: number; companyUsedToday: number;
 }
-export interface MailboxMessageSummary { id:number; from:string; subject:string; preview:string; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
-export interface MailboxMessage { id:number; from:string; to:string[]; cc:string[]; subject:string; body:string; htmlBody:string|null; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
+export interface MailboxMessageSummary { id:number; mailboxId?:string; mailboxEmail?:string; from:string; subject:string; preview:string; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
+export interface MailboxMessage { id:number; mailboxId?:string; mailboxEmail?:string; from:string; to:string[]; cc:string[]; subject:string; body:string; htmlBody:string|null; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
 export interface SendMailboxMessageRequest { to:string[]; cc:string[]; subject:string; body:string; replyToMessageId:number|null; }
 export interface ConnectMailboxRequest {
   emailAddress:string; senderName:string; imapHost:string; imapPort:number; imapSecurity:'ssl_tls'|'starttls';
@@ -48,8 +48,12 @@ export class ConnectedMailboxesService {
     catch (error) {
       if (error instanceof HttpErrorResponse && typeof error.error?.message === 'string')
         throw new MailboxRequestError(error.error.message,error.status);
+      if (error instanceof HttpErrorResponse && error.status === 401)
+        throw new MailboxRequestError('Your session expired. Please sign in again.',401);
+      if (error instanceof HttpErrorResponse && error.status === 403)
+        throw new MailboxRequestError('Mailbox access is not enabled for this account. Ask an administrator to enable Campaigns or Inbox access.',403);
       if (error instanceof HttpErrorResponse && error.status === 0)
-        throw new Error('The mailbox API could not be reached.');
+        throw new Error('The mailbox service is temporarily unavailable. Please try again.');
       throw new MailboxRequestError('The mailbox request failed.',error instanceof HttpErrorResponse?error.status:0);
     }
   }

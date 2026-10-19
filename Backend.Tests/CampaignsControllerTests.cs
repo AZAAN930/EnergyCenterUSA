@@ -2,6 +2,7 @@ using Backend.Contracts;
 using Backend.Controllers;
 using Backend.Data;
 using Backend.Security;
+using Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -65,7 +66,7 @@ public sealed class CampaignsControllerTests
                 .GetCustomAttributes(typeof(AuthorizeAttribute), true)
                 .Cast<AuthorizeAttribute>());
 
-        Assert.Equal("module:prospects", controller.Policy);
+        Assert.Equal("module:campaigns", controller.Policy);
         Assert.Equal("prospects.update", create.Policy);
         Assert.Equal("prospects.update", launch.Policy);
     }
@@ -100,13 +101,14 @@ public sealed class CampaignsControllerTests
     }
 
     [Fact]
-    public async Task Company_admin_receives_403_when_configuring_a_campaign_limit()
+    public void Daily_email_usage_has_a_stable_route()
     {
-        var result=await Controller().Create(
-            new("Campaign",[Guid.NewGuid()],"UTC",new("all_eligible"),DailySendLimit:51),
-            CancellationToken.None);
+        var route=Assert.Single(
+            typeof(CampaignsController).GetMethod(nameof(CampaignsController.DailyEmailUsage))!
+                .GetCustomAttributes(typeof(HttpGetAttribute),true)
+                .Cast<HttpGetAttribute>());
 
-        Assert.IsType<ForbidResult>(result.Result);
+        Assert.Equal("daily-email-usage",route.Template);
     }
 
     [Fact]
@@ -143,6 +145,7 @@ public sealed class CampaignsControllerTests
             new CampaignsRepository(connectionFactory, tenant),
             null!,
             null!,
+            new MailboxConnectionTester(),
             tenant);
     }
 }

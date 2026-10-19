@@ -28,6 +28,19 @@ public sealed record CreateControlHubUserRequest(Guid CompanyId,string Email,str
 public sealed record UpdateControlHubUserRequest(Guid CompanyId,string Role,bool IsActive,int? DailyLeadLimit,string[] Modules);
 public sealed record ControlHubTemporaryPasswordResponse(ControlHubDashboardResponse Dashboard,string TemporaryPassword);
 public sealed record UpdateControlHubMailboxRequest(int DailySendingLimit,string Status);
+public sealed record CreateMailboxTestRequest(
+    string[] Recipients,string Subject,string Body,string? TrackedUrl,string? LinkLabel);
+public sealed record MailboxTestSummaryResponse(
+    long Id,Guid? MailboxId,string MailboxEmail,string Status,DateTimeOffset CreatedAt,DateTimeOffset? CompletedAt,
+    long AudienceCount,long SentCount,long OpenCount,long ReplyCount,long BounceCount,long UnsubscribeCount,
+    long CompletedCount,long ClickCount,long TotalClicks,long AutomatedCount,long UncertainCount);
+public sealed record MailboxTestRecipientResponse(
+    long Id,string Email,string Status,DateTimeOffset? SentAt,bool Opened,bool Clicked,
+    DateTimeOffset? RepliedAt,DateTimeOffset? BouncedAt,DateTimeOffset? UnsubscribedAt,string? ErrorMessage,
+    string? UnsubscribeFeedbackCode,string? UnsubscribeFeedbackText,DateTimeOffset? UnsubscribeFeedbackAt);
+public sealed record MailboxTestDetailsResponse(
+    MailboxTestSummaryResponse Summary,string Subject,string Body,string? TrackedUrl,string? LinkLabel,
+    IReadOnlyList<MailboxTestRecipientResponse> Recipients);
 public sealed record CreateControlHubMailboxRequest(
     Guid CompanyId,string EmailAddress,string SenderName,
     string ImapHost,int ImapPort,string ImapSecurity,string ImapUsername,string ImapPassword,

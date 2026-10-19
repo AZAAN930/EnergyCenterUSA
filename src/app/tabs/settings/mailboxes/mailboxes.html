@@ -17,8 +17,6 @@
     @for(mailbox of mailboxes();track mailbox.id){
       <article class="mailbox-row mailbox-row-managed">
         <div><strong>{{mailbox.senderName}}</strong><span>{{mailbox.emailAddress}}</span></div>
-        <div><span>{{mailbox.imapHost}}:{{mailbox.imapPort}}</span><small>IMAP</small></div>
-        <div><span>{{mailbox.smtpHost}}:{{mailbox.smtpPort}}</span><small>SMTP</small></div>
         <div class="mailbox-limit"><span>{{mailbox.dailySendingLimit|number}}</span><small>Daily limit</small></div>
         <span class="company-status" [class.active]="mailbox.status==='connected'">{{mailbox.status==='connected'?'Active':'Disabled'}}</span>
         @if(canManageMailboxes()){<button type="button" class="mailbox-manage-button" (click)="editMailbox(mailbox)">Manage</button>}
@@ -34,6 +32,17 @@
           <div class="mailbox-editor-grid"><label>Daily sending limit<input type="number" name="dailyLimit" min="1" max="100000" [(ngModel)]="form.dailySendingLimit" required></label><label>Status<select name="status" [(ngModel)]="form.status"><option value="connected">Active</option><option value="disabled">Disabled</option></select></label></div>
           <div class="mailbox-editor-note">Disabling stops new campaign sends. Existing campaign history remains available.</div>
         }@else{
+          <section class="mailbox-credential-import" aria-labelledby="product-credential-import-title">
+            <div class="mailbox-credential-import-heading">
+              <div><span class="mailbox-import-icon" aria-hidden="true">&#8681;</span><div><strong id="product-credential-import-title">Quick fill from credentials</strong><small>Paste the complete SMTP and IMAP block. Your passwords stay in this form and are sent only when you connect.</small></div></div>
+              <span>Optional</span>
+            </div>
+            <label>Credential block
+              <textarea name="credentialPaste" rows="5" autocomplete="off" spellcheck="false" [ngModel]="credentialPaste()" (ngModelChange)="credentialPaste.set($event); credentialPasteStatus.set(null)" (paste)="onCredentialPaste($event)" placeholder="Paste SMTP and IMAP host, port, username, password, and TLS values"></textarea>
+            </label>
+            <div class="mailbox-import-actions"><small>Paste to fill automatically, or edit the text and choose Fill fields.</small><button type="button" (click)="importCredentialPaste()">Fill fields</button></div>
+            @if(credentialPasteStatus();as status){<p class="mailbox-import-status" [class.error]="status.kind==='error'" role="status">{{status.message}}</p>}
+          </section>
           <div class="mailbox-editor-grid"><label>Email address<input type="email" name="email" [(ngModel)]="form.emailAddress" required></label><label>Sender name<input name="sender" [(ngModel)]="form.senderName" required></label></div>
           <h4>IMAP settings</h4><div class="mailbox-server-grid"><label>Host<input name="imapHost" [(ngModel)]="form.imapHost" required></label><label>Port<input type="number" name="imapPort" min="1" max="65535" [(ngModel)]="form.imapPort" required></label><label>Security<select name="imapSecurity" [(ngModel)]="form.imapSecurity"><option value="ssl_tls">SSL/TLS</option><option value="starttls">STARTTLS</option></select></label></div>
           <div class="mailbox-editor-grid"><label>Username<input name="imapUsername" [(ngModel)]="form.imapUsername" required></label><label>Password<input type="password" name="imapPassword" autocomplete="new-password" [(ngModel)]="form.imapPassword" required></label></div>

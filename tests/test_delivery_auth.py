@@ -31,15 +31,17 @@ async def test_login_contract_and_cached_token_reuse() -> None:
     ) as http:
         provider = DotNetTokenProvider(
             http,
-            login_endpoint="/api/auth/login",
+            login_endpoint="/api/auth/worker-login",
             identifier="service-user",
             password="secret-value",
+            worker_key="worker-key-value",
         )
         assert await provider.access_token() == "jwt-value"
         assert await provider.access_token() == "jwt-value"
 
     assert len(requests) == 1
-    assert requests[0].url.path == "/api/auth/login"
+    assert requests[0].url.path == "/api/auth/worker-login"
+    assert requests[0].headers["X-Worker-Key"] == "worker-key-value"
     assert json.loads(requests[0].read()) == {
         "identifier": "service-user",
         "password": "secret-value",

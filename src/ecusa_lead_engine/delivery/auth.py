@@ -47,6 +47,7 @@ class DotNetTokenProvider:
         login_endpoint: str,
         identifier: str,
         password: str,
+        worker_key: str | None = None,
         expiry_safety_seconds: float = 30.0,
         now: Callable[[], datetime] | None = None,
     ) -> None:
@@ -54,6 +55,7 @@ class DotNetTokenProvider:
         self._login_endpoint = login_endpoint
         self._identifier = identifier
         self._password = password
+        self._worker_key = worker_key
         self._token: str | None = None
         self._expires_at: datetime | None = None
         self._refresh_reason: str | None = None
@@ -127,6 +129,7 @@ class DotNetTokenProvider:
             response = await self._client.post(
                 self._login_endpoint,
                 json={"identifier": self._identifier, "password": self._password},
+                headers={"X-Worker-Key": self._worker_key} if self._worker_key else None,
             )
         except httpx.TransportError as exc:
             raise AuthenticationError(type(exc).__name__, retryable=True) from exc

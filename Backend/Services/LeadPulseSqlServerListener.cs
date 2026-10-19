@@ -116,8 +116,30 @@ public sealed class LeadPulseSqlServerListener(
                 LeadPulseHub.ProspectsGroup(companyId), LeadPulseHub.UserGroup(companyId,ownerUserId));
             var prospectMessage = new LeadPulseEvent<ProspectResponse>(
                 $"sql:{eventId}", eventType, DateTimeOffset.UtcNow, recordId, record, record.SourceJobId);
-            if (eventType == "ProspectCreated") await client.ProspectCreated(prospectMessage);
-            else await client.ProspectUpdated(prospectMessage);
+            if (eventType == "ProspectCreated")
+            {
+                var notificationRepository=scope.ServiceProvider.GetRequiredService<NotificationsRepository>();
+                var notification=await notificationRepository.CreateProspectCreatedAsync(
+                    eventId,companyId,ownerUserId,record,token);
+                await client.ProspectCreated(prospectMessage);
+                await client.NotificationCreated(new LeadPulseEvent<NotificationResponse>(
+                    $"notification:{notification.Id}","NotificationCreated",notification.CreatedAt,
+                    notification.Id,notification));
+            }
+            else
+            {
+                await client.ProspectUpdated(prospectMessage);
+                if(string.Equals(record.Status,"Email Opened",StringComparison.Ordinal))
+                {
+                    var notificationRepository=scope.ServiceProvider.GetRequiredService<NotificationsRepository>();
+                    var notification=await notificationRepository.GetCampaignEmailOpenedAsync(
+                        companyId,recordId,token);
+                    if(notification is not null)
+                        await client.NotificationCreated(new LeadPulseEvent<NotificationResponse>(
+                            $"notification:{notification.Id}","NotificationCreated",notification.CreatedAt,
+                            notification.Id,notification));
+                }
+            }
             return;
         }
 

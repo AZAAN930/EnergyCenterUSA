@@ -2,7 +2,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Backend.Data;
 
-public sealed class AuthRepository(SqlConnectionFactory factory)
+public sealed class AuthRepository(SqlConnectionFactory factory, ILogger<AuthRepository> logger)
 {
     public async Task<AuthUser?> GetActiveByIdAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -24,26 +24,45 @@ public sealed class AuthRepository(SqlConnectionFactory factory)
     public async Task<AuthUser?> VerifyCredentialsAsync(string identifier, string password, CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT TOP (1) id, email, username, full_name, password_hash, must_change_password
+            SELECT TOP (1) id, email, username, full_name, password_hash, must_change_password,
+                           is_active, locked_until
             FROM auth.users
-            WHERE (email = LOWER(LTRIM(RTRIM(@identifier))) OR LOWER(username) = LOWER(LTRIM(RTRIM(@identifier))))
-              AND is_active = 1 AND (locked_until IS NULL OR locked_until <= SYSUTCDATETIME());
+            WHERE email = LOWER(LTRIM(RTRIM(@identifier)))
+               OR LOWER(username) = LOWER(LTRIM(RTRIM(@identifier)));
             """;
         await using var connection = factory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand(sql, connection);
         command.Parameters.AddWithValue("@identifier", identifier);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken)) return null;
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            logger.LogWarning("Login rejected: account was not found.");
+            return null;
+        }
         var id = reader.GetGuid(0);
         var hash = reader.GetString(4);
+        if (!reader.GetBoolean(6))
+        {
+            logger.LogWarning("Login rejected for user {UserId}: account is inactive.", id);
+            return null;
+        }
+        if (!reader.IsDBNull(7) && reader.GetFieldValue<DateTimeOffset>(7) > DateTimeOffset.UtcNow)
+        {
+            logger.LogWarning("Login rejected for user {UserId}: account is locked.", id);
+            return null;
+        }
         try
         {
-            if (!BCrypt.Net.BCrypt.Verify(password, hash)) return null;
+            if (!BCrypt.Net.BCrypt.Verify(password, hash))
+            {
+                logger.LogWarning("Login rejected for user {UserId}: password did not match.", id);
+                return null;
+            }
         }
         catch (BCrypt.Net.SaltParseException)
         {
-            // A malformed stored hash must behave like invalid credentials, not crash login.
+            logger.LogError("Login rejected for user {UserId}: stored password hash is malformed.", id);
             return null;
         }
         var user = new AuthUser(id, reader.GetString(1), reader.GetString(2), reader.GetString(3), [], [], reader.GetBoolean(5));

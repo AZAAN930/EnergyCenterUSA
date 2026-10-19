@@ -21,6 +21,7 @@ import {
   TenantContextService,
 } from './tenant-context.service';
 import { ProspectsTab } from './tabs/prospects/prospects';
+import { AppNotification, NotificationsService } from './notifications.service';
 
 const authenticatedUser: AuthUser = {
   id: '00000000-0000-0000-0000-000000000001',
@@ -62,6 +63,7 @@ const prospectsMock = {
       },
     ],
     totalCount: 1,
+    availableTotalCount: 1,
     page: 1,
     pageSize: 21,
   }),
@@ -124,6 +126,13 @@ const activityLogsMock = {
     pageSize: 25,
   }),
   recordScraperRun: async () => undefined,
+};
+
+const notificationsMock = {
+  getPage: async () => ({ items: [], unreadCount: 0, nextCursor: null }),
+  markRead: async () => undefined,
+  markAllRead: async () => undefined,
+  dismissAll: async () => undefined,
 };
 
 const workspaceUsersMock = {
@@ -240,12 +249,14 @@ const tenantContextMock = {
 
 const prospectCreatedSubject = new Subject<LeadPulseEvent<ApiProspect>>();
 const prospectUpdatedSubject = new Subject<LeadPulseEvent<ApiProspect>>();
+const notificationCreatedSubject = new Subject<LeadPulseEvent<AppNotification>>();
 const liveFeedChangedSubject = new Subject<LeadPulseEvent<never>>();
 const leadPulseConnectedSubject = new Subject<void>();
 const leadSearchJobProgressSubject = new Subject<LeadSearchJobProgressEvent>();
 const leadPulseMock = {
   prospectCreated$: prospectCreatedSubject.asObservable(),
   prospectUpdated$: prospectUpdatedSubject.asObservable(),
+  notificationCreated$: notificationCreatedSubject.asObservable(),
   liveFeedChanged$: liveFeedChangedSubject.asObservable(),
   connected$: leadPulseConnectedSubject.asObservable(),
   jobProgress$: leadSearchJobProgressSubject.asObservable(),
@@ -301,6 +312,7 @@ describe('App', () => {
   beforeEach(async () => {
     authMock.user.set(authenticatedUser);
     window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
     tenantContextMock.availableCompanies.set([]);
     tenantContextMock.switchCompany.calls.reset();
     tenantContextMock.switchCompany.and.resolveTo(tenantContextMock.current());
@@ -333,6 +345,7 @@ describe('App', () => {
         { provide: DndEmailsService, useValue: {} },
         { provide: OffersService, useValue: {} },
         { provide: ActivityLogsService, useValue: activityLogsMock },
+        { provide: NotificationsService, useValue: notificationsMock },
         { provide: WorkspaceUsersService, useValue: workspaceUsersMock },
         { provide: TenantContextService, useValue: tenantContextMock },
         { provide: BackgroundServicesService, useValue: backgroundServicesMock },
@@ -546,6 +559,101 @@ describe('App', () => {
     await fixture.whenStable();
 
     expect(getPage).toHaveBeenCalled();
+  });
+
+  it('restores the campaigns page after a refresh', () => {
+    window.sessionStorage.setItem('ecusa-active-page', 'campaigns');
+
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance as unknown as { activePage(): string };
+
+    expect(app.activePage()).toBe('campaigns');
+    fixture.destroy();
+  });
+
+  it('restores URL-backed page and subtab state after a refresh', () => {
+    window.history.replaceState({}, '', '/?page=settings&settings=mailboxes');
+
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance as unknown as {
+      activePage(): string;
+      settingsTab(): string;
+    };
+
+    expect(app.activePage()).toBe('settings');
+    expect(app.settingsTab()).toBe('mailboxes');
+    fixture.destroy();
+  });
+
+  it('exports every page using the selected prospect KPI and company theme', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const component = fixture.componentInstance as any;
+    const sample = (await prospectsMock.getPage()).items[0];
+    const getPage = spyOn(prospectsMock, 'getPage').and.callFake(async (page = 1) => ({
+      items: page === 1 ? [sample] : [{ ...sample, id: 124, displayId: 'EC-124' }],
+      totalCount: 2,
+      availableTotalCount: 2,
+      page,
+      pageSize: 1000,
+      followUpNeededCount: 0,
+      noResponseCount: 2,
+      engagedOpenedCount: 2,
+      repliesToHandleCount: 0,
+    }));
+    const downloadExcel = spyOn<any>(component, 'downloadProspectsExcel').and.resolveTo();
+    component.activeProspectKpi.set('opened');
+
+    await component.exportProspects();
+
+    expect(getPage.calls.count()).toBe(2);
+    expect(getPage.calls.argsFor(0)).toEqual([1, 1000, jasmine.objectContaining({ kpi: 'opened' })]);
+    expect(getPage.calls.argsFor(1)).toEqual([2, 1000, jasmine.objectContaining({ kpi: 'opened' })]);
+    expect(downloadExcel).toHaveBeenCalledWith(
+      'Pulse-opened-prospects.xlsx',
+      jasmine.any(Array),
+      jasmine.any(Array),
+      'Opened Prospects',
+      jasmine.objectContaining({ colors: jasmine.any(Array) }),
+    );
+    const exportArguments = downloadExcel.calls.mostRecent().args as [
+      string, string[], unknown[][], string, { colors: string[] },
+    ];
+    expect(exportArguments[2].length).toBe(2);
+    expect(exportArguments[1]).not.toContain('ID');
+    expect(exportArguments[2][0][0]).toBe(sample.name);
+    expect(exportArguments[4].colors.length).toBe(3);
+  });
+
+  it('shows a user-friendly message when prospect export fails', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const component = fixture.componentInstance as any;
+    spyOn<any>(component, 'downloadProspectsExcel').and.rejectWith(
+      new TypeError('d is not a constructor'),
+    );
+    const showToast = spyOn<any>(component, 'showToast');
+
+    await component.exportProspects();
+
+    expect(showToast).toHaveBeenCalledWith('Prospects could not be exported. Please try again.');
+    expect(component.prospectsExporting()).toBeFalse();
+  });
+
+  it('clears the selected prospect KPI and returns to all prospects', () => {
+    const fixture = TestBed.createComponent(App);
+    const component = fixture.componentInstance as any;
+    const loadProspects = spyOn<any>(component, 'loadProspects');
+    component.activeProspectKpi.set('queued');
+    component.prospectCurrentPage.set(3);
+
+    component.clearProspectKpi();
+
+    expect(component.activeProspectKpi()).toBeNull();
+    expect(component.prospectCurrentPage()).toBe(1);
+    expect(loadProspects).toHaveBeenCalledTimes(1);
   });
 
   it('should prevent concurrent lead-chat submissions and reuse the conversation ID', async () => {
@@ -1647,6 +1755,22 @@ describe('App', () => {
         emailBody: null,
       },
     });
+    notificationCreatedSubject.next({
+      eventId: 'notification:1',
+      eventType: 'NotificationCreated',
+      occurredAt: '2026-08-21T22:00:00Z',
+      recordId: 1,
+      record: {
+        id: 1,
+        kind: 'prospect_created',
+        title: 'New prospect',
+        message: 'New prospect created: EC-456 — Realtime Prospect',
+        prospectId: 456,
+        campaignId: null,
+        createdAt: '2026-08-21T22:00:00Z',
+        read: false,
+      },
+    });
     fixture.detectChanges();
 
     expect(compiled.querySelector('.notification-count')?.textContent).toContain('1');
@@ -1655,6 +1779,15 @@ describe('App', () => {
     expect(compiled.querySelector('.notification-panel')?.textContent).toContain(
       'New prospect created: EC-456 — Realtime Prospect',
     );
+
+    compiled.querySelector<HTMLButtonElement>('.notification-item-actions button')?.click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('.notification-panel')).toBeFalsy();
+    expect(compiled.querySelector('.toast')?.textContent).toContain(
+      'New prospect created: EC-456 — Realtime Prospect',
+    );
+    expect(compiled.querySelector('.notification-count')).toBeFalsy();
   });
 
   it('should release a search prospect, notification, activity, and progress together', async () => {

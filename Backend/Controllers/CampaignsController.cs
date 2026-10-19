@@ -10,13 +10,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace Backend.Controllers;
 
 [ApiController]
-[Authorize(Policy = "module:prospects")]
+[Authorize(Policy = "module:campaigns")]
 [Route("api/campaigns")]
 public sealed class CampaignsController(
     ProspectsRepository prospects,
     CampaignsRepository campaigns,
     ConnectedMailboxRepository mailboxes,
     MailboxInboxService mailboxService,
+    MailboxConnectionTester mailboxConnectionTester,
     ITenantContextAccessor tenantAccessor) : ControllerBase
 {
     [HttpGet]
@@ -36,6 +37,10 @@ public sealed class CampaignsController(
             .GetMetricsAsync(tenantAccessor.RequireCurrent().CompanyId,token);
         return Ok(new CampaignMessageMetricsResponse(metrics.Pending,metrics.Sent,metrics.Failed,metrics.Overdue));
     }
+
+    [HttpGet("daily-email-usage")]
+    public async Task<ActionResult<DailyEmailUsageResponse>> DailyEmailUsage(CancellationToken token) =>
+        Ok(await campaigns.GetDailyEmailUsageAsync(token));
 
     [HttpGet("audience-options")]
     [ProducesResponseType<CampaignAudienceOptionsResponse>(StatusCodes.Status200OK)]
@@ -91,7 +96,14 @@ public sealed class CampaignsController(
         var scheduleError = ValidateSchedule(request.SendingDays, request.SendingStartTime, request.SendingEndTime, request.DailySendLimit, request.MinSendIntervalSeconds);
         if (scheduleError is not null) return BadRequest(new { message = scheduleError });
         var tenant=tenantAccessor.RequireCurrent();
-        if(!tenant.IsSuperAdmin&&request.DailySendLimit!=50)return Forbid();
+        var dailyUsage=await campaigns.GetDailyEmailUsageAsync(cancellationToken);
+        if(!tenant.IsSuperAdmin&&request.DailySendLimit>dailyUsage.DailyLimit)
+            return BadRequest(new{message=$"Daily cap cannot exceed the company limit of {dailyUsage.DailyLimit}."});
+        var mailboxLimit = await mailboxes.GetCombinedDailySendingLimitAsync(request.MailboxIds, cancellationToken);
+        if (mailboxLimit is null)
+            return Conflict(new { message = "Choose connected sending mailboxes from this company." });
+        if (request.DailySendLimit > mailboxLimit)
+            return BadRequest(new { message = $"Daily cap cannot exceed the selected mailbox capacity of {mailboxLimit}." });
 
         var validation = NormalizeAudience(request.Audience);
         if (validation.Error is not null) return BadRequest(new { message = validation.Error });
@@ -99,7 +111,7 @@ public sealed class CampaignsController(
         {
             Name = request.Name.Trim(),
             SendingTimezone = request.SendingTimezone.Trim(),
-            DailySendLimit = tenant.IsSuperAdmin ? request.DailySendLimit : 50,
+            DailySendLimit = request.DailySendLimit,
             Audience = validation.Audience!
         };
         var campaign = await campaigns.CreateDraftAsync(
@@ -133,8 +145,31 @@ public sealed class CampaignsController(
 
     [HttpPost("{id:long}/resume")]
     [Authorize(Policy = "prospects.update")]
-    public async Task<IActionResult> Resume(long id,CancellationToken token)=>
-        await campaigns.ChangeStatusAsync(id,"running",token)?NoContent():Conflict(new{message="Only paused campaigns can be resumed."});
+    public async Task<IActionResult> Resume(long id,CancellationToken token)
+    {
+        var campaign=await campaigns.GetAsync(id,token);
+        if(campaign?.Status!="paused")return Conflict(new{message="Only paused campaigns can be resumed."});
+        try
+        {
+            foreach(var mailboxId in campaign.MailboxIds)
+            {
+                var settings=await mailboxes.GetConnectionSettingsAsync(mailboxId,token);
+                if(settings is null)return Conflict(new{message="Reconnect every selected sending mailbox before resuming."});
+                await mailboxConnectionTester.TestAsync(settings,token);
+            }
+        }
+        catch(OperationCanceledException) when(token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch(Exception exception) when(exception is IOException or System.Net.Sockets.SocketException or MailKit.Security.AuthenticationException or MailKit.Security.SslHandshakeException or OperationCanceledException)
+        {
+            return Conflict(new{message="A selected sending mailbox failed its connection test. Reconnect it before resuming."});
+        }
+        return await campaigns.ChangeStatusAsync(id,"running",token)
+            ? NoContent()
+            : Conflict(new{message="The campaign could not be resumed because its mailbox state changed. Refresh and try again."});
+    }
 
     [HttpPost("{id:long}/stop")]
     [Authorize(Policy = "prospects.update")]
@@ -157,12 +192,14 @@ public sealed class CampaignsController(
         var error = ValidateDraft(request);
         if (error is not null) return BadRequest(new { message = error });
         var tenant=tenantAccessor.RequireCurrent();
-        if(!tenant.IsSuperAdmin)
-        {
-            var existing=await campaigns.GetAsync(id,cancellationToken);
-            if(existing is null)return NotFound();
-            if(request.DailySendLimit!=existing.DailySendLimit)return Forbid();
-        }
+        var dailyUsage=await campaigns.GetDailyEmailUsageAsync(cancellationToken);
+        if(!tenant.IsSuperAdmin&&request.DailySendLimit>dailyUsage.DailyLimit)
+            return BadRequest(new{message=$"Daily cap cannot exceed the company limit of {dailyUsage.DailyLimit}."});
+        var mailboxLimit = await mailboxes.GetCombinedDailySendingLimitAsync(request.MailboxIds, cancellationToken);
+        if (mailboxLimit is null)
+            return Conflict(new { message = "Choose connected sending mailboxes from this company." });
+        if (request.DailySendLimit > mailboxLimit)
+            return BadRequest(new { message = $"Daily cap cannot exceed the selected mailbox capacity of {mailboxLimit}." });
         var audience=request.Audience is null?null:NormalizeAudience(request.Audience);
         if(audience?.Error is not null)return BadRequest(new{message=audience.Error});
         var sanitized=request with
@@ -170,10 +207,18 @@ public sealed class CampaignsController(
             Audience=audience?.Audience,
             Steps=request.Steps.Select(step=>step with{HtmlBody=CampaignEmailHtml.Sanitize(step.HtmlBody)}).ToArray()
         };
-        var updated = await campaigns.UpdateAsync(
-            id, sanitized, audience?.Filters, tenant.IsSuperAdmin, cancellationToken);
+        CampaignDetailsResponse? updated;
+        try
+        {
+            updated = await campaigns.UpdateAsync(
+                id, sanitized, audience?.Filters, tenant.IsSuperAdmin, cancellationToken);
+        }
+        catch(Microsoft.Data.SqlClient.SqlException exception) when(exception.Number==51016)
+        {
+            return Conflict(new{message=exception.Message});
+        }
         return updated is null
-            ? Conflict(new { message = "Only draft or paused campaigns can be edited. A Super Admin must change mailbox selection on a paused campaign, and every selected mailbox must be connected." })
+            ? Conflict(new { message = "Only draft, paused, completed, or stopped campaigns can be edited. Completed campaigns reopen as paused. Mailbox changes on a paused campaign require a Super Admin unless an existing mailbox is unavailable, and every newly selected mailbox must be connected." })
             : Ok(updated);
     }
 
@@ -207,27 +252,70 @@ public sealed class CampaignsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<CampaignLaunchResponse>> Launch(
-        long id, CancellationToken cancellationToken)
+        long id, CampaignLaunchRequest request, CancellationToken cancellationToken)
     {
+        var mode = request.Mode?.Trim().ToLowerInvariant();
+        if (mode is not ("now" or "scheduled"))
+            return BadRequest(new { message = "Choose Run now or Schedule." });
+        DateTimeOffset startsAt;
+        CampaignDetailsResponse? details;
         try
         {
-            var details = await campaigns.GetAsync(id, cancellationToken);
+            details = await campaigns.GetAsync(id, cancellationToken);
             if (details is null) return NotFound(new { message = "The campaign draft was not found." });
+            var mailboxLimit = await mailboxes.GetCombinedDailySendingLimitAsync(details.MailboxIds, cancellationToken);
+            if (mailboxLimit is null)
+                return Conflict(new { message = "Reconnect every selected sending mailbox before launching." });
+            if (details.DailySendLimit > mailboxLimit)
+                return Conflict(new { message = $"Lower the daily cap to {mailboxLimit} or less before launching. A selected mailbox capacity has changed." });
             foreach (var mailboxId in details.MailboxIds)
                 if (await mailboxes.GetConnectionSettingsAsync(mailboxId, cancellationToken) is null)
                     return Conflict(new { message = "Reconnect every selected sending mailbox before launching." });
+            startsAt = mode == "now"
+                ? DateTimeOffset.UtcNow
+                : ResolveScheduledStart(request, details.SendingTimezone);
+            if (mode == "scheduled" && startsAt <= DateTimeOffset.UtcNow)
+                return BadRequest(new { message = "Choose a scheduled start time in the future." });
+            if (mode == "scheduled"
+                && CampaignSchedule.NextAllowed(startsAt, details.SendingTimezone, details.SendingDays,
+                    TimeOnly.Parse(details.SendingStartTime), TimeOnly.Parse(details.SendingEndTime)) > startsAt.AddSeconds(1))
+                return BadRequest(new { message = "Choose a start time inside an active sending day and sending window." });
         }
+        catch (ArgumentException exception) { return BadRequest(new { message = exception.Message }); }
         catch (CryptographicException)
         {
             return Conflict(new { message = "The sending mailbox credentials cannot be decrypted on this server. Reconnect the mailbox before launching." });
         }
-        var result = await campaigns.LaunchAsync(id, cancellationToken);
+        if (details.Status == "paused")
+        {
+            var scheduled = mode == "scheduled";
+            if (!await campaigns.RestartAsync(id, startsAt, scheduled, cancellationToken))
+                return Conflict(new { message = "The edited campaign could not be restarted. Refresh and try again." });
+            var activeRecipients = details.RecipientStatuses.LongCount(recipient => recipient.EnrollmentStatus == "active");
+            return Ok(new CampaignLaunchResponse(id, scheduled ? "scheduled" : "running", activeRecipients,
+                new CampaignAudienceExclusionsResponse(0, 0, 0), startsAt));
+        }
+        if (details.Status != "draft")
+            return Conflict(new { message = "Only draft or paused campaigns can be started." });
+        var result = await campaigns.LaunchAsync(id, startsAt, mode == "scheduled", cancellationToken);
         if (result.Campaign is not null) return Ok(result.Campaign);
         return result.NotFound
             ? NotFound(new { message = result.Error })
             : Conflict(new { message = result.Error });
     }
 
+    private static DateTimeOffset ResolveScheduledStart(CampaignLaunchRequest request, string timeZoneId)
+    {
+        if (request.StartDate is null || request.StartTime is null)
+            throw new ArgumentException("Choose both a start date and start time.");
+        TimeZoneInfo zone;
+        try { zone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId); }
+        catch (TimeZoneNotFoundException) { throw new ArgumentException("The campaign timezone was not recognized."); }
+        var local = request.StartDate.Value.ToDateTime(request.StartTime.Value, DateTimeKind.Unspecified);
+        if (zone.IsInvalidTime(local))
+            throw new ArgumentException("That local time does not exist because of daylight-saving time. Choose another time.");
+        return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+    }
     [HttpDelete("{id:long}")]
     [Authorize(Policy = "prospects.update")]
     public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken) =>
@@ -256,6 +344,18 @@ public sealed class CampaignsController(
         {
             if (step.DelayMinutes is < 0 or > 129600)
                 return "Email delays must be between 0 and 90 days.";
+            if (step.DelayMode is not ("fixed" or "random" or "fixed_time" or "random_time"))
+                return "Choose a valid email delay type.";
+            if (step.DelayMode == "random" && (step.DelayMaxMinutes is null || step.DelayMaxMinutes < step.DelayMinutes || step.DelayMaxMinutes > 129600))
+                return "Random email delays need a valid maximum of 90 days or fewer.";
+            if (step.DelayMode is "fixed_time" or "random_time")
+            {
+                if (!TimeOnly.TryParse(step.SendTimeStart, out var start)
+                    || !TimeOnly.TryParse(step.SendTimeEnd, out var end)
+                    || step.DelayMode == "fixed_time" && start != end
+                    || step.DelayMode == "random_time" && end <= start)
+                    return "Choose a valid follow-up sending time or time window.";
+            }
             if (string.IsNullOrWhiteSpace(step.Subject) || step.Subject.Trim().Length > 500)
                 return "Every email needs a subject of 500 characters or fewer.";
             if (string.IsNullOrWhiteSpace(step.HtmlBody) || string.IsNullOrWhiteSpace(step.PlainTextBody))

@@ -6,8 +6,11 @@
 } @else if (!auth.user()) {
   <main class="login-page">
     <section class="login-brand-panel">
-      <img class="pulse-logo" src="pulse-logo.png" alt="Pulse" />
-      <div>
+      <div class="login-pulse-logo" role="img" aria-label="Pulse">
+        <img class="pulse-logo" src="pulse-logo.png" alt="" aria-hidden="true" />
+        <span class="pulse-prospect-orbit" aria-hidden="true"><i></i></span>
+      </div>
+      <div class="login-brand-copy">
         <p>The lead engine for energy growth.</p>
         <h1>Turn every lead into measurable growth.</h1>
         <span>Discover, organize, and move the right opportunities from prospect to close.</span>
@@ -16,7 +19,10 @@
     <section class="login-form-panel">
       <form class="login-card" (ngSubmit)="login()">
         <div class="login-mobile-logo">
-          <img class="pulse-logo" src="pulse-logo.png" alt="Pulse" />
+          <div class="login-pulse-logo login-pulse-logo--mobile" role="img" aria-label="Pulse">
+            <img class="pulse-logo" src="pulse-logo.png" alt="" aria-hidden="true" />
+            <span class="pulse-prospect-orbit" aria-hidden="true"><i></i></span>
+          </div>
         </div>
         <p class="login-eyebrow">Welcome back</p>
         <h2>Sign in to your workspace</h2>
@@ -181,7 +187,7 @@
 
       <nav class="space-y-1" aria-label="Workspace navigation">
         <p class="nav-label">Workspace</p>
-        @if (hasModule('Prospects')) {
+        @if (hasModule('Overview')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'overview'"
@@ -194,7 +200,7 @@
             <span class="nav-text">Overview</span>
           </button>
         }
-        @if (canViewDndEmails()) {
+        @if (hasModule('Prospects')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'prospects'"
@@ -217,7 +223,20 @@
             }
           </button>
         }
-        @if (hasModule('Prospects')) {
+        @if (hasModule('Campaigns')) {
+          <button
+            class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
+            [class.active]="activePage() === 'campaigns'"
+            (click)="navigateTo('campaigns')"
+            title="Campaigns"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 5h16v14H4zM4 7l8 6 8-6" />
+            </svg>
+            <span class="nav-text">Campaigns</span>
+          </button>
+        }
+        @if (hasModule('DND')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'dnd-emails'"
@@ -229,7 +248,7 @@
             ><span class="nav-text">DND</span>
           </button>
         }
-        @if (hasModule('Prospect Finder')) {
+        @if (hasModule('Inbox')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'inbox-placement'"
@@ -244,6 +263,8 @@
               <span class="nav-count" [attr.aria-label]="unreadInboxCount() + ' unread emails'">{{ unreadInboxCount() > 99 ? '99+' : unreadInboxCount() }}</span>
             }
           </button>
+        }
+        @if (hasModule('Prospect Finder')) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'scraper'"
@@ -271,7 +292,7 @@
             <span class="nav-text">Activity Logs</span>
           </button>
         }
-        @if (hasModule('Settings')) {
+        @if (hasAnySettingsAccess()) {
           <button
             class="nav-item min-h-11 rounded-xl transition-[background-color,color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#77d693]"
             [class.active]="activePage() === 'settings'"
@@ -290,6 +311,38 @@
       </nav>
 
       <div class="sidebar-footer">
+        @if (hasModule('Campaigns')) {
+          <div
+            class="usage-panel"
+            [class.is-exhausted]="dailyEmailUsageExhausted()"
+            aria-live="polite"
+          >
+            @if (dailyEmailUsageLoading() && !dailyEmailUsage()) {
+              <div><span>Daily emails</span><strong>Loading…</strong></div>
+            } @else if (dailyEmailUsageError() && !dailyEmailUsage()) {
+              <div>
+                <span>Daily emails</span>
+                <button ecButton="link" buttonSize="sm" type="button" (click)="loadDailyEmailUsage()">Retry</button>
+              </div>
+              <small>Usage unavailable</small>
+            } @else if (dailyEmailUsage(); as usage) {
+              <div>
+                <span>Daily emails</span>
+                <strong>{{ usage.usedToday }} / {{ usage.dailyLimit }}</strong>
+              </div>
+              <i
+                role="progressbar"
+                aria-label="Daily email usage"
+                aria-valuemin="0"
+                [attr.aria-valuemax]="usage.dailyLimit"
+                [attr.aria-valuenow]="usage.usedToday"
+              >
+                <span [style.transform]="'scaleX(' + dailyEmailUsageProgress() / 100 + ')'" ></span>
+              </i>
+              <small>{{ dailyEmailRemaining() }} remaining · Resets UTC</small>
+            }
+          </div>
+        }
         @if (hasModule('Prospect Finder')) {
           <div
             class="usage-panel"
@@ -300,16 +353,14 @@
               <div><span>Daily prospects</span><strong>Loading…</strong></div>
             } @else if (leadChatQuotaError() && !leadChatQuota()) {
               <div>
-                <span>Daily prospects</span
-                ><button ecButton="link" buttonSize="sm" type="button" (click)="loadLeadChatQuota()">Retry</button>
+                <span>Daily prospects</span>
+                <button ecButton="link" buttonSize="sm" type="button" (click)="loadLeadChatQuota()">Retry</button>
               </div>
               <small>Capacity unavailable</small>
             } @else if (leadChatQuota(); as quota) {
               <div>
                 <span>Daily prospects</span>
-                <strong>{{
-                  quota.dailyLimit === null ? 'Unlimited' : quota.remaining + ' left'
-                }}</strong>
+                <strong>{{ quota.dailyLimit === null ? 'Unlimited' : quota.usedToday + quota.reserved + ' / ' + quota.dailyLimit }}</strong>
               </div>
               @if (quota.dailyLimit !== null) {
                 <i
@@ -319,15 +370,9 @@
                   [attr.aria-valuemax]="quota.dailyLimit"
                   [attr.aria-valuenow]="quota.usedToday + quota.reserved"
                 >
-                  <span [style.transform]="'scaleX(' + leadChatQuotaProgress() / 100 + ')'"></span>
+                  <span [style.transform]="'scaleX(' + leadChatQuotaProgress() / 100 + ')'" ></span>
                 </i>
-                <small
-                  >{{ quota.usedToday }} delivered
-                  @if (quota.reserved > 0) {
-                    · {{ quota.reserved }} reserved
-                  }
-                  · Resets UTC</small
-                >
+                <small>{{ quota.remaining }} remaining · Resets UTC</small>
               } @else {
                 <small>{{ quota.usedToday }} delivered today · No daily limit</small>
               }
@@ -414,12 +459,12 @@
         }
         <div class="topbar-actions">
           @if (activePage() === 'prospects') {
-            <button ecButton="secondary" type="button" class="topbar-button topbar-action-wide rounded-xl" (click)="openProspectCampaignManager($event.currentTarget)">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 7l8 6 8-6" /></svg>
-              Campaigns
-            </button>
-            <button ecButton="primary" iconOnly type="button" class="topbar-button rounded-xl" (click)="exportProspects()" aria-label="Export Excel" title="Export Excel">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M5 19h14" /></svg>
+            <button ecButton="outline" type="button" class="topbar-button topbar-action-wide topbar-export-button rounded-xl" (click)="exportProspects()" [disabled]="prospectsExporting()" [buttonLoading]="prospectsExporting()" aria-label="Export Excel" title="Export Excel">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+                <path d="M14 2v6h6M8 13l4 5m0-5-4 5M15 13h2M15 16h2M15 19h2" />
+              </svg>
+              <span>Export Excel</span>
             </button>
           }
           @if (false) {
@@ -485,21 +530,6 @@
               }
             </div>
           }
-            <button
-              ecButton="ghost"
-              iconOnly
-              buttonSize="lg"
-              class="topbar-button min-h-11 min-w-11 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--green)]"
-              type="button"
-              (click)="openProspectSearch()"
-              aria-label="Search prospects"
-              title="Search prospects (/)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m16 16 5 5" />
-              </svg>
-            </button>
           <button
             ecButton="ghost"
             iconOnly
@@ -548,13 +578,22 @@
                   }
                 </header>
                 <div class="notification-list">
-                  @for (notification of notifications(); track notification.eventId) {
+                  @for (notification of notifications(); track notification.id) {
                     <article [class.unread]="!notification.read">
                       <i></i>
                       <div>
                         <strong>{{ notification.title }}</strong>
                         <p>{{ notification.message }}</p>
-                        <time>{{ formatDateTime(notification.createdAt) }}</time>
+                        <div class="notification-item-actions">
+                          <time>{{ formatDateTime(notification.createdAt) }}</time>
+                          <button
+                            type="button"
+                            (click)="replayNotification(notification)"
+                            aria-label="Show this notification popup"
+                          >
+                            Show popup
+                          </button>
+                        </div>
                       </div>
                     </article>
                   } @empty {
@@ -599,6 +638,9 @@
           }
           @case ('prospects') {
             <app-prospects-tab [app]="self" />
+          }
+          @case ('campaigns') {
+            <app-campaigns-tab [app]="self" />
           }
           @case ('scraper') {
             <app-scraper-tab [app]="self" />

@@ -15,35 +15,6 @@
   </div>
   }
 
-  <header class="overview-welcome">
-    <div>
-      <h2>Good to see you, <strong>{{ userFirstName() }}</strong>.</h2>
-      <p>Let’s turn prospects into opportunities.</p>
-    </div>
-
-    <div class="overview-range-control">
-      <label class="sr-only" for="overview-range">Overview date range</label>
-      <p-select
-        inputId="overview-range"
-        class="overview-range-select"
-        [options]="overviewRangeOptions"
-        optionLabel="label"
-        optionValue="value"
-        [ngModel]="overviewRangeSelection()"
-        (ngModelChange)="selectOverviewRange($event)"
-        [fluid]="true"
-        appendTo="body"
-        panelStyleClass="overview-range-panel"
-        ariaLabel="Overview date range"
-      />
-
-    </div>
-
-    <span class="overview-welcome-accent" aria-hidden="true">
-      <i></i><i></i><i></i>
-    </span>
-  </header>
-
   <!-- =====================================================
        KPI CARDS
        ===================================================== -->
@@ -149,54 +120,6 @@
 
   </section>
 
-  <section class="overview-campaign-strip" aria-label="Campaign summary">
-    <div class="overview-campaign-metric">
-      <span class="overview-campaign-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><path d="m5 7 7 5 7-5M8 3v2M16 3v2"/></svg>
-      </span>
-      <span>
-        <small>Active campaigns</small>
-        <strong>{{ overviewCampaignsLoading() ? '—' : overviewCampaignSummary().activeCount }}</strong>
-      </span>
-    </div>
-
-    <div class="overview-campaign-metric">
-      <span class="overview-campaign-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>
-      </span>
-      <span>
-        <small>Emails sent</small>
-        <strong>{{ overviewLoading() ? '—' : overviewCampaignSummary().sentCount }}</strong>
-      </span>
-    </div>
-
-    <div class="overview-campaign-metric">
-      <span class="overview-campaign-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-12.8 5.3L4 20l1.2-3.2A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11.5h8"/></svg>
-      </span>
-      <span>
-        <small>Replies</small>
-        <strong>{{ overviewLoading() ? '—' : overviewCampaignSummary().replyCount }}</strong>
-      </span>
-    </div>
-
-    <div class="overview-campaign-metric overview-campaign-metric--next">
-      <span class="overview-campaign-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h2"/></svg>
-      </span>
-      <span>
-        <small>Next send</small>
-        <strong>{{ overviewCampaignsLoading() ? '—' : overviewCampaignNextSend() }}</strong>
-      </span>
-    </div>
-
-          <button ecButton="tertiary" buttonSize="sm" class="overview-campaign-link" type="button" (click)="openOverviewDetail('prospects')">
-      View campaigns
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-    </button>
-  </section>
-
-
   <!-- =====================================================
        MAIN ROW
        ===================================================== -->
@@ -232,8 +155,14 @@
 
         <div
           class="activity-plot"
+          tabindex="0"
+          role="img"
+          [attr.aria-label]="activityTooltipAriaLabel()"
           (pointermove)="updateActivityTooltip($event)"
           (pointerleave)="hideActivityTooltip()"
+          (focus)="showActivityTooltip()"
+          (blur)="hideActivityTooltip()"
+          (keydown)="navigateActivityTooltip($event)"
         >
 
           <div class="activity-grid-lines">
@@ -292,12 +221,32 @@
           </svg>
 
           @if (activityTooltipPoint(); as point) {
+            <div class="activity-hover-layer" aria-hidden="true">
+              <span class="activity-hover-guide" [style.left.%]="activityTooltipPosition()"></span>
+              <span
+                class="activity-hover-point activity-hover-point--prospects"
+                [style.left.%]="activityTooltipPosition()"
+                [style.top.%]="activityTooltipSeriesPosition('prospects')"
+              ></span>
+              <span
+                class="activity-hover-point activity-hover-point--sent"
+                [style.left.%]="activityTooltipPosition()"
+                [style.top.%]="activityTooltipSeriesPosition('sent')"
+              ></span>
+              <span
+                class="activity-hover-point activity-hover-point--opened"
+                [style.left.%]="activityTooltipPosition()"
+                [style.top.%]="activityTooltipSeriesPosition('opened')"
+              ></span>
+            </div>
+
             <div
               class="activity-tooltip"
               [class.activity-tooltip--start]="activityTooltipAlignment() === 'start'"
               [class.activity-tooltip--end]="activityTooltipAlignment() === 'end'"
               [style.left.%]="activityTooltipPosition()"
               role="tooltip"
+              aria-hidden="true"
             >
               <strong>{{ point.label }}</strong>
               <span class="activity-tooltip-value activity-tooltip-value--prospects">
@@ -433,9 +382,9 @@
 
       <div class="ranking-grid">
 
-        <!-- Categories -->
+        <!-- Industries -->
         <section class="overview-card ranking-card">
-          <h2>Top business categories</h2>
+          <h2>Top Industries</h2>
 
           <div class="ranking-list">
             @if (overviewCategories().length) {

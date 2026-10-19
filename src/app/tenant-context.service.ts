@@ -86,6 +86,12 @@ export class TenantContextService {
     }
   }
 
+  async refreshCurrent(): Promise<ActiveTenantContext> {
+    const context = await this.send<ActiveTenantContext>('GET', `${API_BASE_URL}/tenant/context`);
+    this.current.set(context);
+    return context;
+  }
+
   enterCompany(id: string): Promise<ActiveTenantContext> {
     return this.switchCompany(id, true);
   }
