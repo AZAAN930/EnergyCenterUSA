@@ -43,6 +43,8 @@ public sealed class UnsubscribeFeedbackTests
         Assert.Contains("campaign_id bigint",sql,StringComparison.OrdinalIgnoreCase);
         Assert.Contains("IX_unsubscribe_campaign_feedback",sql,StringComparison.OrdinalIgnoreCase);
         Assert.Contains("never_signed_up",sql,StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("EXEC(N'ALTER TABLE lead_management.unsubscribe_emails ADD CONSTRAINT",sql,StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("EXEC(N'CREATE INDEX IX_unsubscribe_campaign_feedback",sql,StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
