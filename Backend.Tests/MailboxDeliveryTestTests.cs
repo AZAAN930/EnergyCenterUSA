@@ -53,11 +53,14 @@ public sealed class MailboxDeliveryTestTests
         var root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"..","..","..",".."));
         var script=File.ReadAllText(Path.Combine(root,"Backend","wwwroot","unsubscribe","app.js"));
         var migration=File.ReadAllText(Path.Combine(root,"Backend","Database","049_mailbox_test_unsubscribe_feedback.sql"));
+        var controller=File.ReadAllText(Path.Combine(root,"Backend","Controllers","MailboxTestTrackingController.cs"));
 
         Assert.Contains("mailboxTestToken",script,StringComparison.Ordinal);
         Assert.Contains("/api/mailbox-test-tracking/feedback/",script,StringComparison.Ordinal);
         Assert.Contains("unsubscribe_feedback_code",migration,StringComparison.OrdinalIgnoreCase);
         Assert.Contains("CK_mailbox_test_messages_feedback_code",migration,StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("unsubscribe_emails",migration,StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("name=\"Pulse\"",controller,StringComparison.Ordinal);
+        Assert.Contains("/unsubscribe/pulse-logo.png",controller,StringComparison.Ordinal);
     }
 }

@@ -34,7 +34,7 @@ public sealed class MailboxTestTrackingController(MailboxTestRepository reposito
     public async Task<IActionResult> Branding(Guid token,CancellationToken cancellationToken)
     {
         var branding=await repository.GetUnsubscribeBrandingAsync(token,cancellationToken);
-        return branding is null?NotFound():Ok(new{name=branding.Name,logoDataUrl=branding.LogoDataUrl,theme=branding.Theme});
+        return branding is null?NotFound():Ok(new{name="Pulse",logoDataUrl="/unsubscribe/pulse-logo.png",theme="emerald"});
     }
 
     [HttpPost("feedback/{token:guid}")]
