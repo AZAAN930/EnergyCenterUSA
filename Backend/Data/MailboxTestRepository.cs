@@ -51,7 +51,8 @@ public sealed class MailboxTestRepository(SqlConnectionFactory factory)
             SELECT message.id,message.recipient_email,message.status,message.sent_at,
               CONVERT(bit,CASE WHEN message.first_opened_at IS NOT NULL THEN 1 ELSE 0 END),
               CONVERT(bit,CASE WHEN message.first_clicked_at IS NOT NULL THEN 1 ELSE 0 END),
-              message.replied_at,message.bounced_at,message.unsubscribed_at,message.error_message
+              message.replied_at,message.bounced_at,message.unsubscribed_at,message.error_message,
+              message.unsubscribe_feedback_code,message.unsubscribe_feedback_text,message.unsubscribe_feedback_at
             FROM lead_management.mailbox_test_messages message
             WHERE message.run_id=@id ORDER BY message.id;
             """;
@@ -59,7 +60,7 @@ public sealed class MailboxTestRepository(SqlConnectionFactory factory)
         await using var reader=await command.ExecuteReaderAsync(token);if(!await reader.ReadAsync(token))return null;
         var summary=ReadSummary(reader);var subject=reader.GetString(17);var body=reader.GetString(18);var tracked=reader.IsDBNull(19)?null:reader.GetString(19);var label=reader.IsDBNull(20)?null:reader.GetString(20);
         var recipients=new List<MailboxTestRecipientResponse>();await reader.NextResultAsync(token);
-        while(await reader.ReadAsync(token))recipients.Add(new(reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.IsDBNull(3)?null:reader.GetFieldValue<DateTimeOffset>(3),reader.GetBoolean(4),reader.GetBoolean(5),reader.IsDBNull(6)?null:reader.GetFieldValue<DateTimeOffset>(6),reader.IsDBNull(7)?null:reader.GetFieldValue<DateTimeOffset>(7),reader.IsDBNull(8)?null:reader.GetFieldValue<DateTimeOffset>(8),reader.IsDBNull(9)?null:reader.GetString(9)));
+        while(await reader.ReadAsync(token))recipients.Add(new(reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.IsDBNull(3)?null:reader.GetFieldValue<DateTimeOffset>(3),reader.GetBoolean(4),reader.GetBoolean(5),reader.IsDBNull(6)?null:reader.GetFieldValue<DateTimeOffset>(6),reader.IsDBNull(7)?null:reader.GetFieldValue<DateTimeOffset>(7),reader.IsDBNull(8)?null:reader.GetFieldValue<DateTimeOffset>(8),reader.IsDBNull(9)?null:reader.GetString(9),reader.IsDBNull(10)?null:reader.GetString(10),reader.IsDBNull(11)?null:reader.GetString(11),reader.IsDBNull(12)?null:reader.GetFieldValue<DateTimeOffset>(12)));
         return new(summary,subject,body,tracked,label,recipients);
     }
 
@@ -141,8 +142,14 @@ public sealed class MailboxTestRepository(SqlConnectionFactory factory)
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);command.Parameters.AddWithValue("@run",context.RunId);command.Parameters.AddWithValue("@message",context.MessageId);command.Parameters.AddWithValue("@event",eventType);command.Parameters.Add("@ip",SqlDbType.VarChar,64).Value=(object?)ip??DBNull.Value;command.Parameters.Add("@agent",SqlDbType.NVarChar,500).Value=userAgent;command.Parameters.AddWithValue("@classification",classification);command.Parameters.AddWithValue("@reason",reason);await command.ExecuteNonQueryAsync(token);
     }
 
-    public async Task MarkUnsubscribedAsync(Guid token,CancellationToken cancellationToken)
-    {await using var c=factory.CreateConnection();await c.OpenAsync(cancellationToken);await using var cmd=new SqlCommand("UPDATE lead_management.mailbox_test_messages SET status='unsubscribed',unsubscribed_at=COALESCE(unsubscribed_at,SYSUTCDATETIME()),updated_at=SYSUTCDATETIME() WHERE tracking_token=@token AND sent_at IS NOT NULL AND status NOT IN('bounced','unsubscribed');",c);cmd.Parameters.AddWithValue("@token",token);await cmd.ExecuteNonQueryAsync(cancellationToken);}
+    public async Task<bool> MarkUnsubscribedAsync(Guid token,CancellationToken cancellationToken)
+    {await using var c=factory.CreateConnection();await c.OpenAsync(cancellationToken);await using var cmd=new SqlCommand("UPDATE lead_management.mailbox_test_messages SET status='unsubscribed',unsubscribed_at=COALESCE(unsubscribed_at,SYSUTCDATETIME()),updated_at=SYSUTCDATETIME() WHERE tracking_token=@token AND sent_at IS NOT NULL AND status<>'bounced'; SELECT CONVERT(bit,CASE WHEN EXISTS(SELECT 1 FROM lead_management.mailbox_test_messages WHERE tracking_token=@token AND unsubscribed_at IS NOT NULL) THEN 1 ELSE 0 END);",c);cmd.Parameters.AddWithValue("@token",token);return (bool)(await cmd.ExecuteScalarAsync(cancellationToken)??false);}
+
+    public async Task<bool> SaveUnsubscribeFeedbackAsync(Guid token,string code,string? text,CancellationToken cancellationToken)
+    {await using var c=factory.CreateConnection();await c.OpenAsync(cancellationToken);await using var cmd=new SqlCommand("UPDATE lead_management.mailbox_test_messages SET unsubscribe_feedback_code=@code,unsubscribe_feedback_text=@text,unsubscribe_feedback_at=SYSUTCDATETIME(),updated_at=SYSUTCDATETIME() WHERE tracking_token=@token AND unsubscribed_at IS NOT NULL;",c);cmd.Parameters.AddWithValue("@token",token);cmd.Parameters.AddWithValue("@code",code);cmd.Parameters.AddWithValue("@text",(object?)text??DBNull.Value);return await cmd.ExecuteNonQueryAsync(cancellationToken)>0;}
+
+    public async Task<MailboxTestUnsubscribeBranding?> GetUnsubscribeBrandingAsync(Guid token,CancellationToken cancellationToken)
+    {const string sql="SELECT company.name,company.logo_data_url,COALESCE(company.dashboard_theme,'emerald') FROM lead_management.mailbox_test_messages message JOIN auth.companies company ON company.id=message.company_id WHERE message.tracking_token=@token AND message.sent_at IS NOT NULL AND company.status<>'deactivated';";await using var c=factory.CreateConnection();await c.OpenAsync(cancellationToken);await using var cmd=new SqlCommand(sql,c);cmd.Parameters.AddWithValue("@token",token);await using var reader=await cmd.ExecuteReaderAsync(cancellationToken);return await reader.ReadAsync(cancellationToken)?new(reader.GetString(0),reader.IsDBNull(1)?null:reader.GetString(1),reader.GetString(2)):null;}
 
     public async Task ClearExpiredTrackingAsync(CancellationToken token)
     {await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand("DELETE TOP(5000) FROM lead_management.mailbox_test_tracking_requests WHERE occurred_at<DATEADD(day,-90,SYSUTCDATETIME());",c);await cmd.ExecuteNonQueryAsync(token);}
@@ -189,6 +196,8 @@ public sealed class MailboxTestRepository(SqlConnectionFactory factory)
         """;
     private static MailboxTestSummaryResponse ReadSummary(SqlDataReader r)=>new(r.GetInt64(0),r.IsDBNull(1)?null:r.GetGuid(1),r.GetString(2),r.GetString(3),r.GetFieldValue<DateTimeOffset>(4),r.IsDBNull(5)?null:r.GetFieldValue<DateTimeOffset>(5),r.GetInt64(6),r.GetInt64(7),r.GetInt64(8),r.GetInt64(9),r.GetInt64(10),r.GetInt64(11),r.GetInt64(12),r.GetInt64(13),r.GetInt64(14),r.GetInt64(15),r.GetInt64(16));
 }
+
+public sealed record MailboxTestUnsubscribeBranding(string Name,string? LogoDataUrl,string Theme);
 
 public sealed record MailboxTestClaim(long MessageId,long RunId,Guid LeaseToken);
 public sealed record MailboxTestDelivery(long MessageId,long RunId,Guid CompanyId,Guid MailboxId,string Recipient,Guid TrackingToken,string Subject,string Body,string? TrackedUrl,string? LinkLabel,short AttemptCount);

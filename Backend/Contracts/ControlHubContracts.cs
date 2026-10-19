@@ -36,7 +36,8 @@ public sealed record MailboxTestSummaryResponse(
     long CompletedCount,long ClickCount,long TotalClicks,long AutomatedCount,long UncertainCount);
 public sealed record MailboxTestRecipientResponse(
     long Id,string Email,string Status,DateTimeOffset? SentAt,bool Opened,bool Clicked,
-    DateTimeOffset? RepliedAt,DateTimeOffset? BouncedAt,DateTimeOffset? UnsubscribedAt,string? ErrorMessage);
+    DateTimeOffset? RepliedAt,DateTimeOffset? BouncedAt,DateTimeOffset? UnsubscribedAt,string? ErrorMessage,
+    string? UnsubscribeFeedbackCode,string? UnsubscribeFeedbackText,DateTimeOffset? UnsubscribeFeedbackAt);
 public sealed record MailboxTestDetailsResponse(
     MailboxTestSummaryResponse Summary,string Subject,string Body,string? TrackedUrl,string? LinkLabel,
     IReadOnlyList<MailboxTestRecipientResponse> Recipients);

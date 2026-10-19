@@ -58,6 +58,6 @@ public sealed class UnsubscribeFeedbackTests
         Assert.Contains("Would you mind telling us why?",html,StringComparison.Ordinal);
         Assert.Contains("Your answer is optional",html,StringComparison.Ordinal);
         Assert.Contains("/api/unsubscribe/feedback",script,StringComparison.Ordinal);
-        Assert.Contains("feedbackForm.hidden = !token",script,StringComparison.Ordinal);
+        Assert.Contains("feedbackForm.hidden = !(token || mailboxTestToken)",script,StringComparison.Ordinal);
     }
 }

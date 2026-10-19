@@ -1,5 +1,6 @@
 const query = new URLSearchParams(location.search);
 const token = query.get('token');
+const mailboxTestToken = query.get('mailboxTestToken');
 const tenantToken = query.get('tenant');
 const emailFromLink = query.get('email');
 const title = document.querySelector('#title');
@@ -18,21 +19,32 @@ const retry = document.querySelector('#retry');
 if (emailFromLink) email.value = emailFromLink;
 
 async function loadBranding() {
+  if (mailboxTestToken) {
+    try {
+      const response = await fetch(`/api/mailbox-test-tracking/branding/${encodeURIComponent(mailboxTestToken)}`);
+      if (!response.ok) return;
+      applyBranding(await response.json());
+    } catch { /* Neutral branding remains usable. */ }
+    return;
+  }
   const params = token ? `token=${encodeURIComponent(token)}` : `tenant=${encodeURIComponent(tenantToken || '')}`;
   try {
     const response = await fetch(`/api/unsubscribe/branding?${params}`);
     if (!response.ok) return;
-    const branding = await response.json();
-    document.title = `Email preferences | ${branding.name}`;
-    document.querySelector('#brand-name').textContent = branding.name;
-    document.documentElement.dataset.theme = branding.theme || 'emerald';
-    if (branding.logoDataUrl) {
-      const logo = document.querySelector('#logo');
-      logo.style.backgroundImage = `url("${branding.logoDataUrl.replaceAll('"', '%22')}")`;
-      logo.hidden = false;
-      document.querySelector('#brand-name').hidden = true;
-    }
+    applyBranding(await response.json());
   } catch { /* Neutral branding remains usable. */ }
+}
+
+function applyBranding(branding) {
+  document.title = `Email preferences | ${branding.name}`;
+  document.querySelector('#brand-name').textContent = branding.name;
+  document.documentElement.dataset.theme = branding.theme || 'emerald';
+  if (branding.logoDataUrl) {
+    const logo = document.querySelector('#logo');
+    logo.style.backgroundImage = `url("${branding.logoDataUrl.replaceAll('"', '%22')}")`;
+    logo.hidden = false;
+    document.querySelector('#brand-name').hidden = true;
+  }
 }
 
 function showUnsubscribed(message) {
@@ -41,7 +53,7 @@ function showUnsubscribed(message) {
   copy.textContent = message;
   legacyForm.hidden = true;
   retry.hidden = true;
-  feedbackForm.hidden = !token;
+  feedbackForm.hidden = !(token || mailboxTestToken);
 }
 
 function showError(message) {
@@ -52,7 +64,7 @@ function showError(message) {
 }
 
 async function unsubscribe(payload) {
-  const response = await fetch('/api/unsubscribe/direct', {
+  const response = await fetch(mailboxTestToken ? `/api/mailbox-test-tracking/unsubscribe/${encodeURIComponent(mailboxTestToken)}` : '/api/unsubscribe/direct', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
   });
   const data = await response.json();
@@ -62,14 +74,14 @@ async function unsubscribe(payload) {
 
 async function start() {
   await loadBranding();
-  if (!token) {
+  if (!token && !mailboxTestToken) {
     statusMark.className = 'status-mark is-ready';
     title.textContent = 'Unsubscribe from these emails';
     copy.textContent = 'Enter the email address you would like to unsubscribe.';
     legacyForm.hidden = false;
     return;
   }
-  try { await unsubscribe({ token }); }
+  try { await unsubscribe(mailboxTestToken ? {} : { token }); }
   catch (error) { showError(error.message || 'Please try again.'); }
 }
 
@@ -95,9 +107,9 @@ feedbackForm.addEventListener('submit', async event => {
   feedbackSubmit.textContent = 'Sharing…';
   feedbackStatus.textContent = '';
   try {
-    const response = await fetch('/api/unsubscribe/feedback', {
+    const response = await fetch(mailboxTestToken ? `/api/mailbox-test-tracking/feedback/${encodeURIComponent(mailboxTestToken)}` : '/api/unsubscribe/feedback', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, feedbackCode: feedbackForm.elements.feedback.value, feedbackText: feedbackText.value })
+      body: JSON.stringify({ ...(mailboxTestToken ? {} : { token }), feedbackCode: feedbackForm.elements.feedback.value, feedbackText: feedbackText.value })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.message || 'Please try again.');

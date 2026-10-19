@@ -46,4 +46,18 @@ public sealed class MailboxDeliveryTestTests
         Assert.Contains("ON DELETE SET NULL",sql,StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ALTER TABLE lead_management.campaign",sql,StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void Mailbox_test_unsubscribe_uses_shared_feedback_page_and_separate_storage()
+    {
+        var root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"..","..","..",".."));
+        var script=File.ReadAllText(Path.Combine(root,"Backend","wwwroot","unsubscribe","app.js"));
+        var migration=File.ReadAllText(Path.Combine(root,"Backend","Database","049_mailbox_test_unsubscribe_feedback.sql"));
+
+        Assert.Contains("mailboxTestToken",script,StringComparison.Ordinal);
+        Assert.Contains("/api/mailbox-test-tracking/feedback/",script,StringComparison.Ordinal);
+        Assert.Contains("unsubscribe_feedback_code",migration,StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CK_mailbox_test_messages_feedback_code",migration,StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("unsubscribe_emails",migration,StringComparison.OrdinalIgnoreCase);
+    }
 }
