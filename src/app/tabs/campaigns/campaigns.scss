@@ -8207,6 +8207,13 @@ body :is(.campaign-mailbox-select-panel,.campaign-timezone-select-panel,.campaig
 .campaign-recipient-status-table td strong,.campaign-recipient-status-table td small { display: block; }
 .campaign-recipient-status-table td strong,.campaign-recipient-status-table td small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .campaign-recipient-status-table td small { margin-top: 3px; color: var(--campaign-muted); font-size: 9px; }
+.campaign-recipient-status-table table.has-feedback { min-width: 900px; table-layout: auto; }
+.campaign-recipient-status-table table.has-feedback th:nth-child(1) { width: 20%; }
+.campaign-recipient-status-table table.has-feedback th:nth-child(2) { width: 25%; }
+.campaign-recipient-status-table table.has-feedback th:nth-child(3) { width: 13%; }
+.campaign-recipient-status-table table.has-feedback th:nth-child(4) { width: 27%; }
+.campaign-recipient-status-table table.has-feedback th:nth-child(5) { width: 15%; }
+.campaign-recipient-status-table .campaign-recipient-feedback { overflow: visible; color: var(--campaign-muted); text-overflow: clip; white-space: normal; }
 .campaign-recipient-status-table .campaign-recipient-status-empty { padding: 24px 12px; color: var(--campaign-muted); text-align: center; }
 .campaign-recipient-status-skeleton { user-select: none; }
 .campaign-recipient-status-skeleton td { height: 53px; }

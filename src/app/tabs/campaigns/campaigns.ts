@@ -212,6 +212,12 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       return `Choose a time from ${this.campaignSendingStartTime()} to ${this.campaignSendingEndTime()}.`;
     return '';
   });
+  protected unsubscribeFeedback(recipient:CampaignRecipientStatus):string {
+    const labels:Record<string,string>={too_many:'Too many emails',not_relevant:'Content was not relevant',never_signed_up:'Never signed up',not_interested:'No longer interested',other:'Other'};
+    const code=recipient.unsubscribeFeedbackCode;
+    const label=code?labels[code]??code:'No feedback';
+    return recipient.unsubscribeFeedbackText?`${label} — ${recipient.unsubscribeFeedbackText}`:label;
+  }
   protected readonly campaignTimezoneOptions = this.buildCampaignTimezoneOptions();
   protected readonly campaignSendingDays = signal(31);
   protected readonly campaignSendingStartTime = signal('09:00');

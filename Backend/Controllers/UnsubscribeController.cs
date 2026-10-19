@@ -1,5 +1,6 @@
 using System.Net.Mail;
 using Backend.Data;
+using Backend.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Data.SqlClient;
@@ -9,13 +10,14 @@ namespace Backend.Controllers;
 
 [ApiController]
 [Route("api/unsubscribe")]
-public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory,IDataProtectionProvider dataProtection,CampaignMessageRepository campaigns) : ControllerBase
+public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory,IDataProtectionProvider dataProtection,CampaignMessageRepository campaigns,UnsubscribeTokenService unsubscribeTokens) : ControllerBase
 {
     [HttpGet("branding")]
     [EnableRateLimiting("public-unsubscribe")]
-    public async Task<IActionResult> Branding([FromQuery] string? tenant, CancellationToken cancellationToken)
+    public async Task<IActionResult> Branding([FromQuery] string? token,[FromQuery] string? tenant,CancellationToken cancellationToken)
     {
-        if (!TryGetCompanyId(tenant, out var companyId))
+        var target=await ResolveTargetAsync(token,null,tenant,cancellationToken);
+        if(target is null)
             return BadRequest(new { message = "Use the unsubscribe link included in your email." });
 
         await using var connection = connectionFactory.CreateConnection();
@@ -26,7 +28,7 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
             WHERE id=@companyId AND status <> 'deactivated';
             """;
         await using var command = new SqlCommand(sql, connection);
-        command.Parameters.AddWithValue("@companyId", companyId);
+        command.Parameters.AddWithValue("@companyId",target.CompanyId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
             return NotFound(new { message = "This unsubscribe link is no longer available." });
@@ -45,34 +47,58 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
         DirectUnsubscribeRequest request,
         CancellationToken cancellationToken)
     {
-        var email = request.Email?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(email) || email.Length > 320 || !IsEmail(email))
-            return BadRequest(new { message = "Enter a valid email address." });
-        return await UnsubscribeAsync(email, request.TenantToken, request.Reason, cancellationToken);
+        var target=await ResolveTargetAsync(request.Token,request.Email,request.TenantToken,cancellationToken);
+        if(target is null)return BadRequest(new { message = "Use the unsubscribe link included in your email." });
+        return await UnsubscribeAsync(target,request.Token is null?"Public form":"Email link","Recipient unsubscribed",cancellationToken);
     }
 
     [HttpPost("one-click")]
     [EnableRateLimiting("public-unsubscribe")]
     public async Task<IActionResult> OneClick(
+        [FromQuery] string? token,
         [FromQuery] string? email,
         [FromQuery] string? tenant,
         CancellationToken cancellationToken)
     {
-        var normalized = email?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(normalized) || normalized.Length > 320 || !IsEmail(normalized))
-            return BadRequest(new { message = "The unsubscribe address is invalid." });
-        return await UnsubscribeAsync(normalized, tenant, "One-click unsubscribe", cancellationToken);
+        var target=await ResolveTargetAsync(token,email,tenant,cancellationToken);
+        if(target is null)return BadRequest(new { message = "The unsubscribe link is invalid." });
+        return await UnsubscribeAsync(target,"One-click header","One-click unsubscribe",cancellationToken);
+    }
+
+    [HttpPost("feedback")]
+    [EnableRateLimiting("public-unsubscribe")]
+    public async Task<IActionResult> Feedback(UnsubscribeFeedbackRequest request,CancellationToken cancellationToken)
+    {
+        var allowed=new HashSet<string>(StringComparer.Ordinal){"too_many","not_relevant","never_signed_up","not_interested","other"};
+        var code=request.FeedbackCode?.Trim().ToLowerInvariant();
+        if(code is null||!allowed.Contains(code))return BadRequest(new{message="Choose a feedback option."});
+        var text=request.FeedbackText?.Trim();
+        if(text?.Length>500)return BadRequest(new{message="Feedback must be 500 characters or fewer."});
+        if(code!="other")text=null;
+        var target=await ResolveTargetAsync(request.Token,null,null,cancellationToken);
+        if(target is null)return BadRequest(new{message="This feedback link is invalid."});
+        await using var connection=connectionFactory.CreateConnection();await connection.OpenAsync(cancellationToken);
+        const string sql="""
+            UPDATE lead_management.unsubscribe_emails
+            SET feedback_code=@code,feedback_text=@text,feedback_at=SYSUTCDATETIME(),
+                campaign_id=COALESCE(campaign_id,@campaignId),message_id=COALESCE(message_id,@messageId)
+            WHERE company_id=@companyId AND email=@email AND resubscribed_at IS NULL;
+            """;
+        await using var command=new SqlCommand(sql,connection);
+        command.Parameters.AddWithValue("@companyId",target.CompanyId);command.Parameters.AddWithValue("@email",target.Email);
+        command.Parameters.AddWithValue("@code",code);command.Parameters.AddWithValue("@text",(object?)text??DBNull.Value);
+        command.Parameters.AddWithValue("@campaignId",(object?)target.CampaignId??DBNull.Value);command.Parameters.AddWithValue("@messageId",(object?)target.MessageId??DBNull.Value);
+        return await command.ExecuteNonQueryAsync(cancellationToken)==0
+            ? Conflict(new{message="Unsubscribe before sharing feedback."})
+            : Ok(new{message="Thank you for your feedback."});
     }
 
     private async Task<IActionResult> UnsubscribeAsync(
-        string email,
-        string? tenantToken,
+        UnsubscribeTarget target,
+        string source,
         string? reason,
         CancellationToken cancellationToken)
     {
-        if (!TryGetCompanyId(tenantToken, out var companyId))
-            return BadRequest(new { message = "Use the unsubscribe link included in your email." });
-
         await using var connection = connectionFactory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
@@ -81,7 +107,7 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
             DECLARE @prospect bigint = (
                 SELECT TOP (1) id
                 FROM lead_management.prospects
-                WHERE company_id=@companyId AND LOWER(email) = @email
+                WHERE company_id=@companyId AND normalized_email=@email
                 ORDER BY id DESC
             );
 
@@ -91,9 +117,13 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
                 WHERE company_id=@companyId AND email = @email AND resubscribed_at IS NULL
             )
                 INSERT INTO lead_management.unsubscribe_emails
-                    (company_id,email, prospect_id, source, reason, ip_address, user_agent, token_id)
+                    (company_id,email,prospect_id,source,reason,ip_address,user_agent,token_id,campaign_id,message_id)
                 VALUES
-                    (@companyId,@email, @prospect, 'Public form', @reason, @ip, @agent, NEWID());
+                    (@companyId,@email,@prospect,@source,@reason,@ip,@agent,NEWID(),@campaignId,@messageId);
+            ELSE
+                UPDATE lead_management.unsubscribe_emails
+                SET campaign_id=COALESCE(campaign_id,@campaignId),message_id=COALESCE(message_id,@messageId)
+                WHERE company_id=@companyId AND email=@email AND resubscribed_at IS NULL;
 
             UPDATE lead_management.prospects
             SET email_opted_out = 1,
@@ -103,8 +133,11 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
             """;
 
         await using var command = new SqlCommand(sql, connection, transaction);
-        command.Parameters.AddWithValue("@companyId",companyId);
-        command.Parameters.AddWithValue("@email", email);
+        command.Parameters.AddWithValue("@companyId",target.CompanyId);
+        command.Parameters.AddWithValue("@email",target.Email);
+        command.Parameters.AddWithValue("@source",source);
+        command.Parameters.AddWithValue("@campaignId",(object?)target.CampaignId??DBNull.Value);
+        command.Parameters.AddWithValue("@messageId",(object?)target.MessageId??DBNull.Value);
         command.Parameters.AddWithValue("@reason",
             string.IsNullOrWhiteSpace(reason) ? DBNull.Value : reason.Trim());
         command.Parameters.AddWithValue("@ip",
@@ -114,9 +147,33 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
 
         await command.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        await campaigns.StopByEmailAsync(companyId,email,"unsubscribed","Recipient unsubscribed from marketing email.",cancellationToken);
+        await campaigns.StopByEmailAsync(target.CompanyId,target.Email,"unsubscribed","Recipient unsubscribed from marketing email.",cancellationToken);
 
         return Ok(new { message = "This email address has been unsubscribed successfully." });
+    }
+
+    private async Task<UnsubscribeTarget?> ResolveTargetAsync(string? token,string? legacyEmail,string? legacyTenant,CancellationToken cancellationToken)
+    {
+        if(unsubscribeTokens.TryRead(token,out var protectedTarget))
+        {
+            if(protectedTarget.Kind=="email")return new(protectedTarget.CompanyId!.Value,protectedTarget.Email!,null,null);
+            await using var connection=connectionFactory.CreateConnection();await connection.OpenAsync(cancellationToken);
+            const string sql="""
+                SELECT message.company_id,prospect.normalized_email,message.campaign_id,message.id
+                FROM lead_management.campaign_messages message
+                JOIN lead_management.campaign_enrollments enrollment ON enrollment.company_id=message.company_id AND enrollment.id=message.enrollment_id
+                JOIN lead_management.prospects prospect ON prospect.company_id=enrollment.company_id AND prospect.id=enrollment.prospect_id
+                WHERE message.id=@messageId AND message.sent_at IS NOT NULL;
+                """;
+            await using var command=new SqlCommand(sql,connection);command.Parameters.AddWithValue("@messageId",protectedTarget.MessageId!.Value);
+            await using var reader=await command.ExecuteReaderAsync(cancellationToken);
+            return await reader.ReadAsync(cancellationToken)?new(reader.GetGuid(0),reader.GetString(1),reader.GetInt64(2),reader.GetInt64(3)):null;
+        }
+        var email=legacyEmail?.Trim().ToLowerInvariant();
+        // shortcut: accept old company-scoped links until already-sent campaigns age out; all new links bind the recipient server-side.
+        return TryGetCompanyId(legacyTenant,out var companyId)&&email is { Length:<=320 }&&IsEmail(email)
+            ? new(companyId,email,null,null)
+            : null;
     }
 
     private bool TryGetCompanyId(string? tenantToken, out Guid companyId)
@@ -147,4 +204,6 @@ public sealed class UnsubscribeController(SqlConnectionFactory connectionFactory
     }
 }
 
-public sealed record DirectUnsubscribeRequest(string? Email, string? Reason,string? TenantToken);
+public sealed record DirectUnsubscribeRequest(string? Token,string? Email,string? TenantToken);
+public sealed record UnsubscribeFeedbackRequest(string? Token,string? FeedbackCode,string? FeedbackText);
+internal sealed record UnsubscribeTarget(Guid CompanyId,string Email,long? CampaignId,long? MessageId);

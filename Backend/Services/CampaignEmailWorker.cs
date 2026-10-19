@@ -1,7 +1,6 @@
 using Backend.Contracts;
 using Backend.Data;
 using System.Security.Cryptography;
-using Microsoft.AspNetCore.DataProtection;
 using System.Net;
 using MailKit.Security;
 
@@ -11,7 +10,7 @@ public sealed class CampaignEmailWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<CampaignEmailWorker> logger,
     IConfiguration configuration,
-    IDataProtectionProvider dataProtection) : BackgroundService
+    UnsubscribeTokenService unsubscribeTokens) : BackgroundService
 {
     private static readonly TimeSpan PollInterval=TimeSpan.FromSeconds(5);
     private static readonly TimeSpan LeaseDuration=TimeSpan.FromMinutes(5);
@@ -85,8 +84,8 @@ public sealed class CampaignEmailWorker(
             var subject=ProspectEmailTemplate.Merge(delivery.Subject,prospect,mailbox.SenderName).Trim();
             var plainText=ProspectEmailTemplate.Merge(delivery.PlainTextBody,prospect,mailbox.SenderName);
             var html=ProspectEmailTemplate.Merge(delivery.HtmlBody,prospect,mailbox.SenderName);
-            var unsubscribeUrl=BuildUnsubscribeUrl(delivery.CompanyId,delivery.Email!,false);
-            var oneClickUrl=BuildUnsubscribeUrl(delivery.CompanyId,delivery.Email!,true);
+            var unsubscribeUrl=BuildUnsubscribeUrl(delivery.MessageId,false);
+            var oneClickUrl=BuildUnsubscribeUrl(delivery.MessageId,true);
             plainText=AppendUnsubscribeText(plainText,unsubscribeUrl);
             html=AppendUnsubscribeHtml(html,unsubscribeUrl);
             var trackLinks=delivery.TrackLinks&&CampaignTracking.HasTrackableLinks(html);
@@ -121,14 +120,14 @@ public sealed class CampaignEmailWorker(
         }
     }
 
-    private string BuildUnsubscribeUrl(Guid companyId, string email, bool oneClick)
+    private string BuildUnsubscribeUrl(long messageId,bool oneClick)
     {
         var portal=configuration[oneClick ? "Unsubscribe:ServiceBaseUrl" : "Unsubscribe:PublicBaseUrl"]?.TrimEnd('/')
             ?? throw new InvalidOperationException("Unsubscribe:PublicBaseUrl is not configured.");
-        var tenantToken=dataProtection.CreateProtector("ECUSA.Unsubscribe.Company.v1").Protect(companyId.ToString("D"));
+        var token=unsubscribeTokens.ForCampaignMessage(messageId);
         return oneClick
-            ? $"{portal}/api/unsubscribe/one-click?tenant={Uri.EscapeDataString(tenantToken)}&email={Uri.EscapeDataString(email)}"
-            : $"{portal}/?tenant={Uri.EscapeDataString(tenantToken)}&email={Uri.EscapeDataString(email)}";
+            ? $"{portal}/api/unsubscribe/one-click?token={Uri.EscapeDataString(token)}"
+            : $"{portal}/?token={Uri.EscapeDataString(token)}";
     }
 
     private string TrackingBaseUrl()=>

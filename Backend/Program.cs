@@ -44,6 +44,7 @@ builder.Services.AddScoped<CampaignMessageRepository>();
 builder.Services.AddScoped<MailboxTestRepository>();
 builder.Services.AddScoped<OffersRepository>();
 builder.Services.AddScoped<DndEmailsRepository>();
+builder.Services.AddSingleton<UnsubscribeTokenService>();
 builder.Services.AddScoped<LiveFeedRepository>();
 builder.Services.AddScoped<ActivityLogsRepository>();
 builder.Services.AddScoped<WorkspaceUsersRepository>();

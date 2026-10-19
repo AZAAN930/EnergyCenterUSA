@@ -66,7 +66,9 @@ public sealed record CampaignRecipientStatusResponse(
     int OpenCount,
     int ClickCount,
     DateTimeOffset StatusAt,
-    string MailboxEmail);
+    string MailboxEmail,
+    string? UnsubscribeFeedbackCode,
+    string? UnsubscribeFeedbackText);
 
 public sealed record CampaignAudiencePreviewResponse(
     long EligibleCount,

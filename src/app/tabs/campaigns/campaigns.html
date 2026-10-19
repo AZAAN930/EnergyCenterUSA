@@ -318,11 +318,11 @@
                 recipients</span>
             </header>
             <div class="campaign-recipient-status-scroll" tabindex="0" aria-label="Campaign prospects table">
-              <table>
+              <table [class.has-feedback]="managedCampaignKpiFilter() === 'unsubscribed'">
                 <thead>
                   <tr>
                     <th>Prospect</th>
-                    <th>Email</th>@if (managedCampaignKpiFilter() === 'mailboxes') {<th>Mailbox</th>}<th>Status</th>
+                    <th>Email</th>@if (managedCampaignKpiFilter() === 'mailboxes') {<th>Mailbox</th>}<th>Status</th>@if (managedCampaignKpiFilter() === 'unsubscribed') {<th>Feedback</th>}
                     <th>Timestamp</th>
                   </tr>
                 </thead>
@@ -335,11 +335,12 @@
                     <td><span class="campaign-recipient-status"
                         [attr.data-status]="campaignRecipientDeliveryStatus(recipient)">{{
                         campaignRecipientDeliveryStatus(recipient) }}</span></td>
+                    @if (managedCampaignKpiFilter() === 'unsubscribed') {<td class="campaign-recipient-feedback">{{ unsubscribeFeedback(recipient) }}</td>}
                     <td>{{ recipient.statusAt | date: 'MMM d, y, h:mm a' }}</td>
                   </tr>
                   } @empty {
                   <tr>
-                    <td [attr.colspan]="managedCampaignKpiFilter() === 'mailboxes' ? 5 : 4"
+                    <td [attr.colspan]="managedCampaignKpiFilter() === 'mailboxes' || managedCampaignKpiFilter() === 'unsubscribed' ? 5 : 4"
                       class="campaign-recipient-status-empty">No prospects match this KPI.</td>
                   </tr>
                   }

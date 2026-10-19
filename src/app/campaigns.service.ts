@@ -92,6 +92,8 @@ export interface CampaignRecipientStatus {
   clickCount: number;
   statusAt: string;
   mailboxEmail: string;
+  unsubscribeFeedbackCode?: string | null;
+  unsubscribeFeedbackText?: string | null;
 }
 
 export interface CampaignDraft {
