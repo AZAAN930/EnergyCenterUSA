@@ -22,7 +22,8 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /app/publish ./
 
-ENV ASPNETCORE_URLS=http://0.0.0.0:8080
+ENV ASPNETCORE_URLS=http://0.0.0.0:8080 \
+    DataProtection__KeysPath=/var/lib/ecusa/data-protection-keys
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
