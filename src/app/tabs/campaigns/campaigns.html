@@ -595,13 +595,13 @@
         <section class="campaign-lead-import" aria-labelledby="campaign-lead-import-title">
           <div>
             <strong id="campaign-lead-import-title">Import campaign leads</strong>
-            <p>Upload an .xlsx workbook with Name or Company and Email columns. Supported fields: type, phone, address, website, ZIP code, status, email subject/body, latitude, and longitude.</p>
+            <p>Upload an .xlsx workbook or .csv file with Name or Company and Email columns. Supported fields: type, phone, address, website, ZIP code, status, email subject/body, latitude, and longitude.</p>
           </div>
           <label class="campaign-lead-import-button" [class.is-disabled]="campaignImporting()">
-            <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            <input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
               [disabled]="campaignImporting()" (change)="importCampaignLeads($event)" />
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></svg>
-            {{ campaignImporting() ? 'Importing…' : 'Import Excel' }}
+            {{ campaignImporting() ? 'Importing…' : 'Import Excel / CSV' }}
           </label>
         </section>
         @if (campaignImportMessage()) { <div class="campaign-import-result" role="status">{{ campaignImportMessage() }}</div> }

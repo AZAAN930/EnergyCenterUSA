@@ -750,20 +750,14 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     const file = input.files?.[0];
     input.value = '';
     if (!file || this.campaignImporting() || !this.isSaasSuperAdmin()) return;
-    if (!/\.xlsx$/i.test(file.name)) {
-      this.campaignImportError.set('Choose an Excel .xlsx workbook.');
+    if (!/\.(xlsx|csv)$/i.test(file.name)) {
+      this.campaignImportError.set('Choose an Excel .xlsx workbook or CSV file.');
       return;
     }
     this.campaignImporting.set(true);
     this.campaignImportError.set('');
     this.campaignImportMessage.set('');
     try {
-      const excelJs = await import('exceljs');
-      const workbook = new excelJs.Workbook();
-      await workbook.xlsx.load(await file.arrayBuffer());
-      const worksheet = workbook.worksheets[0];
-      if (!worksheet || worksheet.rowCount < 2) throw new Error('The workbook must include a header row and at least one lead.');
-
       const normalize = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
       const aliases: Record<string, keyof CampaignProspectImportRow> = {
         name: 'name', company: 'name', companyname: 'name', prospect: 'name', businessname: 'name',
@@ -774,20 +768,37 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
         emailsubject: 'emailSubject', subject: 'emailSubject', emailbody: 'emailBody', body: 'emailBody',
         latitude: 'latitude', lat: 'latitude', longitude: 'longitude', lng: 'longitude', lon: 'longitude',
       };
+      let sourceRows: string[][];
+      if (/\.csv$/i.test(file.name)) {
+        sourceRows = this.parseCampaignLeadCsv(await file.text());
+      } else {
+        const excelJs = await import('exceljs');
+        const workbook = new excelJs.Workbook();
+        await workbook.xlsx.load(await file.arrayBuffer());
+        const worksheet = workbook.worksheets[0];
+        if (!worksheet) throw new Error('The workbook does not contain a worksheet.');
+        sourceRows = [];
+        worksheet.eachRow({ includeEmpty: true }, (row) => {
+          const values: string[] = [];
+          for (let column = 1; column <= row.cellCount; column++) values.push(row.getCell(column).text.trim());
+          sourceRows.push(values);
+        });
+      }
+      if (sourceRows.length < 2) throw new Error('The file must include a header row and at least one lead.');
+
       const columns = new Map<number, keyof CampaignProspectImportRow>();
-      worksheet.getRow(1).eachCell((cell, column) => {
-        const mapped = aliases[normalize(cell.text)];
+      sourceRows[0].forEach((heading, column) => {
+        const mapped = aliases[normalize(heading.replace(/^\uFEFF/, ''))];
         if (mapped) columns.set(column, mapped);
       });
       if (![...columns.values()].includes('name') || ![...columns.values()].includes('email'))
-        throw new Error('The workbook needs Name (or Company) and Email columns.');
+        throw new Error('The file needs Name (or Company) and Email columns.');
 
       const rows: CampaignProspectImportRow[] = [];
-      worksheet.eachRow((row, rowNumber) => {
-        if (rowNumber === 1) return;
+      sourceRows.slice(1).forEach((row) => {
         const item: Partial<CampaignProspectImportRow> = {};
         for (const [column, field] of columns) {
-          const text = row.getCell(column).text.trim();
+          const text = (row[column] ?? '').trim();
           if (!text) continue;
           if (field === 'latitude' || field === 'longitude') {
             const number = Number(text);
@@ -798,7 +809,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
         if (item.website && !/^https?:\/\//i.test(item.website)) item.website = `https://${item.website}`;
         rows.push({ name: item.name ?? '', type: item.type || 'Imported', email: item.email ?? '', ...item } as CampaignProspectImportRow);
       });
-      if (!rows.length) throw new Error('No lead rows were found in the first worksheet.');
+      if (!rows.length) throw new Error('No lead rows were found in the file.');
       if (rows.length > 2000) throw new Error('Import a maximum of 2,000 leads at a time.');
 
       const result = await this.campaignsApi.importProspects(rows);
@@ -823,10 +834,35 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       const options = await this.campaignsApi.getAudienceOptions();
       this.campaignAudienceOptions.set(options);
     } catch (error) {
-      this.campaignImportError.set(error instanceof Error ? error.message : 'The Excel workbook could not be imported.');
+      this.campaignImportError.set(error instanceof Error ? error.message : 'The lead file could not be imported.');
     } finally {
       this.campaignImporting.set(false);
     }
+  }
+
+  private parseCampaignLeadCsv(content: string): string[][] {
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let value = '';
+    let quoted = false;
+    for (let index = 0; index < content.length; index++) {
+      const character = content[index];
+      if (character === '"') {
+        if (quoted && content[index + 1] === '"') { value += '"'; index++; }
+        else quoted = !quoted;
+      } else if (character === ',' && !quoted) {
+        row.push(value); value = '';
+      } else if ((character === '\n' || character === '\r') && !quoted) {
+        if (character === '\r' && content[index + 1] === '\n') index++;
+        row.push(value); value = '';
+        if (row.some((cell) => cell.trim())) rows.push(row);
+        row = [];
+      } else value += character;
+    }
+    row.push(value);
+    if (row.some((cell) => cell.trim())) rows.push(row);
+    if (quoted) throw new Error('The CSV contains an unfinished quoted value.');
+    return rows;
   }
 
   protected chooseCampaignAudience(type: CampaignAudienceType): void {
