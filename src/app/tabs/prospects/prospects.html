@@ -59,7 +59,7 @@
       @if (prospectColumnMenuOpen()) {
       <div class="prospect-column-menu" role="menu">
         <strong>Visible columns</strong>
-        @for (column of prospectColumns; track column.id) {
+        @for (column of allProspectColumns(); track column.id) {
         <label><input type="checkbox" [checked]="prospectColumnVisible(column.id)"
             (change)="toggleProspectColumn(column.id)" /> <span>{{ column.label }}</span></label>
         }
@@ -173,6 +173,9 @@
           @if (prospectColumnVisible('website')) { <th>Website</th> }
           @if (prospectColumnVisible('location')) { <th>Location</th> }
           @if (prospectColumnVisible('status')) { <th>Status</th> }
+          @for (column of prospectCustomFieldColumns(); track column) {
+            @if (prospectColumnVisible('custom:' + column)) { <th>{{ column }}</th> }
+          }
           <th>Action</th>
         </tr>
       </thead>
@@ -253,6 +256,13 @@
               : prospect.status
               }}</span>
           </td>
+          }
+          @for (column of prospectCustomFieldColumns(); track column) {
+          @if (prospectColumnVisible('custom:' + column)) {
+          <td [attr.data-label]="column" [attr.data-tooltip]="prospectCustomFieldValue(prospect, column)">
+            {{ prospectCustomFieldValue(prospect, column) }}
+          </td>
+          }
           }
           <td data-label="Action" class="prospect-action-cell">
             @if (prospect.status === 'Queued') {

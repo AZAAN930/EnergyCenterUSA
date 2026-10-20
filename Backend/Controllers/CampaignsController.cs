@@ -72,6 +72,7 @@ public sealed class CampaignsController(
         var existingCount = 0;
         var suppressedCount = 0;
         var duplicateRowCount = 0;
+        var nonEmailableCount = 0;
         var actor = User.FindFirstValue("name")
             ?? User.FindFirstValue("username")
             ?? User.FindFirstValue(ClaimTypes.Email)
@@ -82,10 +83,8 @@ public sealed class CampaignsController(
             var row = request.Rows[index];
             if (string.IsNullOrWhiteSpace(row.Name))
                 return BadRequest(new { message = $"Row {index + 2}: Name is required." });
-            if (string.IsNullOrWhiteSpace(row.Email))
-                return BadRequest(new { message = $"Row {index + 2}: Email is required for a campaign lead." });
             if (row.Name.Trim().Length > 200 || (row.Type?.Trim().Length ?? 0) > 100
-                || (row.Phone?.Trim().Length ?? 0) > 30 || row.Email.Trim().Length > 320
+                || (row.Phone?.Trim().Length ?? 0) > 30 || (row.Email?.Trim().Length ?? 0) > 320
                 || (row.Website?.Trim().Length ?? 0) > 2048 || (row.Zipcode?.Trim().Length ?? 0) > 10)
                 return BadRequest(new { message = $"Row {index + 2}: One or more fields exceed the allowed length." });
             if (!string.IsNullOrWhiteSpace(row.Website)
@@ -95,19 +94,27 @@ public sealed class CampaignsController(
             if (row.Latitude.HasValue != row.Longitude.HasValue || row.Latitude is < -90 or > 90 || row.Longitude is < -180 or > 180)
                 return BadRequest(new { message = $"Row {index + 2}: Latitude and longitude must be supplied together and be valid." });
 
-            string normalizedEmail;
-            try { normalizedEmail = ProspectEmailNormalizer.Normalize(row.Email)!; }
+            var customFields=(row.CustomFields??new Dictionary<string,string>())
+                .Where(field=>!string.IsNullOrWhiteSpace(field.Key)&&!string.IsNullOrWhiteSpace(field.Value))
+                .ToDictionary(field=>field.Key.Trim(),field=>field.Value.Trim(),StringComparer.OrdinalIgnoreCase);
+            if(customFields.Count>50||customFields.Any(field=>field.Key.Length>100||field.Value.Length>4000)
+                ||Encoding.UTF8.GetByteCount(System.Text.Json.JsonSerializer.Serialize(customFields))>100_000)
+                return BadRequest(new{message=$"Row {index+2}: Imported custom columns exceed the allowed size."});
+
+            string? normalizedEmail;
+            try { normalizedEmail = ProspectEmailNormalizer.Normalize(row.Email); }
             catch (FormatException exception) { return BadRequest(new { message = $"Row {index + 2}: {exception.Message}" }); }
-            if (!seenEmails.Add(normalizedEmail))
+            if (normalizedEmail is not null&&!seenEmails.Add(normalizedEmail))
             {
                 duplicateRowCount++;
                 continue;
             }
 
-            var existing = await prospects.GetByNormalizedEmailAsync(normalizedEmail, cancellationToken);
+            var existing = normalizedEmail is null?null:await prospects.GetByNormalizedEmailAsync(normalizedEmail, cancellationToken);
             if (existing is not null)
             {
-                imported.Add(existing);
+                await prospects.MergeCustomFieldsAsync(existing.Id,customFields,cancellationToken);
+                imported.Add(await prospects.GetByIdAsync(existing.Id,cancellationToken)??existing);
                 existingCount++;
                 continue;
             }
@@ -117,26 +124,38 @@ public sealed class CampaignsController(
                 return BadRequest(new { message = $"Row {index + 2}: Status must be Queued, Email Sent, or Email Opened." });
             try
             {
-                var importKeySource = $"{tenant.CompanyId:N}:{normalizedEmail}";
+                var rowIdentity=normalizedEmail??System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    name=row.Name.Trim(),type=row.Type?.Trim(),phone=row.Phone?.Trim(),address=row.Address?.Trim(),customFields
+                });
+                var importKeySource = $"{tenant.CompanyId:N}:{rowIdentity}";
                 var importKeyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(importKeySource)));
                 var result = await prospects.CreateAsync(new CreateProspectRequest(
                     row.Name.Trim(), string.IsNullOrWhiteSpace(row.Type) ? "Imported" : row.Type.Trim(),
                     row.Phone?.Trim(), normalizedEmail, row.Address?.Trim(), row.Website?.Trim(), row.Zipcode?.Trim(),
                     status, null, row.Latitude, row.Longitude), actor, $"campaign-import:{importKeyHash}", cancellationToken);
+                await prospects.MergeCustomFieldsAsync(result.Prospect.Id,customFields,cancellationToken);
                 if (!string.IsNullOrWhiteSpace(row.EmailSubject) && !string.IsNullOrWhiteSpace(row.EmailBody))
                     await prospects.UpdateEmailContentAsync(result.Prospect.Id, row.EmailSubject.Trim(), row.EmailBody.Trim(), cancellationToken);
                 imported.Add(await prospects.GetByIdAsync(result.Prospect.Id, cancellationToken) ?? result.Prospect);
+                if(normalizedEmail is null)nonEmailableCount++;
                 if (result.Created) createdCount++; else existingCount++;
             }
             catch (ProspectEmailAlreadyExistsException)
             {
+                if(normalizedEmail is null)throw;
                 var concurrent = await prospects.GetByNormalizedEmailAsync(normalizedEmail, cancellationToken);
-                if (concurrent is not null) { imported.Add(concurrent); existingCount++; }
+                if (concurrent is not null)
+                {
+                    await prospects.MergeCustomFieldsAsync(concurrent.Id,customFields,cancellationToken);
+                    imported.Add(await prospects.GetByIdAsync(concurrent.Id,cancellationToken)??concurrent);
+                    existingCount++;
+                }
             }
             catch (ProspectEmailSuppressedException) { suppressedCount++; }
         }
 
-        return Ok(new CampaignProspectImportResponse(imported, createdCount, existingCount, suppressedCount, duplicateRowCount));
+        return Ok(new CampaignProspectImportResponse(imported, createdCount, existingCount, suppressedCount, duplicateRowCount,nonEmailableCount));
     }
 
     [HttpPost("audience-preview")]
@@ -502,8 +521,8 @@ public sealed class CampaignsController(
         if (source.Search?.Trim().Length > 200)
             return new(null, null, "Search cannot exceed 200 characters.");
         var prospectIds = (source.ProspectIds ?? []).Where(id => id > 0).Distinct().ToArray();
-        if (prospectIds.Length > 1000)
-            return new(null, null, "Choose no more than 1,000 prospects.");
+        if (prospectIds.Length > CampaignLimits.MaxAudienceSize)
+            return new(null, null, $"Choose no more than {CampaignLimits.MaxAudienceSize:N0} prospects.");
 
         var searchField = source.SearchField?.Trim().ToLowerInvariant() ?? "all";
         if (!string.IsNullOrWhiteSpace(source.Search)

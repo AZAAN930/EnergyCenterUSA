@@ -189,8 +189,11 @@ public sealed class ProspectsController(ProspectsRepository repository,CampaignM
             createdFrom, createdTo, updatedFrom, updatedTo, kpi,
             ownerUserId,
             cancellationToken);
-        return Ok(new ProspectsPageResponse(result.Items, result.TotalCount, result.AvailableTotalCount, page, pageSize,
-            result.FollowUpNeededCount, result.NoResponseCount, result.EngagedOpenedCount, result.RepliesToHandleCount));
+        var isSuperAdmin=tenantAccessor?.RequireCurrent().IsSuperAdmin==true;
+        var items=isSuperAdmin?result.Items:result.Items.Select(item=>item with{CustomFields=null}).ToArray();
+        return Ok(new ProspectsPageResponse(items, result.TotalCount, result.AvailableTotalCount, page, pageSize,
+            result.FollowUpNeededCount, result.NoResponseCount, result.EngagedOpenedCount, result.RepliesToHandleCount,
+            isSuperAdmin?result.CustomFieldColumns:[]));
     }
 
     [HttpGet("map")]

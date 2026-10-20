@@ -145,6 +145,53 @@ describe('ProspectsTab campaign audience filters', () => {
     )).toEqual(['connected-a']);
   });
 
+  it('imports email-less FMCSA prospects and preserves non-generic columns', async () => {
+    const importProspects = jasmine.createSpy('importProspects').and.callFake(async (rows: any[]) => ({
+      prospects: rows.map((row, index) => ({
+        id: index + 1, displayId: `EC-${index + 1}`, name: row.name, type: row.type,
+        email: row.email || null, phone: row.phone || null, address: row.address || null,
+        website: null, zipcode: null, status: 'Queued', createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(), emailSubject: null, emailBody: null,
+        customFields: row.customFields,
+      })),
+      createdCount: rows.length, existingCount: 0, suppressedCount: 0,
+      duplicateRowCount: 0, nonEmailableCount: rows.filter((row) => !row.email).length,
+    }));
+    component.isSaasSuperAdmin = () => true;
+    component.refreshProspects = () => undefined;
+    component.campaignsApi = {
+      importProspects,
+      getAudienceOptions: async () => ({ totalEligibleCount: 1, exclusions: {}, categories: [], batches: [] }),
+    };
+    const csv = [
+      '"Legal Name","DBA Name","USDOT","Email","Office Phone","Mobile Phone"',
+      '"Carrier LLC","Carrier DBA","123456","","5551000","5552000"',
+    ].join('\n');
+    const input = document.createElement('input');
+    Object.defineProperty(input, 'files', { value: [new File([csv], 'fmcsa.csv', { type: 'text/csv' })] });
+
+    await component.importCampaignLeads({ target: input } as unknown as Event);
+
+    const rows = importProspects.calls.mostRecent().args[0];
+    expect(rows[0].email).toBe('');
+    expect(rows[0].name).toBe('Carrier LLC');
+    expect(rows[0].phone).toBe('5551000');
+    expect(rows[0].customFields).toEqual({
+      'DBA Name': 'Carrier DBA', USDOT: '123456', 'Mobile Phone': '5552000',
+    });
+    expect(component.campaignSelectedProspects()).toEqual([]);
+  });
+
+  it('adds imported custom fields to the selectable prospect columns', () => {
+    component.prospectCustomFieldColumns = signal<string[]>([]);
+    component.prospectCustomFieldColumns.set(['USDOT', 'MC Number']);
+
+    expect(component.allProspectColumns().map((column: { label: string }) => column.label))
+      .toContain('USDOT');
+    expect(component.prospectCustomFieldValue({ customFields: { USDOT: '123456' } }, 'USDOT'))
+      .toBe('123456');
+  });
+
   it('edits a completed campaign in place without reselecting old leads', async () => {
     const duplicate = jasmine.createSpy('duplicate').and.resolveTo({ id: 99 });
     const get = jasmine.createSpy('get').and.resolveTo({

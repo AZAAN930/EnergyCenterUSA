@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, signal, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MultiSelectModule } from 'primeng/multiselect';
@@ -22,11 +22,17 @@ export class ProspectsTab extends CampaignsTab {
     { id: 'website', label: 'Website' }, { id: 'location', label: 'Location' },
     { id: 'status', label: 'Status' },
   ] as const;
+  protected readonly allProspectColumns = computed(() => [
+    ...this.prospectColumns,
+    ...this.prospectCustomFieldColumns().map((label: string) => ({ id: `custom:${label}`, label })),
+  ]);
   protected readonly prospectColumnMenuOpen = signal(false);
   protected readonly selectedProspectColumns = signal<Set<string>>(this.loadProspectColumns());
 
   protected prospectColumnVisible(column: string): boolean {
-    return !this.isSaasSuperAdmin() || this.selectedProspectColumns().has(column);
+    return !this.isSaasSuperAdmin()
+      || this.selectedProspectColumns().has(column)
+      || column.startsWith('custom:') && !this.knownProspectColumns().has(column);
   }
 
   protected toggleProspectColumnMenu(): void {
@@ -37,16 +43,27 @@ export class ProspectsTab extends CampaignsTab {
     if (!this.isSaasSuperAdmin()) return;
     this.selectedProspectColumns.update((current) => {
       const next = new Set(current);
-      if (next.has(column)) { if (next.size > 1) next.delete(column); }
+      const known = new Set(this.knownProspectColumns());
+      const currentlyVisible = this.prospectColumnVisible(column);
+      if (currentlyVisible) { if (this.prospectVisibleColumnCount() > 2) next.delete(column); }
       else next.add(column);
+      known.add(column);
       localStorage.setItem('pulse.prospects.visible-columns', JSON.stringify([...next]));
+      localStorage.setItem('pulse.prospects.known-columns', JSON.stringify([...known]));
+      this.knownProspectColumns.set(known);
       return next;
     });
   }
 
   protected prospectVisibleColumnCount(): number {
-    return this.prospectColumns.filter((column) => this.prospectColumnVisible(column.id)).length + 1;
+    return this.allProspectColumns().filter((column) => this.prospectColumnVisible(column.id)).length + 1;
   }
+
+  protected prospectCustomFieldValue(prospect: { customFields: Record<string,string> }, label: string): string {
+    return prospect.customFields[label] ?? '—';
+  }
+
+  private readonly knownProspectColumns = signal<Set<string>>(this.loadKnownProspectColumns());
 
   private loadProspectColumns(): Set<string> {
     const all: string[] = this.prospectColumns.map((column) => column.id);
@@ -55,5 +72,13 @@ export class ProspectsTab extends CampaignsTab {
       const valid = Array.isArray(saved) ? saved.filter((column): column is string => typeof column === 'string' && all.includes(column)) : [];
       return new Set(valid.length ? valid : all);
     } catch { return new Set(all); }
+  }
+
+  private loadKnownProspectColumns(): Set<string> {
+    const standard = this.prospectColumns.map((column) => column.id);
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem('pulse.prospects.known-columns') ?? '[]');
+      return new Set(Array.isArray(saved) ? [...standard, ...saved.filter((column): column is string => typeof column === 'string')] : standard);
+    } catch { return new Set(standard); }
   }
 }

@@ -20,6 +20,7 @@ export interface ApiProspect {
   emailSubject: string | null;
   emailBody: string | null;
   sourceJobId?: string | null;
+  customFields?: Record<string, string> | null;
 }
 
 export interface ProspectsPage {
@@ -32,6 +33,7 @@ export interface ProspectsPage {
   noResponseCount: number;
   engagedOpenedCount: number;
   repliesToHandleCount: number;
+  customFieldColumns?: string[];
 }
 
 export interface ProspectMapPoint {

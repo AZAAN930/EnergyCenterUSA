@@ -160,6 +160,7 @@ interface ProspectRow extends Omit<LeadFeedRow, 'status' | 'type'> {
   status: ProspectStatus;
   website: string;
   updatedAt: string;
+  customFields: Record<string, string>;
 }
 
 interface TableTooltip {
@@ -835,6 +836,7 @@ export class App {
   protected readonly liveFeedLoading = signal(false);
   protected readonly liveFeedError = signal('');
   protected readonly prospectRows = signal<ProspectRow[]>([]);
+  protected readonly prospectCustomFieldColumns = signal<string[]>([]);
   protected readonly prospectTotalCount = signal(0);
   protected readonly prospectAvailableTotalCount = signal(0);
   protected readonly prospectFollowUpNeededCount = signal(0);
@@ -4133,6 +4135,7 @@ export class App {
       );
       if (requestSequence === this.prospectLoadSequence) {
         this.prospectRows.set(result.items.map((item) => this.mapProspect(item)));
+        this.prospectCustomFieldColumns.set(result.customFieldColumns ?? []);
         this.prospectTotalCount.set(result.totalCount);
         this.prospectAvailableTotalCount.set(result.availableTotalCount);
         this.prospectFollowUpNeededCount.set(result.followUpNeededCount);
@@ -4143,6 +4146,7 @@ export class App {
     } catch {
       if (requestSequence === this.prospectLoadSequence) {
         this.prospectRows.set([]);
+        this.prospectCustomFieldColumns.set([]);
         this.prospectTotalCount.set(0);
         this.prospectAvailableTotalCount.set(0);
         this.prospectsError.set(
@@ -4219,6 +4223,7 @@ export class App {
       openedAt: '',
       createdAt: this.formatDateTime(prospect.createdAt),
       updatedAt: this.formatDateTime(prospect.updatedAt),
+      customFields: prospect.customFields ?? {},
       emailSubject: prospect.emailSubject ?? '',
       emailPreview: prospect.emailBody ?? '',
     };

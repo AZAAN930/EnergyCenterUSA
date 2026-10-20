@@ -19,7 +19,8 @@ public sealed record ProspectResponse(
     string? EmailBody,
     Guid? SourceJobId,
     double? Latitude,
-    double? Longitude);
+    double? Longitude,
+    IReadOnlyDictionary<string,string>? CustomFields = null);
 
 public sealed record ProspectsPageResponse(
     IReadOnlyList<ProspectResponse> Items,
@@ -30,7 +31,8 @@ public sealed record ProspectsPageResponse(
     long FollowUpNeededCount,
     long NoResponseCount,
     long EngagedOpenedCount,
-    long RepliesToHandleCount);
+    long RepliesToHandleCount,
+    IReadOnlyList<string> CustomFieldColumns);
 
 public sealed record ProspectMapPointResponse(
     long Id,

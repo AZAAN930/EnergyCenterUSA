@@ -139,6 +139,7 @@ export interface CampaignProspectImportRow {
   emailBody?: string;
   latitude?: number;
   longitude?: number;
+  customFields?: Record<string, string>;
 }
 
 export interface CampaignProspectImportResult {
@@ -147,6 +148,7 @@ export interface CampaignProspectImportResult {
   existingCount: number;
   suppressedCount: number;
   duplicateRowCount: number;
+  nonEmailableCount: number;
 }
 
 export interface CampaignLaunchResult {

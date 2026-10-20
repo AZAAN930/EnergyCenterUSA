@@ -759,7 +759,8 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignImportMessage.set('');
     try {
       const normalize = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
-      const aliases: Record<string, keyof CampaignProspectImportRow> = {
+      type CampaignImportField = Exclude<keyof CampaignProspectImportRow, 'customFields'>;
+      const aliases: Record<string, CampaignImportField> = {
         name: 'name', company: 'name', companyname: 'name', prospect: 'name', businessname: 'name',
         legalname: 'name', dbaname: 'name',
         type: 'type', category: 'type', industry: 'type', businesstype: 'type', cargo: 'type',
@@ -789,17 +790,25 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       }
       if (sourceRows.length < 2) throw new Error('The file must include a header row and at least one lead.');
 
-      const columns = new Map<number, keyof CampaignProspectImportRow>();
+      const columns = new Map<number, CampaignImportField>();
+      const customColumns = new Map<number, string>();
+      const assignedFields = new Set<CampaignImportField>();
       sourceRows[0].forEach((heading, column) => {
-        const mapped = aliases[normalize(heading.replace(/^\uFEFF/, ''))];
-        if (mapped) columns.set(column, mapped);
+        const label = heading.replace(/^\uFEFF/, '').trim();
+        const mapped = aliases[normalize(label)];
+        if (mapped) {
+          columns.set(column, mapped);
+          if (assignedFields.has(mapped)) customColumns.set(column, label);
+          else assignedFields.add(mapped);
+        } else if (label) customColumns.set(column, label);
       });
-      if (![...columns.values()].includes('name') || ![...columns.values()].includes('email'))
-        throw new Error('The file needs Name (or Company) and Email columns.');
+      if (![...columns.values()].includes('name'))
+        throw new Error('The file needs a Name, Company, Legal Name, or Business Name column.');
 
       const rows: CampaignProspectImportRow[] = [];
       sourceRows.slice(1).forEach((row) => {
         const item: Partial<CampaignProspectImportRow> = {};
+        const customFields: Record<string, string> = {};
         for (const [column, field] of columns) {
           const text = (row[column] ?? '').trim();
           if (!text) continue;
@@ -810,9 +819,13 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
             item.address = `${item.address}, ${text}`;
           } else if (!item[field]) item[field] = text;
         }
+        for (const [column, label] of customColumns) {
+          const text = (row[column] ?? '').trim();
+          if (text) customFields[label] = text;
+        }
         if (!item.name && !item.email) return;
         if (item.website && !/^https?:\/\//i.test(item.website)) item.website = `https://${item.website}`;
-        rows.push({ name: item.name ?? '', type: item.type || 'Imported', email: item.email ?? '', ...item } as CampaignProspectImportRow);
+        rows.push({ name: item.name ?? '', type: item.type || 'Imported', email: item.email ?? '', ...item, customFields } as CampaignProspectImportRow);
       });
       if (!rows.length) throw new Error('No lead rows were found in the file.');
       if (rows.length > 2000) throw new Error('Import a maximum of 2,000 leads at a time.');
@@ -823,21 +836,24 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
         email: prospect.email ?? '', address: prospect.address, zipcode: prospect.zipcode,
         status: prospect.status, sourceJobId: prospect.sourceJobId,
       }));
+      const emailableRecipients = importedRecipients.filter((prospect) => Boolean(prospect.email));
       this.campaignRecipientPreview.update((preview) => ({
-        eligibleCount: (preview?.eligibleCount ?? 0) + importedRecipients.filter((item) => item.status === 'Queued').length,
+        eligibleCount: (preview?.eligibleCount ?? 0) + emailableRecipients.filter((item) => item.status === 'Queued').length,
         exclusions: preview?.exclusions ?? { invalidEmailCount: 0, unsubscribedCount: 0, alreadyEnrolledCount: 0 },
-        prospects: [...(preview?.prospects ?? []).filter((item) => !importedRecipients.some((added) => added.id === item.id)), ...importedRecipients],
+        prospects: [...(preview?.prospects ?? []).filter((item) => !emailableRecipients.some((added) => added.id === item.id)), ...emailableRecipients],
       }));
       this.campaignSelectedProspects.update((selected) => {
         const ids = new Set(selected.map((item) => item.id));
-        return [...selected, ...importedRecipients.filter((item) => item.status === 'Queued' && !ids.has(item.id)).map((item) => ({
+        return [...selected, ...emailableRecipients.filter((item) => item.status === 'Queued' && !ids.has(item.id)).map((item) => ({
           id: item.id, name: item.name, detail: [item.email, this.campaignProspectLocation(item)].filter(Boolean).join(' · '),
         }))];
       });
       this.selectedCampaignAudience.set('custom');
-      this.campaignImportMessage.set(`${result.createdCount} created, ${result.existingCount} already existed, ${result.suppressedCount} suppressed, ${result.duplicateRowCount} duplicate rows skipped.`);
+      const withoutEmail = result.nonEmailableCount ? `, ${result.nonEmailableCount} saved without email (not added to the campaign)` : '';
+      this.campaignImportMessage.set(`${result.createdCount} created, ${result.existingCount} already existed, ${result.suppressedCount} suppressed, ${result.duplicateRowCount} duplicate rows skipped${withoutEmail}.`);
       const options = await this.campaignsApi.getAudienceOptions();
       this.campaignAudienceOptions.set(options);
+      this.refreshProspects();
     } catch (error) {
       this.campaignImportError.set(error instanceof Error ? error.message : 'The lead file could not be imported.');
     } finally {

@@ -109,6 +109,28 @@ public sealed class CampaignHardeningTests
         Assert.Equal(3,CampaignLimits.MaxDeliveryAttempts);
     }
 
+    [Fact]
+    public void Custom_campaign_audience_uses_the_campaign_safety_limit_not_the_daily_send_limit()
+    {
+        var source=ReadRepositoryFile("Backend", "Controllers", "CampaignsController.cs");
+
+        Assert.Contains("prospectIds.Length > CampaignLimits.MaxAudienceSize",source,StringComparison.Ordinal);
+        Assert.DoesNotContain("prospectIds.Length > 1000",source,StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Prospect_custom_fields_migration_is_deployed()
+    {
+        var runner=ReadRepositoryFile("Backend", "Data", "DatabaseMigrationRunner.cs");
+        var project=ReadRepositoryFile("Backend", "Backend.csproj");
+        var migration=ReadRepositoryFile("Backend", "Database", "050_prospect_custom_fields.sql");
+
+        Assert.Contains("050_prospect_custom_fields.sql",runner,StringComparison.Ordinal);
+        Assert.Contains("050_prospect_custom_fields.sql",project,StringComparison.Ordinal);
+        Assert.Contains("custom_fields nvarchar(max)",migration,StringComparison.Ordinal);
+        Assert.Contains("ISJSON(custom_fields)=1",migration,StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(nameof(CampaignsController.Create))]
     [InlineData(nameof(CampaignsController.Update))]

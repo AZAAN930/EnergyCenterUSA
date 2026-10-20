@@ -248,7 +248,8 @@ public sealed record CampaignProspectImportRow(
     string? EmailSubject = null,
     string? EmailBody = null,
     double? Latitude = null,
-    double? Longitude = null);
+    double? Longitude = null,
+    IReadOnlyDictionary<string,string>? CustomFields = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CampaignProspectImportRequest(IReadOnlyList<CampaignProspectImportRow> Rows);
@@ -258,4 +259,5 @@ public sealed record CampaignProspectImportResponse(
     int CreatedCount,
     int ExistingCount,
     int SuppressedCount,
-    int DuplicateRowCount);
+    int DuplicateRowCount,
+    int NonEmailableCount);

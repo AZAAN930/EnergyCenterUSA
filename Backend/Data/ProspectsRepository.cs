@@ -11,7 +11,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
 {
     private const string IdempotencyIndexName = "UX_prospects_idempotency_key";
     private const string NormalizedEmailIndexName = "UX_prospects_normalized_email";
-    private const string Columns = "id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id,latitude,longitude";
+    private const string Columns = "id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id,latitude,longitude,custom_fields";
 
     public async Task<(ProspectResponse Prospect, bool Created)> CreateAsync(
         CreateProspectRequest request,
@@ -38,7 +38,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 THROW 51009, 'EMAIL_SUPPRESSED', 1;
             INSERT INTO lead_management.prospects(company_id,owner_user_id,name,type,phone,email,normalized_email,address,website,zipcode,status,idempotency_key,source_job_id,latitude,longitude)
             VALUES(@companyId,COALESCE((SELECT owner_user_id FROM lead_scraper.jobs WHERE company_id=@companyId AND id=@sourceJobId),@requestingUserId),@name,@type,NULLIF(LTRIM(RTRIM(@phone)),''),@email,@normalizedEmail,NULLIF(LTRIM(RTRIM(@address)),''),NULLIF(LTRIM(RTRIM(@website)),''),NULLIF(LTRIM(RTRIM(@zipcode)),''),@status,@idempotencyKey,@sourceJobId,@latitude,@longitude);
-            SELECT id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id,latitude,longitude FROM lead_management.prospects WHERE company_id=@companyId AND id=CONVERT(bigint,SCOPE_IDENTITY());
+            SELECT id,display_id,name,type,phone,email,address,website,zipcode,status,created_at,updated_at,email_subject,email_body,source_job_id,latitude,longitude,custom_fields FROM lead_management.prospects WHERE company_id=@companyId AND id=CONVERT(bigint,SCOPE_IDENTITY());
             """;
         try
         {
@@ -95,6 +95,36 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
         command.Parameters.Add("@normalizedEmail", SqlDbType.VarChar, 320).Value = normalizedEmail;
         await using var reader = await command.ExecuteReaderAsync(token);
         return await reader.ReadAsync(token) ? Read(reader) : null;
+    }
+
+    public async Task MergeCustomFieldsAsync(
+        long prospectId,
+        IReadOnlyDictionary<string,string> customFields,
+        CancellationToken token)
+    {
+        if (customFields.Count == 0) return;
+        var tenant=tenantAccessor.RequireCurrent();
+        await using var connection=factory.CreateConnection();
+        await connection.OpenAsync(token);
+        await using var transaction=(SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable,token);
+        try
+        {
+            var merged=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            await using(var read=new SqlCommand("SELECT custom_fields FROM lead_management.prospects WITH(UPDLOCK,HOLDLOCK) WHERE company_id=@companyId AND id=@id;",connection,transaction))
+            {
+                Add(read,"@companyId",tenant.CompanyId);Add(read,"@id",prospectId);
+                var current=await read.ExecuteScalarAsync(token);
+                if(current is string json)
+                    foreach(var field in DeserializeCustomFields(json))merged[field.Key]=field.Value;
+            }
+            foreach(var field in customFields)merged[field.Key]=field.Value;
+            await using var update=new SqlCommand("UPDATE lead_management.prospects SET custom_fields=@customFields,updated_at=SYSUTCDATETIME() WHERE company_id=@companyId AND id=@id;",connection,transaction);
+            Add(update,"@companyId",tenant.CompanyId);Add(update,"@id",prospectId);
+            update.Parameters.Add("@customFields",SqlDbType.NVarChar,-1).Value=JsonSerializer.Serialize(merged);
+            await update.ExecuteNonQueryAsync(token);
+            await transaction.CommitAsync(token);
+        }
+        catch{await transaction.RollbackAsync(CancellationToken.None);throw;}
     }
 
     public async Task<IReadOnlySet<string>> GetExistingNormalizedEmailsAsync(
@@ -750,11 +780,11 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                $"{Summary(zipCodes, "All locations")} · {createdAt:MMM d, yyyy}";
     }
 
-    public async Task<(IReadOnlyList<ProspectResponse> Items,long TotalCount,long AvailableTotalCount,long FollowUpNeededCount,long NoResponseCount,long EngagedOpenedCount,long RepliesToHandleCount)> GetPageAsync(int page,int pageSize,string? status,string? type,string searchField,string? search,DateOnly? createdFrom,DateOnly? createdTo,DateOnly? updatedFrom,DateOnly? updatedTo,string? kpi,Guid? ownerUserId,CancellationToken token)
+    public async Task<(IReadOnlyList<ProspectResponse> Items,long TotalCount,long AvailableTotalCount,long FollowUpNeededCount,long NoResponseCount,long EngagedOpenedCount,long RepliesToHandleCount,IReadOnlyList<string> CustomFieldColumns)> GetPageAsync(int page,int pageSize,string? status,string? type,string searchField,string? search,DateOnly? createdFrom,DateOnly? createdTo,DateOnly? updatedFrom,DateOnly? updatedTo,string? kpi,Guid? ownerUserId,CancellationToken token)
     {
         const string sql="""
             SELECT p.id,p.display_id,p.name,p.type,p.phone,p.email,p.address,p.website,p.zipcode,p.status,p.created_at,p.updated_at,
-                   COALESCE(sent.sent_subject,p.email_subject),COALESCE(sent.sent_html_body,p.email_body),p.source_job_id,p.latitude,p.longitude,COUNT_BIG(*) OVER()
+                   COALESCE(sent.sent_subject,p.email_subject),COALESCE(sent.sent_html_body,p.email_body),p.source_job_id,p.latitude,p.longitude,p.custom_fields,COUNT_BIG(*) OVER()
             FROM lead_management.prospects p
             OUTER APPLY (SELECT TOP (1) message.sent_subject,message.sent_html_body
                          FROM lead_management.campaign_messages message
@@ -781,9 +811,16 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             WHERE p.company_id=@companyId AND (@ownerUserId IS NULL OR p.owner_user_id=@ownerUserId) AND p.email_opted_out=0
               AND (@cf IS NULL OR p.created_at>=@cf) AND (@ct IS NULL OR p.created_at<DATEADD(day,1,@ct))
               AND (@uf IS NULL OR p.updated_at>=@uf) AND (@ut IS NULL OR p.updated_at<DATEADD(day,1,@ut));
+
+            SELECT DISTINCT fields.[key]
+            FROM lead_management.prospects p
+            CROSS APPLY OPENJSON(p.custom_fields) fields
+            WHERE p.company_id=@companyId AND p.custom_fields IS NOT NULL
+              AND (@ownerUserId IS NULL OR p.owner_user_id=@ownerUserId)
+            ORDER BY fields.[key];
             """;
         var tenant=tenantAccessor.RequireCurrent(); try { return await Page(sql); } catch(SqlException ex) when(ex.IsTransient && !token.IsCancellationRequested) { logger.LogWarning(ex,"SQL Server connection interrupted; retrying once."); await Task.Delay(150,token); return await Page(sql); }
-        async Task<(IReadOnlyList<ProspectResponse>,long,long,long,long,long,long)> Page(string query){ await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(query,c); Add(cmd,"@companyId",tenant.CompanyId);Add(cmd,"@ownerUserId",tenant.ResolveOwnerUserId(ownerUserId));Add(cmd,"@page",page);Add(cmd,"@size",pageSize);Add(cmd,"@status",status);Add(cmd,"@type",type);Add(cmd,"@field",searchField);Add(cmd,"@search",string.IsNullOrWhiteSpace(search)?null:searchField=="email"?search:$"%{search}%");Add(cmd,"@cf",createdFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ct",createdTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@uf",updatedFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ut",updatedTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@kpi",kpi); var items=new List<ProspectResponse>();long total=0,availableTotal=0,followUp=0,noResponse=0,engaged=0,replies=0;await using var r=await cmd.ExecuteReaderAsync(token);while(await r.ReadAsync(token)){total=r.GetInt64(17);var item=Read(r);var mergedBody=ProspectEmailTemplate.Merge(item.EmailBody??string.Empty,item);items.Add(item with { EmailSubject=ProspectEmailTemplate.Merge(item.EmailSubject??string.Empty,item),EmailBody=CampaignTracking.ForInternalPreview(mergedBody) });}if(await r.NextResultAsync(token)&&await r.ReadAsync(token)){followUp=r.GetInt64(0);noResponse=r.GetInt64(1);engaged=r.GetInt64(2);replies=r.GetInt64(3);availableTotal=r.GetInt64(4);}return(items,total,availableTotal,followUp,noResponse,engaged,replies);}
+        async Task<(IReadOnlyList<ProspectResponse>,long,long,long,long,long,long,IReadOnlyList<string>)> Page(string query){ await using var c=factory.CreateConnection(); await c.OpenAsync(token); await using var cmd=new SqlCommand(query,c); Add(cmd,"@companyId",tenant.CompanyId);Add(cmd,"@ownerUserId",tenant.ResolveOwnerUserId(ownerUserId));Add(cmd,"@page",page);Add(cmd,"@size",pageSize);Add(cmd,"@status",status);Add(cmd,"@type",type);Add(cmd,"@field",searchField);Add(cmd,"@search",string.IsNullOrWhiteSpace(search)?null:searchField=="email"?search:$"%{search}%");Add(cmd,"@cf",createdFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ct",createdTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@uf",updatedFrom?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@ut",updatedTo?.ToDateTime(TimeOnly.MinValue));Add(cmd,"@kpi",kpi); var items=new List<ProspectResponse>();var customFieldColumns=new List<string>();long total=0,availableTotal=0,followUp=0,noResponse=0,engaged=0,replies=0;await using var r=await cmd.ExecuteReaderAsync(token);while(await r.ReadAsync(token)){total=r.GetInt64(18);var item=Read(r);var mergedBody=ProspectEmailTemplate.Merge(item.EmailBody??string.Empty,item);items.Add(item with { EmailSubject=ProspectEmailTemplate.Merge(item.EmailSubject??string.Empty,item),EmailBody=CampaignTracking.ForInternalPreview(mergedBody) });}if(await r.NextResultAsync(token)&&await r.ReadAsync(token)){followUp=r.GetInt64(0);noResponse=r.GetInt64(1);engaged=r.GetInt64(2);replies=r.GetInt64(3);availableTotal=r.GetInt64(4);}if(await r.NextResultAsync(token))while(await r.ReadAsync(token))customFieldColumns.Add(r.GetString(0));return(items,total,availableTotal,followUp,noResponse,engaged,replies,customFieldColumns);}
     }
 
     private static void AddCampaignAudienceParameters(
@@ -822,7 +859,12 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
     private static bool IsIndexConflict(int errorNumber, string message, string indexName) =>
         errorNumber is 2601 or 2627
         && message.Contains(indexName, StringComparison.OrdinalIgnoreCase);
-    private static ProspectResponse Read(SqlDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),r.IsDBNull(4)?null:r.GetString(4),r.IsDBNull(5)?null:r.GetString(5),r.IsDBNull(6)?null:r.GetString(6),r.IsDBNull(7)?null:r.GetString(7),r.IsDBNull(8)?null:r.GetString(8),r.GetString(9),r.GetFieldValue<DateTimeOffset>(10),r.GetFieldValue<DateTimeOffset>(11),r.IsDBNull(12)?null:r.GetString(12),r.IsDBNull(13)?null:r.GetString(13),r.IsDBNull(14)?null:r.GetGuid(14),r.IsDBNull(15)?null:r.GetDouble(15),r.IsDBNull(16)?null:r.GetDouble(16));
+    private static ProspectResponse Read(SqlDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),r.IsDBNull(4)?null:r.GetString(4),r.IsDBNull(5)?null:r.GetString(5),r.IsDBNull(6)?null:r.GetString(6),r.IsDBNull(7)?null:r.GetString(7),r.IsDBNull(8)?null:r.GetString(8),r.GetString(9),r.GetFieldValue<DateTimeOffset>(10),r.GetFieldValue<DateTimeOffset>(11),r.IsDBNull(12)?null:r.GetString(12),r.IsDBNull(13)?null:r.GetString(13),r.IsDBNull(14)?null:r.GetGuid(14),r.IsDBNull(15)?null:r.GetDouble(15),r.IsDBNull(16)?null:r.GetDouble(16),r.IsDBNull(17)?null:DeserializeCustomFields(r.GetString(17)));
+    private static IReadOnlyDictionary<string,string> DeserializeCustomFields(string json)
+    {
+        try{return JsonSerializer.Deserialize<Dictionary<string,string>>(json)??new Dictionary<string,string>();}
+        catch(JsonException){return new Dictionary<string,string>();}
+    }
 }
 
 public sealed class ProspectEmailAlreadyExistsException(string normalizedEmail, Exception innerException)
