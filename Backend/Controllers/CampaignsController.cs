@@ -1,5 +1,7 @@
 using System.Net.Mail;
 using System.Security.Cryptography;
+using System.Security.Claims;
+using System.Text;
 using Backend.Contracts;
 using Backend.Data;
 using Backend.Security;
@@ -47,6 +49,95 @@ public sealed class CampaignsController(
     public async Task<ActionResult<CampaignAudienceOptionsResponse>> GetAudienceOptions(
         CancellationToken cancellationToken) =>
         Ok(await prospects.GetCampaignAudienceOptionsAsync(cancellationToken));
+
+    [HttpPost("import-prospects")]
+    [Authorize(Policy = "prospects.create")]
+    [ProducesResponseType<CampaignProspectImportResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<CampaignProspectImportResponse>> ImportProspects(
+        CampaignProspectImportRequest request,
+        CancellationToken cancellationToken)
+    {
+        var tenant = tenantAccessor.RequireCurrent();
+        if (!tenant.IsSuperAdmin) return Forbid();
+        if (request.Rows is null || request.Rows.Count == 0)
+            return BadRequest(new { message = "The workbook does not contain any lead rows." });
+        if (request.Rows.Count > 2000)
+            return BadRequest(new { message = "Import a maximum of 2,000 leads at a time." });
+
+        var imported = new List<ProspectResponse>();
+        var seenEmails = new HashSet<string>(StringComparer.Ordinal);
+        var createdCount = 0;
+        var existingCount = 0;
+        var suppressedCount = 0;
+        var duplicateRowCount = 0;
+        var actor = User.FindFirstValue("name")
+            ?? User.FindFirstValue("username")
+            ?? User.FindFirstValue(ClaimTypes.Email)
+            ?? "SaaS Super Admin";
+
+        for (var index = 0; index < request.Rows.Count; index++)
+        {
+            var row = request.Rows[index];
+            if (string.IsNullOrWhiteSpace(row.Name))
+                return BadRequest(new { message = $"Row {index + 2}: Name is required." });
+            if (string.IsNullOrWhiteSpace(row.Email))
+                return BadRequest(new { message = $"Row {index + 2}: Email is required for a campaign lead." });
+            if (row.Name.Trim().Length > 200 || (row.Type?.Trim().Length ?? 0) > 100
+                || (row.Phone?.Trim().Length ?? 0) > 30 || row.Email.Trim().Length > 320
+                || (row.Website?.Trim().Length ?? 0) > 2048 || (row.Zipcode?.Trim().Length ?? 0) > 10)
+                return BadRequest(new { message = $"Row {index + 2}: One or more fields exceed the allowed length." });
+            if (!string.IsNullOrWhiteSpace(row.Website)
+                && (!Uri.TryCreate(row.Website.Trim(), UriKind.Absolute, out var website)
+                    || website.Scheme is not ("http" or "https")))
+                return BadRequest(new { message = $"Row {index + 2}: Website must be a valid HTTP or HTTPS URL." });
+            if (row.Latitude.HasValue != row.Longitude.HasValue || row.Latitude is < -90 or > 90 || row.Longitude is < -180 or > 180)
+                return BadRequest(new { message = $"Row {index + 2}: Latitude and longitude must be supplied together and be valid." });
+
+            string normalizedEmail;
+            try { normalizedEmail = ProspectEmailNormalizer.Normalize(row.Email)!; }
+            catch (FormatException exception) { return BadRequest(new { message = $"Row {index + 2}: {exception.Message}" }); }
+            if (!seenEmails.Add(normalizedEmail))
+            {
+                duplicateRowCount++;
+                continue;
+            }
+
+            var existing = await prospects.GetByNormalizedEmailAsync(normalizedEmail, cancellationToken);
+            if (existing is not null)
+            {
+                imported.Add(existing);
+                existingCount++;
+                continue;
+            }
+
+            var status = string.IsNullOrWhiteSpace(row.Status) ? "Queued" : row.Status.Trim();
+            if (status is not ("Queued" or "Email Sent" or "Email Opened"))
+                return BadRequest(new { message = $"Row {index + 2}: Status must be Queued, Email Sent, or Email Opened." });
+            try
+            {
+                var importKeySource = $"{tenant.CompanyId:N}:{normalizedEmail}";
+                var importKeyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(importKeySource)));
+                var result = await prospects.CreateAsync(new CreateProspectRequest(
+                    row.Name.Trim(), string.IsNullOrWhiteSpace(row.Type) ? "Imported" : row.Type.Trim(),
+                    row.Phone?.Trim(), normalizedEmail, row.Address?.Trim(), row.Website?.Trim(), row.Zipcode?.Trim(),
+                    status, null, row.Latitude, row.Longitude), actor, $"campaign-import:{importKeyHash}", cancellationToken);
+                if (!string.IsNullOrWhiteSpace(row.EmailSubject) && !string.IsNullOrWhiteSpace(row.EmailBody))
+                    await prospects.UpdateEmailContentAsync(result.Prospect.Id, row.EmailSubject.Trim(), row.EmailBody.Trim(), cancellationToken);
+                imported.Add(await prospects.GetByIdAsync(result.Prospect.Id, cancellationToken) ?? result.Prospect);
+                if (result.Created) createdCount++; else existingCount++;
+            }
+            catch (ProspectEmailAlreadyExistsException)
+            {
+                var concurrent = await prospects.GetByNormalizedEmailAsync(normalizedEmail, cancellationToken);
+                if (concurrent is not null) { imported.Add(concurrent); existingCount++; }
+            }
+            catch (ProspectEmailSuppressedException) { suppressedCount++; }
+        }
+
+        return Ok(new CampaignProspectImportResponse(imported, createdCount, existingCount, suppressedCount, duplicateRowCount));
+    }
 
     [HttpPost("audience-preview")]
     [ProducesResponseType<CampaignAudiencePreviewResponse>(StatusCodes.Status200OK)]

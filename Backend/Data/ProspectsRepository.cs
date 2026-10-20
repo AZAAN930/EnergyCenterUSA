@@ -85,6 +85,18 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
         await using var r=await cmd.ExecuteReaderAsync(token); return await r.ReadAsync(token)?Read(r):null;
     }
 
+    public async Task<ProspectResponse?> GetByNormalizedEmailAsync(string normalizedEmail, CancellationToken token)
+    {
+        var tenant = tenantAccessor.RequireCurrent();
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync(token);
+        await using var command = new SqlCommand($"SELECT {Columns} FROM lead_management.prospects WHERE company_id=@companyId AND normalized_email=@normalizedEmail", connection);
+        Add(command, "@companyId", tenant.CompanyId);
+        command.Parameters.Add("@normalizedEmail", SqlDbType.VarChar, 320).Value = normalizedEmail;
+        await using var reader = await command.ExecuteReaderAsync(token);
+        return await reader.ReadAsync(token) ? Read(reader) : null;
+    }
+
     public async Task<IReadOnlySet<string>> GetExistingNormalizedEmailsAsync(
         IReadOnlyCollection<string> normalizedEmails,
         CancellationToken token)
