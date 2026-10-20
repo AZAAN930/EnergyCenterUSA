@@ -761,9 +761,12 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       const normalize = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
       const aliases: Record<string, keyof CampaignProspectImportRow> = {
         name: 'name', company: 'name', companyname: 'name', prospect: 'name', businessname: 'name',
-        type: 'type', category: 'type', industry: 'type', businesstype: 'type',
+        legalname: 'name', dbaname: 'name',
+        type: 'type', category: 'type', industry: 'type', businesstype: 'type', cargo: 'type',
         email: 'email', emailaddress: 'email', phone: 'phone', phonenumber: 'phone',
-        address: 'address', location: 'address', website: 'website', url: 'website',
+        officephone: 'phone', mobilephone: 'phone',
+        address: 'address', location: 'address', city: 'address', state: 'address',
+        website: 'website', url: 'website',
         zipcode: 'zipcode', zip: 'zipcode', postalcode: 'zipcode', status: 'status',
         emailsubject: 'emailSubject', subject: 'emailSubject', emailbody: 'emailBody', body: 'emailBody',
         latitude: 'latitude', lat: 'latitude', longitude: 'longitude', lng: 'longitude', lon: 'longitude',
@@ -803,7 +806,9 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
           if (field === 'latitude' || field === 'longitude') {
             const number = Number(text);
             if (Number.isFinite(number)) item[field] = number;
-          } else item[field] = text;
+          } else if (field === 'address' && item.address) {
+            item.address = `${item.address}, ${text}`;
+          } else if (!item[field]) item[field] = text;
         }
         if (!item.name && !item.email) return;
         if (item.website && !/^https?:\/\//i.test(item.website)) item.website = `https://${item.website}`;
