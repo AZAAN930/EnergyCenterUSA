@@ -435,7 +435,7 @@
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
         </button>
-        @if (activePage() === 'overview') {
+        @if (activePage() === 'overview' || activePage() === 'prospects') {
           <div class="overview-custom-range-control">
             <div class="overview-range-editor" role="group" aria-label="Date range filter">
               <label class="overview-range-field">
@@ -459,26 +459,21 @@
         }
         <div class="topbar-actions">
           @if (activePage() === 'prospects') {
-            <div class="overview-custom-range-control prospect-date-range-control">
-              <div class="overview-range-editor" role="group" aria-label="Date range filter">
-                <label class="overview-range-field">
-                  <span>Start date</span>
-                  <p-datepicker inputId="prospects-custom-from" styleClass="overview-date-picker" inputStyleClass="overview-date-input" ariaLabel="Date range start" dateFormat="mm/dd/yy" [defaultDate]="overviewCalendarDefaultDate" [showIcon]="true" [readonlyInput]="true" iconDisplay="input" [fluid]="true" appendTo="body" [baseZIndex]="1001" panelStyleClass="overview-date-panel" [ngModel]="overviewCustomFromDate() || overviewDefaultFromDate()" (ngModelChange)="setOverviewCustomFromDate($event)" />
-                </label>
-                <label class="overview-range-field">
-                  <span>End date</span>
-                  <p-datepicker inputId="prospects-custom-to" styleClass="overview-date-picker" inputStyleClass="overview-date-input" ariaLabel="Date range end" dateFormat="mm/dd/yy" [defaultDate]="overviewCalendarDefaultDate" [showIcon]="true" [readonlyInput]="true" iconDisplay="input" [fluid]="true" appendTo="body" [baseZIndex]="1001" panelStyleClass="overview-date-panel" [ngModel]="overviewCustomToDate() || overviewDefaultToDate()" (ngModelChange)="setOverviewCustomToDate($event)" />
-                </label>
-                @if (overviewCustomRangeError()) { <p class="overview-range-error" role="alert">{{ overviewCustomRangeError() }}</p> }
-                <div class="overview-range-actions">
-                  @if (overviewCustomRangeApplied()) {
-                    <button ecButton="tertiary" type="button" (click)="clearOverviewDateRange()">Clear</button>
-                  } @else {
-                    <button ecButton="primary" type="button" (click)="applyOverviewCustomRange()">Apply</button>
-                  }
-                </div>
+            @if (isSaasSuperAdmin()) {
+              <div class="prospect-column-picker">
+                <button ecButton="secondary" buttonSize="sm" type="button"
+                  [attr.aria-expanded]="prospectColumnMenuOpen()" (click)="toggleProspectColumnMenu()">Columns</button>
+                @if (prospectColumnMenuOpen()) {
+                  <div class="prospect-column-menu" role="menu">
+                    <strong>Visible columns</strong>
+                    @for (column of allProspectColumns(); track column.id) {
+                      <label><input type="checkbox" [checked]="prospectColumnVisible(column.id)"
+                          (change)="toggleProspectColumn(column.id)" /> <span>{{ column.label }}</span></label>
+                    }
+                  </div>
+                }
               </div>
-            </div>
+            }
             <button ecButton="outline" type="button" class="topbar-button topbar-action-wide topbar-export-button rounded-xl" (click)="exportProspects()" [disabled]="prospectsExporting()" [buttonLoading]="prospectsExporting()" aria-label="Export Excel" title="Export Excel">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />

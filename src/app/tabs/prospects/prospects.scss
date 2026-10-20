@@ -6301,19 +6301,6 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
   box-shadow: 0 18px 42px rgba(0, 0, 0, .28);
 }
 
-@media (min-width: 1181px) {
-  .prospects-toolbar,
-  .sidebar-is-collapsed .prospects-toolbar {
-    right: 278px;
-    left: auto !important;
-  }
-}
-
-@media (max-width: 1180px) {
-  .prospect-column-picker {
-    margin-left: auto;
-  }
-}
 
 .prospect-column-menu strong {
   display: block;

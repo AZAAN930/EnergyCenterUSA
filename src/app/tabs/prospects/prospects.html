@@ -52,21 +52,6 @@
       </button>
       }
     </div>
-    @if (isSaasSuperAdmin()) {
-    <div class="prospect-column-picker ml-auto">
-      <button ecButton="secondary" buttonSize="sm" type="button"
-        [attr.aria-expanded]="prospectColumnMenuOpen()" (click)="toggleProspectColumnMenu()">Columns</button>
-      @if (prospectColumnMenuOpen()) {
-      <div class="prospect-column-menu" role="menu">
-        <strong>Visible columns</strong>
-        @for (column of allProspectColumns(); track column.id) {
-        <label><input type="checkbox" [checked]="prospectColumnVisible(column.id)"
-            (change)="toggleProspectColumn(column.id)" /> <span>{{ column.label }}</span></label>
-        }
-      </div>
-      }
-    </div>
-    }
   </div>
 
   @if (prospectSearchOpen()) {

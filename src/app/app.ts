@@ -837,6 +837,70 @@ export class App {
   protected readonly liveFeedError = signal('');
   protected readonly prospectRows = signal<ProspectRow[]>([]);
   protected readonly prospectCustomFieldColumns = signal<string[]>([]);
+  protected readonly isSaasSuperAdmin = computed(() => !!this.tenantContext.current()?.isSuperAdmin);
+  protected readonly prospectColumns = [
+    { id: 'prospect', label: 'Prospect' }, { id: 'type', label: 'Type' },
+    { id: 'email', label: 'Email' }, { id: 'phone', label: 'Phone #' },
+    { id: 'website', label: 'Website' }, { id: 'location', label: 'Location' },
+    { id: 'status', label: 'Status' },
+  ] as const;
+  protected readonly allProspectColumns = computed(() => [
+    ...this.prospectColumns,
+    ...this.prospectCustomFieldColumns().map((label: string) => ({ id: `custom:${label}`, label })),
+  ]);
+  protected readonly prospectColumnMenuOpen = signal(false);
+  protected readonly selectedProspectColumns = signal<Set<string>>(this.loadProspectColumns());
+  private readonly knownProspectColumns = signal<Set<string>>(this.loadKnownProspectColumns());
+
+  protected prospectColumnVisible(column: string): boolean {
+    return !this.isSaasSuperAdmin()
+      || this.selectedProspectColumns().has(column)
+      || column.startsWith('custom:') && !this.knownProspectColumns().has(column);
+  }
+
+  protected toggleProspectColumnMenu(): void {
+    this.prospectColumnMenuOpen.update((value) => !value);
+  }
+
+  protected toggleProspectColumn(column: string): void {
+    if (!this.isSaasSuperAdmin()) return;
+    this.selectedProspectColumns.update((current) => {
+      const next = new Set(current);
+      const known = new Set(this.knownProspectColumns());
+      const currentlyVisible = this.prospectColumnVisible(column);
+      if (currentlyVisible) {
+        if (this.prospectVisibleColumnCount() > 2) next.delete(column);
+      } else {
+        next.add(column);
+      }
+      known.add(column);
+      localStorage.setItem('pulse.prospects.visible-columns', JSON.stringify([...next]));
+      localStorage.setItem('pulse.prospects.known-columns', JSON.stringify([...known]));
+      this.knownProspectColumns.set(known);
+      return next;
+    });
+  }
+
+  protected prospectVisibleColumnCount(): number {
+    return this.allProspectColumns().filter((column: { id: string }) => this.prospectColumnVisible(column.id)).length + 1;
+  }
+
+  private loadProspectColumns(): Set<string> {
+    const all: string[] = this.prospectColumns.map((column) => column.id);
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem('pulse.prospects.visible-columns') ?? '[]');
+      const valid = Array.isArray(saved) ? saved.filter((column): column is string => typeof column === 'string' && all.includes(column)) : [];
+      return new Set(valid.length ? valid : all);
+    } catch { return new Set(all); }
+  }
+
+  private loadKnownProspectColumns(): Set<string> {
+    const standard = this.prospectColumns.map((column) => column.id);
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem('pulse.prospects.known-columns') ?? '[]');
+      return new Set(Array.isArray(saved) ? [...standard, ...saved.filter((column): column is string => typeof column === 'string')] : standard);
+    } catch { return new Set(standard); }
+  }
   protected readonly prospectTotalCount = signal(0);
   protected readonly prospectAvailableTotalCount = signal(0);
   protected readonly prospectFollowUpNeededCount = signal(0);
@@ -1870,6 +1934,12 @@ export class App {
       !(target instanceof Element && target.closest('.company-switcher'))
     ) {
       this.companySwitcherOpen.set(false);
+    }
+    if (
+      this.prospectColumnMenuOpen() &&
+      !(target instanceof Element && target.closest('.prospect-column-picker'))
+    ) {
+      this.prospectColumnMenuOpen.set(false);
     }
     if (!this.overviewRangeEditorOpen()) return;
     if (target instanceof Element && target.closest('.overview-custom-range-control, .overview-date-panel')) return;

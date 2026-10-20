@@ -22,24 +22,40 @@ export class ProspectsTab extends CampaignsTab {
     { id: 'website', label: 'Website' }, { id: 'location', label: 'Location' },
     { id: 'status', label: 'Status' },
   ] as const;
-  protected readonly allProspectColumns = computed(() => [
-    ...this.prospectColumns,
-    ...this.prospectCustomFieldColumns().map((label: string) => ({ id: `custom:${label}`, label })),
-  ]);
+  protected readonly allProspectColumns = computed<{ id: string; label: string }[]>(() => {
+    if (this.source?.allProspectColumns) {
+      return this.source.allProspectColumns();
+    }
+    return [
+      ...this.prospectColumns,
+      ...this.prospectCustomFieldColumns().map((label: string) => ({ id: `custom:${label}`, label })),
+    ];
+  });
   protected readonly prospectColumnMenuOpen = signal(false);
   protected readonly selectedProspectColumns = signal<Set<string>>(this.loadProspectColumns());
 
   protected prospectColumnVisible(column: string): boolean {
+    if (this.source?.prospectColumnVisible) {
+      return this.source.prospectColumnVisible(column);
+    }
     return !this.isSaasSuperAdmin()
       || this.selectedProspectColumns().has(column)
       || column.startsWith('custom:') && !this.knownProspectColumns().has(column);
   }
 
   protected toggleProspectColumnMenu(): void {
+    if (this.source?.toggleProspectColumnMenu) {
+      this.source.toggleProspectColumnMenu();
+      return;
+    }
     this.prospectColumnMenuOpen.update((value) => !value);
   }
 
   protected toggleProspectColumn(column: string): void {
+    if (this.source?.toggleProspectColumn) {
+      this.source.toggleProspectColumn(column);
+      return;
+    }
     if (!this.isSaasSuperAdmin()) return;
     this.selectedProspectColumns.update((current) => {
       const next = new Set(current);
@@ -56,7 +72,10 @@ export class ProspectsTab extends CampaignsTab {
   }
 
   protected prospectVisibleColumnCount(): number {
-    return this.allProspectColumns().filter((column) => this.prospectColumnVisible(column.id)).length + 1;
+    if (this.source?.prospectVisibleColumnCount) {
+      return this.source.prospectVisibleColumnCount();
+    }
+    return this.allProspectColumns().filter((column: { id: string }) => this.prospectColumnVisible(column.id)).length + 1;
   }
 
   protected prospectCustomFieldValue(prospect: { customFields: Record<string,string> }, label: string): string {
