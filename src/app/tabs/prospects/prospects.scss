@@ -6284,7 +6284,8 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
 .prospect-column-menu {
   position: absolute;
   top: calc(100% + 8px);
-  left: 0;
+  right: 0;
+  left: auto;
   z-index: 121;
   display: grid;
   width: min(260px, calc(100vw - 24px));
@@ -6298,6 +6299,20 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
   color: var(--text);
   background: var(--surface);
   box-shadow: 0 18px 42px rgba(0, 0, 0, .28);
+}
+
+@media (min-width: 1181px) {
+  .prospects-toolbar,
+  .sidebar-is-collapsed .prospects-toolbar {
+    right: 278px;
+    left: auto !important;
+  }
+}
+
+@media (max-width: 1180px) {
+  .prospect-column-picker {
+    margin-left: auto;
+  }
 }
 
 .prospect-column-menu strong {
