@@ -126,6 +126,29 @@ export interface DailyEmailUsage {
   dailyLimit: number;
 }
 
+export interface CampaignProspectImportRow {
+  name: string;
+  type: string;
+  email: string;
+  phone?: string;
+  address?: string;
+  website?: string;
+  zipcode?: string;
+  status?: string;
+  emailSubject?: string;
+  emailBody?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+export interface CampaignProspectImportResult {
+  prospects: import('./prospects.service').ApiProspect[];
+  createdCount: number;
+  existingCount: number;
+  suppressedCount: number;
+  duplicateRowCount: number;
+}
+
 export interface CampaignLaunchResult {
   campaignId: number;
   status: string;
@@ -215,6 +238,12 @@ export class CampaignsService {
         headers: this.headers(),
       }),
     );
+  }
+
+  importProspects(rows: CampaignProspectImportRow[]): Promise<CampaignProspectImportResult> {
+    return this.send(this.http.post<CampaignProspectImportResult>(
+      `${this.apiUrl}/import-prospects`, { rows }, { headers: this.headers() },
+    ));
   }
 
   list(status?: CampaignStatus): Promise<CampaignSummary[]> {

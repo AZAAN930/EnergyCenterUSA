@@ -52,6 +52,21 @@
       </button>
       }
     </div>
+    @if (isSaasSuperAdmin()) {
+    <div class="prospect-column-picker">
+      <button ecButton="secondary" buttonSize="sm" type="button"
+        [attr.aria-expanded]="prospectColumnMenuOpen()" (click)="toggleProspectColumnMenu()">Columns</button>
+      @if (prospectColumnMenuOpen()) {
+      <div class="prospect-column-menu" role="menu">
+        <strong>Visible columns</strong>
+        @for (column of prospectColumns; track column.id) {
+        <label><input type="checkbox" [checked]="prospectColumnVisible(column.id)"
+            (change)="toggleProspectColumn(column.id)" /> <span>{{ column.label }}</span></label>
+        }
+      </div>
+      }
+    </div>
+    }
   </div>
 
   @if (prospectSearchOpen()) {
@@ -151,20 +166,20 @@
       (mouseleave)="hideTableTooltip()">
       <thead>
         <tr>
-          <th>Prospect</th>
-          <th>Type</th>
-          <th>Email</th>
-          <th>Phone #</th>
-          <th>Website</th>
-          <th>Location</th>
-          <th>Status</th>
+          @if (prospectColumnVisible('prospect')) { <th>Prospect</th> }
+          @if (prospectColumnVisible('type')) { <th>Type</th> }
+          @if (prospectColumnVisible('email')) { <th>Email</th> }
+          @if (prospectColumnVisible('phone')) { <th>Phone #</th> }
+          @if (prospectColumnVisible('website')) { <th>Website</th> }
+          @if (prospectColumnVisible('location')) { <th>Location</th> }
+          @if (prospectColumnVisible('status')) { <th>Status</th> }
           <th>Action</th>
         </tr>
       </thead>
       <tbody>
         @if (prospectsLoading()) {
         <tr>
-          <td colspan="8" class="empty-table">
+          <td [attr.colspan]="prospectVisibleColumnCount()" class="empty-table">
             <div role="status" aria-live="polite">
               <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" fill="none" stroke="#c5e5d1" stroke-width="2.5" />
@@ -181,12 +196,17 @@
         @for (prospect of paginatedProspectRows(); track prospect.id) {
         <tr [attr.data-prospect-id]="prospect.id" [class.new-prospect-row]="isNewProspect(prospect.id)"
           [class.selected-search-result]="selectedProspectHighlightId() === prospect.id">
+          @if (prospectColumnVisible('prospect')) {
           <td data-label="Prospect" [attr.data-tooltip]="prospect.name">
             <span class="prospect-primary"><strong>{{ prospect.name }}</strong></span>
           </td>
+          }
+          @if (prospectColumnVisible('type')) {
           <td data-label="Type" [attr.data-tooltip]="prospect.type">
             <span class="prospect-type">{{ prospect.type }}</span>
           </td>
+          }
+          @if (prospectColumnVisible('email')) {
           <td data-label="Email" [attr.data-tooltip]="prospect.email">
             @if (prospect.email) {
             <a class="contact-link email-link" [href]="'mailto:' + prospect.email">{{
@@ -196,6 +216,8 @@
             <span>—</span>
             }
           </td>
+          }
+          @if (prospectColumnVisible('phone')) {
           <td data-label="Phone #" [attr.data-tooltip]="prospect.phone">
             @if (prospect.phone) {
             <a class="contact-link" [href]="'tel:' + prospect.phone">{{ prospect.phone }}</a>
@@ -203,6 +225,8 @@
             <span>—</span>
             }
           </td>
+          }
+          @if (prospectColumnVisible('website')) {
           <td data-label="Website" [attr.data-tooltip]="prospect.website">
             @if (prospect.website) {
             <a class="contact-link website-link" [href]="prospect.website" target="_blank"
@@ -211,9 +235,13 @@
             <span>—</span>
             }
           </td>
+          }
+          @if (prospectColumnVisible('location')) {
           <td data-label="Location" class="address-cell" [attr.data-tooltip]="prospect.address">
             {{ prospect.address || '—' }}
           </td>
+          }
+          @if (prospectColumnVisible('status')) {
           <td data-label="Status" class="prospect-status-cell" [attr.data-tooltip]="prospect.status">
             <span class="status-pill prospect-status" [class.ready]="prospect.status === 'Queued'"
               [class.processing]="prospect.status === 'Email Sent'"
@@ -225,6 +253,7 @@
               : prospect.status
               }}</span>
           </td>
+          }
           <td data-label="Action" class="prospect-action-cell">
             @if (prospect.status === 'Queued') {
             <button ecButton="primary" buttonSize="sm" type="button" class="prospect-send-button" (click)="sendProspect(prospect)"
@@ -255,7 +284,7 @@
         </tr>
         } @empty {
         <tr>
-          <td colspan="8" class="empty-table prospect-table-state-cell">
+          <td [attr.colspan]="prospectVisibleColumnCount()" class="empty-table prospect-table-state-cell">
             @if (prospectsError()) {
             <div class="prospect-table-state is-error" role="alert">
               <strong>Prospects could not be loaded</strong>

@@ -234,3 +234,28 @@ public sealed record CampaignResultsResponse(
 public sealed record CampaignMessageMetricsResponse(long Pending,long Sent,long Failed,long Overdue);
 
 public sealed record DailyEmailUsageResponse(long UsedToday, int DailyLimit);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CampaignProspectImportRow(
+    string Name,
+    string Type,
+    string Email,
+    string? Phone = null,
+    string? Address = null,
+    string? Website = null,
+    string? Zipcode = null,
+    string? Status = null,
+    string? EmailSubject = null,
+    string? EmailBody = null,
+    double? Latitude = null,
+    double? Longitude = null);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CampaignProspectImportRequest(IReadOnlyList<CampaignProspectImportRow> Rows);
+
+public sealed record CampaignProspectImportResponse(
+    IReadOnlyList<ProspectResponse> Prospects,
+    int CreatedCount,
+    int ExistingCount,
+    int SuppressedCount,
+    int DuplicateRowCount);

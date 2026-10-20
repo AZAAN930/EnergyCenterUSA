@@ -13,6 +13,7 @@ import {
   CampaignAudienceType,
   CampaignDraft,
   CampaignLaunchResult,
+  CampaignProspectImportRow,
   CampaignRecipientStatus,
   CampaignResults,
   CampaignStatus,
@@ -75,6 +76,10 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     const tenant = this.tenantContext.current();
     return !!tenant && (tenant.isSuperAdmin || tenant.permissions.includes('prospects.update'));
   });
+  protected readonly isSaasSuperAdmin = computed(() => !!this.tenantContext.current()?.isSuperAdmin);
+  protected readonly campaignImporting = signal(false);
+  protected readonly campaignImportMessage = signal('');
+  protected readonly campaignImportError = signal('');
   protected readonly campaignManagerLoading = signal(false);
   protected readonly campaignManagerError = signal('');
   protected readonly managedCampaigns = signal<CampaignSummary[]>([]);
@@ -737,6 +742,90 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       }
     } finally {
       if (sequence === this.audienceLoadSequence) this.campaignAudienceLoading.set(false);
+    }
+  }
+
+  protected async importCampaignLeads(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.campaignImporting() || !this.isSaasSuperAdmin()) return;
+    if (!/\.xlsx$/i.test(file.name)) {
+      this.campaignImportError.set('Choose an Excel .xlsx workbook.');
+      return;
+    }
+    this.campaignImporting.set(true);
+    this.campaignImportError.set('');
+    this.campaignImportMessage.set('');
+    try {
+      const excelJs = await import('exceljs');
+      const workbook = new excelJs.Workbook();
+      await workbook.xlsx.load(await file.arrayBuffer());
+      const worksheet = workbook.worksheets[0];
+      if (!worksheet || worksheet.rowCount < 2) throw new Error('The workbook must include a header row and at least one lead.');
+
+      const normalize = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const aliases: Record<string, keyof CampaignProspectImportRow> = {
+        name: 'name', company: 'name', companyname: 'name', prospect: 'name', businessname: 'name',
+        type: 'type', category: 'type', industry: 'type', businesstype: 'type',
+        email: 'email', emailaddress: 'email', phone: 'phone', phonenumber: 'phone',
+        address: 'address', location: 'address', website: 'website', url: 'website',
+        zipcode: 'zipcode', zip: 'zipcode', postalcode: 'zipcode', status: 'status',
+        emailsubject: 'emailSubject', subject: 'emailSubject', emailbody: 'emailBody', body: 'emailBody',
+        latitude: 'latitude', lat: 'latitude', longitude: 'longitude', lng: 'longitude', lon: 'longitude',
+      };
+      const columns = new Map<number, keyof CampaignProspectImportRow>();
+      worksheet.getRow(1).eachCell((cell, column) => {
+        const mapped = aliases[normalize(cell.text)];
+        if (mapped) columns.set(column, mapped);
+      });
+      if (![...columns.values()].includes('name') || ![...columns.values()].includes('email'))
+        throw new Error('The workbook needs Name (or Company) and Email columns.');
+
+      const rows: CampaignProspectImportRow[] = [];
+      worksheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) return;
+        const item: Partial<CampaignProspectImportRow> = {};
+        for (const [column, field] of columns) {
+          const text = row.getCell(column).text.trim();
+          if (!text) continue;
+          if (field === 'latitude' || field === 'longitude') {
+            const number = Number(text);
+            if (Number.isFinite(number)) item[field] = number;
+          } else item[field] = text;
+        }
+        if (!item.name && !item.email) return;
+        if (item.website && !/^https?:\/\//i.test(item.website)) item.website = `https://${item.website}`;
+        rows.push({ name: item.name ?? '', type: item.type || 'Imported', email: item.email ?? '', ...item } as CampaignProspectImportRow);
+      });
+      if (!rows.length) throw new Error('No lead rows were found in the first worksheet.');
+      if (rows.length > 2000) throw new Error('Import a maximum of 2,000 leads at a time.');
+
+      const result = await this.campaignsApi.importProspects(rows);
+      const importedRecipients: CampaignAudienceProspect[] = result.prospects.map((prospect) => ({
+        id: prospect.id, displayId: prospect.displayId, name: prospect.name, type: prospect.type,
+        email: prospect.email ?? '', address: prospect.address, zipcode: prospect.zipcode,
+        status: prospect.status, sourceJobId: prospect.sourceJobId,
+      }));
+      this.campaignRecipientPreview.update((preview) => ({
+        eligibleCount: (preview?.eligibleCount ?? 0) + importedRecipients.filter((item) => item.status === 'Queued').length,
+        exclusions: preview?.exclusions ?? { invalidEmailCount: 0, unsubscribedCount: 0, alreadyEnrolledCount: 0 },
+        prospects: [...(preview?.prospects ?? []).filter((item) => !importedRecipients.some((added) => added.id === item.id)), ...importedRecipients],
+      }));
+      this.campaignSelectedProspects.update((selected) => {
+        const ids = new Set(selected.map((item) => item.id));
+        return [...selected, ...importedRecipients.filter((item) => item.status === 'Queued' && !ids.has(item.id)).map((item) => ({
+          id: item.id, name: item.name, detail: [item.email, this.campaignProspectLocation(item)].filter(Boolean).join(' · '),
+        }))];
+      });
+      this.selectedCampaignAudience.set('custom');
+      this.campaignImportMessage.set(`${result.createdCount} created, ${result.existingCount} already existed, ${result.suppressedCount} suppressed, ${result.duplicateRowCount} duplicate rows skipped.`);
+      const options = await this.campaignsApi.getAudienceOptions();
+      this.campaignAudienceOptions.set(options);
+    } catch (error) {
+      this.campaignImportError.set(error instanceof Error ? error.message : 'The Excel workbook could not be imported.');
+    } finally {
+      this.campaignImporting.set(false);
     }
   }
 
