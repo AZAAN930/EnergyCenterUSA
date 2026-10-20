@@ -66,6 +66,7 @@ export interface CampaignAudienceProspect {
   zipcode?: string | null;
   status?: string;
   sourceJobId?: string | null;
+  customFields?: Record<string, string>;
 }
 
 export interface CampaignStep {

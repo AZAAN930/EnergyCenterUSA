@@ -768,6 +768,9 @@
                     <th>Email</th>
                     <th>Status</th>
                     <th>Location</th>
+                    @for (column of campaignRecipientCustomColumns(); track column) {
+                    <th>{{ column }}</th>
+                    }
                   </tr>
                 </thead>
                 <tbody>
@@ -800,6 +803,10 @@
                         {{ campaignProspectLocation(prospect) }}
                       </span>
                     </td>
+                    @for (column of campaignRecipientCustomColumns(); track column) {
+                    <td><span [title]="campaignRecipientCustomValue(prospect, column)">{{ campaignRecipientCustomValue(prospect, column) }}</span></td>
+                    }
+
                   </tr>
                   }
                 </tbody>

@@ -177,7 +177,8 @@ describe('ProspectsTab campaign audience filters', () => {
     expect(rows[0].name).toBe('Carrier LLC');
     expect(rows[0].phone).toBe('5551000');
     expect(rows[0].customFields).toEqual({
-      'DBA Name': 'Carrier DBA', USDOT: '123456', 'Mobile Phone': '5552000',
+      'Legal Name': 'Carrier LLC', 'DBA Name': 'Carrier DBA', USDOT: '123456',
+      'Office Phone': '5551000', 'Mobile Phone': '5552000',
     });
     expect(component.campaignSelectedProspects()).toEqual([]);
   });

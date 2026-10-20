@@ -356,6 +356,13 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       .map((prospect) => this.campaignProspectLocation(prospect))
       .filter((location) => location !== '—'))].sort((left, right) => left.localeCompare(right)),
   );
+  protected readonly campaignRecipientCustomColumns = computed(() =>
+    [...new Set((this.campaignRecipientPreview()?.prospects ?? [])
+      .flatMap((prospect) => Object.keys(prospect.customFields ?? {})))],
+  );
+  protected campaignRecipientCustomValue(prospect: CampaignAudienceProspect, column: string): string {
+    return prospect.customFields?.[column] ?? '—';
+  }
   protected readonly campaignRecipientCategoryOptions = computed(() =>
     (this.campaignAudienceOptions()?.categories ?? []).map((category) => ({
       label: this.formatCategoryLabel(category.name),
@@ -819,10 +826,11 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
             item.address = `${item.address}, ${text}`;
           } else if (!item[field]) item[field] = text;
         }
-        for (const [column, label] of customColumns) {
+        sourceRows[0].forEach((heading, column) => {
+          const label = heading.replace(/^\uFEFF/, '').trim();
           const text = (row[column] ?? '').trim();
-          if (text) customFields[label] = text;
-        }
+          if (label && text) customFields[label] = text;
+        });
         if (!item.name && !item.email) return;
         if (item.website && !/^https?:\/\//i.test(item.website)) item.website = `https://${item.website}`;
         rows.push({ name: item.name ?? '', type: item.type || 'Imported', email: item.email ?? '', ...item, customFields } as CampaignProspectImportRow);
@@ -834,7 +842,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       const importedRecipients: CampaignAudienceProspect[] = result.prospects.map((prospect) => ({
         id: prospect.id, displayId: prospect.displayId, name: prospect.name, type: prospect.type,
         email: prospect.email ?? '', address: prospect.address, zipcode: prospect.zipcode,
-        status: prospect.status, sourceJobId: prospect.sourceJobId,
+        status: prospect.status, sourceJobId: prospect.sourceJobId, customFields: prospect.customFields ?? {},
       }));
       const emailableRecipients = importedRecipients.filter((prospect) => Boolean(prospect.email));
       this.campaignRecipientPreview.update((preview) => ({

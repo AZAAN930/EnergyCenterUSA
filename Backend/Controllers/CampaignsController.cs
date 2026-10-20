@@ -103,7 +103,7 @@ public sealed class CampaignsController(
 
             string? normalizedEmail;
             try { normalizedEmail = ProspectEmailNormalizer.Normalize(row.Email); }
-            catch (FormatException exception) { return BadRequest(new { message = $"Row {index + 2}: {exception.Message}" }); }
+            catch (FormatException) { normalizedEmail = null; }
             if (normalizedEmail is not null&&!seenEmails.Add(normalizedEmail))
             {
                 duplicateRowCount++;
