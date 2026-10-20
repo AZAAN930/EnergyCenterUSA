@@ -53,7 +53,7 @@
       }
     </div>
     @if (isSaasSuperAdmin()) {
-    <div class="prospect-column-picker">
+    <div class="prospect-column-picker ml-auto">
       <button ecButton="secondary" buttonSize="sm" type="button"
         [attr.aria-expanded]="prospectColumnMenuOpen()" (click)="toggleProspectColumnMenu()">Columns</button>
       @if (prospectColumnMenuOpen()) {
