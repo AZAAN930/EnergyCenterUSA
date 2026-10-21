@@ -147,7 +147,7 @@
   }
 
   <div class="table-scroll">
-    <table class="activity-table prospects-table" (mouseover)="showTableTooltip($event)"
+    <table class="activity-table prospects-table" [class.has-custom-columns]="prospectCustomFieldColumns().length > 0" (mouseover)="showTableTooltip($event)"
       (mouseleave)="hideTableTooltip()">
       <thead>
         <tr>
@@ -159,9 +159,9 @@
           @if (prospectColumnVisible('location')) { <th>Location</th> }
           @if (prospectColumnVisible('status')) { <th>Status</th> }
           @for (column of prospectCustomFieldColumns(); track column) {
-            @if (prospectColumnVisible('custom:' + column)) { <th>{{ column }}</th> }
+            @if (prospectColumnVisible('custom:' + column)) { <th class="prospect-custom-heading">{{ column }}</th> }
           }
-          <th>Action</th>
+          <th class="prospect-action-heading">Action</th>
         </tr>
       </thead>
       <tbody>

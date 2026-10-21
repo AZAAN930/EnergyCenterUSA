@@ -4059,6 +4059,30 @@ html.dark-theme[data-agency-theme] {
   table-layout: fixed;
 }
 
+.prospects-table.has-custom-columns {
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
+}
+
+.prospects-table.has-custom-columns th,
+.prospects-table.has-custom-columns td {
+  min-width: 130px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prospects-table.has-custom-columns .prospect-custom-heading {
+  min-width: 140px;
+}
+
+.prospects-table.has-custom-columns .prospect-action-heading,
+.prospects-table.has-custom-columns .prospect-action-cell {
+  width: 96px;
+  min-width: 96px;
+  max-width: 96px;
+}
 .prospects-table thead {
   position: sticky;
   top: 0;
@@ -4849,6 +4873,10 @@ html.dark-theme[data-agency-theme] {
     border: 1px solid var(--line);
     border-radius: 12px;
     background: var(--surface);
+  }
+
+  .prospects-table.has-custom-columns td {
+    max-width: none;
   }
 
   .prospects-table tbody td {
