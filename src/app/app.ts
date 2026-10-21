@@ -836,6 +836,8 @@ export class App {
   protected readonly liveFeedLoading = signal(false);
   protected readonly liveFeedError = signal('');
   protected readonly prospectRows = signal<ProspectRow[]>([]);
+  protected readonly prospectSortColumn = signal('prospect');
+  protected readonly prospectSortDirection = signal<'asc' | 'desc'>('asc');
   protected readonly prospectCustomFieldColumns = signal<string[]>([]);
   protected readonly isSaasSuperAdmin = computed(() => !!this.tenantContext.current()?.isSuperAdmin);
   protected readonly prospectColumns = [
@@ -979,7 +981,28 @@ export class App {
     Math.max(1, Math.ceil(this.prospectTotalCount() / this.prospectPageSize())),
   );
 
-  protected readonly paginatedProspectRows = computed(() => this.prospectRows());
+  protected readonly paginatedProspectRows = computed(() => {
+    const column = this.prospectSortColumn();
+    const direction = this.prospectSortDirection() === 'asc' ? 1 : -1;
+    return [...this.prospectRows()].sort((left, right) => {
+      const value = (row: ProspectRow): string => column.startsWith('custom:')
+        ? row.customFields[column.slice(7)] ?? ''
+        : column === 'prospect' ? row.name
+        : column === 'location' ? row.address
+        : String((row as unknown as Record<string, unknown>)[column] ?? '');
+      return value(left).localeCompare(value(right), undefined, { numeric: true, sensitivity: 'base' }) * direction;
+    });
+  });
+
+  protected sortProspectsBy(column: string): void {
+    if (this.prospectSortColumn() === column)
+      this.prospectSortDirection.update(direction => direction === 'asc' ? 'desc' : 'asc');
+    else { this.prospectSortColumn.set(column); this.prospectSortDirection.set('asc'); }
+  }
+
+  protected prospectSortMark(column: string): string {
+    return this.prospectSortColumn() !== column ? '↕' : this.prospectSortDirection() === 'asc' ? '↑' : '↓';
+  }
 
   protected readonly prospectPageNumbers = computed(() =>
     this.pageNumberWindow(this.prospectCurrentPage(), this.prospectTotalPages()),
@@ -4300,12 +4323,15 @@ export class App {
   }
 
   protected formatDateTime(value: string): string {
+    const timeZone = localStorage.getItem('pulse.display-timezone') || 'America/New_York';
     return new Intl.DateTimeFormat('en-US', {
+      timeZone,
       month: 'short',
       day: '2-digit',
       year: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
+      timeZoneName: 'short',
     }).format(new Date(value));
   }
 

@@ -45,6 +45,7 @@ type CampaignEditorStep = CampaignStep & {
 };
 type CampaignProspectSelection = { id: number; name: string; detail: string };
 type CampaignKpiFilter = 'audience' | 'sent' | 'opened' | 'replied' | 'mailboxes' | 'bounced' | 'unsubscribed' | 'completed';
+type CampaignAnalyticsSort = 'prospect' | 'email' | 'mailbox' | 'status' | 'timestamp';
 type CampaignConfirmation = { title: string; message: string; confirmLabel: string; resolve: (confirmed: boolean) => void };
 
 const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
@@ -92,18 +93,25 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
   protected readonly managedCampaignResults = signal<CampaignResults | null>(null);
   protected readonly managedCampaignDetails = signal<CampaignDraft | null>(null);
   protected readonly managedCampaignKpiFilter = signal<CampaignKpiFilter>('audience');
+  protected readonly managedCampaignSort = signal<CampaignAnalyticsSort>('timestamp');
+  protected readonly managedCampaignSortDirection = signal<'asc' | 'desc'>('desc');
   protected readonly filteredManagedCampaignRecipients = computed(() => {
     const recipients = this.managedCampaignDetails()?.recipientStatuses ?? [];
-    switch (this.managedCampaignKpiFilter()) {
-      case 'sent': return recipients.filter(recipient => recipient.sentCount > 0);
-      case 'opened': return recipients.filter(recipient => recipient.openCount > 0);
-      case 'replied': return recipients.filter(recipient => recipient.enrollmentStatus === 'replied');
-      case 'bounced': return recipients.filter(recipient => recipient.enrollmentStatus === 'bounced');
-      case 'unsubscribed': return recipients.filter(recipient => recipient.enrollmentStatus === 'unsubscribed');
-      case 'completed': return recipients.filter(recipient => recipient.enrollmentStatus === 'completed');
-      case 'mailboxes': return [...recipients].sort((left, right) => left.mailboxEmail.localeCompare(right.mailboxEmail));
-      default: return recipients;
-    }
+    const filtered = this.managedCampaignKpiFilter() === 'sent' ? recipients.filter(recipient => recipient.sentCount > 0)
+      : this.managedCampaignKpiFilter() === 'opened' ? recipients.filter(recipient => recipient.openCount > 0)
+      : ['replied', 'bounced', 'unsubscribed', 'completed'].includes(this.managedCampaignKpiFilter())
+        ? recipients.filter(recipient => recipient.enrollmentStatus === this.managedCampaignKpiFilter()) : recipients;
+    const field = this.managedCampaignSort();
+    const direction = this.managedCampaignSortDirection() === 'asc' ? 1 : -1;
+    return [...filtered].sort((left, right) => {
+      const leftValue = field === 'prospect' ? left.prospect.name : field === 'email' ? left.prospect.email
+        : field === 'mailbox' ? left.mailboxEmail : field === 'status' ? this.campaignRecipientDeliveryStatus(left)
+          : left.statusAt;
+      const rightValue = field === 'prospect' ? right.prospect.name : field === 'email' ? right.prospect.email
+        : field === 'mailbox' ? right.mailboxEmail : field === 'status' ? this.campaignRecipientDeliveryStatus(right)
+          : right.statusAt;
+      return String(leftValue ?? '').localeCompare(String(rightValue ?? '')) * direction;
+    });
   });
   protected readonly campaignDetailsLoading = signal(false);
   protected readonly managedCampaignAction = signal('');
@@ -139,7 +147,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
       sentCount: campaigns.reduce((total, campaign) => total + campaign.sentCount, 0),
       replyCount: campaigns.reduce((total, campaign) => total + campaign.replyCount, 0),
       nextSend: nextSend
-        ? new Date(nextSend).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+        ? this.formatCampaignTimestamp(nextSend)
         : '—',
     };
   });
@@ -217,7 +225,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
   protected readonly campaignNameRequired = signal(false);
   protected readonly campaignMailboxes = signal<ConnectedMailbox[]>([]);
   protected readonly campaignMailboxIds = signal<string[]>([]);
-  protected readonly campaignSendingTimezone = signal('America/New_York');
+  protected readonly campaignSendingTimezone = signal(localStorage.getItem('pulse.display-timezone') || 'America/New_York');
   protected readonly campaignStartMode = signal<'now' | 'scheduled'>('now');
   protected readonly campaignScheduledDate = signal('');
   protected readonly campaignScheduledDateValue = computed(() =>
@@ -734,6 +742,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
         details.mailboxIds?.length ? details.mailboxIds : [details.mailboxId],
         mailboxes,
       )); this.campaignSendingTimezone.set(details.sendingTimezone);
+      localStorage.setItem('pulse.display-timezone', details.sendingTimezone);
       this.campaignSendingDays.set(details.sendingDays ?? 31);
       this.campaignSendingStartTime.set(details.sendingStartTime ?? '09:00');
       this.campaignSendingEndTime.set(details.sendingEndTime ?? '17:00');
@@ -1292,6 +1301,28 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
 
   protected updateCampaignBody(value: string): void {
     this.updateCampaignStep({ htmlBody: value, plainTextBody: this.htmlToPlainText(value) });
+  }
+
+  protected sortManagedCampaignRecipients(field: CampaignAnalyticsSort): void {
+    if (this.managedCampaignSort() === field)
+      this.managedCampaignSortDirection.update(direction => direction === 'asc' ? 'desc' : 'asc');
+    else { this.managedCampaignSort.set(field); this.managedCampaignSortDirection.set('asc'); }
+  }
+
+  protected managedCampaignSortMark(field: CampaignAnalyticsSort): string {
+    return this.managedCampaignSort() !== field ? '↕' : this.managedCampaignSortDirection() === 'asc' ? '↑' : '↓';
+  }
+
+  protected formatCampaignTimestamp(value: string): string {
+    const timeZone = this.managedCampaignDetails()?.sendingTimezone ?? this.campaignSendingTimezone();
+    return new Intl.DateTimeFormat('en-US', { timeZone, month: 'short', day: '2-digit', year: 'numeric',
+      hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(value));
+  }
+
+  protected updateCampaignTimezone(value: string): void {
+    this.campaignSendingTimezone.set(value);
+    localStorage.setItem('pulse.display-timezone', value);
+    this.campaignFieldChanged();
   }
 
   protected updateCampaignPlainBody(value: string): void {

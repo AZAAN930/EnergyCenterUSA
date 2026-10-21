@@ -151,15 +151,15 @@
       (mouseleave)="hideTableTooltip()">
       <thead>
         <tr>
-          @if (prospectColumnVisible('prospect')) { <th>Prospect</th> }
-          @if (prospectColumnVisible('type')) { <th>Type</th> }
-          @if (prospectColumnVisible('email')) { <th>Email</th> }
-          @if (prospectColumnVisible('phone')) { <th>Phone #</th> }
-          @if (prospectColumnVisible('website')) { <th>Website</th> }
-          @if (prospectColumnVisible('location')) { <th>Location</th> }
-          @if (prospectColumnVisible('status')) { <th>Status</th> }
+          @if (prospectColumnVisible('prospect')) { <th><button class="table-sort-word" type="button" (click)="sortProspectsBy('prospect')">Prospect <small>{{ prospectSortMark('prospect') }}</small></button></th> }
+          @if (prospectColumnVisible('type')) { <th><button class="table-sort-word" type="button" (click)="sortProspectsBy('type')">Type <small>{{ prospectSortMark('type') }}</small></button></th> }
+          @if (prospectColumnVisible('email')) { <th><button class="table-sort-word" type="button" (click)="sortProspectsBy('email')">Email <small>{{ prospectSortMark('email') }}</small></button></th> }
+          @if (prospectColumnVisible('phone')) { <th><button class="table-sort-word" type="button" (click)="sortProspectsBy('phone')">Phone <small>{{ prospectSortMark('phone') }}</small></button></th> }
+          @if (prospectColumnVisible('website')) { <th><button class="table-sort-word" type="button" (click)="sortProspectsBy('website')">Website <small>{{ prospectSortMark('website') }}</small></button></th> }
+          @if (prospectColumnVisible('location')) { <th><button class="table-sort-word" type="button" (click)="sortProspectsBy('location')">Location <small>{{ prospectSortMark('location') }}</small></button></th> }
+          @if (prospectColumnVisible('status')) { <th><button class="table-sort-word" type="button" (click)="sortProspectsBy('status')">Status <small>{{ prospectSortMark('status') }}</small></button></th> }
           @for (column of prospectCustomFieldColumns(); track column) {
-            @if (prospectColumnVisible('custom:' + column)) { <th class="prospect-custom-heading">{{ column }}</th> }
+            @if (prospectColumnVisible('custom:' + column)) { <th class="prospect-custom-heading"><button class="table-sort-word" type="button" (click)="sortProspectsBy('custom:' + column)">{{ column }} <small>{{ prospectSortMark('custom:' + column) }}</small></button></th> }
           }
           <th class="prospect-action-heading">Action</th>
         </tr>
@@ -1516,7 +1516,7 @@
                   [filter]="true" filterBy="label,value" filterPlaceholder="Search city or region"
                   emptyFilterMessage="No matching timezone" [virtualScroll]="true" [virtualScrollItemSize]="36"
                   [ngModel]="campaignSendingTimezone()"
-                  (ngModelChange)="campaignSendingTimezone.set($event); campaignFieldChanged()" />
+                  (ngModelChange)="updateCampaignTimezone($event)" />
               </label>
               <div class="campaign-schedule-field campaign-days-field">
                 <span>Days</span>

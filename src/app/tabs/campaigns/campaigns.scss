@@ -8319,6 +8319,36 @@ body :is(.campaign-mailbox-select-panel,.campaign-timezone-select-panel,.campaig
   margin-left: 6px;
 }
 
+.table-sort-word {
+  display: inline-flex;
+  min-height: 22px;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .035em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.table-sort-word:hover,
+.table-sort-word:focus-visible {
+  color: var(--campaign-accent, var(--green));
+  outline: none;
+}
+
+.table-sort-word small {
+  min-width: 9px;
+  color: var(--campaign-accent, var(--green));
+  font-size: 9px;
+  line-height: 1;
+}
+
 .campaign-recipient-column-picker > button {
   min-height: 45px;
   padding-inline: 16px;

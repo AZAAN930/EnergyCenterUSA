@@ -167,7 +167,7 @@
                     <rect x="3" y="5" width="18" height="16" rx="2" />
                     <path d="M16 3v4M8 3v4M3 10h18" />
                   </svg>
-                  {{ campaign.updatedAt | date: 'MMM d, y' }}
+                  {{ formatCampaignTimestamp(campaign.updatedAt) }}
                 </span>
               </span>
               <span class="campaign-manager-row-meta">
@@ -321,9 +321,12 @@
               <table [class.has-feedback]="managedCampaignKpiFilter() === 'unsubscribed'">
                 <thead>
                   <tr>
-                    <th>Prospect</th>
-                    <th>Email</th>@if (managedCampaignKpiFilter() === 'mailboxes') {<th>Mailbox</th>}<th>Status</th>@if (managedCampaignKpiFilter() === 'unsubscribed') {<th>Feedback</th>}
-                    <th>Timestamp</th>
+                    <th><button class="table-sort-word" type="button" (click)="sortManagedCampaignRecipients('prospect')">Prospect <small>{{ managedCampaignSortMark('prospect') }}</small></button></th>
+                    <th><button class="table-sort-word" type="button" (click)="sortManagedCampaignRecipients('email')">Email <small>{{ managedCampaignSortMark('email') }}</small></button></th>
+                    @if (managedCampaignKpiFilter() === 'mailboxes') {<th><button class="table-sort-word" type="button" (click)="sortManagedCampaignRecipients('mailbox')">Mailbox <small>{{ managedCampaignSortMark('mailbox') }}</small></button></th>}
+                    <th><button class="table-sort-word" type="button" (click)="sortManagedCampaignRecipients('status')">Status <small>{{ managedCampaignSortMark('status') }}</small></button></th>
+                    @if (managedCampaignKpiFilter() === 'unsubscribed') {<th>Feedback</th>}
+                    <th><button class="table-sort-word" type="button" (click)="sortManagedCampaignRecipients('timestamp')">Timestamp <small>{{ managedCampaignSortMark('timestamp') }}</small></button></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -336,7 +339,7 @@
                         [attr.data-status]="campaignRecipientDeliveryStatus(recipient)">{{
                         campaignRecipientDeliveryStatus(recipient) }}</span></td>
                     @if (managedCampaignKpiFilter() === 'unsubscribed') {<td class="campaign-recipient-feedback">{{ unsubscribeFeedback(recipient) }}</td>}
-                    <td>{{ recipient.statusAt | date: 'MMM d, y, h:mm a' }}</td>
+                    <td>{{ formatCampaignTimestamp(recipient.statusAt) }}</td>
                   </tr>
                   } @empty {
                   <tr>
@@ -1642,7 +1645,7 @@
                       filterBy="label,value" filterPlaceholder="Search city or region"
                       emptyFilterMessage="No matching timezone" [virtualScroll]="true" [virtualScrollItemSize]="36"
                       [ngModel]="campaignSendingTimezone()"
-                      (ngModelChange)="campaignSendingTimezone.set($event); campaignFieldChanged()" />
+                      (ngModelChange)="updateCampaignTimezone($event)" />
                   </label>
                   <div class="campaign-schedule-field campaign-days-field">
                     <span>Days</span>
@@ -1809,7 +1812,7 @@
             </div>
             <div>
               <dt>Starts</dt>
-              <dd>{{ launched.startsAt | date:'medium' }}</dd>
+              <dd>{{ formatCampaignTimestamp(launched.startsAt) }}</dd>
             </div>
           </dl>
         </section>

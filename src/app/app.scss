@@ -8871,9 +8871,10 @@ html.dark-theme[data-agency-theme] {
   margin-top: 6px !important;
   padding: 5px !important;
   border-radius: 12px !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  background: #101b15 !important;
-  box-shadow: 0 20px 42px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+  border: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  box-shadow: var(--shadow) !important;
   backdrop-filter: blur(16px) !important;
 }
 
@@ -8923,7 +8924,7 @@ html.dark-theme[data-agency-theme] {
 .campaign-mailbox-item-row .mailbox-item-email {
   font-size: 12px;
   font-weight: 600;
-  color: #fff;
+  color: var(--text) !important;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -8931,7 +8932,7 @@ html.dark-theme[data-agency-theme] {
 
 .campaign-mailbox-item-row .mailbox-item-sender {
   font-size: 10.5px;
-  color: #8da495;
+  color: var(--text-soft) !important;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -70,7 +70,8 @@ public sealed class CampaignEmailWorker(
         {
             var now=DateTimeOffset.UtcNow;
             var allowedAt=CampaignSchedule.NextAllowed(now,delivery.SendingTimezone,delivery.SendingDays,delivery.SendingStartTime,delivery.SendingEndTime);
-            if(allowedAt>now.AddSeconds(1)){await repository.RescheduleAsync(claim,allowedAt,token);return;}
+            var immediateFirstAttempt=delivery.Position==1&&delivery.AttemptCount==1;
+            if(!immediateFirstAttempt&&allowedAt>now.AddSeconds(1)){await repository.RescheduleAsync(claim,allowedAt,token);return;}
             var mailboxes=scope.ServiceProvider.GetRequiredService<ConnectedMailboxRepository>();
             var mailbox=await mailboxes.GetConnectionSettingsAsync(delivery.CompanyId,delivery.MailboxId,token);
             if(mailbox is null){await repository.PauseForDeliveryErrorAsync(claim,"Sending mailbox is not connected. Reconnect the mailbox before resuming.",token);return;}
