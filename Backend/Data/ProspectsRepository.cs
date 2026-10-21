@@ -668,7 +668,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
     {
         var tenant = tenantAccessor.RequireCurrent();
         const string sql = """
-            SELECT p.id,p.display_id,p.name,p.type,p.normalized_email,p.address,p.zipcode,p.status,p.created_at,p.source_job_id,
+            SELECT p.id,p.display_id,p.name,p.type,p.normalized_email,p.address,p.zipcode,p.status,p.created_at,p.source_job_id,p.custom_fields,
                     CASE
                         WHEN p.normalized_email IS NULL OR LTRIM(RTRIM(p.normalized_email))='' THEN 'invalid'
                         WHEN p.email_opted_out=1 OR EXISTS (
@@ -715,7 +715,7 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 COUNT_BIG(CASE WHEN eligibility='already_enrolled' THEN 1 END)
             FROM #campaign_audience;
 
-            SELECT id,display_id,name,type,normalized_email,address,zipcode,status,source_job_id
+            SELECT id,display_id,name,type,normalized_email,address,zipcode,status,source_job_id,custom_fields
             FROM #campaign_audience
             WHERE eligibility='eligible'
             ORDER BY created_at DESC,id DESC;
@@ -742,7 +742,8 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
                 reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.IsDBNull(6) ? null : reader.GetString(6),
                 reader.GetString(7),
-                reader.IsDBNull(8) ? null : reader.GetGuid(8)));
+                reader.IsDBNull(8) ? null : reader.GetGuid(8),
+                reader.IsDBNull(9) ? null : DeserializeCustomFields(reader.GetString(9))));
         return new(eligible, exclusions, prospects);
     }
 

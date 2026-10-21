@@ -293,7 +293,7 @@ public sealed class CampaignsRepository(
                    COUNT(DISTINCT message.id),COUNT(DISTINCT CASE WHEN message.status='sent' THEN message.id END),MAX(message.sent_at),
                    COUNT(DISTINCT CASE WHEN tracking.event_type='open' THEN tracking.id END),COUNT(DISTINCT CASE WHEN tracking.event_type='click' THEN tracking.id END),
                    COALESCE(MAX(CASE WHEN tracking.event_type='open' THEN tracking.occurred_at END),MAX(message.sent_at),enrollment.created_at),COALESCE(mailbox.email_address,'Unassigned'),
-                   MAX(suppression.feedback_code),MAX(suppression.feedback_text)
+                   MAX(suppression.feedback_code),MAX(suppression.feedback_text),prospect.custom_fields
             FROM lead_management.campaign_enrollments enrollment
             JOIN lead_management.prospects prospect
               ON prospect.company_id=enrollment.company_id AND prospect.id=enrollment.prospect_id
@@ -308,7 +308,7 @@ public sealed class CampaignsRepository(
              AND suppression.campaign_id=enrollment.campaign_id AND suppression.resubscribed_at IS NULL
             WHERE enrollment.campaign_id=@id AND enrollment.company_id=@companyId
             GROUP BY prospect.id,prospect.display_id,prospect.name,prospect.type,prospect.normalized_email,
-                     prospect.address,prospect.zipcode,prospect.status,prospect.source_job_id,
+                     prospect.address,prospect.zipcode,prospect.status,prospect.source_job_id,prospect.custom_fields,
                      enrollment.status,enrollment.current_step,enrollment.created_at,mailbox.email_address
             ORDER BY prospect.name,prospect.id;
             """;
@@ -346,7 +346,8 @@ public sealed class CampaignsRepository(
             var prospect=new CampaignAudienceProspectResponse(
                 reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),
                 reader.IsDBNull(5)?null:reader.GetString(5),reader.IsDBNull(6)?null:reader.GetString(6),reader.GetString(7),
-                reader.IsDBNull(8)?null:reader.GetGuid(8));
+                reader.IsDBNull(8)?null:reader.GetGuid(8),
+                reader.IsDBNull(20)?null:JsonSerializer.Deserialize<Dictionary<string,string>>(reader.GetString(20)));
             enrolledProspects.Add(prospect);
             recipientStatuses.Add(new(prospect, reader.GetString(9), reader.GetByte(10), reader.GetInt32(11), reader.GetInt32(12),
                 reader.IsDBNull(13)?null:reader.GetFieldValue<DateTimeOffset>(13), reader.GetInt32(14), reader.GetInt32(15),

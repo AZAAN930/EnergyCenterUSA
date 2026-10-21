@@ -54,7 +54,8 @@ public sealed record CampaignAudienceProspectResponse(
     string? Address,
     string? Zipcode,
     string Status,
-    Guid? SourceJobId);
+    Guid? SourceJobId,
+    IReadOnlyDictionary<string, string>? CustomFields = null);
 
 public sealed record CampaignRecipientStatusResponse(
     CampaignAudienceProspectResponse Prospect,
