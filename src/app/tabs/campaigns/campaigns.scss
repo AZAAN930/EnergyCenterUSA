@@ -8240,6 +8240,23 @@ body :is(.campaign-mailbox-select-panel,.campaign-timezone-select-panel,.campaig
   flex: 0 0 auto;
 }
 
+.campaign-visual-editor {
+  overflow: auto;
+  white-space: pre-wrap;
+  cursor: text;
+}
+
+.campaign-visual-editor:empty::before {
+  color: var(--text-muted);
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+
+.campaign-visual-editor a {
+  color: var(--green);
+  text-decoration: underline;
+}
+
 .campaign-variable-picker {
   position: relative;
 }

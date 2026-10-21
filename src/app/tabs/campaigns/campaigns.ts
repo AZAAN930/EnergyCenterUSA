@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, computed, effect, inject, Input, OnDestroy, OnInit, QueryList, signal, ViewChildren, ViewEncapsulation } from '@angular/core';
+import { AfterViewChecked, Component, computed, effect, ElementRef, inject, Input, OnDestroy, OnInit, QueryList, signal, ViewChild, ViewChildren, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MultiSelectModule } from 'primeng/multiselect';
@@ -55,8 +55,9 @@ const trackableLinkPattern = /<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/i;
   templateUrl: './campaigns.html',
   encapsulation: ViewEncapsulation.None,
 })
-export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit {
+export class CampaignsTab extends TabComponentBase implements AfterViewChecked, OnDestroy, OnInit {
   protected campaignsOnly = true;
+  @ViewChild('bodyEditor') private campaignBodyEditor?: ElementRef<HTMLTextAreaElement | HTMLDivElement>;
   @ViewChildren(Select) private campaignSelects!: QueryList<Select>;
   private readonly campaignsApi = inject(CampaignsService);
   private readonly mailboxesApi = inject(ConnectedMailboxesService);
@@ -70,6 +71,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   private campaignManagerTrigger: HTMLElement | null = null;
   private campaignManagerRefreshTimer?: number;
   private campaignLinkSelection = { start: 0, end: 0 };
+  private campaignVisualLinkSelection: Range | null = null;
   private readonly campaignLocationReady = signal(false);
 
   protected readonly campaignManagerOpen = signal(false);
@@ -485,6 +487,16 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     const selectedCount = recipients.filter((prospect) => this.campaignProspectSelected(prospect.id)).length;
     return selectedCount > 0 && selectedCount < recipients.length;
   });
+
+  ngAfterViewChecked(): void {
+    const editor = this.campaignBodyEditor?.nativeElement;
+    const step = this.selectedCampaignStep();
+    if (!(editor instanceof HTMLDivElement) || !step) return;
+    const stepKey = String(step.clientId);
+    if (editor.dataset['campaignStep'] === stepKey) return;
+    editor.innerHTML = step.htmlBody ?? '';
+    editor.dataset['campaignStep'] = stepKey;
+  }
 
   ngOnInit(): void {
     if (!this.campaignsOnly) return;
@@ -1285,6 +1297,21 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.updateCampaignStep({ plainTextBody: value, htmlBody: campaignPlainTextToHtml(value) });
   }
 
+  protected updateCampaignVisualBody(editor: HTMLDivElement): void {
+    this.updateCampaignBody(editor.innerHTML);
+  }
+
+  protected pasteCampaignVisualBody(event: ClipboardEvent, editor: HTMLDivElement): void {
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+    event.preventDefault();
+    const html = clipboard.getData('text/html');
+    const insertion = html ? campaignPastedHtml(html)
+      : campaignPlainTextToHtml(clipboard.getData('text/plain'));
+    document.execCommand('insertHTML', false, insertion);
+    this.updateCampaignVisualBody(editor);
+  }
+
   protected setCampaignEditorMode(mode: CampaignEditorMode): void {
     this.campaignEditorMode.set(mode);
     this.campaignPreviewMode.set('edit');
@@ -1320,7 +1347,14 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     }
   }
 
-  protected formatCampaignBody(editor: HTMLTextAreaElement | undefined, tag: 'strong' | 'em' | 'u'): void {
+  protected formatCampaignBody(editor: HTMLTextAreaElement | HTMLDivElement | undefined, tag: 'strong' | 'em' | 'u'): void {
+    if (this.campaignEditorMode() === 'plain' && editor instanceof HTMLDivElement) {
+      editor.focus();
+      document.execCommand(tag === 'strong' ? 'bold' : tag === 'em' ? 'italic' : 'underline');
+      this.updateCampaignVisualBody(editor);
+      return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
     const value = editor?.value ?? this.selectedCampaignStep()?.htmlBody ?? '';
     const start = editor?.selectionStart ?? value.length;
     const end = editor?.selectionEnd ?? start;
@@ -1329,7 +1363,15 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.restoreCampaignEditor(editor, start + prefix.length, end + prefix.length);
   }
 
-  protected insertCampaignToken(editor: HTMLTextAreaElement | undefined, token: string): void {
+  protected insertCampaignToken(editor: HTMLTextAreaElement | HTMLDivElement | undefined, token: string): void {
+    if (this.campaignEditorMode() === 'plain' && editor instanceof HTMLDivElement) {
+      editor.focus();
+      document.execCommand('insertText', false, token);
+      this.updateCampaignVisualBody(editor);
+      this.campaignVariableMenuOpen.set(false);
+      return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
     const plain = this.campaignEditorMode() === 'plain';
     const step = this.selectedCampaignStep();
     const value = editor?.value ?? (plain ? step?.plainTextBody : step?.htmlBody) ?? '';
@@ -1349,7 +1391,18 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     });
   }
 
-  protected openCampaignLink(editor: HTMLTextAreaElement | undefined): void {
+  protected openCampaignLink(editor: HTMLTextAreaElement | HTMLDivElement | undefined): void {
+    if (this.campaignEditorMode() === 'plain' && editor instanceof HTMLDivElement) {
+      const selection = window.getSelection();
+      this.campaignVisualLinkSelection = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+      this.campaignLinkText.set(selection?.toString() ?? '');
+      this.campaignLinkUrl.set('https://');
+      this.campaignLinkError.set('');
+      this.campaignLinkOpen.set(true);
+      queueMicrotask(() => document.getElementById('campaign-link-url')?.focus());
+      return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
     const value = editor?.value ?? this.selectedCampaignStep()?.htmlBody ?? '';
     const start = editor?.selectionStart ?? value.length;
     const end = editor?.selectionEnd ?? start;
@@ -1366,7 +1419,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignLinkError.set('');
   }
 
-  protected insertCampaignLink(editor: HTMLTextAreaElement | undefined): void {
+  protected insertCampaignLink(editor: HTMLTextAreaElement | HTMLDivElement | undefined): void {
     const rawUrl = this.campaignLinkUrl().trim();
     let url: URL;
     try {
@@ -1376,7 +1429,26 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
       this.campaignLinkError.set('Enter a complete HTTP or HTTPS URL.');
       return;
     }
-    const value = editor?.value ?? this.selectedCampaignStep()?.htmlBody ?? '';
+    if (this.campaignEditorMode() === 'plain' && editor instanceof HTMLDivElement) {
+      editor.focus();
+      const selection = window.getSelection();
+      if (selection && this.campaignVisualLinkSelection) {
+        selection.removeAllRanges();
+        selection.addRange(this.campaignVisualLinkSelection);
+      }
+      const label = this.campaignLinkText().trim() || url.hostname;
+      const hasSelection = !!selection?.toString();
+      if (hasSelection) document.execCommand('createLink', false, url.href);
+      else document.execCommand('insertHTML', false,
+        `<a href="${this.escapeCampaignHtml(url.href)}">${this.escapeCampaignHtml(label)}</a>`);
+      this.updateCampaignVisualBody(editor);
+      this.campaignVisualLinkSelection = null;
+      this.campaignLinkOpen.set(false);
+      this.campaignLinkError.set('');
+      return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
+    const value = editor.value;
     const { start, end } = this.campaignLinkSelection;
     const label = this.campaignLinkText().trim() || url.hostname;
     const link = `<a href="${this.escapeCampaignHtml(url.href)}">${this.escapeCampaignHtml(label)}</a>`;

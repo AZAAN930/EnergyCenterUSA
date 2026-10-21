@@ -1378,22 +1378,18 @@
                   <div class="campaign-toolbar-actions">
                     <div class="campaign-toolbar-group" role="group" aria-label="Text formatting">
                       <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()"
-                        [disabled]="campaignEditorMode() === 'plain'"
                         (click)="formatCampaignBody(bodyEditor, 'strong')" title="Bold" aria-label="Bold">
                         <b>B</b>
                       </button>
                       <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()"
-                        [disabled]="campaignEditorMode() === 'plain'"
                         (click)="formatCampaignBody(bodyEditor, 'em')" title="Italic" aria-label="Italic">
                         <i>I</i>
                       </button>
                       <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()"
-                        [disabled]="campaignEditorMode() === 'plain'"
                         (click)="formatCampaignBody(bodyEditor, 'u')" title="Underline" aria-label="Underline">
                         <u>U</u>
                       </button>
                       <button type="button" class="campaign-format-btn campaign-link-trigger"
-                        [disabled]="campaignEditorMode() === 'plain'"
                         [class.active]="campaignLinkOpen()" [attr.aria-expanded]="campaignLinkOpen()"
                         aria-controls="campaign-link-editor" (mousedown)="$event.preventDefault()"
                         (click)="openCampaignLink(bodyEditor)" title="Add link" aria-label="Add link">
@@ -1428,7 +1424,7 @@
 
                   <div class="campaign-editor-mode" role="group" aria-label="Email editor mode">
                     <button type="button" [class.active]="campaignEditorMode() === 'plain'"
-                      (click)="setCampaignEditorMode('plain')">Plain text</button>
+                      (click)="setCampaignEditorMode('plain')">Free text</button>
                     <button type="button" [class.active]="campaignEditorMode() === 'html'"
                       (click)="setCampaignEditorMode('html')">HTML</button>
                   </div>
@@ -1499,9 +1495,10 @@
                 @if (campaignPreviewMode() === 'edit') {
                 <div class="campaign-paper-canvas">
                   @if (campaignEditorMode() === 'plain') {
-                  <textarea #bodyEditor class="campaign-studio-textarea" [ngModel]="step.plainTextBody"
-                    (ngModelChange)="updateCampaignPlainBody($event)"
-                    placeholder="Write your email in plain text..."></textarea>
+                  <div #bodyEditor class="campaign-studio-textarea campaign-visual-editor" contenteditable="true"
+                    (input)="updateCampaignVisualBody(bodyEditor)"
+                    (paste)="pasteCampaignVisualBody($event, bodyEditor)"
+                    data-placeholder="Write your email here..."></div>
                   } @else {
                   <textarea #bodyEditor class="campaign-studio-textarea" [ngModel]="step.htmlBody"
                     (ngModelChange)="updateCampaignBody($event)"
