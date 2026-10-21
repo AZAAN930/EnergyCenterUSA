@@ -745,8 +745,7 @@
                 </div>
                 }
               </div>              @if (campaignRecipientSearch() || campaignRecipientCategories().length ||
-              campaignRecipientLocations().length || campaignRecipientBatchIds().length || campaignRecipientStatus() !==
-              'Queued') {
+              campaignRecipientLocations().length || campaignRecipientBatchIds().length || campaignRecipientStatus()) {
               <button ecButton="link" buttonSize="sm" class="recipient-clear-filters" type="button"
                 (click)="clearCampaignRecipientFilters()">Clear all</button>
               }
@@ -875,10 +874,14 @@
                 <path d="M18 43c1-7 17-7 18 0M39 28h8M39 35h8" />
               </svg>
             </span>
-            <h4>No matching prospects</h4>
-            <p>Try clearing a filter or searching for another company, email, or location.</p>
-            <button type="button" ecButton="secondary" (click)="clearCampaignRecipientFilters()">Browse all
-              prospects</button>
+            <h4>{{ campaignSelectedProspects().length ? 'No selected leads match these filters' : 'Choose leads to continue' }}</h4>
+            <p>{{ campaignSelectedProspects().length
+              ? 'Clear the filters to see your selected leads.'
+              : 'Use search or choose a filter to display matching leads.' }}</p>
+            @if (campaignRecipientSearch() || campaignRecipientCategories().length ||
+              campaignRecipientLocations().length || campaignRecipientBatchIds().length || campaignRecipientStatus()) {
+              <button type="button" ecButton="secondary" (click)="clearCampaignRecipientFilters()">Clear filters</button>
+            }
           </div>
           }
 
@@ -1375,18 +1378,22 @@
                   <div class="campaign-toolbar-actions">
                     <div class="campaign-toolbar-group" role="group" aria-label="Text formatting">
                       <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()"
+                        [disabled]="campaignEditorMode() === 'plain'"
                         (click)="formatCampaignBody(bodyEditor, 'strong')" title="Bold" aria-label="Bold">
                         <b>B</b>
                       </button>
                       <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()"
+                        [disabled]="campaignEditorMode() === 'plain'"
                         (click)="formatCampaignBody(bodyEditor, 'em')" title="Italic" aria-label="Italic">
                         <i>I</i>
                       </button>
                       <button type="button" class="campaign-format-btn" (mousedown)="$event.preventDefault()"
+                        [disabled]="campaignEditorMode() === 'plain'"
                         (click)="formatCampaignBody(bodyEditor, 'u')" title="Underline" aria-label="Underline">
                         <u>U</u>
                       </button>
                       <button type="button" class="campaign-format-btn campaign-link-trigger"
+                        [disabled]="campaignEditorMode() === 'plain'"
                         [class.active]="campaignLinkOpen()" [attr.aria-expanded]="campaignLinkOpen()"
                         aria-controls="campaign-link-editor" (mousedown)="$event.preventDefault()"
                         (click)="openCampaignLink(bodyEditor)" title="Add link" aria-label="Add link">
@@ -1399,27 +1406,31 @@
 
                     <span class="campaign-toolbar-divider" aria-hidden="true"></span>
 
-                    <div class="campaign-toolbar-group" role="group" aria-label="Personalization tokens">
+                    <div class="campaign-variable-picker">
                       <button type="button" class="campaign-token-btn" (mousedown)="$event.preventDefault()"
-                        (click)="insertCampaignToken(bodyEditor, '{{name}}')" title="Insert recipient first name token">
-                        <span>+ Name</span>
+                        [attr.aria-expanded]="campaignVariableMenuOpen()"
+                        (click)="campaignVariableMenuOpen.set(!campaignVariableMenuOpen())">
+                        + Insert variable
                       </button>
-                      <button type="button" class="campaign-token-btn" (mousedown)="$event.preventDefault()"
-                        (click)="insertCampaignToken(bodyEditor, '{{company}}')" title="Insert company name token">
-                        <span>+ Company</span>
-                      </button>
-                      <button type="button" class="campaign-token-btn" (mousedown)="$event.preventDefault()"
-                        (click)="insertCampaignToken(bodyEditor, '{{email}}')" title="Insert email token">
-                        <span>+ Email</span>
-                      </button>
-                      @for (variable of campaignPersonalizationTokens(); track variable.token) {
-                        <button type="button" class="campaign-token-btn" (mousedown)="$event.preventDefault()"
-                          (click)="insertCampaignToken(bodyEditor, variable.token)"
-                          [title]="'Insert ' + variable.label + ' token'">
-                          <span>+ {{ variable.label }}</span>
-                        </button>
+                      @if (campaignVariableMenuOpen()) {
+                        <div class="campaign-variable-menu" role="menu">
+                          @for (variable of campaignPersonalizationTokens(); track variable.token) {
+                            <button type="button" role="menuitem"
+                              (mousedown)="$event.preventDefault()"
+                              (click)="insertCampaignToken(bodyEditor, variable.token)">
+                              <span>{{ variable.label }}</span><code>{{ variable.token }}</code>
+                            </button>
+                          }
+                        </div>
                       }
                     </div>
+                  </div>
+
+                  <div class="campaign-editor-mode" role="group" aria-label="Email editor mode">
+                    <button type="button" [class.active]="campaignEditorMode() === 'plain'"
+                      (click)="setCampaignEditorMode('plain')">Plain text</button>
+                    <button type="button" [class.active]="campaignEditorMode() === 'html'"
+                      (click)="setCampaignEditorMode('html')">HTML</button>
                   </div>
 
                   <div class="campaign-preview-tabs" role="tablist" aria-label="Preview and view modes">
@@ -1487,11 +1498,17 @@
                 <!-- Hero Writing Slate or Rendered Preview -->
                 @if (campaignPreviewMode() === 'edit') {
                 <div class="campaign-paper-canvas">
+                  @if (campaignEditorMode() === 'plain') {
+                  <textarea #bodyEditor class="campaign-studio-textarea" [ngModel]="step.plainTextBody"
+                    (ngModelChange)="updateCampaignPlainBody($event)"
+                    placeholder="Write your email in plain text..."></textarea>
+                  } @else {
                   <textarea #bodyEditor class="campaign-studio-textarea" [ngModel]="step.htmlBody"
                     (ngModelChange)="updateCampaignBody($event)"
                     (paste)="pasteCampaignBody($event, bodyEditor)"
                     (keydown.enter)="insertCampaignLineBreak($event, bodyEditor)"
-                    placeholder="Write your email copy here... (use {{name}}, {{company}}, or {{email}} to personalize)"></textarea>
+                    placeholder="Write or paste HTML here..."></textarea>
+                  }
                 </div>
                 } @else {
                 <div class="campaign-inline-preview-wrap" [class.is-mobile]="campaignPreviewMode() === 'mobile'">

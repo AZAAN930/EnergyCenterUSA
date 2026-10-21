@@ -31,6 +31,7 @@ import { campaignHtmlToPlainText, campaignPastedHtml, campaignPlainTextToHtml } 
 type CampaignDelayUnit = 'hours' | 'days' | 'business_days';
 type CampaignDelayMode = 'fixed' | 'random' | 'fixed_time' | 'random_time';
 type CampaignPreviewMode = 'edit' | 'desktop' | 'mobile' | 'plain';
+type CampaignEditorMode = 'plain' | 'html';
 type CampaignWizardStage = 'name' | 'audience' | 'preview' | 'confirmed' | 'settings' | 'launch';
 type CampaignManagerFilter = 'all' | 'active' | 'draft' | 'completed';
 type CampaignEditorStep = CampaignStep & {
@@ -154,7 +155,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected readonly campaignRecipientCategories = signal<string[]>([]);
   protected readonly campaignRecipientLocations = signal<string[]>([]);
   protected readonly campaignRecipientBatchIds = signal<string[]>([]);
-  protected readonly campaignRecipientStatus = signal('Queued');
+  protected readonly campaignRecipientStatus = signal('');
   protected readonly campaignRecipientSort = signal<'name' | 'email' | 'location'>('name');
   protected readonly campaignRecipientColumnMenuOpen = signal(false);
   private readonly campaignRecipientHiddenColumns = signal<Set<string>>(this.loadCampaignRecipientHiddenColumns());
@@ -167,6 +168,9 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     ...this.campaignRecipientCustomColumns().map((label) => ({ id: 'custom:' + label, label })),
   ]);
   protected readonly campaignPersonalizationTokens = computed(() => [
+    { label: 'Name', token: '{{name}}' },
+    { label: 'Company', token: '{{company}}' },
+    { label: 'Email', token: '{{email}}' },
     { label: 'Category', token: '{{type}}' },
     { label: 'Status', token: '{{status}}' },
     { label: 'Location', token: '{{location}}' },
@@ -264,6 +268,8 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected readonly campaignSteps = signal<CampaignEditorStep[]>([]);
   protected readonly selectedCampaignStepIndex = signal(0);
   protected readonly campaignPreviewMode = signal<CampaignPreviewMode>('edit');
+  protected readonly campaignEditorMode = signal<CampaignEditorMode>('plain');
+  protected readonly campaignVariableMenuOpen = signal(false);
   protected readonly campaignSaveState = signal<'idle' | 'saving' | 'saved' | 'error'>('idle');
   protected readonly campaignTestEmail = signal('');
   protected readonly campaignTestSending = signal(false);
@@ -440,7 +446,13 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     const locations = this.campaignRecipientLocations();
     const batchIds = this.campaignRecipientBatchIds();
     const status = this.campaignRecipientStatus();
-    return [...(this.campaignRecipientPreview()?.prospects ?? [])]
+    const selectedIds = new Set(this.campaignSelectedProspects().map((prospect) => prospect.id));
+    const hasActiveFilter = !!query || categories.length > 0 || locations.length > 0
+      || batchIds.length > 0 || !!status;
+    const recipients = this.campaignRecipientPreview()?.prospects ?? [];
+    if (!selectedIds.size && !hasActiveFilter) return [];
+    return [...recipients]
+      .filter((prospect) => !selectedIds.size || selectedIds.has(prospect.id))
       .filter((prospect) => !categories.length || categories.includes(prospect.type))
       .filter((prospect) => !locations.length || locations.includes(this.campaignProspectLocation(prospect)))
       .filter((prospect) => !batchIds.length || (!!prospect.sourceJobId && batchIds.includes(prospect.sourceJobId)))
@@ -1072,7 +1084,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignRecipientCategories.set([]);
     this.campaignRecipientLocations.set([]);
     this.campaignRecipientBatchIds.set([]);
-    this.campaignRecipientStatus.set('Queued');
+    this.campaignRecipientStatus.set('');
     this.campaignRecipientPage.set(1);
   }
 
@@ -1269,6 +1281,16 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.updateCampaignStep({ htmlBody: value, plainTextBody: this.htmlToPlainText(value) });
   }
 
+  protected updateCampaignPlainBody(value: string): void {
+    this.updateCampaignStep({ plainTextBody: value, htmlBody: campaignPlainTextToHtml(value) });
+  }
+
+  protected setCampaignEditorMode(mode: CampaignEditorMode): void {
+    this.campaignEditorMode.set(mode);
+    this.campaignPreviewMode.set('edit');
+    this.campaignVariableMenuOpen.set(false);
+  }
+
   protected pasteCampaignBody(event: ClipboardEvent, editor: HTMLTextAreaElement): void {
     const clipboard=event.clipboardData;
     if(!clipboard)return;
@@ -1308,10 +1330,14 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   }
 
   protected insertCampaignToken(editor: HTMLTextAreaElement | undefined, token: string): void {
-    const value = editor?.value ?? this.selectedCampaignStep()?.htmlBody ?? '';
+    const plain = this.campaignEditorMode() === 'plain';
+    const step = this.selectedCampaignStep();
+    const value = editor?.value ?? (plain ? step?.plainTextBody : step?.htmlBody) ?? '';
     const start = editor?.selectionStart ?? value.length;
     const end = editor?.selectionEnd ?? start;
-    this.updateCampaignBody(`${value.slice(0, start)}${token}${value.slice(end)}`);
+    const next = `${value.slice(0, start)}${token}${value.slice(end)}`;
+    if (plain) this.updateCampaignPlainBody(next); else this.updateCampaignBody(next);
+    this.campaignVariableMenuOpen.set(false);
     this.restoreCampaignEditor(editor, start + token.length, start + token.length);
   }
 
@@ -1777,7 +1803,7 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignRecipientCategories.set([]);
     this.campaignRecipientLocations.set([]);
     this.campaignRecipientBatchIds.set([]);
-    this.campaignRecipientStatus.set('Queued');
+    this.campaignRecipientStatus.set('');
     this.campaignRecipientSort.set('name');
     this.campaignRecipientPage.set(1);
     this.campaignRecipientPageSize.set(10);
@@ -1818,6 +1844,8 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     this.campaignSteps.set([]);
     this.selectedCampaignStepIndex.set(0);
     this.campaignPreviewMode.set('edit');
+    this.campaignEditorMode.set('plain');
+    this.campaignVariableMenuOpen.set(false);
     this.campaignSaveState.set('idle');
     this.campaignTestEmail.set('');
     this.campaignTestMessage.set('');

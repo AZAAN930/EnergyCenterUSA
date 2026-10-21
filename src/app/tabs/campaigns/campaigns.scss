@@ -8240,6 +8240,68 @@ body :is(.campaign-mailbox-select-panel,.campaign-timezone-select-panel,.campaig
   flex: 0 0 auto;
 }
 
+.campaign-variable-picker {
+  position: relative;
+}
+
+.campaign-variable-menu {
+  position: absolute;
+  z-index: 90;
+  top: calc(100% + 7px);
+  left: 0;
+  display: grid;
+  width: min(300px, calc(100vw - 40px));
+  max-height: 320px;
+  padding: 7px;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .28);
+}
+
+.campaign-variable-menu button {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.campaign-variable-menu button:hover {
+  background: var(--surface-hover);
+}
+
+.campaign-variable-menu code {
+  color: var(--text-soft);
+  font-size: 10px;
+}
+
+.campaign-editor-mode {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+}
+
+.campaign-editor-mode button.active {
+  color: #fff;
+  border-color: var(--green);
+  background: var(--green);
+}
+
+.campaign-format-btn:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+.campaign-editor-mode + .campaign-preview-tabs {
+  margin-left: 6px;
+}
+
 .campaign-recipient-column-picker > button {
   min-height: 45px;
   padding-inline: 16px;
