@@ -1496,7 +1496,10 @@
                 <div class="campaign-paper-canvas">
                   @if (campaignEditorMode() === 'plain') {
                   <div #bodyEditor class="campaign-studio-textarea campaign-visual-editor" contenteditable="true"
-                    (input)="updateCampaignVisualBody(bodyEditor)"
+                    (input)="captureCampaignVisualSelection(bodyEditor)"
+                    (keyup)="captureCampaignVisualSelection(bodyEditor)"
+                    (mouseup)="captureCampaignVisualSelection(bodyEditor)"
+                    (blur)="updateCampaignVisualBody(bodyEditor)"
                     (paste)="pasteCampaignVisualBody($event, bodyEditor)"
                     data-placeholder="Write your email here..."></div>
                   } @else {

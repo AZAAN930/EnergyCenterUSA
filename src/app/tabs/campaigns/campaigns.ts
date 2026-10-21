@@ -72,6 +72,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
   private campaignManagerRefreshTimer?: number;
   private campaignLinkSelection = { start: 0, end: 0 };
   private campaignVisualLinkSelection: Range | null = null;
+  private campaignVisualSelection: Range | null = null;
   private readonly campaignLocationReady = signal(false);
 
   protected readonly campaignManagerOpen = signal(false);
@@ -1301,6 +1302,23 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
     this.updateCampaignBody(editor.innerHTML);
   }
 
+  protected captureCampaignVisualSelection(editor: HTMLDivElement): void {
+    const selection = window.getSelection();
+    if (!selection?.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    if (editor.contains(range.commonAncestorContainer))
+      this.campaignVisualSelection = range.cloneRange();
+  }
+
+  private restoreCampaignVisualSelection(editor: HTMLDivElement): Selection | null {
+    editor.focus();
+    const selection = window.getSelection();
+    if (!selection || !this.campaignVisualSelection) return selection;
+    selection.removeAllRanges();
+    selection.addRange(this.campaignVisualSelection);
+    return selection;
+  }
+
   protected pasteCampaignVisualBody(event: ClipboardEvent, editor: HTMLDivElement): void {
     const clipboard = event.clipboardData;
     if (!clipboard) return;
@@ -1349,9 +1367,10 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
 
   protected formatCampaignBody(editor: HTMLTextAreaElement | HTMLDivElement | undefined, tag: 'strong' | 'em' | 'u'): void {
     if (this.campaignEditorMode() === 'plain' && editor instanceof HTMLDivElement) {
-      editor.focus();
+      this.restoreCampaignVisualSelection(editor);
       document.execCommand(tag === 'strong' ? 'bold' : tag === 'em' ? 'italic' : 'underline');
       this.updateCampaignVisualBody(editor);
+      this.captureCampaignVisualSelection(editor);
       return;
     }
     if (!(editor instanceof HTMLTextAreaElement)) return;
@@ -1365,9 +1384,10 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
 
   protected insertCampaignToken(editor: HTMLTextAreaElement | HTMLDivElement | undefined, token: string): void {
     if (this.campaignEditorMode() === 'plain' && editor instanceof HTMLDivElement) {
-      editor.focus();
+      this.restoreCampaignVisualSelection(editor);
       document.execCommand('insertText', false, token);
       this.updateCampaignVisualBody(editor);
+      this.captureCampaignVisualSelection(editor);
       this.campaignVariableMenuOpen.set(false);
       return;
     }
@@ -1393,7 +1413,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
 
   protected openCampaignLink(editor: HTMLTextAreaElement | HTMLDivElement | undefined): void {
     if (this.campaignEditorMode() === 'plain' && editor instanceof HTMLDivElement) {
-      const selection = window.getSelection();
+      const selection = this.restoreCampaignVisualSelection(editor);
       this.campaignVisualLinkSelection = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
       this.campaignLinkText.set(selection?.toString() ?? '');
       this.campaignLinkUrl.set('https://');
