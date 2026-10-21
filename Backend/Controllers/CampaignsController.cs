@@ -253,6 +253,13 @@ public sealed class CampaignsController(
     public async Task<IActionResult> Pause(long id,CancellationToken token)=>
         await campaigns.ChangeStatusAsync(id,"paused",token)?NoContent():Conflict(new{message="Only running campaigns can be paused."});
 
+    [HttpPost("{id:long}/run-now")]
+    [Authorize(Policy = "prospects.update")]
+    public async Task<IActionResult> RunNow(long id,CancellationToken token)=>
+        await campaigns.RunNowAsync(id,token)
+            ? NoContent()
+            : Conflict(new{message="This campaign has no pending first email that can be sent now."});
+
     [HttpPost("{id:long}/resume")]
     [Authorize(Policy = "prospects.update")]
     public async Task<IActionResult> Resume(long id,CancellationToken token)

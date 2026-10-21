@@ -368,6 +368,11 @@
               === 'cancelled' ? 'Edit & add leads' : 'Edit campaign' }}</button>
             }
             @if (campaign.status === 'running') {
+            @if (campaign.sentCount === 0) {
+            <button type="button" ecButton="primary" [disabled]="!!managedCampaignAction()"
+              [buttonLoading]="managedCampaignAction() === 'runNow'"
+              (click)="runManagedCampaignAction('runNow')">Run now</button>
+            }
             <button type="button" ecButton="warning" [disabled]="!!managedCampaignAction()"
               [buttonLoading]="managedCampaignAction() === 'pause'"
               (click)="runManagedCampaignAction('pause')">Pause</button>

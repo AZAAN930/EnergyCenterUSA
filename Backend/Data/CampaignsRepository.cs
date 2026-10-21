@@ -105,6 +105,47 @@ public sealed class CampaignsRepository(
         return await command.ExecuteNonQueryAsync(token)==1;
     }
 
+    public async Task<bool> RunNowAsync(long id,CancellationToken token)
+    {
+        var tenant=tenantAccessor.RequireCurrent();
+        const string sql="""
+            DECLARE @now datetimeoffset=SYSUTCDATETIME(),@messageId bigint,@enrollmentId bigint;
+            SELECT TOP (1) @messageId=message.id,@enrollmentId=message.enrollment_id
+            FROM lead_management.campaign_messages message WITH(UPDLOCK,ROWLOCK)
+            JOIN lead_management.campaign_steps step
+              ON step.company_id=message.company_id AND step.id=message.step_id
+            JOIN lead_management.campaigns campaign
+              ON campaign.company_id=message.company_id AND campaign.id=message.campaign_id
+            WHERE campaign.id=@id AND campaign.company_id=@companyId
+              AND (@ownerUserId IS NULL OR campaign.owner_user_id=@ownerUserId)
+              AND campaign.status='running' AND step.position=1
+              AND message.status='pending' AND message.error_message IS NULL
+            ORDER BY message.id;
+            IF @messageId IS NULL BEGIN SELECT CAST(0 AS bit); RETURN; END;
+            UPDATE lead_management.campaign_messages
+            SET scheduled_at=@now,attempt_count=0,lease_token=NULL,lease_until=NULL,updated_at=@now
+            WHERE id=@messageId AND company_id=@companyId AND status='pending';
+            UPDATE lead_management.campaign_enrollments
+            SET next_send_at=@now
+            WHERE id=@enrollmentId AND company_id=@companyId AND status='active';
+            UPDATE lead_management.campaigns SET updated_at=@now
+            WHERE id=@id AND company_id=@companyId;
+            SELECT CAST(1 AS bit);
+            """;
+        await using var connection=factory.CreateConnection();await connection.OpenAsync(token);
+        await using var transaction=(SqlTransaction)await connection.BeginTransactionAsync(token);
+        try
+        {
+            await using var command=new SqlCommand(sql,connection,transaction);
+            command.Parameters.AddWithValue("@id",id);
+            command.Parameters.AddWithValue("@companyId",tenant.CompanyId);
+            command.Parameters.AddWithValue("@ownerUserId",(object?)tenant.OwnerUserIdFilter??DBNull.Value);
+            var changed=(bool)(await command.ExecuteScalarAsync(token)??false);
+            await transaction.CommitAsync(token);return changed;
+        }
+        catch{await transaction.RollbackAsync(CancellationToken.None);throw;}
+    }
+
     public async Task<bool> RestartAsync(long id, DateTimeOffset startsAt, bool scheduled, CancellationToken token)
     {
         var tenant=tenantAccessor.RequireCurrent();

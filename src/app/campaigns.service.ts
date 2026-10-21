@@ -267,6 +267,7 @@ export class CampaignsService {
   }
 
   pause(id: number): Promise<void> { return this.action(id, 'pause'); }
+  runNow(id: number): Promise<void> { return this.action(id, 'run-now'); }
   resume(id: number): Promise<void> { return this.action(id, 'resume'); }
   stop(id: number): Promise<void> { return this.action(id, 'stop'); }
   duplicate(id: number): Promise<CampaignDraft> {
@@ -327,7 +328,7 @@ export class CampaignsService {
     return { Authorization: `Bearer ${token}` };
   }
 
-  private action(id: number, action: 'pause' | 'resume' | 'stop'): Promise<void> {
+  private action(id: number, action: 'pause' | 'run-now' | 'resume' | 'stop'): Promise<void> {
     return this.send(this.http.post<void>(`${this.apiUrl}/${id}/${action}`, null, { headers: this.headers() }));
   }
 
