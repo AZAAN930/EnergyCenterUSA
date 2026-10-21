@@ -66,6 +66,16 @@ public sealed class CampaignHardeningTests
     }
 
     [Fact]
+    public void Daily_limit_moves_next_send_to_the_next_sending_day_opening()
+    {
+        var wednesday=new DateTimeOffset(2026,10,21,14,52,0,TimeSpan.Zero);
+
+        Assert.Equal(
+            new DateTimeOffset(2026,10,22,13,0,0,TimeSpan.Zero),
+            CampaignSchedule.NextOpeningAfter(wednesday,"America/New_York",0b0011111,new(9,0),new(17,0)));
+    }
+
+    [Fact]
     public void Fixed_step_delay_is_measured_from_the_previous_send()
     {
         var sent=new DateTimeOffset(2026,10,5,8,30,0,TimeSpan.Zero);

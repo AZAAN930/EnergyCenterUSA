@@ -62,6 +62,14 @@ public static class CampaignSchedule
         }
         throw new InvalidOperationException("The campaign has no valid sending day in the next week.");
     }
+
+    public static DateTimeOffset NextOpeningAfter(DateTimeOffset due,string timeZoneId,byte sendingDays,TimeOnly start,TimeOnly end)
+    {
+        var zone=TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        var nextLocalDate=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due,zone).DateTime).AddDays(1);
+        var midnight=nextLocalDate.ToDateTime(TimeOnly.MinValue,DateTimeKind.Unspecified);
+        return NextAllowed(new DateTimeOffset(midnight,zone.GetUtcOffset(midnight)).ToUniversalTime(),timeZoneId,sendingDays,start,end);
+    }
 }
 
 public static class CampaignStepSchedule

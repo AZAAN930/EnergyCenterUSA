@@ -29,7 +29,8 @@ public sealed class CampaignsRepository(
                 FROM lead_management.campaign_enrollments
                 WHERE company_id=@companyId GROUP BY campaign_id
             ), message_counts AS (
-                SELECT campaign_id,SUM(CASE WHEN status='sent' THEN CAST(1 AS bigint) ELSE 0 END) sent_count
+                SELECT campaign_id,SUM(CASE WHEN status='sent' THEN CAST(1 AS bigint) ELSE 0 END) sent_count,
+                       SUM(CASE WHEN status='sent' AND sent_at>=CONVERT(date,SYSUTCDATETIME()) THEN CAST(1 AS bigint) ELSE 0 END) sent_today
                 FROM lead_management.campaign_messages
                 WHERE company_id=@companyId GROUP BY campaign_id
             ), tracking_counts AS (
@@ -49,7 +50,9 @@ public sealed class CampaignsRepository(
                    COALESCE(enrollments.reply_count,0),
                    CASE WHEN campaign.track_links=1 THEN COALESCE(tracking.click_count,0) END,
                    COALESCE(enrollments.bounce_count,0),COALESCE(enrollments.unsubscribe_count,0),COALESCE(enrollments.completed_count,0),
-                   campaign.launched_at,campaign.created_at,campaign.updated_at,enrollments.next_send_at
+                    campaign.launched_at,campaign.created_at,campaign.updated_at,enrollments.next_send_at,
+                    campaign.sending_timezone,campaign.sending_days,campaign.sending_start_time,campaign.sending_end_time,
+                    campaign.daily_send_limit,COALESCE(messages.sent_today,0)
             FROM lead_management.campaigns campaign
             JOIN app_config.mailpool_mailboxes mailbox ON mailbox.company_id=campaign.company_id AND mailbox.id=campaign.mailbox_id
             LEFT JOIN step_counts steps ON steps.campaign_id=campaign.id
@@ -63,7 +66,20 @@ public sealed class CampaignsRepository(
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);
         command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@status",(object?)status??DBNull.Value);
         await using var reader=await command.ExecuteReaderAsync(token);var rows=new List<CampaignSummaryResponse>();
-        while(await reader.ReadAsync(token))rows.Add(new(reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetGuid(3),reader.GetString(4),reader.GetString(5),reader.GetBoolean(6),reader.GetBoolean(7),reader.GetInt32(8),reader.GetInt64(9),reader.GetInt64(10),reader.IsDBNull(11)?null:reader.GetInt64(11),reader.IsDBNull(12)?null:reader.GetInt64(12),reader.GetInt64(13),reader.IsDBNull(14)?null:reader.GetInt64(14),reader.GetInt64(15),reader.GetInt64(16),reader.GetInt64(17),reader.IsDBNull(18)?null:reader.GetFieldValue<DateTimeOffset>(18),reader.GetFieldValue<DateTimeOffset>(19),reader.GetFieldValue<DateTimeOffset>(20),reader.IsDBNull(21)?null:reader.GetFieldValue<DateTimeOffset>(21)));
+        while(await reader.ReadAsync(token))
+        {
+            DateTimeOffset? nextSendAt=reader.IsDBNull(21)?null:reader.GetFieldValue<DateTimeOffset>(21);
+            if(nextSendAt is not null&&reader.GetString(2)=="running")
+            {
+                var now=DateTimeOffset.UtcNow;
+                var timezone=reader.GetString(22);var days=reader.GetByte(23);
+                var start=TimeOnly.FromTimeSpan(reader.GetTimeSpan(24));var end=TimeOnly.FromTimeSpan(reader.GetTimeSpan(25));
+                nextSendAt=reader.GetInt64(27)>=reader.GetInt32(26)
+                    ? CampaignSchedule.NextOpeningAfter(now,timezone,days,start,end)
+                    : CampaignSchedule.NextAllowed(nextSendAt.Value<now?now:nextSendAt.Value,timezone,days,start,end);
+            }
+            rows.Add(new(reader.GetInt64(0),reader.GetString(1),reader.GetString(2),reader.GetGuid(3),reader.GetString(4),reader.GetString(5),reader.GetBoolean(6),reader.GetBoolean(7),reader.GetInt32(8),reader.GetInt64(9),reader.GetInt64(10),reader.IsDBNull(11)?null:reader.GetInt64(11),reader.IsDBNull(12)?null:reader.GetInt64(12),reader.GetInt64(13),reader.IsDBNull(14)?null:reader.GetInt64(14),reader.GetInt64(15),reader.GetInt64(16),reader.GetInt64(17),reader.IsDBNull(18)?null:reader.GetFieldValue<DateTimeOffset>(18),reader.GetFieldValue<DateTimeOffset>(19),reader.GetFieldValue<DateTimeOffset>(20),nextSendAt));
+        }
         return rows;
     }
 
