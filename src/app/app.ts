@@ -272,6 +272,7 @@ export class App {
   protected readonly loginIdentifier = signal('');
   protected readonly loginPassword = signal('');
   protected readonly loginPasswordVisible = signal(false);
+  protected readonly loginRememberMe = signal(false);
   protected readonly loginError = signal('');
   protected readonly selectedOwnerUserId = signal('');
   protected readonly loginLoading = signal(false);
@@ -1185,7 +1186,11 @@ export class App {
     this.loginLoading.set(true);
     this.loginError.set('');
     try {
-      const user = await this.auth.login(this.loginIdentifier().trim(), this.loginPassword());
+      const user = await this.auth.login(
+        this.loginIdentifier().trim(),
+        this.loginPassword(),
+        this.loginRememberMe(),
+      );
       this.scheduleIdleLock();
       this.applyAuthenticatedRole(user);
       this.navigateTo('overview');

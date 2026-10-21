@@ -4,7 +4,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Backend.Data;
 
-public sealed record RefreshSessionResult(Guid SessionId, string Token, DateTimeOffset ExpiresAt, AuthUser User);
+public sealed record RefreshSessionResult(Guid SessionId, string Token, DateTimeOffset ExpiresAt, bool RememberMe, AuthUser User);
 
 public interface IAuthSessionValidator
 {
@@ -16,7 +16,7 @@ public sealed class AuthSessionRepository(SqlConnectionFactory factory, AuthRepo
     private static readonly TimeSpan AbsoluteLifetime = TimeSpan.FromDays(7);
     private static readonly TimeSpan IdleLifetime = TimeSpan.FromHours(1);
 
-    public async Task<RefreshSessionResult> CreateAsync(AuthUser user, CancellationToken token, bool worker = false)
+    public async Task<RefreshSessionResult> CreateAsync(AuthUser user, CancellationToken token, bool worker = false, bool rememberMe = false)
     {
         var now=DateTimeOffset.UtcNow; var id=Guid.NewGuid(); var secret=RandomNumberGenerator.GetBytes(64);var sessionType=worker?"worker":"interactive";
         await using var connection=factory.CreateConnection(); await connection.OpenAsync(token);
@@ -45,17 +45,18 @@ public sealed class AuthSessionRepository(SqlConnectionFactory factory, AuthRepo
             await revoke.ExecuteNonQueryAsync(token);
         }
         await using(var command=new SqlCommand(
-            "INSERT auth.refresh_sessions(id,user_id,token_hash,expires_at,idle_expires_at,session_type) VALUES(@id,@userId,@hash,@expires,@idle,@sessionType)",
+            "INSERT auth.refresh_sessions(id,user_id,token_hash,expires_at,idle_expires_at,session_type,remember_me) VALUES(@id,@userId,@hash,@expires,@idle,@sessionType,@rememberMe)",
             connection,transaction))
         {
             command.Parameters.AddWithValue("@id",id); command.Parameters.AddWithValue("@userId",user.Id);
             command.Parameters.Add("@hash",System.Data.SqlDbType.Binary,32).Value=SHA256.HashData(secret);
             command.Parameters.AddWithValue("@expires",now+AbsoluteLifetime); command.Parameters.AddWithValue("@idle",now+IdleLifetime);
             command.Parameters.AddWithValue("@sessionType",sessionType);
+            command.Parameters.AddWithValue("@rememberMe",rememberMe);
             await command.ExecuteNonQueryAsync(token);
         }
         await transaction.CommitAsync(token);
-        return new(id,Encode(id,secret),now+AbsoluteLifetime,user);
+        return new(id,Encode(id,secret),now+AbsoluteLifetime,rememberMe,user);
     }
 
     public async Task<RefreshSessionResult?> RotateAsync(string? rawToken, CancellationToken token)
@@ -83,8 +84,8 @@ public sealed class AuthSessionRepository(SqlConnectionFactory factory, AuthRepo
                 return null;
             }
         }
-        byte[]? storedHash=null;DateTimeOffset? expiresAt=null;string? sessionType=null;
-        await using(var read=new SqlCommand("SELECT token_hash,expires_at,session_type FROM auth.refresh_sessions WITH (UPDLOCK,HOLDLOCK) WHERE id=@id AND user_id=@userId AND revoked_at IS NULL AND expires_at>@now AND idle_expires_at>@now",connection,transaction))
+        byte[]? storedHash=null;DateTimeOffset? expiresAt=null;string? sessionType=null;var rememberMe=false;
+        await using(var read=new SqlCommand("SELECT token_hash,expires_at,session_type,remember_me FROM auth.refresh_sessions WITH (UPDLOCK,HOLDLOCK) WHERE id=@id AND user_id=@userId AND revoked_at IS NULL AND expires_at>@now AND idle_expires_at>@now",connection,transaction))
         {
             read.Parameters.AddWithValue("@id",id);read.Parameters.AddWithValue("@userId",userId.Value);read.Parameters.AddWithValue("@now",now);
             await using var reader=await read.ExecuteReaderAsync(token);
@@ -93,6 +94,7 @@ public sealed class AuthSessionRepository(SqlConnectionFactory factory, AuthRepo
                 storedHash=(byte[])reader[0];
                 expiresAt=reader.GetFieldValue<DateTimeOffset>(1);
                 sessionType=reader.GetString(2);
+                rememberMe=reader.GetBoolean(3);
             }
         }
         if(storedHash is null||expiresAt is null||sessionType is null){await transaction.RollbackAsync(token);return null;}
@@ -114,7 +116,7 @@ public sealed class AuthSessionRepository(SqlConnectionFactory factory, AuthRepo
         await transaction.CommitAsync(token);
         var user=await users.GetActiveByIdAsync(userId.Value,token);
         if(user is null){await RevokeAllAsync(userId.Value,token);return null;}
-        return new(id,rawToken!,expiresAt.Value,user);
+        return new(id,rawToken!,expiresAt.Value,rememberMe,user);
     }
 
     public async Task<bool> IsActiveAsync(Guid sessionId,Guid userId,CancellationToken token)

@@ -362,6 +362,33 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
+  it('does not render a branded workspace before the signed-in company theme is ready', fakeAsync(() => {
+    const companyContext = { ...tenantContextMock.current(), theme: 'ocean' as const };
+    let finishTenantLoad!: (context: ActiveTenantContext) => void;
+    const tenantLoad = new Promise<ActiveTenantContext>((resolve) => finishTenantLoad = resolve);
+    (tenantContextMock.current as unknown as { set(value: ActiveTenantContext | null): void }).set(null);
+    spyOn(tenantContextMock, 'initialize').and.returnValue(tenantLoad);
+
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.auth-loading')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.app-shell')).toBeNull();
+
+    tenantContextMock.current.set(companyContext);
+    finishTenantLoad(companyContext);
+    flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(document.documentElement.dataset['agencyTheme']).toBe('ocean');
+    expect(fixture.nativeElement.querySelector('.auth-loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.app-shell')).toBeTruthy();
+
+    fixture.destroy();
+    tenantContextMock.current.set({ ...companyContext, theme: 'emerald' });
+    document.documentElement.dataset['agencyTheme'] = 'emerald';
+  }));
+
   it('lets a Super Admin switch companies from the sidebar and reloads the workspace', fakeAsync(() => {
     const nextCompanyId = '00000000-0000-0000-0000-000000000200';
     tenantContextMock.availableCompanies.set([

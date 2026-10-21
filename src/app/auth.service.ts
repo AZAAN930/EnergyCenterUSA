@@ -64,10 +64,10 @@ export class AuthService {
     }
   }
 
-  async login(identifier: string, password: string): Promise<AuthUser> {
+  async login(identifier: string, password: string, rememberMe = false): Promise<AuthUser> {
     try {
       const response = await firstValueFrom(
-        this.http.post<LoginResponse>(`${this.apiUrl}/login`, { identifier, password }, { withCredentials: true }),
+        this.http.post<LoginResponse>(`${this.apiUrl}/login`, { identifier, password, rememberMe }, { withCredentials: true }),
       );
       this.accept(response);
       this.idleLocked.set(false);

@@ -1146,14 +1146,11 @@
   min-height: 0;
   flex: 1 1 auto;
 
-  grid-auto-rows: 36px;
-  align-content: start;
+  grid-auto-rows: minmax(36px, 1fr);
+  align-content: stretch;
   gap: 0;
 
-  overflow-y: auto;
-
-  scrollbar-color: var(--line-strong) transparent;
-  scrollbar-width: thin;
+  overflow: hidden;
 
   border-top: 1px solid var(--line);
 }
@@ -2346,8 +2343,8 @@
   .overview-side-column .ranking-grid { align-items: stretch; }
   .overview-side-column .ranking-card { height: 100%; }
   .overview-side-column .ranking-list {
-    grid-auto-rows: 36px;
-    align-content: start;
+    grid-auto-rows: minmax(36px, 1fr);
+    align-content: stretch;
     gap: 0;
   }
   .overview-side-column .ranking-row {

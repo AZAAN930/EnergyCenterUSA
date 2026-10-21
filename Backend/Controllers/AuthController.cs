@@ -26,7 +26,7 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
         var user = await repository.VerifyCredentialsAsync(request.Identifier, request.Password, cancellationToken);
         if (user is null) return Unauthorized(new { message = "Invalid username/email or password." });
 
-        return Ok(await CreateSessionResponseAsync(user,cancellationToken));
+        return Ok(await CreateSessionResponseAsync(user,cancellationToken,rememberMe:request.RememberMe));
     }
 
     [HttpPost("worker-login")]
@@ -50,7 +50,7 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
     {
         var rotated=await sessions.RotateAsync(Request.Cookies[RefreshCookie],cancellationToken);
         if(rotated is null){DeleteRefreshCookie();return Unauthorized(new{message="Your session is no longer active. Please sign in again."});}
-        SetRefreshCookie(rotated.Token,rotated.ExpiresAt);
+        SetRefreshCookie(rotated.Token,rotated.ExpiresAt,rotated.RememberMe);
         var access=tokens.CreateAccessToken(rotated.User,rotated.SessionId);
         return Ok(new LoginResponse(access.Value,access.ExpiresAt,ToResponse(rotated.User)));
     }
@@ -142,16 +142,16 @@ public sealed class AuthController(AuthRepository repository, AuthSessionReposit
         return Ok(await CreateSessionResponseAsync(user,cancellationToken));
     }
 
-    private async Task<LoginResponse> CreateSessionResponseAsync(AuthUser user,CancellationToken cancellationToken,bool worker=false)
+    private async Task<LoginResponse> CreateSessionResponseAsync(AuthUser user,CancellationToken cancellationToken,bool worker=false,bool rememberMe=false)
     {
-        var refresh=await sessions.CreateAsync(user,cancellationToken,worker);
-        if(!worker)SetRefreshCookie(refresh.Token,refresh.ExpiresAt);
+        var refresh=await sessions.CreateAsync(user,cancellationToken,worker,rememberMe);
+        if(!worker)SetRefreshCookie(refresh.Token,refresh.ExpiresAt,refresh.RememberMe);
         var access=tokens.CreateAccessToken(user,refresh.SessionId);
         return new(access.Value,access.ExpiresAt,ToResponse(user));
     }
 
-    private void SetRefreshCookie(string value,DateTimeOffset expiresAt)=>Response.Cookies.Append(
-        RefreshCookie,value,new CookieOptions{HttpOnly=true,Secure=Request.IsHttps,SameSite=SameSiteMode.Strict,Path="/api/auth",Expires=expiresAt});
+    private void SetRefreshCookie(string value,DateTimeOffset expiresAt,bool rememberMe)=>Response.Cookies.Append(
+        RefreshCookie,value,new CookieOptions{HttpOnly=true,Secure=Request.IsHttps,SameSite=SameSiteMode.Strict,Path="/api/auth",Expires=rememberMe?expiresAt:null});
 
     private void DeleteRefreshCookie()=>Response.Cookies.Delete(
         RefreshCookie,new CookieOptions{HttpOnly=true,Secure=Request.IsHttps,SameSite=SameSiteMode.Strict,Path="/api/auth"});

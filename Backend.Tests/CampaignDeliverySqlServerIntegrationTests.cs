@@ -80,6 +80,34 @@ public sealed class CampaignDeliverySqlServerIntegrationTests
     }
 
     [SqlServerFact]
+    public async Task Unsent_preassignments_rebalance_when_more_mailboxes_are_available()
+    {
+        await using var scope=await Scope.CreateAsync(connectionString,100,[100,100,100]);
+        var campaign=await scope.AddCampaignAsync(100,scope.Mailboxes);
+        for(var i=0;i<6;i++)await scope.AddMessageAsync(campaign,scope.Mailboxes[0]);
+        var repository=new CampaignMessageRepository(new(connectionString));
+        for(var i=0;i<6;i++)Assert.Single(await repository.ClaimDueAsync(1,TimeSpan.FromMinutes(5),default));
+
+        var counts=await scope.AssignmentCountsAsync(campaign);
+
+        Assert.Equal([2,2,2],counts.Order().ToArray());
+    }
+
+    [SqlServerFact]
+    public async Task Mailbox_assignment_is_weighted_by_daily_capacity()
+    {
+        await using var scope=await Scope.CreateAsync(connectionString,100,[30,10]);
+        var campaign=await scope.AddCampaignAsync(100,scope.Mailboxes);
+        for(var i=0;i<4;i++)await scope.AddMessageAsync(campaign,null);
+        var repository=new CampaignMessageRepository(new(connectionString));
+        for(var i=0;i<4;i++)Assert.Single(await repository.ClaimDueAsync(1,TimeSpan.FromMinutes(5),default));
+
+        var counts=await scope.AssignmentCountsAsync(campaign);
+
+        Assert.Equal([1,3],counts.Order().ToArray());
+    }
+
+    [SqlServerFact]
     public async Task Follow_ups_retain_the_original_mailbox()
     {
         await using var scope=await Scope.CreateAsync(connectionString,100,[100,100]);

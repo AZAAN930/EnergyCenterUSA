@@ -388,10 +388,10 @@
 
           <div class="ranking-list">
             @if (overviewCategories().length) {
-              @for (item of overviewCategories(); track item.label) {
+              @for (item of overviewCategories().slice(0, 5); track item.label) {
               <div class="ranking-row">
 
-                <span class="ranking-label">
+                <span class="ranking-label" [title]="item.label">
                   {{ item.label }}
                 </span>
 
@@ -414,14 +414,14 @@
 
         <!-- Cities -->
         <section class="overview-card ranking-card">
-          <h2>Top cities</h2>
+          <h2>Top Cities</h2>
 
           <div class="ranking-list">
             @if (overviewCities().length) {
-              @for (item of overviewCities(); track item.label) {
+              @for (item of overviewCities().slice(0, 5); track item.label) {
               <div class="ranking-row">
 
-                <span class="ranking-label">
+                <span class="ranking-label" [title]="item.label">
                   {{ item.label }}
                 </span>
 

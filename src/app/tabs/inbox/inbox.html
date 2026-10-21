@@ -111,12 +111,12 @@
     </section>
 
     <div class="thread-scroll">
-      @if (quotedMessageText(message.body); as quoted) {
+      @if (quotedMessageHtml(message); as quoted) {
       <article class="message-block outgoing quoted-message">
         <span class="inbox-avatar">{{ initials(displayMailboxEmail()) }}</span>
         <div>
           <header><strong>You</strong><time>Earlier in this conversation</time></header>
-          <div class="message-bubble plain">{{ quoted }}</div>
+          <div class="message-bubble message-content" [innerHTML]="quoted"></div>
         </div>
       </article>
       }
@@ -125,7 +125,7 @@
         <div>
           <header><strong>{{ senderName(message.from) }}</strong><time>{{ formatDateTime(message.receivedAt) }}</time>
           </header>
-          <div class="message-bubble plain">{{ currentMessageText(message.body) }}</div>
+          <div class="message-bubble message-content" [innerHTML]="currentMessageHtml(message)"></div>
         </div>
       </article>
       @for (reply of repliesFor(message.id); track $index) {
@@ -163,11 +163,6 @@
   </section>
 
   <aside class="inbox-inspector" aria-label="Lead details">
-    <section class="inbox-recipient-only" aria-label="Recipient">
-      @if (activeInboxMessage(); as message) {
-      <strong>{{ senderName(message.from) }}</strong>
-      }
-    </section>
     @if (activeInboxMessage(); as message) {
     <section class="inspector-section lead-profile">
       @if (leadSnapshotLoading()) {
@@ -233,7 +228,32 @@
       }
     </section>
 
-    <section class="inspector-section">
+    @if (leadSnapshot()) {
+    <section class="inspector-section campaign-activity">
+      <h2>Campaign activity</h2>
+      @if (leadCampaignsLoading()) {
+      <div class="snapshot-state" role="status"><span class="snapshot-spinner"></span><div><strong>Loading campaigns</strong><span>Finding this lead’s campaign history…</span></div></div>
+      } @else if (leadCampaigns().length) {
+      @for (campaign of leadCampaigns(); track campaign.id) {
+      <article class="campaign-activity-item">
+        <header><strong>{{ campaign.name }}</strong><span>{{ campaign.enrollmentStatus }}</span></header>
+        <dl>
+          <div><dt>Step</dt><dd>{{ campaign.currentStep }}</dd></div>
+          <div><dt>Sent</dt><dd>{{ campaign.sentCount }}</dd></div>
+          <div><dt>Opened</dt><dd>{{ campaign.openCount }}</dd></div>
+          <div><dt>Clicked</dt><dd>{{ campaign.clickCount }}</dd></div>
+        </dl>
+        <p>{{ campaign.campaignStatus }} campaign · {{ campaign.mailboxEmail }}</p>
+        @if (campaign.lastSentAt) { <time [attr.datetime]="campaign.lastSentAt">Last sent {{ formatDateTime(campaign.lastSentAt) }}</time> }
+      </article>
+      }
+      } @else {
+      <p class="snapshot-message" [class.error]="leadCampaignsError()">{{ leadCampaignsError() || 'This lead is not enrolled in a campaign.' }}</p>
+      }
+    </section>
+    }
+
+    <section class="inspector-section conversation-source">
       <h2>Conversation source</h2>
       <div class="source-row"><span class="inbox-icon"><svg viewBox="0 0 24 24">
             <path

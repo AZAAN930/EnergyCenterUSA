@@ -939,28 +939,16 @@ public sealed class CampaignsRepository(
             DECLARE @enrolled table(id bigint NOT NULL,prospect_id bigint NOT NULL);
 
             ;WITH audience AS (
-                SELECT id,ROW_NUMBER() OVER(ORDER BY id)-1 allocation_order
+                SELECT id
                 FROM OPENJSON(@prospectIds) WITH(id bigint '$')
-            ), selected_mailboxes AS (
-                SELECT selected.mailbox_id,
-                       ROW_NUMBER() OVER(ORDER BY selected.selection_order,selected.mailbox_id)-1 allocation_order,
-                       COUNT(*) OVER() mailbox_count
-                FROM lead_management.campaign_mailboxes selected
-                JOIN app_config.mailpool_mailboxes mailbox
-                  ON mailbox.company_id=selected.company_id AND mailbox.id=selected.mailbox_id
-                 AND mailbox.status='connected'
-                WHERE selected.company_id=@companyId AND selected.campaign_id=@campaignId
-                  AND selected.is_active=1
             )
 
             INSERT lead_management.campaign_enrollments(
-                company_id,campaign_id,prospect_id,status,current_step,next_send_at,mailbox_id)
+                company_id,campaign_id,prospect_id,status,current_step,next_send_at)
             OUTPUT inserted.id,inserted.prospect_id INTO @enrolled(id,prospect_id)
             SELECT @companyId,@campaignId,audience.id,'active',0,
-                   DATEADD(minute,@firstDelay,@launchedAt),selected.mailbox_id
-            FROM audience
-            JOIN selected_mailboxes selected
-              ON selected.allocation_order=audience.allocation_order%selected.mailbox_count;
+                   DATEADD(minute,@firstDelay,@launchedAt)
+            FROM audience;
 
             INSERT lead_management.campaign_messages(
                 company_id,campaign_id,enrollment_id,step_id,status,scheduled_at)

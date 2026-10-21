@@ -153,38 +153,16 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
             FROM lead_management.campaign_enrollments enrollment
             JOIN lead_management.campaigns campaign
               ON campaign.company_id=enrollment.company_id AND campaign.id=enrollment.campaign_id
-            JOIN app_config.mailpool_mailboxes assigned
-              ON assigned.company_id=enrollment.company_id AND assigned.id=enrollment.mailbox_id
             WHERE enrollment.status='active' AND campaign.status='running'
+              AND enrollment.mailbox_id IS NOT NULL
               AND NOT EXISTS(
                   SELECT 1 FROM lead_management.campaign_messages sent
                   WHERE sent.company_id=enrollment.company_id AND sent.enrollment_id=enrollment.id
                     AND sent.status='sent')
-              AND (assigned.status<>'connected' OR assigned.daily_sending_limit<=(
-                  SELECT COUNT_BIG(*)
-                  FROM lead_management.campaign_messages used
-                  JOIN lead_management.campaign_enrollments used_enrollment
-                    ON used_enrollment.company_id=used.company_id AND used_enrollment.id=used.enrollment_id
-                  WHERE used.company_id=enrollment.company_id AND used_enrollment.mailbox_id=assigned.id
-                    AND (used.status='sent' AND used.sent_at>=CONVERT(date,@now)
-                      OR used.status='processing' AND used.lease_until>=@now)))
-              AND EXISTS(
-                  SELECT 1
-                  FROM lead_management.campaign_mailboxes alternative
-                  JOIN app_config.mailpool_mailboxes mailbox
-                    ON mailbox.company_id=alternative.company_id AND mailbox.id=alternative.mailbox_id
-                   AND mailbox.status='connected'
-                  WHERE alternative.company_id=enrollment.company_id
-                    AND alternative.campaign_id=enrollment.campaign_id AND alternative.is_active=1
-                    AND alternative.mailbox_id<>assigned.id
-                    AND mailbox.daily_sending_limit>(
-                        SELECT COUNT_BIG(*)
-                        FROM lead_management.campaign_messages used
-                        JOIN lead_management.campaign_enrollments used_enrollment
-                          ON used_enrollment.company_id=used.company_id AND used_enrollment.id=used.enrollment_id
-                        WHERE used.company_id=enrollment.company_id AND used_enrollment.mailbox_id=mailbox.id
-                          AND (used.status='sent' AND used.sent_at>=CONVERT(date,@now)
-                            OR used.status='processing' AND used.lease_until>=@now)));
+              AND NOT EXISTS(
+                  SELECT 1 FROM lead_management.campaign_messages processing
+                  WHERE processing.company_id=enrollment.company_id AND processing.enrollment_id=enrollment.id
+                    AND processing.status='processing' AND processing.lease_until>=@now);
 
             SELECT TOP (1) @enrollmentId=enrollment.id,@mailboxId=eligible.mailbox_id
             FROM lead_management.campaign_messages message WITH (UPDLOCK,READPAST,ROWLOCK)
@@ -200,7 +178,11 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                   ON mailbox.company_id=selected.company_id AND mailbox.id=selected.mailbox_id
                  AND mailbox.status='connected'
                 OUTER APPLY (
-                    SELECT MAX(CASE
+                    SELECT COUNT_BIG(CASE
+                        WHEN used.status='sent' AND used.sent_at>=CONVERT(date,@now) THEN 1
+                        WHEN used.status='processing' AND used.lease_until>=@now THEN 1
+                    END) used_today,
+                    MAX(CASE
                         WHEN used.status='sent' THEN used.sent_at
                         WHEN used.status='processing' AND used.lease_until>=@now THEN used.updated_at
                     END) last_used_at
@@ -234,7 +216,7 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                     WHERE recent.company_id=message.company_id AND recent_enrollment.mailbox_id=selected.mailbox_id
                       AND (recent.status='sent' AND recent.sent_at>=DATEADD(second,-campaign.min_send_interval_seconds,@now)
                         OR recent.status='processing' AND recent.lease_until>=@now)))
-                ORDER BY CASE WHEN usage.last_used_at IS NULL THEN 0 ELSE 1 END,
+                ORDER BY CONVERT(decimal(19,6),usage.used_today)/NULLIF(mailbox.daily_sending_limit,0),
                          usage.last_used_at,selected.selection_order
             ) eligible
             WHERE enrollment.mailbox_id IS NULL AND enrollment.status='active'

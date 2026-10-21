@@ -1,11 +1,13 @@
 import { CommonModule } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
-import { AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, ViewChild, ViewEncapsulation, computed, inject, signal } from '@angular/core';
+import { AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, ViewChild, ViewEncapsulation, computed, inject, isDevMode, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MailboxMessage, MailboxMessageSummary } from '../../mailboxes.service';
 import { ApiProspect, ProspectsService } from '../../prospects.service';
+import { CampaignDraft, CampaignRecipientStatus, CampaignsService, CampaignSummary } from '../../campaigns.service';
 import { TabComponentBase } from '../tab-component-base';
 import { EcButtonDirective } from '../../shared/ui/button';
+import { formatInboxMessage } from './inbox-message-formatting';
 
 @Component({
   selector: 'app-inbox-tab',
@@ -15,7 +17,31 @@ import { EcButtonDirective } from '../../shared/ui/button';
   encapsulation: ViewEncapsulation.None,
 })
 export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDestroy, OnInit {
+  private readonly demoLead: ApiProspect | null = isDevMode() ? {
+    id: 1001, displayId: 'PR-1001', name: 'Hassan', type: 'General freight',
+    phone: '(312) 555-0148', email: 'hassan@example.com', address: '825 W Fulton Market, Chicago, IL',
+    website: 'https://example.com', zipcode: '60607', status: 'Replied',
+    createdAt: '2026-09-28T14:20:00Z', updatedAt: '2026-10-20T22:37:00Z',
+    emailSubject: null, emailBody: null,
+  } : null;
+  private readonly demoMessage: (MailboxMessage & MailboxMessageSummary) | null = isDevMode() ? {
+    id: 0,
+    mailboxId: 'local-demo',
+    mailboxEmail: 'ahad@getscalecarepros.com',
+    from: 'Hassan <hassan@example.com>',
+    to: ['ahad@getscalecarepros.com'],
+    cc: [],
+    subject: 'Re: Hassan, quick question about PODs',
+    preview: 'sure',
+    body: 'sure\n\nOn Tue, Oct 20, 2026 wrote:\n> Hi Hassan,\n> When a truck delivers at Hassan, does the paperwork reach billing right away, or does someone still have to chase down PODs and BOLs?\n> We put together a free *Load-to-Cash Guide* showing how to organize load documents, catch missing paperwork, and spot potential detention charges.\n> Get the Free Guide →',
+    htmlBody: '<p>sure</p><div>On Tue, Oct 20, 2026 wrote:</div><blockquote><p>Hi Hassan,</p><p>When a truck delivers at Hassan, does the paperwork reach billing right away, or does someone still have to chase down PODs and BOLs?</p><p>We put together a <strong>free Load-to-Cash Guide</strong> showing how to organize load documents, catch missing paperwork, and spot potential detention charges.</p><p><a href="https://example.com/load-to-cash"><strong>Get the Free Guide →</strong></a></p></blockquote>',
+    receivedAt: '2026-10-20T22:37:00-04:00',
+    isRead: true,
+    hasAttachments: false,
+  } : null;
+  private readonly selectedDemoMessage = signal<MailboxMessage | null>(null);
   private readonly prospectsApi = inject(ProspectsService);
+  private readonly campaignsApi = inject(CampaignsService);
   @ViewChild('composeDialog') private composeDialog?: ElementRef<HTMLElement>;
   protected readonly inboxSearch = signal('');
   protected readonly inboxView = signal<'all' | 'unread'>('all');
@@ -25,18 +51,25 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
   protected readonly leadSnapshot = signal<ApiProspect | null>(null);
   protected readonly leadSnapshotLoading = signal(false);
   protected readonly leadSnapshotError = signal('');
+  protected readonly leadCampaigns = signal<LeadCampaignActivity[]>([]);
+  protected readonly leadCampaignsLoading = signal(false);
+  protected readonly leadCampaignsError = signal('');
   private restoreFocus?: HTMLElement;
   private leadSnapshotRequestId = 0;
-  protected readonly displayInboxMessages = computed<MailboxMessageSummary[]>(() =>
-    this.inboxMessages() as MailboxMessageSummary[],
-  );
+  private readonly campaignDetailsCache = new Map<number, CampaignDraft>();
+  protected readonly displayInboxMessages = computed<MailboxMessageSummary[]>(() => {
+    const messages = this.inboxMessages() as MailboxMessageSummary[];
+    return this.demoMessage ? [this.demoMessage, ...messages] : messages;
+  });
   protected readonly connectedInboxMailboxes = computed(() =>
     this.mailboxes().filter((mailbox: { status: string }) => mailbox.status === 'connected'),
   );
   protected readonly unreadDisplayCount = computed(() =>
     this.displayInboxMessages().filter((message) => !message.isRead).length,
   );
-  protected readonly activeInboxMessage = computed<MailboxMessage | null>(() => this.selectedInboxMessage());
+  protected readonly activeInboxMessage = computed<MailboxMessage | null>(
+    () => this.selectedDemoMessage() ?? this.selectedInboxMessage(),
+  );
   protected readonly filteredInboxMessages = computed(() => {
     const query = this.inboxSearch().trim().toLowerCase();
     return this.displayInboxMessages().filter(
@@ -54,13 +87,29 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
 
   protected closeMessage(): void {
     this.leadSnapshotRequestId++;
+    this.selectedDemoMessage.set(null);
     this.source.selectedInboxMessage.set(null);
     this.leadSnapshot.set(null);
     this.leadSnapshotLoading.set(false);
     this.leadSnapshotError.set('');
+    this.leadCampaigns.set([]);
+    this.leadCampaignsLoading.set(false);
+    this.leadCampaignsError.set('');
   }
 
   protected async openConversation(message: MailboxMessageSummary): Promise<void> {
+    if (message.id === this.demoMessage?.id && message.mailboxId === this.demoMessage.mailboxId) {
+      this.source.selectedInboxMessage.set(null);
+      this.selectedDemoMessage.set(this.demoMessage);
+      this.leadSnapshot.set(this.demoLead);
+      this.leadSnapshotLoading.set(false);
+      this.leadSnapshotError.set('');
+      this.leadCampaigns.set([demoCampaignActivity]);
+      this.leadCampaignsLoading.set(false);
+      this.leadCampaignsError.set('');
+      return;
+    }
+    this.selectedDemoMessage.set(null);
     await this.source.openInboxMessage(message);
     const opened = this.source.selectedInboxMessage() as MailboxMessage | null;
     if (opened?.id === message.id) await this.loadLeadSnapshot(opened);
@@ -88,27 +137,16 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     }
   }
 
-  protected currentMessageText(body: string): string {
-    return this.splitMessageBody(body).current;
+  protected currentMessageHtml(message: MailboxMessage): string {
+    return formatInboxMessage(message.body, message.htmlBody).currentHtml;
   }
 
-  protected quotedMessageText(body: string): string {
-    return this.splitMessageBody(body).quoted;
+  protected quotedMessageHtml(message: MailboxMessage): string {
+    return formatInboxMessage(message.body, message.htmlBody).quotedHtml;
   }
 
   protected repliesFor(messageId: number): string[] {
     return this.sessionReplies()[messageId] || [];
-  }
-
-  private splitMessageBody(body: string): { current: string; quoted: string } {
-    const normalized = body.replace(/\r\n/g, '\n').trim();
-    const separator = normalized.search(/\nOn [\s\S]{0,220}?wrote:\s*\n/i);
-    if (separator < 0) return { current: normalized, quoted: '' };
-    const quotedStart = normalized.indexOf('\n', separator + 1);
-    return {
-      current: normalized.slice(0, separator).trim(),
-      quoted: normalized.slice(quotedStart + 1).replace(/^>\s?/gm, '').trim(),
-    };
   }
 
   protected showSessionNotice(message: string): void {
@@ -122,6 +160,8 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     this.leadSnapshot.set(null);
     this.leadSnapshotError.set('');
     this.leadSnapshotLoading.set(true);
+    this.leadCampaigns.set([]);
+    this.leadCampaignsError.set('');
     try {
       const page = await this.prospectsApi.getPage(1, 1, {
         searchField: 'email',
@@ -129,9 +169,10 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
         ownerUserId: this.source.selectedOwnerUserId?.() || undefined,
       });
       if (requestId !== this.leadSnapshotRequestId) return;
-      this.leadSnapshot.set(
-        page.items.find((lead) => lead.email?.trim().toLowerCase() === email) ?? null,
-      );
+      const lead = page.items.find((item) => item.email?.trim().toLowerCase() === email) ?? null;
+      this.leadSnapshot.set(lead);
+      if (lead) void this.loadLeadCampaigns(lead, requestId);
+      else this.leadCampaigns.set([]);
     } catch {
       if (requestId === this.leadSnapshotRequestId)
         this.leadSnapshotError.set('Lead details could not be loaded.');
@@ -140,10 +181,42 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     }
   }
 
+  private async loadLeadCampaigns(lead: ApiProspect, requestId: number): Promise<void> {
+    this.leadCampaigns.set([]);
+    this.leadCampaignsError.set('');
+    this.leadCampaignsLoading.set(true);
+    try {
+      const summaries = await this.campaignsApi.list();
+      const details = await Promise.all(summaries.map(async (summary) => {
+        const cached = this.campaignDetailsCache.get(summary.id);
+        if (cached) return { summary, details: cached };
+        const campaign = await this.campaignsApi.get(summary.id);
+        this.campaignDetailsCache.set(summary.id, campaign);
+        return { summary, details: campaign };
+      }));
+      if (requestId !== this.leadSnapshotRequestId) return;
+      this.leadCampaigns.set(details.flatMap(({ summary, details: campaign }) => {
+        const recipient = campaign.recipientStatuses?.find((item) => item.prospect.id === lead.id);
+        return recipient ? [campaignActivity(summary, recipient)] : [];
+      }).sort((left, right) => Date.parse(right.lastSentAt ?? right.statusAt) - Date.parse(left.lastSentAt ?? left.statusAt)));
+    } catch {
+      if (requestId === this.leadSnapshotRequestId)
+        this.leadCampaignsError.set('Campaign activity could not be loaded.');
+    } finally {
+      if (requestId === this.leadSnapshotRequestId) this.leadCampaignsLoading.set(false);
+    }
+  }
+
   protected async sendInlineReply(): Promise<void> {
     const message = this.activeInboxMessage();
     const body = this.replyDraft().trim();
     if (!message || !body || this.composeSending()) return;
+    if (message.id === this.demoMessage?.id && message.mailboxId === this.demoMessage.mailboxId) {
+      this.sessionReplies.update((items) => ({ ...items, [message.id]: [...(items[message.id] ?? []), body] }));
+      this.replyDraft.set('');
+      this.showSessionNotice('Demo reply added locally.');
+      return;
+    }
     this.source.composeTo.set(this.senderEmail(message.from));
     this.source.composeSubject.set(message.subject.toLowerCase().startsWith('re:') ? message.subject : `Re: ${message.subject}`);
     this.source.composeBody.set(body);
@@ -162,6 +235,12 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
   }
 
   ngOnInit(): void {
+    if (this.demoMessage) {
+      this.selectedDemoMessage.set(this.demoMessage);
+      this.leadSnapshot.set(this.demoLead);
+      this.leadCampaigns.set([demoCampaignActivity]);
+      return;
+    }
     const message = this.activeInboxMessage();
     if (message) void this.loadLeadSnapshot(message);
   }
@@ -181,3 +260,36 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     this.restoreFocus?.focus();
   }
 }
+
+interface LeadCampaignActivity {
+  id: number;
+  name: string;
+  campaignStatus: string;
+  enrollmentStatus: string;
+  currentStep: number;
+  messageCount: number;
+  sentCount: number;
+  lastSentAt: string | null;
+  openCount: number;
+  clickCount: number;
+  statusAt: string;
+  mailboxEmail: string;
+}
+
+function campaignActivity(summary: CampaignSummary, recipient: CampaignRecipientStatus): LeadCampaignActivity {
+  return {
+    id: summary.id, name: summary.name, campaignStatus: summary.status,
+    enrollmentStatus: recipient.enrollmentStatus, currentStep: recipient.currentStep,
+    messageCount: recipient.messageCount, sentCount: recipient.sentCount,
+    lastSentAt: recipient.lastSentAt, openCount: recipient.openCount,
+    clickCount: recipient.clickCount, statusAt: recipient.statusAt,
+    mailboxEmail: recipient.mailboxEmail,
+  };
+}
+
+const demoCampaignActivity: LeadCampaignActivity = {
+  id: 101, name: 'Load-to-Cash Outreach', campaignStatus: 'running',
+  enrollmentStatus: 'replied', currentStep: 1, messageCount: 1, sentCount: 1,
+  lastSentAt: '2026-10-20T14:10:00Z', openCount: 2, clickCount: 1,
+  statusAt: '2026-10-20T22:37:00Z', mailboxEmail: 'ahad@getscalecarepros.com',
+};

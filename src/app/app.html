@@ -1,4 +1,4 @@
-@if (auth.checkingSession()) {
+@if (auth.checkingSession() || (auth.user() && !auth.user()?.mustChangePassword && !tenantContext.current())) {
   <div class="auth-loading" aria-label="Loading your session">
     <img class="pulse-logo" src="pulse-logo.png" alt="Pulse" />
     <span class="auth-spinner"></span>
@@ -24,15 +24,18 @@
             <span class="pulse-prospect-orbit" aria-hidden="true"><i></i></span>
           </div>
         </div>
-        <p class="login-eyebrow">Welcome back</p>
         <h2>Sign in to your workspace</h2>
         <p class="login-subtitle">Use your assigned username or email address.</p>
         <label>
           <span>Username or email</span>
           <input
+            id="login-identifier"
             name="identifier"
             type="text"
             autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+            required
             [ngModel]="loginIdentifier()"
             (ngModelChange)="loginIdentifier.set($event)"
             placeholder="name@pulse.com"
@@ -43,9 +46,11 @@
           <span>Password</span>
           <span class="password-input-wrap">
             <input
+              id="login-password"
               name="password"
               [type]="loginPasswordVisible() ? 'text' : 'password'"
               autocomplete="current-password"
+              required
               [ngModel]="loginPassword()"
               (ngModelChange)="loginPassword.set($event)"
               placeholder="Enter your password"
@@ -81,6 +86,16 @@
         @if (loginError()) {
           <p class="login-error" role="alert">{{ loginError() }}</p>
         }
+        <label class="login-remember">
+          <input
+            type="checkbox"
+            name="rememberMe"
+            [ngModel]="loginRememberMe()"
+            (ngModelChange)="loginRememberMe.set($event)"
+            [disabled]="loginLoading()"
+          />
+          <span>Remember me</span>
+        </label>
         <button ecButton="primary" buttonSize="lg" class="login-submit" type="submit" [disabled]="loginLoading()" [buttonLoading]="loginLoading()">
           {{ loginLoading() ? 'Signing in...' : 'Sign in' }}
         </button>
