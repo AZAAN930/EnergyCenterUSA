@@ -82,8 +82,8 @@ public sealed class CampaignEmailWorker(
             delivery=refreshed;
             var prospect=new ProspectResponse(delivery.ProspectId,delivery.DisplayId,delivery.ProspectName,delivery.ProspectType,delivery.Phone,delivery.Email,delivery.Address,delivery.Website,delivery.Zipcode,delivery.ProspectStatus,delivery.ProspectCreatedAt,delivery.ProspectUpdatedAt,null,null,null,null,null,delivery.CustomFields);
             var subject=ProspectEmailTemplate.Merge(delivery.Subject,prospect,mailbox.SenderName).Trim();
-            var plainText=ProspectEmailTemplate.Merge(delivery.PlainTextBody,prospect,mailbox.SenderName);
-            var html=ProspectEmailTemplate.Merge(delivery.HtmlBody,prospect,mailbox.SenderName);
+            var html=ProspectEmailTemplate.CleanHtml(ProspectEmailTemplate.Merge(delivery.HtmlBody,prospect,mailbox.SenderName));
+            var plainText=ProspectEmailTemplate.ToPlainText(html);
             var unsubscribeUrl=BuildUnsubscribeUrl(delivery.MessageId,false);
             var oneClickUrl=BuildUnsubscribeUrl(delivery.MessageId,true);
             plainText=AppendUnsubscribeText(plainText,unsubscribeUrl);

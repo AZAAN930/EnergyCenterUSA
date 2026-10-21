@@ -7,6 +7,11 @@ namespace Backend.Services;
 
 public static class ProspectEmailTemplate
 {
+    private static readonly Regex EscapedSpanTag = new(
+        @"&lt;\s*/?\s*span\b.*?&gt;",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline,
+        TimeSpan.FromSeconds(1));
+
     public static string Merge(string template, ProspectResponse prospect, string? senderName=null)
     {
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
@@ -45,6 +50,19 @@ public static class ProspectEmailTemplate
 
     private static string Normalize(string key) =>
         string.Concat(key.Where(char.IsLetterOrDigit));
+
+    public static string CleanHtml(string html) => EscapedSpanTag.Replace(html, string.Empty);
+
+    public static string ToPlainText(string html)
+    {
+        var clean = CleanHtml(html)
+            .Replace("\\r\\n", "\\n", StringComparison.Ordinal);
+        clean = Regex.Replace(clean, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+        clean = Regex.Replace(clean, @"</(?:p|div|li)\s*>", "\n", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+        clean = Regex.Replace(clean, @"<[^>]+>", string.Empty, RegexOptions.Singleline, TimeSpan.FromSeconds(1));
+        clean = WebUtility.HtmlDecode(clean);
+        return Regex.Replace(clean, @"\n{3,}", "\n\n", RegexOptions.None, TimeSpan.FromSeconds(1)).Trim();
+    }
 
     public static string RenderHtml(string body, string trackingUrl)
     {

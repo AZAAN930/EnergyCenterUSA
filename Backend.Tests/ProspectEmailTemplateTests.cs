@@ -57,4 +57,17 @@ public sealed class ProspectEmailTemplateTests
         Assert.Equal(body, WebUtility.HtmlDecode(renderedBody));
         Assert.DoesNotContain("<p", html);
     }
+
+    [Fact]
+    public void Email_content_removes_escaped_span_markup_from_html_and_plain_text()
+    {
+        const string stored = "<p>Hi Sample Prospect,</p>&lt;span style=&quot;font-family: inherit;&quot;&gt;Message&lt;/span&gt;";
+
+        var html = ProspectEmailTemplate.CleanHtml(stored);
+        var plain = ProspectEmailTemplate.ToPlainText(html);
+
+        Assert.DoesNotContain("span", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("span", plain, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Hi Sample Prospect,\nMessage", plain);
+    }
 }

@@ -347,8 +347,8 @@ public sealed class CampaignsController(
         if (mailbox is null) return Conflict(new { message = "Reconnect the sending mailbox first." });
         const string sampleName = "Sample Prospect";
         var subject = ReplaceTokens(message.Subject, sampleName, mailbox.SenderName);
-        var html = ReplaceTokens(message.HtmlBody, sampleName, mailbox.SenderName);
-        var plain = ReplaceTokens(message.PlainTextBody, sampleName, mailbox.SenderName);
+        var html = ProspectEmailTemplate.CleanHtml(ReplaceTokens(message.HtmlBody, sampleName, mailbox.SenderName));
+        var plain = ProspectEmailTemplate.ToPlainText(html);
         await mailboxService.SendAsync(
             mailbox,
             new([recipient.Address], null, $"[Test] {subject}", plain, null, html),

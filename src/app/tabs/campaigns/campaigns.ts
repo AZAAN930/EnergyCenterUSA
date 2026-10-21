@@ -1299,7 +1299,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
   }
 
   protected updateCampaignVisualBody(editor: HTMLDivElement): void {
-    this.updateCampaignBody(editor.innerHTML);
+    this.updateCampaignBody(campaignPastedHtml(editor.innerHTML));
   }
 
   protected captureCampaignVisualSelection(editor: HTMLDivElement): void {
@@ -1572,6 +1572,10 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
       const id = this.campaignId();
       if (id === null) {
         this.campaignTestMessage.set('Save the campaign draft before sending a test.');
+        return;
+      }
+      if (!await this.saveCampaignDraft()) {
+        this.campaignTestMessage.set('Save the latest email changes before sending a test.');
         return;
       }
       await this.campaignsApi.sendTest(
