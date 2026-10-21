@@ -728,7 +728,23 @@
                     [ngModel]="campaignRecipientSort()" (ngModelChange)="campaignRecipientSort.set($event)" />
                 </div>
               </details>
-              @if (campaignRecipientSearch() || campaignRecipientCategories().length ||
+              <div class="campaign-recipient-column-picker">
+                <button ecButton="secondary" buttonSize="sm" type="button"
+                  [attr.aria-expanded]="campaignRecipientColumnMenuOpen()"
+                  (click)="toggleCampaignRecipientColumnMenu()">Columns</button>
+                @if (campaignRecipientColumnMenuOpen()) {
+                <div class="campaign-recipient-column-menu" role="menu">
+                  <strong>Visible columns</strong>
+                  @for (column of campaignRecipientColumns(); track column.id) {
+                  <label>
+                    <input type="checkbox" [checked]="campaignRecipientColumnVisible(column.id)"
+                      (change)="toggleCampaignRecipientColumn(column.id)" />
+                    <span>{{ column.label }}</span>
+                  </label>
+                  }
+                </div>
+                }
+              </div>              @if (campaignRecipientSearch() || campaignRecipientCategories().length ||
               campaignRecipientLocations().length || campaignRecipientBatchIds().length || campaignRecipientStatus() !==
               'Queued') {
               <button ecButton="link" buttonSize="sm" class="recipient-clear-filters" type="button"
@@ -755,7 +771,7 @@
           @if (campaignFilteredRecipients().length) {
           <div class="recipient-table-wrap">
             <div class="recipient-table-scroll">
-              <table class="recipient-table">
+              <table class="recipient-table" [class.has-custom-columns]="campaignRecipientCustomColumns().length > 0">
                 <thead>
                   <tr>
                     <th class="recipient-check-cell">
@@ -763,13 +779,13 @@
                         [checked]="campaignRecipientAllSelected()" [indeterminate]="campaignRecipientSelectionPartial()"
                         (change)="toggleAllCampaignRecipients()" />
                     </th>
-                    <th>Company</th>
-                    <th>Category</th>
-                    <th>Email</th>
-                    <th>Status</th>
-                    <th>Location</th>
+                    @if (campaignRecipientColumnVisible('company')) { <th>Company</th> }
+                    @if (campaignRecipientColumnVisible('category')) { <th>Category</th> }
+                    @if (campaignRecipientColumnVisible('email')) { <th>Email</th> }
+                    @if (campaignRecipientColumnVisible('status')) { <th>Status</th> }
+                    @if (campaignRecipientColumnVisible('location')) { <th>Location</th> }
                     @for (column of campaignRecipientCustomColumns(); track column) {
-                    <th>{{ column }}</th>
+                    @if (campaignRecipientColumnVisible('custom:' + column)) { <th>{{ column }}</th> }
                     }
                   </tr>
                 </thead>
@@ -782,6 +798,7 @@
                         [attr.aria-label]="'Select ' + prospect.name" (click)="$event.stopPropagation()"
                         (change)="toggleCampaignRecipient(prospect)" />
                     </td>
+                    @if (campaignRecipientColumnVisible('company')) {
                     <td>
                       <div class="recipient-company-cell">
                         <div class="recipient-company-info">
@@ -789,11 +806,19 @@
                         </div>
                       </div>
                     </td>
+                    }
+                    @if (campaignRecipientColumnVisible('category')) {
                     <td><span class="recipient-category">{{ formatCategoryLabel(prospect.type) }}</span></td>
+                    }
+                    @if (campaignRecipientColumnVisible('email')) {
                     <td><span class="recipient-email">{{ prospect.email }}</span></td>
+                    }
+                    @if (campaignRecipientColumnVisible('status')) {
                     <td><span class="recipient-prospect-status"
                         [attr.data-status]="(prospect.status || 'Queued').toLowerCase()">{{ prospect.status || 'Queued'
                         }}</span></td>
+                    }
+                    @if (campaignRecipientColumnVisible('location')) {
                     <td>
                       <span class="recipient-location-cell">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -803,8 +828,11 @@
                         {{ campaignProspectLocation(prospect) }}
                       </span>
                     </td>
+                    }
                     @for (column of campaignRecipientCustomColumns(); track column) {
+                    @if (campaignRecipientColumnVisible('custom:' + column)) {
                     <td><span [title]="campaignRecipientCustomValue(prospect, column)">{{ campaignRecipientCustomValue(prospect, column) }}</span></td>
+                    }
                     }
 
                   </tr>

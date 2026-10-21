@@ -8234,3 +8234,87 @@ body :is(.campaign-mailbox-select-panel,.campaign-timezone-select-panel,.campaig
 .campaign-manager-initial-space { grid-column: 1 / -1; min-height: 560px; }
 .campaign-lead-import{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:0 0 14px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--green) 28%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--green) 6%,var(--surface))}.campaign-lead-import strong{display:block;font-size:13px;color:var(--text)}.campaign-lead-import p{max-width:760px;margin:3px 0 0;font-size:10px;line-height:1.5;color:var(--muted)}.campaign-lead-import-button{display:inline-flex;min-height:36px;align-items:center;justify-content:center;gap:7px;flex:0 0 auto;padding:0 13px;border-radius:8px;background:var(--green);color:#fff;font-size:10px;font-weight:750;cursor:pointer}.campaign-lead-import-button:hover{filter:brightness(.94)}.campaign-lead-import-button.is-disabled{cursor:wait;opacity:.65}.campaign-lead-import-button input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.campaign-lead-import-button svg{width:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.campaign-import-result{margin:-6px 0 14px;padding:9px 12px;border:1px solid color-mix(in srgb,var(--green) 35%,var(--line));border-radius:8px;background:var(--green-soft);color:var(--green-dark);font-size:10px;font-weight:650}.campaign-import-result.is-error{border-color:#e6aca8;background:#fff1f0;color:#a33c35}@media(max-width:720px){.campaign-lead-import{align-items:flex-start;flex-direction:column}.campaign-lead-import-button{width:100%}}
 .prospect-column-picker{position:relative;margin-left:auto}.prospect-column-menu{position:absolute;z-index:40;top:calc(100% + 7px);right:0;display:grid;min-width:180px;gap:7px;padding:12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);box-shadow:0 18px 40px color-mix(in srgb,var(--green) 18%,transparent)}.prospect-column-menu>strong{margin-bottom:2px;color:var(--text);font-size:10px;text-transform:uppercase;letter-spacing:.07em}.prospect-column-menu label{display:flex;align-items:center;gap:8px;color:var(--text);font-size:11px;cursor:pointer}.prospect-column-menu input{accent-color:var(--green)}
+
+.campaign-recipient-column-picker {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.campaign-recipient-column-picker > button {
+  min-height: 45px;
+  padding-inline: 16px;
+  border-color: var(--campaign-strong-line);
+  background: var(--campaign-soft);
+  color: var(--campaign-text);
+}
+
+.campaign-recipient-column-menu {
+  position: absolute;
+  z-index: 80;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  width: min(260px, calc(100vw - 32px));
+  max-height: min(420px, calc(100vh - 120px));
+  gap: 3px;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--campaign-strong-line);
+  border-radius: 11px;
+  background: var(--campaign-surface);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .34);
+}
+
+.campaign-recipient-column-menu > strong {
+  padding: 4px 7px 8px;
+  color: var(--campaign-muted);
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.campaign-recipient-column-menu label {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  color: var(--campaign-text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.campaign-recipient-column-menu label:hover {
+  background: var(--campaign-hover);
+}
+
+.campaign-recipient-column-menu input {
+  accent-color: var(--campaign-accent);
+}
+
+.recipient-table.has-custom-columns {
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
+}
+
+.recipient-table.has-custom-columns th:not(.recipient-check-cell),
+.recipient-table.has-custom-columns td:not(.recipient-check-cell) {
+  min-width: 150px;
+  max-width: 260px;
+}
+
+@media (max-width: 760px) {
+  .campaign-recipient-column-picker {
+    margin-left: auto;
+  }
+
+  .campaign-recipient-column-menu {
+    position: fixed;
+    top: 76px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+  }
+}

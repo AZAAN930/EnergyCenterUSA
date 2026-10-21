@@ -156,6 +156,16 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   protected readonly campaignRecipientBatchIds = signal<string[]>([]);
   protected readonly campaignRecipientStatus = signal('Queued');
   protected readonly campaignRecipientSort = signal<'name' | 'email' | 'location'>('name');
+  protected readonly campaignRecipientColumnMenuOpen = signal(false);
+  private readonly campaignRecipientHiddenColumns = signal<Set<string>>(this.loadCampaignRecipientHiddenColumns());
+  protected readonly campaignRecipientColumns = computed(() => [
+    { id: 'company', label: 'Company' },
+    { id: 'category', label: 'Category' },
+    { id: 'email', label: 'Email' },
+    { id: 'status', label: 'Status' },
+    { id: 'location', label: 'Location' },
+    ...this.campaignRecipientCustomColumns().map((label) => ({ id: 'custom:' + label, label })),
+  ]);
   protected readonly campaignRecipientPage = signal(1);
   protected readonly campaignRecipientPageSize = signal(10);
   protected readonly campaignRecipientPageSizeOptions = [10, 20, 50, 100];
@@ -362,6 +372,33 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
   );
   protected campaignRecipientCustomValue(prospect: CampaignAudienceProspect, column: string): string {
     return prospect.customFields?.[column] ?? '—';
+  }
+  protected toggleCampaignRecipientColumnMenu(): void {
+    this.campaignRecipientColumnMenuOpen.update((open) => !open);
+  }
+  protected campaignRecipientColumnVisible(column: string): boolean {
+    return !this.campaignRecipientHiddenColumns().has(column);
+  }
+
+  protected toggleCampaignRecipientColumn(column: string): void {
+    const visibleCount = this.campaignRecipientColumns()
+      .filter((item) => this.campaignRecipientColumnVisible(item.id)).length;
+    if (this.campaignRecipientColumnVisible(column) && visibleCount <= 1) return;
+    this.campaignRecipientHiddenColumns.update((current) => {
+      const next = new Set(current);
+      if (next.has(column)) next.delete(column); else next.add(column);
+      localStorage.setItem('pulse.campaigns.hidden-recipient-columns', JSON.stringify([...next]));
+      return next;
+    });
+  }
+
+  private loadCampaignRecipientHiddenColumns(): Set<string> {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem('pulse.campaigns.hidden-recipient-columns') ?? '[]');
+      return new Set(Array.isArray(saved) ? saved.filter((item): item is string => typeof item === 'string') : []);
+    } catch {
+      return new Set();
+    }
   }
   protected readonly campaignRecipientCategoryOptions = computed(() =>
     (this.campaignAudienceOptions()?.categories ?? []).map((category) => ({
