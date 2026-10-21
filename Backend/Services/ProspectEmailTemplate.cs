@@ -30,6 +30,9 @@ public static class ProspectEmailTemplate
             ["senderName"] = senderName
         };
 
+        foreach (var field in prospect.CustomFields ?? new Dictionary<string, string>())
+            values.TryAdd(Normalize(field.Key), field.Value);
+
         return Regex.Replace(
             template,
             @"\{\{\s*(?<key>[^{}]+?)\s*\}\}",

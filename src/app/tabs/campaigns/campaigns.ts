@@ -166,6 +166,12 @@ export class CampaignsTab extends TabComponentBase implements OnDestroy, OnInit 
     { id: 'location', label: 'Location' },
     ...this.campaignRecipientCustomColumns().map((label) => ({ id: 'custom:' + label, label })),
   ]);
+  protected readonly campaignPersonalizationTokens = computed(() => [
+    { label: 'Category', token: '{{type}}' },
+    { label: 'Status', token: '{{status}}' },
+    { label: 'Location', token: '{{location}}' },
+    ...this.campaignRecipientCustomColumns().map(label => ({ label, token: `{{${label}}}` })),
+  ]);
   protected readonly campaignRecipientPage = signal(1);
   protected readonly campaignRecipientPageSize = signal(10);
   protected readonly campaignRecipientPageSizeOptions = [10, 20, 50, 100];

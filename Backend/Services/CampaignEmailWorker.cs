@@ -80,7 +80,7 @@ public sealed class CampaignEmailWorker(
             if(refreshed.EnrollmentStatus!="active"||refreshed.CampaignStatus!="running"){await repository.CancelAsync(claim,null,"Campaign enrollment stopped before sending.",token);return;}
             if(string.IsNullOrWhiteSpace(refreshed.Email)){await repository.MarkFailedAsync(claim,"Recipient email is no longer available.",token);return;}
             delivery=refreshed;
-            var prospect=new ProspectResponse(delivery.ProspectId,delivery.DisplayId,delivery.ProspectName,delivery.ProspectType,delivery.Phone,delivery.Email,delivery.Address,delivery.Website,delivery.Zipcode,delivery.ProspectStatus,delivery.ProspectCreatedAt,delivery.ProspectUpdatedAt,null,null,null,null,null);
+            var prospect=new ProspectResponse(delivery.ProspectId,delivery.DisplayId,delivery.ProspectName,delivery.ProspectType,delivery.Phone,delivery.Email,delivery.Address,delivery.Website,delivery.Zipcode,delivery.ProspectStatus,delivery.ProspectCreatedAt,delivery.ProspectUpdatedAt,null,null,null,null,null,delivery.CustomFields);
             var subject=ProspectEmailTemplate.Merge(delivery.Subject,prospect,mailbox.SenderName).Trim();
             var plainText=ProspectEmailTemplate.Merge(delivery.PlainTextBody,prospect,mailbox.SenderName);
             var html=ProspectEmailTemplate.Merge(delivery.HtmlBody,prospect,mailbox.SenderName);

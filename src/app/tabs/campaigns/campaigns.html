@@ -1412,6 +1412,13 @@
                         (click)="insertCampaignToken(bodyEditor, '{{email}}')" title="Insert email token">
                         <span>+ Email</span>
                       </button>
+                      @for (variable of campaignPersonalizationTokens(); track variable.token) {
+                        <button type="button" class="campaign-token-btn" (mousedown)="$event.preventDefault()"
+                          (click)="insertCampaignToken(bodyEditor, variable.token)"
+                          [title]="'Insert ' + variable.label + ' token'">
+                          <span>+ {{ variable.label }}</span>
+                        </button>
+                      }
                     </div>
                   </div>
 
