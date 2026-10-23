@@ -112,6 +112,15 @@ public sealed class ConnectedMailboxRepository(
                 WHERE id=@mailboxId AND company_id=@companyId;
             END;
 
+            UPDATE message
+            SET error_message=NULL,updated_at=SYSUTCDATETIME()
+            FROM lead_management.campaign_messages message
+            JOIN lead_management.campaign_enrollments enrollment
+              ON enrollment.company_id=message.company_id AND enrollment.id=message.enrollment_id
+            WHERE message.company_id=@companyId AND enrollment.mailbox_id=@mailboxId
+              AND message.status='pending'
+              AND message.error_message='Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.';
+
             COMMIT TRANSACTION;
 
             SELECT id,company_id,email_address,sender_name,imap_host,imap_port,imap_security,

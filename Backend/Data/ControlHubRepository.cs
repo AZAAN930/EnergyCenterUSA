@@ -188,6 +188,14 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
         daily_sending_limit=@limit,tested_at=SYSUTCDATETIME(),updated_at=SYSUTCDATETIME()
       WHERE id=@existingId;
     END;
+    UPDATE message
+    SET error_message=NULL,updated_at=SYSUTCDATETIME()
+    FROM lead_management.campaign_messages message
+    JOIN lead_management.campaign_enrollments enrollment
+      ON enrollment.company_id=message.company_id AND enrollment.id=message.enrollment_id
+    WHERE message.company_id=@company AND enrollment.mailbox_id=COALESCE(@existingId,@id)
+      AND message.status='pending'
+      AND message.error_message='Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.';
     COMMIT TRANSACTION;
     """;var shared=request.UseImapCredentials;await using var c=factory.CreateConnection();await c.OpenAsync(token);await using var cmd=new SqlCommand(sql,c);cmd.Parameters.AddWithValue("@id",Guid.NewGuid());cmd.Parameters.AddWithValue("@company",request.CompanyId);cmd.Parameters.AddWithValue("@email",request.EmailAddress.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@sender",request.SenderName.Trim());cmd.Parameters.AddWithValue("@imapHost",request.ImapHost.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@imapPort",request.ImapPort);cmd.Parameters.AddWithValue("@imapSecurity",request.ImapSecurity);cmd.Parameters.AddWithValue("@imapUser",request.ImapUsername.Trim());cmd.Parameters.AddWithValue("@imapPassword",credentialProtector.Protect(request.ImapPassword));cmd.Parameters.AddWithValue("@smtpHost",request.SmtpHost.Trim().ToLowerInvariant());cmd.Parameters.AddWithValue("@smtpPort",request.SmtpPort);cmd.Parameters.AddWithValue("@smtpSecurity",request.SmtpSecurity);cmd.Parameters.AddWithValue("@shared",shared);cmd.Parameters.AddWithValue("@smtpUser",shared?DBNull.Value:(object)request.SmtpUsername!.Trim());cmd.Parameters.AddWithValue("@smtpPassword",shared?DBNull.Value:(object)credentialProtector.Protect(request.SmtpPassword!));cmd.Parameters.AddWithValue("@actor",actor);cmd.Parameters.AddWithValue("@limit",request.DailySendingLimit);await cmd.ExecuteNonQueryAsync(token);}
   public Task<bool> ArchiveMailboxAsync(Guid id,CancellationToken token)=>SetMailboxStateAsync(id,null,"disabled",token);

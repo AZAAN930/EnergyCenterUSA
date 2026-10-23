@@ -233,6 +233,18 @@ public sealed class CampaignHardeningTests
         Assert.DoesNotContain("ExecuteNonQueryAsync",changeStatus,StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("ConnectedMailboxRepository.cs")]
+    [InlineData("ControlHubRepository.cs")]
+    public void Reconnecting_a_mailbox_clears_its_obsolete_campaign_credential_error(string repository)
+    {
+        var source=ReadRepositoryFile("Backend", "Data", repository);
+
+        Assert.Contains("enrollment.mailbox_id=",source,StringComparison.Ordinal);
+        Assert.Contains("message.status='pending'",source,StringComparison.Ordinal);
+        Assert.Contains("message.error_message='Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.'",source,StringComparison.Ordinal);
+    }
+
     private static string ReadRepositoryFile(params string[] path)
     {
         var directory=new DirectoryInfo(AppContext.BaseDirectory);
