@@ -232,6 +232,17 @@ public sealed class CampaignHardeningTests
     }
 
     [Fact]
+    public void Delivery_worker_never_pauses_a_campaign_for_a_mailbox_failure()
+    {
+        var worker=ReadRepositoryFile("Backend", "Services", "CampaignEmailWorker.cs");
+        var repository=ReadRepositoryFile("Backend", "Data", "CampaignMessageRepository.cs");
+
+        Assert.DoesNotContain("PauseForDeliveryErrorAsync",worker,StringComparison.Ordinal);
+        Assert.DoesNotContain("PauseForDeliveryErrorAsync",repository,StringComparison.Ordinal);
+        Assert.DoesNotContain("SET status='paused'",repository,StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Resume_clears_only_the_obsolete_credential_pause_reason()
     {
         var source=ReadRepositoryFile("Backend", "Data", "CampaignsRepository.cs");
@@ -266,6 +277,18 @@ public sealed class CampaignHardeningTests
 
         Assert.True(start>=0&&end>start);
         Assert.Contains("message.status='pending'",source[start..end],StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Platform_audit_action_accepts_generated_action_descriptions()
+    {
+        var migration=ReadRepositoryFile("Backend", "Database", "052_expand_platform_audit_action.sql");
+        var runner=ReadRepositoryFile("Backend", "Data", "DatabaseMigrationRunner.cs");
+        var project=ReadRepositoryFile("Backend", "Backend.csproj");
+
+        Assert.Contains("ALTER COLUMN action varchar(64) NOT NULL",migration,StringComparison.Ordinal);
+        Assert.Contains("052_expand_platform_audit_action.sql",runner,StringComparison.Ordinal);
+        Assert.Contains("052_expand_platform_audit_action.sql",project,StringComparison.Ordinal);
     }
 
     private static string ReadRepositoryFile(params string[] path)

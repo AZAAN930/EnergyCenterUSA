@@ -39,6 +39,7 @@ public sealed class DatabaseMigrationRunner(
         "049_mailbox_test_unsubscribe_feedback.sql",
         "050_prospect_custom_fields.sql",
         "051_remember_me_sessions.sql",
+        "052_expand_platform_audit_action.sql",
     ];
 
     public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)

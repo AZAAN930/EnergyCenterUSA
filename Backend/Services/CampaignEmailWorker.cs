@@ -80,7 +80,13 @@ public sealed class CampaignEmailWorker(
             return;
         }
 
-        if(mailbox is null){await repository.PauseForDeliveryErrorAsync(claim,"Sending mailbox is not connected. Reconnect the mailbox before resuming.",token);return;}
+        if(mailbox is null)
+        {
+            const string error="Email delivery failed because the assigned mailbox is not connected.";
+            var retry=await repository.RetryOrFailAsync(claim,error,token);
+            logger.LogWarning("Campaign {CampaignId} message {MessageId} mailbox {MailboxId} is not connected; message {Outcome}.",delivery.CampaignId,claim.MessageId,delivery.MailboxId,retry?"scheduled for retry":"marked failed; campaign continuing");
+            return;
+        }
 
         try
         {
