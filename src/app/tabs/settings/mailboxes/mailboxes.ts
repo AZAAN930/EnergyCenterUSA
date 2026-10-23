@@ -31,11 +31,12 @@ export class MailboxesSettingsTab extends TabComponentBase {
     return mailbox.status==='connected' && ['credential_encryption','mailbox_unavailable','authentication_failed'].includes(mailbox.connectivityIssue??'');
   }
   protected mailboxConnectionUnavailable(mailbox: ConnectedMailbox): boolean {
-    return mailbox.status==='connected' && mailbox.connectivityStatus!=='connected' && !this.mailboxNeedsReconnect(mailbox);
+    return mailbox.status==='connected' && mailbox.connectivityStatus==='disconnected' && !this.mailboxNeedsReconnect(mailbox);
   }
   protected mailboxStatusLabel(mailbox: ConnectedMailbox): string {
     if(mailbox.status!=='connected')return 'Disabled';
     if(mailbox.connectivityStatus==='connected')return 'Connected';
+    if(mailbox.connectivityStatus==='unchecked')return 'Not checked';
     return this.mailboxNeedsReconnect(mailbox)?'Reconnect required':'Temporarily unavailable';
   }
   protected openConnectMailbox(): void {

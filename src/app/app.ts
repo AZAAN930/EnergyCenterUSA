@@ -3212,7 +3212,12 @@ export class App {
     this.inboxError.set('');
     try {
       const mailboxes = await this.mailboxesApi.list();
-      this.mailboxes.set(mailboxes);
+      this.mailboxes.update(current => mailboxes.map(mailbox => {
+        const checked = current.find(item => item.id === mailbox.id);
+        return checked && checked.connectivityStatus !== 'unchecked'
+          ? { ...mailbox, connectivityStatus: checked.connectivityStatus, connectivityIssue: checked.connectivityIssue }
+          : mailbox;
+      }));
       const connectedMailboxes = mailboxes.filter((item) => item.status === 'connected');
       const selected = this.selectedInboxMailboxId() === 'all'
         ? 'all'
