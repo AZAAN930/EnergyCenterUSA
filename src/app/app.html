@@ -1,11 +1,22 @@
-@if (auth.checkingSession() || (auth.user() && !auth.user()?.mustChangePassword && !tenantContext.current())) {
+@if (auth.checkingSession() || workspaceStartupLoading() || (auth.user() && !auth.user()?.mustChangePassword && !tenantContext.current() && !workspaceStartupError())) {
   <div class="auth-loading" aria-label="Loading your session">
     <img class="pulse-logo" src="pulse-logo.png" alt="Pulse" />
     <span class="auth-spinner"></span>
   </div>
+} @else if (auth.user() && !tenantContext.current() && workspaceStartupError()) {
+  <main class="login-page grid h-dvh w-full place-items-center overflow-hidden p-4">
+    <section class="login-card w-full max-w-[460px] rounded-2xl p-6 text-center sm:p-10" role="alert">
+      <h2>We couldn’t load your workspace</h2>
+      <p class="login-subtitle">{{ workspaceStartupError() }}</p>
+      <button ecButton="primary" buttonSize="lg" class="login-submit" type="button" (click)="retryWorkspaceStartup()">
+        Try again
+      </button>
+      <button ecButton="link" class="mt-4" type="button" (click)="logout()">Sign out</button>
+    </section>
+  </main>
 } @else if (!auth.user()) {
-  <main class="login-page">
-    <section class="login-brand-panel">
+  <main class="login-page grid h-dvh w-full overflow-hidden lg:grid-cols-[minmax(380px,0.9fr)_minmax(480px,1.1fr)]">
+    <section class="login-brand-panel relative hidden h-dvh min-h-0 flex-col items-center justify-end overflow-hidden text-center lg:flex lg:p-[clamp(24px,5vh,64px)]">
       <div class="login-pulse-logo" role="img" aria-label="Pulse">
         <img class="pulse-logo" src="pulse-logo.png" alt="" aria-hidden="true" />
         <span class="pulse-prospect-orbit" aria-hidden="true"><i></i></span>
@@ -16,15 +27,15 @@
         <span>Discover, organize, and move the right opportunities from prospect to close.</span>
       </div>
     </section>
-    <section class="login-form-panel">
-      <form class="login-card" (ngSubmit)="login()">
-        <div class="login-mobile-logo">
+    <section class="login-form-panel grid h-dvh min-h-0 place-items-center overflow-hidden px-4 py-4 sm:px-6 sm:py-6 lg:p-[clamp(20px,4vh,56px)]">
+      <form class="login-card my-auto w-full max-w-[460px] rounded-2xl px-5 py-7 min-[360px]:px-6 min-[360px]:py-8 sm:p-10 lg:p-[clamp(38px,4vw,52px)]" (ngSubmit)="login()">
+        <div class="login-mobile-logo mb-5 grid place-items-center sm:mb-7 lg:hidden">
           <div class="login-pulse-logo login-pulse-logo--mobile" role="img" aria-label="Pulse">
             <img class="pulse-logo" src="pulse-logo.png" alt="" aria-hidden="true" />
             <span class="pulse-prospect-orbit" aria-hidden="true"><i></i></span>
           </div>
         </div>
-        <h2>Sign in to your workspace</h2>
+        <h2 class="text-balance">Sign in to your workspace</h2>
         <p class="login-subtitle">Use your assigned username or email address.</p>
         <label>
           <span>Username or email</span>

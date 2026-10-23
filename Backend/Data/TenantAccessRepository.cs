@@ -29,9 +29,7 @@ internal interface ITenantAccessReader
 
 internal sealed class TenantAccessRepository(SqlConnectionFactory factory) : ITenantAccessReader
 {
-    public async Task<TenantIdentityAccess?> GetIdentityAsync(
-        Guid userId,
-        CancellationToken cancellationToken)
+    public async Task<TenantIdentityAccess?> GetIdentityAsync(Guid userId, CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT u.is_active,
@@ -54,10 +52,7 @@ internal sealed class TenantAccessRepository(SqlConnectionFactory factory) : ITe
     }
 
     public async Task<IReadOnlyList<TenantCompanyAccess>> GetCompaniesAsync(
-        Guid userId,
-        bool isSuperAdmin,
-        Guid? selectedCompanyId,
-        CancellationToken cancellationToken)
+        Guid userId, bool isSuperAdmin, Guid? selectedCompanyId, CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT TOP (2) c.id,c.name,c.slug,c.logo_data_url,c.dashboard_theme,c.status,cm.role,cm.status
@@ -83,24 +78,17 @@ internal sealed class TenantAccessRepository(SqlConnectionFactory factory) : ITe
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var result = new List<TenantCompanyAccess>(2);
         while (await reader.ReadAsync(cancellationToken))
-        {
             result.Add(new(
-                reader.GetGuid(0),
-                reader.GetString(1),
-                reader.GetString(2),
+                reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
                 string.Equals(reader.GetString(5), "active", StringComparison.Ordinal),
                 reader.IsDBNull(6) ? null : reader.GetString(6),
                 reader.IsDBNull(7) ? null : reader.GetString(7),
-                reader.IsDBNull(3) ? null : reader.GetString(3),
-                reader.GetString(4)));
-        }
+                reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetString(4)));
         return result;
     }
 
     public async Task<IReadOnlyList<string>> GetPermissionsAsync(
-        string? companyRole,
-        bool isSuperAdmin,
-        CancellationToken cancellationToken)
+        string? companyRole, bool isSuperAdmin, CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT p.code
@@ -122,4 +110,3 @@ internal sealed class TenantAccessRepository(SqlConnectionFactory factory) : ITe
         return result;
     }
 }
-

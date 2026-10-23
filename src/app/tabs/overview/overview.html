@@ -1,4 +1,4 @@
-<section class="overview" aria-labelledby="overview-title" [attr.aria-busy]="overviewLoading()">
+<section class="overview grid w-full min-w-0 gap-3" aria-labelledby="overview-title" [attr.aria-busy]="overviewLoading()">
   <h1 id="overview-title" class="sr-only">Overview</h1>
 
   @if (overviewLoading()) {
@@ -9,7 +9,7 @@
   }
 
   @if (overviewError()) {
-  <div class="overview-error" role="alert">
+  <div class="overview-error flex-col items-stretch min-[420px]:flex-row min-[420px]:items-center" role="alert">
     <span>{{ overviewError() }}</span>
       <button ecButton="secondary" type="button" (click)="refreshOverview()">Retry</button>
   </div>
@@ -18,7 +18,7 @@
   <!-- =====================================================
        KPI CARDS
        ===================================================== -->
-  <section class="overview-kpis" aria-label="Prospecting summary">
+  <section class="overview-kpis !grid-cols-2 min-[1280px]:!grid-cols-4" aria-label="Prospecting summary">
 
     <div class="overview-kpi overview-kpi--prospects">
       <span class="overview-kpi-icon">
@@ -126,7 +126,7 @@
   <section class="overview-primary-grid">
 
     <!-- Prospecting Activity -->
-    <article class="overview-card activity-panel">
+    <article class="overview-card activity-panel !p-4 sm:!px-5 sm:!py-[18px]">
 
       <header class="panel-header">
         <div>
@@ -321,10 +321,10 @@
   <!-- =====================================================
        BOTTOM ROW
        ===================================================== -->
-  <section class="overview-bottom-grid">
+  <section class="overview-bottom-grid !grid-cols-1 min-[1440px]:!grid-cols-[minmax(0,1.7fr)_minmax(480px,1fr)]">
 
     <!-- Location -->
-    <article class="overview-card location-panel">
+    <article class="overview-card location-panel min-h-[320px] sm:min-h-[360px] min-[1440px]:min-h-0">
 
       <header class="panel-header location-header">
         <div>
@@ -380,7 +380,7 @@
       </button>
 
 
-      <div class="ranking-grid">
+      <div class="ranking-grid !grid-cols-1 sm:!grid-cols-2">
 
         <!-- Industries -->
         <section class="overview-card ranking-card">
@@ -454,7 +454,7 @@
       (document:keydown.escape)="closeExpandedMap()"
     >
       <section
-        class="email-modal overview-map-modal"
+        class="email-modal overview-map-modal max-h-[calc(100dvh-20px)] w-full overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-labelledby="overview-map-title"

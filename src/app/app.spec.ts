@@ -389,6 +389,27 @@ describe('App', () => {
     document.documentElement.dataset['agencyTheme'] = 'emerald';
   }));
 
+  it('shows recovery actions when workspace initialization fails', fakeAsync(() => {
+    const companyContext = tenantContextMock.current();
+    tenantContextMock.current.set(null as unknown as ActiveTenantContext);
+    spyOn(tenantContextMock, 'initialize').and.rejectWith(
+      new Error('Your workspace took too long to respond. Please try again.'),
+    );
+
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.auth-loading')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('We couldn’t load your workspace');
+    expect(fixture.nativeElement.textContent).toContain('Try again');
+    expect(fixture.nativeElement.textContent).toContain('Sign out');
+
+    fixture.destroy();
+    tenantContextMock.current.set(companyContext);
+  }));
+
   it('lets a Super Admin switch companies from the sidebar and reloads the workspace', fakeAsync(() => {
     const nextCompanyId = '00000000-0000-0000-0000-000000000200';
     tenantContextMock.availableCompanies.set([

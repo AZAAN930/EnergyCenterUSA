@@ -203,6 +203,19 @@ public sealed class CampaignHardeningTests
         Assert.Contains("[\"campaigns\"] = \"prospects.read\"",source,StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Only_saved_credential_decryption_can_pause_a_campaign_as_undecryptable()
+    {
+        var source=ReadRepositoryFile("Backend", "Services", "CampaignEmailWorker.cs");
+        var credentialLookup=source.IndexOf("GetConnectionSettingsAsync",StringComparison.Ordinal);
+        var credentialCatch=source.IndexOf("catch(CryptographicException",credentialLookup,StringComparison.Ordinal);
+        var deliveryTry=source.IndexOf("try",credentialCatch,StringComparison.Ordinal);
+
+        Assert.True(credentialLookup>=0&&credentialCatch>credentialLookup&&deliveryTry>credentialCatch);
+        Assert.DoesNotContain("catch(CryptographicException",source[deliveryTry..],StringComparison.Ordinal);
+        Assert.Contains("logger.LogWarning(exception",source[deliveryTry..],StringComparison.Ordinal);
+    }
+
     private static string ReadRepositoryFile(params string[] path)
     {
         var directory=new DirectoryInfo(AppContext.BaseDirectory);

@@ -29,11 +29,7 @@
 }
 
 .login-page {
-  display: grid;
-  width: 100%;
-  min-height: 100vh;
   margin-left: 0;
-  grid-template-columns: minmax(380px, 0.9fr) minmax(480px, 1.1fr);
   color-scheme: light;
   background: #050a07;
   transition: none;
@@ -45,14 +41,6 @@
 }
 
 .login-brand-panel {
-  display: flex;
-  min-height: 100vh;
-  flex-direction: column;
-  position: relative;
-  justify-content: flex-end;
-  align-items: center;
-  text-align: center;
-  padding: clamp(36px, 6vw, 76px);
   color: #fff;
   background:
     radial-gradient(circle at 10% 10%, #1f744b 0, transparent 42%),
@@ -131,7 +119,7 @@
 }
 .login-brand-copy {
   position: absolute;
-  top: calc(50% + clamp(205px, 19vw, 250px));
+  bottom: clamp(24px, 5vh, 64px);
   left: 50%;
   width: min(590px, calc(100% - 72px));
   transform: translateX(-50%);
@@ -159,28 +147,18 @@
 }
 
 .login-form-panel {
-  display: grid;
-  place-items: center;
-  padding: clamp(28px, 5vw, 64px);
   background:
     radial-gradient(circle at 50% 42%, rgba(31, 78, 55, 0.38), transparent 42%),
     #040806;
 }
 
 .login-card {
-  width: min(460px, 100%);
-  padding: clamp(38px, 4vw, 52px);
   border: 0;
-  border-radius: 16px;
   background: #fbfcfb;
   box-shadow: 0 32px 90px rgba(0, 0, 0, 0.38);
   --green: #168b46;
   --green-dark: #0e6c35;
   --green-soft: #e4f5e9;
-}
-
-.login-mobile-logo {
-  display: none;
 }
 
 .login-card h2 {
@@ -190,7 +168,6 @@
   font-weight: 750;
   line-height: 1.12;
   letter-spacing: -0.03em;
-  white-space: nowrap;
 }
 
 .login-subtitle {
@@ -1191,7 +1168,7 @@
 }
 
 /* Keep the wide overview dashboard inside the application viewport. */
-@media (min-width: 1181px) {
+@media (min-width: 1440px) {
   main.overview-main {
     height: 100dvh;
     min-height: 0;
@@ -1235,62 +1212,58 @@
   }
 }
 
-@media (max-width: 820px) {
-  .login-page {
-    grid-template-columns: 1fr;
-  }
-
-  .login-brand-panel {
-    display: none;
-  }
-
-  .login-form-panel {
-    padding: 24px;
-  }
-
-  .login-card {
-    padding: 36px 28px;
-  }
-
-  .login-mobile-logo {
-    display: grid;
-    place-items: center;
-    margin-bottom: 30px;
-  }
-
-  .login-pulse-logo--mobile {
-    position: relative;
-    top: auto;
-    left: auto;
-    width: 168px;
-    height: 168px;
-    transform: none;
-  }
-
+.login-pulse-logo--mobile {
+  position: relative;
+  inset: auto;
+  width: clamp(112px, 34vw, 168px);
+  height: clamp(112px, 34vw, 168px);
+  transform: none;
 }
 
-@media (max-width: 480px) {
-  .login-form-panel {
-    align-items: center;
-    padding: 18px;
-  }
-
-  .login-card {
-    padding: 32px 22px;
-    border-radius: 14px;
+@media (max-height: 700px) and (max-width: 1023px) {
+  .login-pulse-logo--mobile {
+    width: 96px;
+    height: 96px;
   }
 
   .login-mobile-logo {
-    margin-bottom: 24px;
-  }
-
-  .login-pulse-logo--mobile {
-    width: 132px;
-    height: 132px;
+    margin-bottom: 12px;
   }
 
   .login-subtitle {
-    margin-bottom: 28px;
+    margin-bottom: 20px;
+  }
+
+  .login-card label {
+    margin-top: 14px;
+  }
+}
+
+@media (max-height: 600px) and (max-width: 1023px) {
+  .login-mobile-logo {
+    display: none;
+  }
+
+  .login-card {
+    padding-block: 16px;
+  }
+
+  .login-subtitle {
+    margin: 8px 0 12px;
+  }
+
+  .login-card label {
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .login-card input {
+    height: 44px;
+  }
+
+  .login-card .login-remember,
+  .login-card .login-submit.ec-button {
+    margin-top: 12px;
   }
 }
 
@@ -9607,6 +9580,67 @@ html.dark-theme[data-agency-theme] {
 .topbar .overview-custom-range-control { justify-self: start; margin-right: 14px; }
 @media (max-width: 900px) { .topbar-overview-greeting small { display: none; } .topbar-overview-greeting { min-width: 0; } }
 @media (max-width: 700px) { .topbar-overview-greeting { display: none; } .topbar .overview-custom-range-control { margin-left: 0; margin-right: 6px; } }
+
+@media (max-width: 700px) {
+  main.overview-main .topbar {
+    height: auto;
+    min-height: 54px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 7px 10px 9px;
+  }
+
+  main.overview-main .mobile-menu-toggle {
+    order: 1;
+  }
+
+  main.overview-main .topbar-actions {
+    order: 2;
+    margin-left: auto;
+  }
+
+  main.overview-main .overview-custom-range-control {
+    order: 3;
+    width: 100%;
+    margin: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  main.overview-main .overview-custom-range-control::-webkit-scrollbar {
+    display: none;
+  }
+
+  main.overview-main .overview-range-editor {
+    width: max-content;
+    min-width: 100%;
+    gap: 6px;
+  }
+
+  main.overview-main .overview-range-field > span {
+    display: none;
+  }
+
+  main.overview-main .overview-custom-range-control .overview-date-picker,
+  main.overview-main .overview-custom-range-control .overview-range-editor p-datepicker {
+    width: 116px !important;
+    min-width: 116px !important;
+    flex-basis: 116px !important;
+  }
+
+  main.overview-main .content.overview-content {
+    min-height: calc(100dvh - 108px);
+  }
+}
+
+@media (max-width: 380px) {
+  main.overview-main .overview-custom-range-control .overview-date-picker,
+  main.overview-main .overview-custom-range-control .overview-range-editor p-datepicker {
+    width: 104px !important;
+    min-width: 104px !important;
+    flex-basis: 104px !important;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .pulse-prospect-orbit,

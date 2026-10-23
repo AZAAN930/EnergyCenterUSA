@@ -66,15 +66,28 @@ public sealed class CampaignEmailWorker(
             return;
         }
 
+        MailboxConnectionSettings? mailbox;
+        try
+        {
+            var mailboxes=scope.ServiceProvider.GetRequiredService<ConnectedMailboxRepository>();
+            mailbox=await mailboxes.GetConnectionSettingsAsync(delivery.CompanyId,delivery.MailboxId,token);
+        }
+        catch(CryptographicException exception)
+        {
+            const string error="Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.";
+            await repository.PauseForDeliveryErrorAsync(claim,error,token);
+            logger.LogError(exception,"Campaign {CampaignId} paused because mailbox credentials could not be decrypted.",delivery.CampaignId);
+            return;
+        }
+
+        if(mailbox is null){await repository.PauseForDeliveryErrorAsync(claim,"Sending mailbox is not connected. Reconnect the mailbox before resuming.",token);return;}
+
         try
         {
             var now=DateTimeOffset.UtcNow;
             var allowedAt=CampaignSchedule.NextAllowed(now,delivery.SendingTimezone,delivery.SendingDays,delivery.SendingStartTime,delivery.SendingEndTime);
             var immediateFirstAttempt=delivery.Position==1&&delivery.AttemptCount==1;
             if(!immediateFirstAttempt&&allowedAt>now.AddSeconds(1)){await repository.RescheduleAsync(claim,allowedAt,token);return;}
-            var mailboxes=scope.ServiceProvider.GetRequiredService<ConnectedMailboxRepository>();
-            var mailbox=await mailboxes.GetConnectionSettingsAsync(delivery.CompanyId,delivery.MailboxId,token);
-            if(mailbox is null){await repository.PauseForDeliveryErrorAsync(claim,"Sending mailbox is not connected. Reconnect the mailbox before resuming.",token);return;}
             var refreshed=await repository.GetDeliveryAsync(claim,token);
             if(refreshed is null)return;
             if(refreshed.EmailOptedOut||refreshed.IsSuppressed){await repository.CancelAsync(claim,"unsubscribed","Recipient unsubscribed before sending.",token);return;}
@@ -101,12 +114,6 @@ public sealed class CampaignEmailWorker(
             logger.LogInformation("Campaign message {MessageId} sent for campaign {CampaignId} at step {StepPosition}.",claim.MessageId,delivery.CampaignId,delivery.Position);
         }
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-        catch(CryptographicException exception)
-        {
-            const string error="Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.";
-            await repository.PauseForDeliveryErrorAsync(claim,error,token);
-            logger.LogError(exception,"Campaign {CampaignId} paused because mailbox credentials could not be decrypted.",delivery.CampaignId);
-        }
         catch(AuthenticationException exception)
         {
             const string error="The sending mailbox rejected its credentials. Reconnect the mailbox before resuming.";
@@ -117,7 +124,7 @@ public sealed class CampaignEmailWorker(
         {
             var error=$"Email delivery failed ({exception.GetType().Name}).";
             var retry=await repository.RetryOrFailAsync(claim,error,token);
-            logger.LogWarning("Campaign message {MessageId} {Outcome} after attempt {AttemptCount}; error type {ErrorType}.",claim.MessageId,retry?"scheduled for retry":"marked failed; campaign continuing",delivery.AttemptCount,exception.GetType().Name);
+            logger.LogWarning(exception,"Campaign message {MessageId} {Outcome} after attempt {AttemptCount}; error type {ErrorType}.",claim.MessageId,retry?"scheduled for retry":"marked failed; campaign continuing",delivery.AttemptCount,exception.GetType().Name);
         }
     }
 

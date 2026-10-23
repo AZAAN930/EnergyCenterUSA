@@ -1960,7 +1960,7 @@
  * each major row owns its share of the viewport instead of pushing the bottom
  * panels below the fold.
  */
-@media (min-width: 1181px) {
+@media (min-width: 1440px) {
   :host {
     display: flex;
     width: 100%;
@@ -2138,7 +2138,7 @@
    RESPONSIVE
    ========================================================= */
 
-@media (max-width: 1180px) {
+@media (max-width: 1439px) {
 
   .overview-primary-grid,
   .overview-bottom-grid {
@@ -2230,23 +2230,43 @@
 @media (max-width: 540px) {
 
   .overview-kpis {
-    grid-template-columns: 1fr;
+    gap: 8px;
   }
 
 
   .overview-kpi {
-    min-height: 106px;
+    min-height: 112px;
 
     grid-template-columns:
-      50px minmax(0, 1fr);
+      38px minmax(0, 1fr);
 
-    padding: 16px 17px;
+    gap: 9px;
+    padding: 12px 10px;
   }
 
 
   .overview-kpi-icon {
-    width: 47px;
-    height: 47px;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+  }
+
+  .overview-kpi-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .overview-kpi-label {
+    font-size: 10px;
+    line-height: 1.2;
+  }
+
+  .overview-kpi strong {
+    font-size: clamp(24px, 8vw, 30px);
+  }
+
+  .overview-kpi small {
+    font-size: 8px;
   }
 
 
@@ -2311,7 +2331,7 @@
 }
 
 /* Keep both analytics rows at the same height while giving the map more width. */
-@media (min-width: 1181px) {
+@media (min-width: 1440px) {
   .overview-bottom-grid {
     height: 100%;
     min-height: 0;

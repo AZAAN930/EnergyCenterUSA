@@ -217,4 +217,5 @@ public sealed class TenantContextMiddlewareTests
             Task.FromResult(resolution
                 ?? TenantResolution.Failed(TenantResolutionFailure.CompanyRequired));
     }
+
 }

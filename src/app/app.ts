@@ -274,6 +274,8 @@ export class App {
   protected readonly loginPasswordVisible = signal(false);
   protected readonly loginRememberMe = signal(false);
   protected readonly loginError = signal('');
+  protected readonly workspaceStartupError = signal('');
+  protected readonly workspaceStartupLoading = signal(false);
   protected readonly selectedOwnerUserId = signal('');
   protected readonly loginLoading = signal(false);
   protected readonly idlePassword = signal('');
@@ -1167,13 +1169,17 @@ export class App {
         const recovery = this.leadChatRecoveryQueued
           ? this.restoreLeadChatSession()
           : Promise.resolve();
-        await Promise.all([
+        void Promise.allSettled([
           this.loadAuthorizedWorkspaceData(),
           this.leadPulse.start(),
           this.loadRecentLeadChats(),
           recovery,
         ]);
       }
+    }).catch((error) => {
+      this.workspaceStartupError.set(
+        error instanceof Error ? error.message : 'Your workspace could not be loaded.',
+      );
     });
   }
 
@@ -1185,6 +1191,7 @@ export class App {
 
     this.loginLoading.set(true);
     this.loginError.set('');
+    this.workspaceStartupError.set('');
     try {
       const user = await this.auth.login(
         this.loginIdentifier().trim(),
@@ -1197,7 +1204,7 @@ export class App {
       this.showToast(`Good to see you, ${this.userFirstName()}.`);
       if (!user.mustChangePassword) {
         if (!this.tenantContext.current()) await this.initializeTenantContext();
-        await Promise.all([
+        void Promise.allSettled([
           this.loadAuthorizedWorkspaceData(),
           this.leadPulse.start(),
           this.loadRecentLeadChats(),
@@ -1209,9 +1216,31 @@ export class App {
       // Preserve an accessible tab selected during login instead of restoring Overview.
       if (!this.canAccessPage(this.activePage())) this.navigateTo(this.firstAccessiblePage());
     } catch (error) {
-      this.loginError.set(error instanceof Error ? error.message : 'Login failed.');
+      const message = error instanceof Error ? error.message : 'Login failed.';
+      if (this.auth.user() && !this.tenantContext.current()) this.workspaceStartupError.set(message);
+      else this.loginError.set(message);
     } finally {
       this.loginLoading.set(false);
+    }
+  }
+
+  protected async retryWorkspaceStartup(): Promise<void> {
+    if (this.workspaceStartupLoading()) return;
+    this.workspaceStartupLoading.set(true);
+    this.workspaceStartupError.set('');
+    try {
+      await this.initializeTenantContext();
+      void Promise.allSettled([
+        this.loadAuthorizedWorkspaceData(),
+        this.leadPulse.start(),
+        this.loadRecentLeadChats(),
+      ]);
+    } catch (error) {
+      this.workspaceStartupError.set(
+        error instanceof Error ? error.message : 'Your workspace could not be loaded.',
+      );
+    } finally {
+      this.workspaceStartupLoading.set(false);
     }
   }
 
@@ -1222,6 +1251,7 @@ export class App {
     this.auth.logout();
     if(this.idleTimer) window.clearTimeout(this.idleTimer);
     this.tenantContext.clear();
+    this.workspaceStartupError.set('');
     this.resetOverviewCache();
     this.overviewCampaigns.set([]);
     this.overviewCampaignsLoadedAt = 0;
