@@ -14,6 +14,7 @@ using Microsoft.Data.SqlClient;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+const string releaseMarker = "2026-10-24-campaign-worker-v2";
 
 // Keep local and hosted API logging independent of the Windows Event Log.
 // The Event Log provider can require elevated permissions and must never turn
@@ -88,7 +89,7 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => poli
     .WithOrigins(builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? ["http://localhost:4200", "http://localhost:4300"])
     .AllowAnyHeader()
     .AllowAnyMethod()
-    .WithExposedHeaders("Retry-After")
+    .WithExposedHeaders("Retry-After", "X-ECUSA-Release")
     .AllowCredentials()));
 builder.Services.AddRateLimiter(options =>
 {
@@ -269,6 +270,14 @@ builder.Services.AddAuthorization(options =>
 });
 
 var app = builder.Build();
+app.Logger.LogInformation(
+    "Starting ECUSA backend release {Release}; campaign delivery failures retry without automatically pausing campaigns.",
+    releaseMarker);
+app.Use(async (context, next) =>
+{
+  context.Response.Headers["X-ECUSA-Release"] = releaseMarker;
+  await next();
+});
 
 var mailboxCredentialProtector = app.Services.GetRequiredService<MailboxCredentialProtector>();
 if (app.Environment.IsProduction() && !mailboxCredentialProtector.HasDedicatedKey)
@@ -292,7 +301,12 @@ app.UseMiddleware<AgencyAuditMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<LeadPulseHub>("/hubs/leads");
-app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
+app.MapGet("/health", () => Results.Ok(new
+{
+  status = "healthy",
+  release = releaseMarker,
+  campaignWorker = "retry-without-auto-pause"
+}));
 app.MapGet("/", (IWebHostEnvironment environment) =>
     Results.File(
         Path.Combine(environment.WebRootPath, "unsubscribe", "index.html"),
