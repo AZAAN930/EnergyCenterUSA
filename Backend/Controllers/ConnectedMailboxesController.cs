@@ -101,6 +101,9 @@ public sealed class ConnectedMailboxesController(
                 SqlException => "database",
                 _ => "server"
             };
+            var databaseCode = exception is SqlException sqlException
+                ? sqlException.Number
+                : (int?)null;
             logger.LogError(exception,
                 "Mailbox {MailboxEmail} passed IMAP/SMTP verification but could not be saved ({Category}). Reference {Reference}.",
                 request.EmailAddress.Trim().ToLowerInvariant(), category, reference);
@@ -108,6 +111,7 @@ public sealed class ConnectedMailboxesController(
             {
                 message = "The mailbox passed its connection tests, but the server could not save the refreshed credentials.",
                 category,
+                databaseCode,
                 reference
             });
         }
