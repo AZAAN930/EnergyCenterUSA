@@ -212,6 +212,7 @@ public sealed class CampaignHardeningTests
         var deliveryTry=source.IndexOf("try",credentialCatch,StringComparison.Ordinal);
 
         Assert.True(credentialLookup>=0&&credentialCatch>credentialLookup&&deliveryTry>credentialCatch);
+        Assert.Contains("credential decryption failed; pausing campaign",source[credentialCatch..deliveryTry],StringComparison.Ordinal);
         Assert.DoesNotContain("catch(CryptographicException",source[deliveryTry..],StringComparison.Ordinal);
         Assert.Contains("logger.LogWarning(exception",source[deliveryTry..],StringComparison.Ordinal);
     }

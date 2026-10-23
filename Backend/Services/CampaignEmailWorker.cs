@@ -23,7 +23,7 @@ public sealed class CampaignEmailWorker(
         {
             try{await ProcessBatchAsync(token);}
             catch(OperationCanceledException) when(token.IsCancellationRequested){break;}
-            catch(Exception exception){logger.LogError("Campaign email worker poll failed with {ErrorType}; due messages remain retryable.",exception.GetType().Name);}
+            catch(Exception exception){logger.LogError(exception,"Campaign email worker poll failed with {ErrorType}; due messages remain retryable.",exception.GetType().Name);}
             await Task.Delay(PollInterval,token);
         }
     }
@@ -75,8 +75,8 @@ public sealed class CampaignEmailWorker(
         catch(CryptographicException exception)
         {
             const string error="Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.";
+            logger.LogError(exception,"Campaign {CampaignId} mailbox {MailboxId} credential decryption failed; pausing campaign.",delivery.CampaignId,delivery.MailboxId);
             await repository.PauseForDeliveryErrorAsync(claim,error,token);
-            logger.LogError(exception,"Campaign {CampaignId} paused because mailbox credentials could not be decrypted.",delivery.CampaignId);
             return;
         }
 
