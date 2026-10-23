@@ -139,7 +139,7 @@ public sealed class ConnectedMailboxRepository(
                         OR company_message.status='processing' AND company_message.lease_until>=SYSUTCDATETIME()))
             FROM app_config.mailpool_mailboxes mailbox
             JOIN auth.companies company ON company.id=mailbox.company_id
-            WHERE id=@mailboxId AND company_id=@companyId;
+            WHERE mailbox.id=@mailboxId AND mailbox.company_id=@companyId;
             """;
         var id = Guid.NewGuid();
         var smtpUsername = request.UseImapCredentials ? null : request.SmtpUsername!.Trim();
