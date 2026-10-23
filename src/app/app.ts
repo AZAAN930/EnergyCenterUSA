@@ -3160,7 +3160,7 @@ export class App {
     if (!this.canAccessSettingsTab('mailboxes') || this.mailboxesLoading()) return;
     this.mailboxesLoading.set(true);
     this.mailboxError.set('');
-    try { this.mailboxes.set(await this.mailboxesApi.list()); }
+    try { this.mailboxes.set(await this.mailboxesApi.list(true)); }
     catch (error) {
       this.mailboxError.set(error instanceof Error ? error.message : 'Mailboxes could not be loaded.');
     } finally { this.mailboxesLoading.set(false); }

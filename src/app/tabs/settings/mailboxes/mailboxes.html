@@ -18,7 +18,11 @@
       <article class="mailbox-row mailbox-row-managed">
         <div><strong>{{mailbox.senderName}}</strong><span>{{mailbox.emailAddress}}</span></div>
         <div class="mailbox-limit"><span>{{mailbox.dailySendingLimit|number}}</span><small>Daily limit</small></div>
-        <span class="company-status" [class.active]="mailbox.status==='connected'">{{mailbox.status==='connected'?'Active':'Disabled'}}</span>
+        <span class="company-status"
+          [class.active]="mailbox.status==='connected' && mailbox.connectivityStatus==='connected'"
+          [class.reconnect-required]="mailbox.status==='connected' && mailbox.connectivityStatus!=='connected'">
+          {{mailbox.status!=='connected'?'Disabled':mailbox.connectivityStatus==='connected'?'Connected':'Reconnect required'}}
+        </span>
         @if(canManageMailboxes()){<div><button type="button" class="mailbox-manage-button" (click)="reconnectMailbox(mailbox)">Reconnect</button><button type="button" class="mailbox-manage-button" (click)="editMailbox(mailbox)">Manage</button></div>}
       </article>
     }@empty{<div class="mailbox-empty"><span class="mailbox-empty-icon" aria-hidden="true">&#64;</span><strong>{{mailboxesLoading()?'Loading mailboxes...':'No mailboxes assigned'}}</strong><p>{{mailboxesLoading()?'Retrieving company mailbox settings.':canManageMailboxes()?'Connect the first sending mailbox for this company.':'Ask Super Admin to assign a sending mailbox to this company.'}}</p></div>}
