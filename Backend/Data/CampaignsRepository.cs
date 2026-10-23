@@ -111,10 +111,16 @@ public sealed class CampaignsRepository(
                     WHERE selected.company_id=campaign.company_id AND selected.campaign_id=campaign.id
                       AND selected.is_active=1 AND (mailbox.id IS NULL OR mailbox.status<>'connected'));
               IF @@ROWCOUNT=1
+              BEGIN
                   UPDATE message SET status='pending',lease_token=NULL,lease_until=NULL,updated_at=SYSUTCDATETIME()
                   FROM lead_management.campaign_messages message
                   WHERE message.company_id=@companyId AND message.campaign_id=@id
                     AND message.status='processing' AND message.lease_until<SYSUTCDATETIME();
+                  UPDATE lead_management.campaign_messages
+                  SET error_message=NULL,updated_at=SYSUTCDATETIME()
+                  WHERE company_id=@companyId AND campaign_id=@id AND status='pending'
+                    AND error_message='Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.';
+              END;
               """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);
         command.Parameters.AddWithValue("@id",id);command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@ownerUserId",(object?)tenant.OwnerUserIdFilter??DBNull.Value);

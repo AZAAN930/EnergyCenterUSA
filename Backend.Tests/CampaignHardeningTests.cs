@@ -204,17 +204,29 @@ public sealed class CampaignHardeningTests
     }
 
     [Fact]
-    public void Only_saved_credential_decryption_can_pause_a_campaign_as_undecryptable()
+    public void Credential_read_failure_retries_one_message_without_pausing_the_campaign()
     {
         var source=ReadRepositoryFile("Backend", "Services", "CampaignEmailWorker.cs");
         var credentialLookup=source.IndexOf("GetConnectionSettingsAsync",StringComparison.Ordinal);
         var credentialCatch=source.IndexOf("catch(CryptographicException",credentialLookup,StringComparison.Ordinal);
-        var deliveryTry=source.IndexOf("try",credentialCatch,StringComparison.Ordinal);
+        var credentialEnd=source.IndexOf("\n        }\n\n        if(mailbox",credentialCatch,StringComparison.Ordinal);
+        var deliveryTry=source.IndexOf("\n        try\n",credentialCatch,StringComparison.Ordinal);
 
-        Assert.True(credentialLookup>=0&&credentialCatch>credentialLookup&&deliveryTry>credentialCatch);
-        Assert.Contains("credential decryption failed; pausing campaign",source[credentialCatch..deliveryTry],StringComparison.Ordinal);
+        Assert.True(credentialLookup>=0&&credentialCatch>credentialLookup&&credentialEnd>credentialCatch&&deliveryTry>credentialEnd);
+        Assert.Contains("RetryOrFailAsync",source[credentialCatch..credentialEnd],StringComparison.Ordinal);
+        Assert.DoesNotContain("PauseForDeliveryErrorAsync",source[credentialCatch..credentialEnd],StringComparison.Ordinal);
         Assert.DoesNotContain("catch(CryptographicException",source[deliveryTry..],StringComparison.Ordinal);
         Assert.Contains("logger.LogWarning(exception",source[deliveryTry..],StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Resume_clears_only_the_obsolete_credential_pause_reason()
+    {
+        var source=ReadRepositoryFile("Backend", "Data", "CampaignsRepository.cs");
+        var changeStatus=source[source.IndexOf("ChangeStatusAsync",StringComparison.Ordinal)..source.IndexOf("RunNowAsync",StringComparison.Ordinal)];
+
+        Assert.Contains("error_message='Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.'",changeStatus,StringComparison.Ordinal);
+        Assert.Contains("SET error_message=NULL",changeStatus,StringComparison.Ordinal);
     }
 
     private static string ReadRepositoryFile(params string[] path)

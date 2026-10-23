@@ -74,9 +74,9 @@ public sealed class CampaignEmailWorker(
         }
         catch(CryptographicException exception)
         {
-            const string error="Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.";
-            logger.LogError(exception,"Campaign {CampaignId} mailbox {MailboxId} credential decryption failed; pausing campaign.",delivery.CampaignId,delivery.MailboxId);
-            await repository.PauseForDeliveryErrorAsync(claim,error,token);
+            const string error="Email delivery failed (CryptographicException).";
+            var retry=await repository.RetryOrFailAsync(claim,error,token);
+            logger.LogError(exception,"Campaign {CampaignId} message {MessageId} mailbox {MailboxId} credential read failed; message {Outcome}.",delivery.CampaignId,claim.MessageId,delivery.MailboxId,retry?"scheduled for retry":"marked failed; campaign continuing");
             return;
         }
 
