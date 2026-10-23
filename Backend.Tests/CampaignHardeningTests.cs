@@ -290,6 +290,7 @@ public sealed class CampaignHardeningTests
 
         Assert.True(start>=0&&end>start);
         Assert.Contains("message.status='pending'",source[start..end],StringComparison.Ordinal);
+        Assert.Contains("CASE WHEN campaign.status='paused'",source[..start],StringComparison.Ordinal);
     }
 
     [Fact]
