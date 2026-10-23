@@ -116,9 +116,9 @@ public sealed class CampaignEmailWorker(
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
         catch(AuthenticationException exception)
         {
-            const string error="The sending mailbox rejected its credentials. Reconnect the mailbox before resuming.";
-            await repository.PauseForDeliveryErrorAsync(claim,error,token);
-            logger.LogError(exception,"Campaign {CampaignId} paused because mailbox authentication failed.",delivery.CampaignId);
+            const string error="Email delivery failed (AuthenticationException).";
+            var retry=await repository.RetryOrFailAsync(claim,error,token);
+            logger.LogWarning(exception,"Campaign {CampaignId} message {MessageId} mailbox {MailboxId} authentication failed; message {Outcome}.",delivery.CampaignId,claim.MessageId,delivery.MailboxId,retry?"scheduled for retry":"marked failed; campaign continuing");
         }
         catch(Exception exception)
         {

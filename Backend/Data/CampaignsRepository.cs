@@ -338,7 +338,7 @@ public sealed class CampaignsRepository(
                    (SELECT TOP(1) message.error_message
                     FROM lead_management.campaign_messages message
                     WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
-                      AND message.error_message IS NOT NULL
+                      AND message.status='pending' AND message.error_message IS NOT NULL
                     ORDER BY message.updated_at DESC,message.id DESC)
             FROM lead_management.campaigns campaign
             WHERE campaign.id=@id AND campaign.company_id=@companyId;

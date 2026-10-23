@@ -220,6 +220,18 @@ public sealed class CampaignHardeningTests
     }
 
     [Fact]
+    public void Mailbox_authentication_failure_retries_one_message_without_pausing_the_campaign()
+    {
+        var source=ReadRepositoryFile("Backend", "Services", "CampaignEmailWorker.cs");
+        var start=source.IndexOf("catch(AuthenticationException",StringComparison.Ordinal);
+        var end=source.IndexOf("catch(Exception exception)",start,StringComparison.Ordinal);
+
+        Assert.True(start>=0&&end>start);
+        Assert.Contains("RetryOrFailAsync",source[start..end],StringComparison.Ordinal);
+        Assert.DoesNotContain("PauseForDeliveryErrorAsync",source[start..end],StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Resume_clears_only_the_obsolete_credential_pause_reason()
     {
         var source=ReadRepositoryFile("Backend", "Data", "CampaignsRepository.cs");
@@ -243,6 +255,17 @@ public sealed class CampaignHardeningTests
         Assert.Contains("enrollment.mailbox_id=",source,StringComparison.Ordinal);
         Assert.Contains("message.status='pending'",source,StringComparison.Ordinal);
         Assert.Contains("message.error_message='Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.'",source,StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Pause_reason_ignores_historical_failed_and_cancelled_message_errors()
+    {
+        var source=ReadRepositoryFile("Backend", "Data", "CampaignsRepository.cs");
+        var start=source.IndexOf("(SELECT TOP(1) message.error_message",StringComparison.Ordinal);
+        var end=source.IndexOf("FROM lead_management.campaigns campaign",start,StringComparison.Ordinal);
+
+        Assert.True(start>=0&&end>start);
+        Assert.Contains("message.status='pending'",source[start..end],StringComparison.Ordinal);
     }
 
     private static string ReadRepositoryFile(params string[] path)
