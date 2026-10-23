@@ -14,9 +14,11 @@
 
   <div class="mailbox-list-heading"><div><h3>Company mailboxes</h3><p>{{mailboxes().length}} assigned to this company</p></div></div>
   <div class="mailbox-list" [attr.aria-busy]="mailboxesLoading()">
+    @if(mailboxes().length){<div class="mailbox-row mailbox-row-managed mailbox-column-headings" aria-hidden="true"><span>Name</span><span>Email</span><span>Daily limit</span><span>Status</span><span>Actions</span></div>}
     @for(mailbox of mailboxes();track mailbox.id){
       <article class="mailbox-row mailbox-row-managed">
-        <div><strong>{{mailbox.senderName}}</strong><span>{{mailbox.emailAddress}}</span></div>
+        <div class="mailbox-name"><strong>{{mailbox.senderName}}</strong></div>
+        <div class="mailbox-email"><span>{{mailbox.emailAddress}}</span></div>
         <div class="mailbox-limit"><span>{{mailbox.dailySendingLimit|number}}</span><small>Daily limit</small></div>
         <span class="company-status"
           [class.active]="mailbox.status==='connected' && mailbox.connectivityStatus==='connected'"
