@@ -498,6 +498,7 @@ export class App {
   protected readonly prospectPageSizeOptions = [20, 50, 100] as const;
   protected readonly activityLogPageSize = 25;
   protected readonly toast = signal('');
+  protected readonly toastKind = signal<'success' | 'error'>('success');
   protected readonly emailNotifications = signal(true);
   protected readonly liveNotifications = signal(true);
   protected readonly notificationPanelOpen = signal(false);
@@ -3162,7 +3163,9 @@ export class App {
     this.mailboxError.set('');
     try { this.mailboxes.set(await this.mailboxesApi.list(true)); }
     catch (error) {
-      this.mailboxError.set(error instanceof Error ? error.message : 'Mailboxes could not be loaded.');
+      const message=error instanceof Error ? error.message : 'Mailboxes could not be loaded.';
+      this.mailboxError.set('');
+      this.showToast(message,'error');
     } finally { this.mailboxesLoading.set(false); }
   }
 
@@ -4729,7 +4732,8 @@ export class App {
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
-  protected showToast(message: string): void {
+  protected showToast(message: string, kind: 'success' | 'error' = 'success'): void {
+    this.toastKind.set(kind);
     this.toast.set(message);
     window.setTimeout(() => this.toast.set(''), 2600);
   }

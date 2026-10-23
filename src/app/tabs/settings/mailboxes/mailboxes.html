@@ -4,14 +4,6 @@
     @if(canManageMailboxes()){<button type="button" class="mailbox-connect-button" (click)="openConnectMailbox()">+ Connect mailbox</button>}@else{<span class="service-security-badge">Read only</span>}
   </div>
 
-  @if(canManageMailboxes()){
-    <div class="mailbox-admin-notice"><span aria-hidden="true">✓</span><div><strong>Super Admin mailbox controls</strong><p>Connect sending accounts, activate or disable them, and set their daily sending limits for this company.</p></div></div>
-  }@else{
-    <div class="mailbox-admin-notice"><span aria-hidden="true">i</span><div><strong>Mailbox capacity is managed by your platform administrator</strong><p>You can use connected mailboxes in campaigns and Inbox. Contact Super Admin to change mailbox settings.</p></div></div>
-  }
-
-  @if(mailboxError()){<div class="mailbox-error" role="alert"><span aria-hidden="true">!</span><div><strong>Mailbox action failed</strong><p>{{mailboxError()}}</p></div></div>}
-
   <div class="mailbox-list-heading"><div><h3>Company mailboxes</h3><p>{{mailboxes().length}} assigned to this company</p></div></div>
   <div class="mailbox-list" [attr.aria-busy]="mailboxesLoading()">
     @if(mailboxes().length){<div class="mailbox-row mailbox-row-managed mailbox-column-headings" aria-hidden="true"><span>Name</span><span>Email</span><span>Daily limit</span><span>Status</span><span>Actions</span></div>}
@@ -19,13 +11,13 @@
       <article class="mailbox-row mailbox-row-managed">
         <div class="mailbox-name"><strong>{{mailbox.senderName}}</strong></div>
         <div class="mailbox-email"><span>{{mailbox.emailAddress}}</span></div>
-        <div class="mailbox-limit"><span>{{mailbox.dailySendingLimit|number}}</span><small>Daily limit</small></div>
+        <div class="mailbox-limit"><span>{{mailbox.dailySendingLimit|number}}</span></div>
         <span class="company-status"
           [class.active]="mailbox.status==='connected' && mailbox.connectivityStatus==='connected'"
           [class.reconnect-required]="mailbox.status==='connected' && mailbox.connectivityStatus!=='connected'">
           {{mailbox.status!=='connected'?'Disabled':mailbox.connectivityStatus==='connected'?'Connected':'Reconnect required'}}
         </span>
-        @if(canManageMailboxes()){<div><button type="button" class="mailbox-manage-button" (click)="reconnectMailbox(mailbox)">Reconnect</button><button type="button" class="mailbox-manage-button" (click)="editMailbox(mailbox)">Manage</button></div>}
+        @if(canManageMailboxes()){<div class="mailbox-actions"><button type="button" class="mailbox-manage-button" (click)="reconnectMailbox(mailbox)">Reconnect</button><button type="button" class="mailbox-manage-button" (click)="editMailbox(mailbox)">Manage</button></div>}
       </article>
     }@empty{<div class="mailbox-empty"><span class="mailbox-empty-icon" aria-hidden="true">&#64;</span><strong>{{mailboxesLoading()?'Loading mailboxes...':'No mailboxes assigned'}}</strong><p>{{mailboxesLoading()?'Retrieving company mailbox settings.':canManageMailboxes()?'Connect the first sending mailbox for this company.':'Ask Super Admin to assign a sending mailbox to this company.'}}</p></div>}
   </div>

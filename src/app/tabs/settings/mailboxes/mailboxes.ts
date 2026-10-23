@@ -94,7 +94,9 @@ export class MailboxesSettingsTab extends TabComponentBase {
       this.reconnectingMailbox.set(null);
       await this.source.loadMailboxes();
     } catch(error) {
-      this.source.mailboxError.set(error instanceof MailboxRequestError||error instanceof Error?error.message:'Mailbox settings could not be saved.');
+      const message=error instanceof MailboxRequestError||error instanceof Error?error.message:'Mailbox settings could not be saved.';
+      this.source.mailboxError.set('');
+      this.source.showToast(message,'error');
     } finally { this.saving.set(false); }
   }
 }
