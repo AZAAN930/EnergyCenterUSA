@@ -16,7 +16,8 @@ namespace Backend.Controllers;
 [Route("api/mailboxes")]
 public sealed class ConnectedMailboxesController(
     ConnectedMailboxRepository repository,
-    MailboxConnectionTester connectionTester) : ControllerBase
+    MailboxConnectionTester connectionTester,
+    ILogger<ConnectedMailboxesController> logger) : ControllerBase
 {
     private static readonly SemaphoreSlim ConnectivityCheckLimit = new(4);
 
@@ -62,12 +63,6 @@ public sealed class ConnectedMailboxesController(
                 request.ImapUsername.Trim(), request.ImapPassword,
                 request.SmtpHost.Trim(), request.SmtpPort, request.SmtpSecurity,
                 smtpUsername.Trim(), smtpPassword), cancellationToken);
-            var mailbox = await repository.CreateAsync(request, userId, cancellationToken);
-            return CreatedAtAction(nameof(GetAll), new { id = mailbox.Id }, mailbox);
-        }
-        catch (SqlException exception) when (exception.Number is 2601 or 2627)
-        {
-            return Conflict(new { message = "That mailbox is already assigned to a company." });
         }
         catch (AuthenticationException)
         {
@@ -82,6 +77,39 @@ public sealed class ConnectedMailboxesController(
             exception is IOException or System.Net.Sockets.SocketException or SslHandshakeException)
         {
             return BadRequest(new { message = "The IMAP or SMTP server could not be reached securely." });
+        }
+
+        try
+        {
+            var mailbox = await repository.CreateAsync(request, userId, cancellationToken);
+            return CreatedAtAction(nameof(GetAll), new { id = mailbox.Id }, mailbox);
+        }
+        catch (SqlException exception) when (exception.Number is 2601 or 2627)
+        {
+            return Conflict(new { message = "That mailbox is already assigned to a company." });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            var reference = HttpContext.TraceIdentifier;
+            var category = exception switch
+            {
+                CryptographicException => "credential_encryption",
+                SqlException => "database",
+                _ => "server"
+            };
+            logger.LogError(exception,
+                "Mailbox {MailboxEmail} passed IMAP/SMTP verification but could not be saved ({Category}). Reference {Reference}.",
+                request.EmailAddress.Trim().ToLowerInvariant(), category, reference);
+            return StatusCode(StatusCodes.Status500InternalServerError, new
+            {
+                message = "The mailbox passed its connection tests, but the server could not save the refreshed credentials.",
+                category,
+                reference
+            });
         }
     }
 
