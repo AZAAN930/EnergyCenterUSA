@@ -17,6 +17,7 @@ export interface MailboxMessageSummary { id:number; mailboxId?:string; mailboxEm
 export interface MailboxMessage { id:number; mailboxId?:string; mailboxEmail?:string; from:string; to:string[]; cc:string[]; subject:string; body:string; htmlBody:string|null; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
 export interface SendMailboxMessageRequest { to:string[]; cc:string[]; subject:string; body:string; replyToMessageId:number|null; }
 export interface ConnectMailboxRequest {
+  mailboxId?:string;
   emailAddress:string; senderName:string; imapHost:string; imapPort:number; imapSecurity:'ssl_tls'|'starttls';
   imapUsername:string; imapPassword:string; smtpHost:string; smtpPort:number; smtpSecurity:'ssl_tls'|'starttls';
   useImapCredentials:boolean; smtpUsername:string; smtpPassword:string; dailySendingLimit:number;

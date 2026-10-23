@@ -83,7 +83,11 @@ export class MailboxesSettingsTab extends TabComponentBase {
         await this.mailboxesApi.update(editing.id,{dailySendingLimit:Number(this.form.dailySendingLimit),status:this.form.status});
         this.source.showToast('Mailbox settings updated');
       } else {
-        await this.mailboxesApi.connect({...this.form,dailySendingLimit:Number(this.form.dailySendingLimit)});
+        await this.mailboxesApi.connect({
+          ...this.form,
+          ...(this.reconnectingMailbox() ? {mailboxId:this.reconnectingMailbox()!.id} : {}),
+          dailySendingLimit:Number(this.form.dailySendingLimit),
+        });
         this.source.showToast(this.reconnectingMailbox()?'Mailbox credentials replaced and connection verified':'Mailbox connected');
       }
       this.editorOpen.set(false);

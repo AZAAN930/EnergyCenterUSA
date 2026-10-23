@@ -38,7 +38,8 @@ public sealed record ConnectConnectedMailboxRequest(
     bool UseImapCredentials,
     string? SmtpUsername,
     string? SmtpPassword,
-    int DailySendingLimit = 100);
+    int DailySendingLimit = 100,
+    Guid? MailboxId = null);
 
 public sealed record UpdateConnectedMailboxRequest(int DailySendingLimit, string Status);
 

@@ -81,9 +81,18 @@ public sealed class ConnectedMailboxRepository(
             BEGIN TRANSACTION;
 
             DECLARE @mailboxId uniqueidentifier;
-            SELECT @mailboxId=id
-            FROM app_config.mailpool_mailboxes WITH (UPDLOCK,HOLDLOCK)
-            WHERE company_id=@companyId AND email_address=@email;
+            IF @reconnectMailboxId IS NOT NULL
+                SELECT @mailboxId=id
+                FROM app_config.mailpool_mailboxes WITH (UPDLOCK,HOLDLOCK)
+                WHERE id=@reconnectMailboxId AND company_id=@companyId
+                  AND email_address=@email AND status<>'removed';
+            ELSE
+                SELECT @mailboxId=id
+                FROM app_config.mailpool_mailboxes WITH (UPDLOCK,HOLDLOCK)
+                WHERE company_id=@companyId AND email_address=@email;
+
+            IF @reconnectMailboxId IS NOT NULL AND @mailboxId IS NULL
+                THROW 51021,'The mailbox is no longer assigned to this company. Refresh and try again.',1;
 
             IF @mailboxId IS NULL
             BEGIN
@@ -150,6 +159,7 @@ public sealed class ConnectedMailboxRepository(
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand(sql, connection);
         command.Parameters.AddWithValue("@id", id);
+        command.Parameters.AddWithValue("@reconnectMailboxId", (object?)request.MailboxId ?? DBNull.Value);
         AddCompany(command);
         command.Parameters.AddWithValue("@email", request.EmailAddress.Trim().ToLowerInvariant());
         command.Parameters.AddWithValue("@senderName", request.SenderName.Trim());

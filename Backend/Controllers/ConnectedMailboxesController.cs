@@ -88,6 +88,10 @@ public sealed class ConnectedMailboxesController(
         {
             return Conflict(new { message = "That mailbox is already assigned to a company." });
         }
+        catch (SqlException exception) when (exception.Number == 51021)
+        {
+            return Conflict(new { message = exception.Message });
+        }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
