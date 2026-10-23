@@ -123,9 +123,11 @@ public sealed class ConnectedMailboxRepository(
 
             COMMIT TRANSACTION;
 
-            SELECT id,company_id,email_address,sender_name,imap_host,imap_port,imap_security,
-                   imap_username,smtp_host,smtp_port,smtp_security,use_imap_credentials,
-                   smtp_username,status,tested_at,created_at,daily_sending_limit,
+            SELECT mailbox.id,mailbox.company_id,mailbox.email_address,mailbox.sender_name,
+                   mailbox.imap_host,mailbox.imap_port,mailbox.imap_security,
+                   mailbox.imap_username,mailbox.smtp_host,mailbox.smtp_port,mailbox.smtp_security,
+                   mailbox.use_imap_credentials,mailbox.smtp_username,mailbox.status,
+                   mailbox.tested_at,mailbox.created_at,mailbox.daily_sending_limit,
                    (SELECT COUNT(*) FROM lead_management.campaign_messages message
                     JOIN lead_management.campaign_enrollments enrollment
                       ON enrollment.id=message.enrollment_id AND enrollment.campaign_id=message.campaign_id AND enrollment.company_id=message.company_id
