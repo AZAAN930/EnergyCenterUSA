@@ -120,6 +120,19 @@ public sealed class CampaignHardeningTests
     }
 
     [Fact]
+    public void Campaign_launch_live_tests_every_selected_mailbox()
+    {
+        var source=ReadRepositoryFile("Backend", "Controllers", "CampaignsController.cs");
+        var start=source.IndexOf("public async Task<ActionResult<CampaignLaunchResponse>> Launch",StringComparison.Ordinal);
+        var end=source.IndexOf("private static",start,StringComparison.Ordinal);
+        var launch=source[start..end];
+
+        Assert.Contains("foreach (var mailboxId in details.MailboxIds)",launch,StringComparison.Ordinal);
+        Assert.Contains("await mailboxConnectionTester.TestAsync(settings, cancellationToken)",launch,StringComparison.Ordinal);
+        Assert.Contains("failed its connection test",launch,StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Custom_campaign_audience_uses_the_campaign_safety_limit_not_the_daily_send_limit()
     {
         var source=ReadRepositoryFile("Backend", "Controllers", "CampaignsController.cs");

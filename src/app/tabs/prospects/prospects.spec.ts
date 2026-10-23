@@ -145,6 +145,29 @@ describe('ProspectsTab campaign audience filters', () => {
     )).toEqual(['connected-a']);
   });
 
+  it('keeps disconnected mailboxes visible but unavailable in the picker', () => {
+    const options = component.campaignMailboxOptions([
+      { id: 'connected-a', status: 'connected', connectivityStatus: 'connected', dailySendingLimit: 20, usedToday: 5 },
+      { id: 'failed-b', status: 'connected', connectivityStatus: 'disconnected', dailySendingLimit: 20, usedToday: 0 },
+      { id: 'disabled-c', status: 'disabled', connectivityStatus: 'disconnected', dailySendingLimit: 20, usedToday: 0 },
+    ]);
+
+    expect(options.map((mailbox: { id: string }) => mailbox.id))
+      .toEqual(['connected-a', 'failed-b', 'disabled-c']);
+    expect(options.map((mailbox: { unavailable: boolean }) => mailbox.unavailable))
+      .toEqual([false, true, true]);
+    expect(component.campaignMailboxStatusLabel(options[0])).toBe('Connected');
+    expect(component.campaignMailboxStatusLabel(options[1])).toBe('Disconnected');
+
+    expect(component.presentCampaignMailboxIds(['connected-a', 'failed-b'], options))
+      .toEqual(['connected-a', 'failed-b']);
+    component.campaignMailboxes.set(options);
+    component.campaignMailboxIds.set(['connected-a', 'failed-b']);
+    expect(component.availableSelectedCampaignMailboxes().map((mailbox: { id: string }) => mailbox.id))
+      .toEqual(['connected-a']);
+    expect(component.campaignMailboxCapacity()).toBe(15);
+  });
+
   it('imports email-less FMCSA prospects and preserves non-generic columns', async () => {
     const importProspects = jasmine.createSpy('importProspects').and.callFake(async (rows: any[]) => ({
       prospects: rows.map((row, index) => ({
@@ -221,9 +244,10 @@ describe('ProspectsTab campaign audience filters', () => {
       getAudienceOptions: async () => ({ totalEligibleCount: 1, exclusions: {}, categories: [] }),
       previewAudience: async () => ({ eligibleCount: 1, exclusions: {}, prospects: [{ id: 1, name: 'Old lead', email: 'old@example.com' }] }),
     };
-    component.mailboxesApi = {
-      list: async () => [{ id: 'mailbox-a', status: 'connected' }],
-    };
+    const list = jasmine.createSpy('list').and.resolveTo([{
+      id: 'mailbox-a', status: 'connected', connectivityStatus: 'connected',
+    }]);
+    component.mailboxesApi = { list };
     component.managedCampaigns.set([{
       id: 7,
       name: 'Completed outreach',
@@ -237,6 +261,7 @@ describe('ProspectsTab campaign audience filters', () => {
 
     expect(duplicate).not.toHaveBeenCalled();
     expect(get).toHaveBeenCalledOnceWith(7);
+    expect(list).toHaveBeenCalledOnceWith(true);
     expect(component.campaignId()).toBe(7);
     expect(component.campaignName()).toBe('Completed outreach');
     expect(component.campaignSelectedProspects()).toEqual([]);

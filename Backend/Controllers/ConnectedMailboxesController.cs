@@ -1,4 +1,5 @@
 using System.Net.Mail;
+using System.Security.Cryptography;
 using Backend.Contracts;
 using Backend.Data;
 using Backend.Security;
@@ -17,11 +18,23 @@ public sealed class ConnectedMailboxesController(
     ConnectedMailboxRepository repository,
     MailboxConnectionTester connectionTester) : ControllerBase
 {
+    private static readonly SemaphoreSlim ConnectivityCheckLimit = new(4);
+
     [HttpGet]
     [Authorize(Policy = "mailboxes:read")]
     public async Task<ActionResult<IReadOnlyList<ConnectedMailboxResponse>>> GetAll(
-        CancellationToken cancellationToken) =>
-        Ok(await repository.GetAllAsync(cancellationToken));
+        CancellationToken cancellationToken,
+        [FromQuery] bool checkConnectivity = false)
+    {
+        var mailboxes = await repository.GetAllAsync(cancellationToken);
+        if (!checkConnectivity) return Ok(mailboxes);
+
+        return Ok(await Task.WhenAll(mailboxes.Select(mailbox => CheckConnectivityAsync(
+            mailbox,
+            repository.GetConnectionSettingsAsync,
+            connectionTester.TestAsync,
+            cancellationToken))));
+    }
 
     [HttpPost]
     [Authorize(Roles = "super_admin")]
@@ -123,4 +136,48 @@ public sealed class ConnectedMailboxesController(
     private static bool ValidSecurity(string? value) => value is "ssl_tls" or "starttls";
     private static bool ValidHost(string? value) =>
         Uri.CheckHostName(value?.Trim() ?? string.Empty) is UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6;
+
+    internal static async Task<ConnectedMailboxResponse> CheckConnectivityAsync(
+        ConnectedMailboxResponse mailbox,
+        Func<Guid, CancellationToken, Task<MailboxConnectionSettings?>> getSettings,
+        Func<MailboxConnectionSettings, CancellationToken, Task> testConnection,
+        CancellationToken cancellationToken)
+    {
+        if (mailbox.Status != "connected")
+            return mailbox with { ConnectivityStatus = "disconnected" };
+
+        await ConnectivityCheckLimit.WaitAsync(cancellationToken);
+        try
+        {
+            MailboxConnectionSettings? settings;
+            try
+            {
+                settings = await getSettings(mailbox.Id, cancellationToken);
+            }
+            catch (CryptographicException)
+            {
+                return mailbox with { ConnectivityStatus = "disconnected" };
+            }
+            if (settings is null)
+                return mailbox with { ConnectivityStatus = "disconnected" };
+
+            try
+            {
+                await testConnection(settings, cancellationToken);
+                return mailbox with { ConnectivityStatus = "connected" };
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                return mailbox with { ConnectivityStatus = "disconnected" };
+            }
+        }
+        finally
+        {
+            ConnectivityCheckLimit.Release();
+        }
+    }
 }

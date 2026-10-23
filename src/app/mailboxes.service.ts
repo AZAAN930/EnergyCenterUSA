@@ -9,6 +9,7 @@ export interface ConnectedMailbox {
   imapHost: string; imapPort: number; imapSecurity: 'ssl_tls' | 'starttls'; imapUsername: string;
   smtpHost: string; smtpPort: number; smtpSecurity: 'ssl_tls' | 'starttls';
   usesImapCredentials: boolean; smtpUsername: string | null; status: string;
+  connectivityStatus: 'connected' | 'disconnected' | 'unchecked';
   testedAt: string; createdAt: string; dailySendingLimit: number; usedToday: number;
   companyDailySendingLimit: number; companyUsedToday: number;
 }
@@ -31,8 +32,9 @@ export class ConnectedMailboxesService {
   private readonly apiUrl = `${API_BASE_URL}/mailboxes`;
   constructor(private readonly http: HttpClient, private readonly auth: AuthService) {}
 
-  list(): Promise<ConnectedMailbox[]> {
-    return this.send(this.http.get<ConnectedMailbox[]>(this.apiUrl, { headers: this.headers() }));
+  list(checkConnectivity = false): Promise<ConnectedMailbox[]> {
+    const url = checkConnectivity ? `${this.apiUrl}?checkConnectivity=true` : this.apiUrl;
+    return this.send(this.http.get<ConnectedMailbox[]>(url, { headers: this.headers() }));
   }
   connect(request:ConnectMailboxRequest):Promise<ConnectedMailbox>{return this.send(this.http.post<ConnectedMailbox>(this.apiUrl,request,{headers:this.headers()}));}
   update(mailboxId:string,request:UpdateMailboxRequest):Promise<void>{return this.send(this.http.patch<void>(`${this.apiUrl}/${mailboxId}`,request,{headers:this.headers()}));}  messages(mailboxId:string):Promise<MailboxMessageSummary[]>{return this.send(this.http.get<MailboxMessageSummary[]>(`${API_BASE_URL}/inbox/${mailboxId}/messages`,{headers:this.headers()}));}

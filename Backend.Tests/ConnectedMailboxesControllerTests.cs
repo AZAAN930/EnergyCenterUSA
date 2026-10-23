@@ -57,6 +57,53 @@ public sealed class ConnectedMailboxesControllerTests
         Assert.Null(ConnectedMailboxesController.Validate(ValidRequest()));
 
     [Fact]
+    public async Task Live_connectivity_reports_failures_without_changing_persisted_mailbox_status()
+    {
+        var settings = new MailboxConnectionSettings(
+            Guid.NewGuid(), "sender@example.com", "Sender", "imap.example.com", 993, "ssl_tls",
+            "sender@example.com", "secret", "smtp.example.com", 587, "starttls",
+            "sender@example.com", "secret");
+        var testCount = 0;
+
+        var connected = await ConnectedMailboxesController.CheckConnectivityAsync(
+            Mailbox("connected"),
+            (_, _) => Task.FromResult<MailboxConnectionSettings?>(settings),
+            (_, _) => { testCount++; return Task.CompletedTask; },
+            CancellationToken.None);
+        var failed = await ConnectedMailboxesController.CheckConnectivityAsync(
+            Mailbox("connected"),
+            (_, _) => Task.FromResult<MailboxConnectionSettings?>(settings),
+            (_, _) => Task.FromException(new MailKit.Security.AuthenticationException("Rejected")),
+            CancellationToken.None);
+        var unreadable = await ConnectedMailboxesController.CheckConnectivityAsync(
+            Mailbox("connected"),
+            (_, _) => Task.FromException<MailboxConnectionSettings?>(
+                new System.Security.Cryptography.CryptographicException("Wrong key")),
+            (_, _) => throw new InvalidOperationException("Unreadable credentials must not be tested."),
+            CancellationToken.None);
+        var missing = await ConnectedMailboxesController.CheckConnectivityAsync(
+            Mailbox("connected"),
+            (_, _) => Task.FromResult<MailboxConnectionSettings?>(null),
+            (_, _) => throw new InvalidOperationException("Missing credentials must not be tested."),
+            CancellationToken.None);
+        var disabled = await ConnectedMailboxesController.CheckConnectivityAsync(
+            Mailbox("disabled"),
+            (_, _) => throw new InvalidOperationException("Disabled mailboxes must not load credentials."),
+            (_, _) => throw new InvalidOperationException("Disabled mailboxes must not be tested."),
+            CancellationToken.None);
+
+        Assert.Equal("connected", connected.Status);
+        Assert.Equal("connected", connected.ConnectivityStatus);
+        Assert.Equal("connected", failed.Status);
+        Assert.Equal("disconnected", failed.ConnectivityStatus);
+        Assert.Equal("disconnected", unreadable.ConnectivityStatus);
+        Assert.Equal("disconnected", missing.ConnectivityStatus);
+        Assert.Equal("disabled", disabled.Status);
+        Assert.Equal("disconnected", disabled.ConnectivityStatus);
+        Assert.Equal(1, testCount);
+    }
+
+    [Fact]
     public void Control_hub_mailbox_management_is_super_admin_only()
     {
         var controller = typeof(ControlHubController);
@@ -72,4 +119,10 @@ public sealed class ConnectedMailboxesControllerTests
         "sender@example.com", "Sam Carter", "imap.example.com", 993, "ssl_tls",
         "sender@example.com", "secret", "smtp.example.com", 587, "starttls",
         true, null, null);
+
+    private static ConnectedMailboxResponse Mailbox(string status) => new(
+        Guid.NewGuid(), Guid.NewGuid(), "imap_smtp", "sender@example.com", "Sender",
+        "imap.example.com", 993, "ssl_tls", "sender@example.com",
+        "smtp.example.com", 587, "starttls", true, null, status, "unchecked",
+        DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 100, 0, 100, 0);
 }

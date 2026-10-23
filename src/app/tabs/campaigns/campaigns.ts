@@ -44,6 +44,7 @@ type CampaignEditorStep = CampaignStep & {
   sendTimeEnd: string;
 };
 type CampaignProspectSelection = { id: number; name: string; detail: string };
+type CampaignMailboxOption = ConnectedMailbox & { unavailable: boolean };
 type CampaignKpiFilter = 'audience' | 'sent' | 'opened' | 'replied' | 'mailboxes' | 'bounced' | 'unsubscribed' | 'completed';
 type CampaignAnalyticsSort = 'prospect' | 'email' | 'mailbox' | 'status' | 'timestamp';
 type CampaignConfirmation = { title: string; message: string; confirmLabel: string; resolve: (confirmed: boolean) => void };
@@ -223,7 +224,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
   protected readonly campaignId = signal<number | null>(null);
   protected readonly campaignName = signal('');
   protected readonly campaignNameRequired = signal(false);
-  protected readonly campaignMailboxes = signal<ConnectedMailbox[]>([]);
+  protected readonly campaignMailboxes = signal<CampaignMailboxOption[]>([]);
   protected readonly campaignMailboxIds = signal<string[]>([]);
   protected readonly campaignSendingTimezone = signal(localStorage.getItem('pulse.display-timezone') || 'America/New_York');
   protected readonly campaignStartMode = signal<'now' | 'scheduled'>('now');
@@ -309,18 +310,21 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
     const selected = new Set(this.campaignMailboxIds());
     return this.campaignMailboxes().filter((mailbox) => selected.has(mailbox.id));
   });
+  protected readonly availableSelectedCampaignMailboxes = computed(() =>
+    this.selectedCampaignMailboxes().filter((mailbox) => !mailbox.unavailable),
+  );
   protected readonly campaignMailboxAddress = computed(() => {
     const mailboxes = this.selectedCampaignMailboxes();
     if (!mailboxes.length) return 'No mailboxes selected';
     return mailboxes.length === 1 ? mailboxes[0].emailAddress : `${mailboxes.length} mailboxes selected`;
   });
   protected readonly campaignMailboxCapacity = computed(() =>
-    this.selectedCampaignMailboxes().reduce(
+    this.availableSelectedCampaignMailboxes().reduce(
       (total, mailbox) => total + Math.max(0, mailbox.dailySendingLimit - mailbox.usedToday), 0,
     ),
   );
   protected readonly campaignMailboxDailyLimit = computed(() =>
-    this.selectedCampaignMailboxes().reduce(
+    this.availableSelectedCampaignMailboxes().reduce(
       (total, mailbox) => total + Math.max(0, mailbox.dailySendingLimit), 0,
     ),
   );
@@ -728,7 +732,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
       const editingCompletedCampaign = ['completed', 'cancelled'].includes(campaign.status);
       const [details, mailboxes, options, recipients] = await Promise.all([
         this.campaignsApi.get(campaign.id),
-        this.mailboxesApi.list(),
+        this.mailboxesApi.list(true),
         this.campaignsApi.getAudienceOptions(),
         this.campaignsApi.previewAudience({ audienceType: 'all_eligible' }),
       ]);
@@ -738,7 +742,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
       this.editingPausedCampaign.set(details.status === 'paused');
       this.campaignId.set(details.id);
       this.campaignName.set(details.name === 'Untitled campaign' ? '' : details.name);
-      this.campaignMailboxIds.set(this.availableCampaignMailboxIds(
+      this.campaignMailboxIds.set(this.presentCampaignMailboxIds(
         details.mailboxIds?.length ? details.mailboxIds : [details.mailboxId],
         mailboxes,
       )); this.campaignSendingTimezone.set(details.sendingTimezone);
@@ -751,7 +755,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
       this.campaignMinSendIntervalSeconds.set(details.minSendIntervalSeconds ?? 60);
       this.campaignTrackOpens.set(details.trackOpens ?? false);
       this.campaignTrackLinks.set(details.trackLinks ?? false);
-      this.campaignMailboxes.set(mailboxes.filter((mailbox) => mailbox.status === 'connected'));
+      this.campaignMailboxes.set(this.campaignMailboxOptions(mailboxes));
       const dailyLimitMaximum = this.campaignDailySendLimitMaximum();
       if (dailyLimitMaximum && this.campaignDailySendLimit() > dailyLimitMaximum)
         this.campaignDailySendLimit.set(dailyLimitMaximum);
@@ -1219,14 +1223,13 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
     this.campaignSteps.set([this.newCampaignStep(1)]);
     this.selectedCampaignStepIndex.set(0);
     try {
-      const mailboxes = (await this.mailboxesApi.list()).filter(
-        (mailbox) => mailbox.status === 'connected',
-      );
+      const mailboxes = this.campaignMailboxOptions(await this.mailboxesApi.list(true));
+      const connectedMailboxes = mailboxes.filter((mailbox) => !mailbox.unavailable);
       this.campaignMailboxes.set(mailboxes);
-      if (!this.tenantContext.current()?.isSuperAdmin && mailboxes[0])
-        this.campaignDailySendLimit.set(Math.min(this.campaignDailySendLimit(), mailboxes[0].companyDailySendingLimit));
-      this.setCampaignMailboxIds(mailboxes[0] ? [mailboxes[0].id] : []);
-      if (mailboxes.length) await this.saveCampaignDraft();
+      if (!this.tenantContext.current()?.isSuperAdmin && connectedMailboxes[0])
+        this.campaignDailySendLimit.set(Math.min(this.campaignDailySendLimit(), connectedMailboxes[0].companyDailySendingLimit));
+      this.setCampaignMailboxIds(connectedMailboxes[0] ? [connectedMailboxes[0].id] : []);
+      if (connectedMailboxes.length) await this.saveCampaignDraft();
       else this.showToast('Connect a sending mailbox before saving this campaign.');
     } catch (error) {
       this.showToast(
@@ -1523,7 +1526,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
   }
 
   protected setCampaignMailboxIds(mailboxIds: string[]): void {
-    this.campaignMailboxIds.set(mailboxIds);
+    this.campaignMailboxIds.set(this.availableCampaignMailboxIds(mailboxIds, this.campaignMailboxes()));
     const maximum = this.campaignDailySendLimitMaximum();
     if (maximum && this.campaignDailySendLimit() > maximum)
       this.campaignDailySendLimit.set(maximum);
@@ -1630,8 +1633,8 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
   }
 
   protected async reviewCampaignSettings(): Promise<void> {
-    if (!this.campaignMailboxIds().length) {
-      this.showToast('Choose at least one sending mailbox before reviewing the campaign.');
+    if (!this.availableSelectedCampaignMailboxes().length) {
+      this.showToast('Reconnect or choose at least one connected sending mailbox before reviewing the campaign.');
       return;
     }
     if (this.campaignScheduledStartError()) {
@@ -1903,6 +1906,22 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
       mailboxes.filter((mailbox) => mailbox.status === 'connected').map((mailbox) => mailbox.id),
     );
     return ids.filter((id) => connectedIds.has(id));
+  }
+
+  private presentCampaignMailboxIds(ids: string[], mailboxes: ConnectedMailbox[]): string[] {
+    const presentIds = new Set(mailboxes.map((mailbox) => mailbox.id));
+    return ids.filter((id) => presentIds.has(id));
+  }
+
+  protected campaignMailboxStatusLabel(mailbox: ConnectedMailbox): string {
+    return mailbox.connectivityStatus === 'connected' ? 'Connected' : 'Disconnected';
+  }
+
+  private campaignMailboxOptions(mailboxes: ConnectedMailbox[]): CampaignMailboxOption[] {
+    return mailboxes.map((mailbox) => ({
+      ...mailbox,
+      unavailable: mailbox.status !== 'connected' || mailbox.connectivityStatus !== 'connected',
+    }));
   }
 
   private closeCampaignWizard(): void {

@@ -1485,18 +1485,20 @@
                 <span class="mailbox-pill-label">From</span>
                 <p-multiselect class="campaign-mailbox-select" panelStyleClass="campaign-mailbox-select-panel"
                   [appendTo]="'body'" [options]="campaignMailboxes()" optionLabel="emailAddress" optionValue="id"
+                  optionDisabled="unavailable"
                   placeholder="Choose mailboxes" ariaLabel="Campaign sending mailboxes" [showToggleAll]="false"
                   [filter]="campaignMailboxes().length > 6" filterBy="emailAddress,senderName"
                   [maxSelectedLabels]="1" selectedItemsLabel="{0} mailboxes selected"
                   [ngModel]="campaignMailboxIds()"
-                  (ngModelChange)="campaignMailboxIds.set($event); campaignFieldChanged()">
+                  (ngModelChange)="setCampaignMailboxIds($event)">
                   <ng-template #item let-mailbox>
                     <div class="campaign-mailbox-item-row">
                       <div class="mailbox-item-details">
                         <span class="mailbox-item-email">{{ mailbox.emailAddress }}</span>
                         <small class="mailbox-item-sender">{{ mailbox.senderName || 'No sender name' }}</small>
                       </div>
-                      <span class="campaign-mailbox-meta"><b>{{ mailbox.status }}</b><small>{{ mailbox.usedToday }} / {{ mailbox.dailySendingLimit }} used today</small></span>
+                      <span class="campaign-mailbox-meta"><b
+                        [class.disconnected]="mailbox.unavailable">{{ campaignMailboxStatusLabel(mailbox) }}</b><small>{{ mailbox.usedToday }} / {{ mailbox.dailySendingLimit }} used today</small></span>
                     </div>
                   </ng-template>
                 </p-multiselect>

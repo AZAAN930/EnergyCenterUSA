@@ -4312,6 +4312,10 @@ html.dark-theme .campaign-date-picker .p-datepicker-input {
   text-transform: capitalize;
 }
 
+.campaign-mailbox-meta b.disconnected {
+  color: var(--red);
+}
+
 .campaign-mailbox-meta small {
   color: var(--text-soft);
   font-size: 9px;

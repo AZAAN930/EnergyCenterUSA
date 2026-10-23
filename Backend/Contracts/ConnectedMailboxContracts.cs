@@ -16,6 +16,7 @@ public sealed record ConnectedMailboxResponse(
     bool UsesImapCredentials,
     string? SmtpUsername,
     string Status,
+    string ConnectivityStatus,
     DateTimeOffset TestedAt,
     DateTimeOffset CreatedAt,
     int DailySendingLimit,

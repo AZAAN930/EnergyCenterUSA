@@ -386,8 +386,12 @@ public sealed class CampaignsController(
             if (details.DailySendLimit > mailboxLimit)
                 return Conflict(new { message = $"Lower the daily cap to {mailboxLimit} or less before launching. A selected mailbox capacity has changed." });
             foreach (var mailboxId in details.MailboxIds)
-                if (await mailboxes.GetConnectionSettingsAsync(mailboxId, cancellationToken) is null)
+            {
+                var settings = await mailboxes.GetConnectionSettingsAsync(mailboxId, cancellationToken);
+                if (settings is null)
                     return Conflict(new { message = "Reconnect every selected sending mailbox before launching." });
+                await mailboxConnectionTester.TestAsync(settings, cancellationToken);
+            }
             startsAt = mode == "now"
                 ? DateTimeOffset.UtcNow
                 : ResolveScheduledStart(request, details.SendingTimezone);
@@ -399,6 +403,14 @@ public sealed class CampaignsController(
                 return BadRequest(new { message = "Choose a start time inside an active sending day and sending window." });
         }
         catch (ArgumentException exception) { return BadRequest(new { message = exception.Message }); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception) when (exception is
+            IOException or System.Net.Sockets.SocketException or MailKit.Security.AuthenticationException or
+            MailKit.Security.SslHandshakeException or MailKit.ProtocolException or MailKit.CommandException or
+            OperationCanceledException)
+        {
+            return Conflict(new { message = "A selected sending mailbox failed its connection test. Reconnect it before launching." });
+        }
         catch (CryptographicException)
         {
             return Conflict(new { message = "The sending mailbox credentials cannot be decrypted on this server. Reconnect the mailbox before launching." });

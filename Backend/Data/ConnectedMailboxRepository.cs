@@ -323,11 +323,16 @@ public sealed class ConnectedMailboxRepository(
     private void AddCompany(SqlCommand command) => command.Parameters.AddWithValue(
         "@companyId", tenantAccessor.RequireCurrent().CompanyId);
 
-    private static ConnectedMailboxResponse Read(SqlDataReader reader) => new(
-        reader.GetGuid(0), reader.GetGuid(1), "imap_smtp", reader.GetString(2), reader.GetString(3),
-        reader.GetString(4), reader.GetInt32(5), reader.GetString(6), reader.GetString(7),
-        reader.GetString(8), reader.GetInt32(9), reader.GetString(10), reader.GetBoolean(11),
-        reader.IsDBNull(12) ? null : reader.GetString(12), reader.GetString(13),
-        reader.GetFieldValue<DateTimeOffset>(14), reader.GetFieldValue<DateTimeOffset>(15),
-        reader.GetInt32(16), reader.GetInt32(17), reader.GetInt32(18), reader.GetInt32(19));
+    private static ConnectedMailboxResponse Read(SqlDataReader reader)
+    {
+        var status = reader.GetString(13);
+        return new(
+            reader.GetGuid(0), reader.GetGuid(1), "imap_smtp", reader.GetString(2), reader.GetString(3),
+            reader.GetString(4), reader.GetInt32(5), reader.GetString(6), reader.GetString(7),
+            reader.GetString(8), reader.GetInt32(9), reader.GetString(10), reader.GetBoolean(11),
+            reader.IsDBNull(12) ? null : reader.GetString(12), status,
+            status == "connected" ? "unchecked" : "disconnected",
+            reader.GetFieldValue<DateTimeOffset>(14), reader.GetFieldValue<DateTimeOffset>(15),
+            reader.GetInt32(16), reader.GetInt32(17), reader.GetInt32(18), reader.GetInt32(19));
+    }
 }
