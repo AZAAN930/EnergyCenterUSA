@@ -294,6 +294,19 @@ public sealed class CampaignHardeningTests
     }
 
     [Fact]
+    public void Run_now_releases_all_untouched_first_messages_without_resetting_retries()
+    {
+        var source=ReadRepositoryFile("Backend", "Data", "CampaignsRepository.cs");
+        var runNow=source[source.IndexOf("RunNowAsync",StringComparison.Ordinal)..source.IndexOf("RestartAsync",StringComparison.Ordinal)];
+
+        Assert.Contains("UPDATE message",runNow,StringComparison.Ordinal);
+        Assert.Contains("step.position=1",runNow,StringComparison.Ordinal);
+        Assert.Contains("message.attempt_count=0",runNow,StringComparison.Ordinal);
+        Assert.DoesNotContain("SELECT TOP (1)",runNow,StringComparison.Ordinal);
+        Assert.DoesNotContain("SET scheduled_at=@now,attempt_count=0",runNow,StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Platform_audit_action_accepts_generated_action_descriptions()
     {
         var migration=ReadRepositoryFile("Backend", "Database", "052_expand_platform_audit_action.sql");

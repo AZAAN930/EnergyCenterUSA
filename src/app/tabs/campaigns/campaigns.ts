@@ -620,6 +620,7 @@ export class CampaignsTab extends TabComponentBase implements AfterViewChecked, 
   }
   protected async runManagedCampaignAction(action: 'pause' | 'runNow' | 'resume' | 'stop' | 'duplicate'): Promise<void> {
     const campaign = this.selectedManagedCampaign(); if (!campaign || this.managedCampaignAction()) return;
+    if (action === 'runNow' && !await this.requestCampaignConfirmation('Run campaign now?', `Untouched first emails in "${campaign.name}" will become eligible immediately. Daily limits and mailbox pacing still apply.`, 'Run now')) return;
     if (action === 'stop' && !await this.requestCampaignConfirmation('Stop campaign?', `No further emails will be sent from “${campaign.name}”.`, 'Stop campaign')) return;
     this.managedCampaignAction.set(action); this.campaignManagerError.set('');
     try {
