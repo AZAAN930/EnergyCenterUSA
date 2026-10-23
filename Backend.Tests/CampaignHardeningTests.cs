@@ -291,6 +291,20 @@ public sealed class CampaignHardeningTests
         Assert.True(start>=0&&end>start);
         Assert.Contains("message.status='pending'",source[start..end],StringComparison.Ordinal);
         Assert.Contains("CASE WHEN campaign.status='paused'",source[..start],StringComparison.Ordinal);
+        Assert.Contains("message.error_message<>'Sending mailbox credentials could not be decrypted.",source[start..end],StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Obsolete_credential_pause_errors_are_cleared_by_deployment()
+    {
+        var migration=ReadRepositoryFile("Backend", "Database", "053_clear_obsolete_campaign_credential_errors.sql");
+        var runner=ReadRepositoryFile("Backend", "Data", "DatabaseMigrationRunner.cs");
+        var project=ReadRepositoryFile("Backend", "Backend.csproj");
+
+        Assert.Contains("UPDATE lead_management.campaign_messages",migration,StringComparison.Ordinal);
+        Assert.Contains("SET error_message=NULL",migration,StringComparison.Ordinal);
+        Assert.Contains("053_clear_obsolete_campaign_credential_errors.sql",runner,StringComparison.Ordinal);
+        Assert.Contains("053_clear_obsolete_campaign_credential_errors.sql",project,StringComparison.Ordinal);
     }
 
     [Fact]

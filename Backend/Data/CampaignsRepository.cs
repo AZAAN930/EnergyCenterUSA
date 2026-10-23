@@ -348,6 +348,7 @@ public sealed class CampaignsRepository(
                         FROM lead_management.campaign_messages message
                         WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
                           AND message.status='pending' AND message.error_message IS NOT NULL
+                          AND message.error_message<>'Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.'
                         ORDER BY message.updated_at DESC,message.id DESC)
                    END
             FROM lead_management.campaigns campaign
