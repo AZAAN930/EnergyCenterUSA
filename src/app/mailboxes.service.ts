@@ -10,6 +10,7 @@ export interface ConnectedMailbox {
   smtpHost: string; smtpPort: number; smtpSecurity: 'ssl_tls' | 'starttls';
   usesImapCredentials: boolean; smtpUsername: string | null; status: string;
   connectivityStatus: 'connected' | 'disconnected' | 'unchecked';
+  connectivityIssue?: 'credential_encryption'|'mailbox_unavailable'|'authentication_failed'|'timeout'|'provider_unavailable'|'check_failed'|null;
   testedAt: string; createdAt: string; dailySendingLimit: number; usedToday: number;
   companyDailySendingLimit: number; companyUsedToday: number;
 }

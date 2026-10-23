@@ -19,7 +19,7 @@ public sealed class ConnectedMailboxesController(
     MailboxConnectionTester connectionTester,
     ILogger<ConnectedMailboxesController> logger) : ControllerBase
 {
-    private static readonly SemaphoreSlim ConnectivityCheckLimit = new(4);
+    private static readonly SemaphoreSlim ConnectivityCheckLimit = new(2);
 
     [HttpGet]
     [Authorize(Policy = "mailboxes:read")]
@@ -192,23 +192,36 @@ public sealed class ConnectedMailboxesController(
             }
             catch (CryptographicException)
             {
-                return mailbox with { ConnectivityStatus = "disconnected" };
+                return mailbox with { ConnectivityStatus = "disconnected", ConnectivityIssue = "credential_encryption" };
             }
             if (settings is null)
-                return mailbox with { ConnectivityStatus = "disconnected" };
+                return mailbox with { ConnectivityStatus = "disconnected", ConnectivityIssue = "mailbox_unavailable" };
 
             try
             {
                 await testConnection(settings, cancellationToken);
-                return mailbox with { ConnectivityStatus = "connected" };
+                return mailbox with { ConnectivityStatus = "connected", ConnectivityIssue = null };
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
+            catch (AuthenticationException)
+            {
+                return mailbox with { ConnectivityStatus = "disconnected", ConnectivityIssue = "authentication_failed" };
+            }
+            catch (OperationCanceledException)
+            {
+                return mailbox with { ConnectivityStatus = "disconnected", ConnectivityIssue = "timeout" };
+            }
+            catch (Exception exception) when (
+                exception is IOException or System.Net.Sockets.SocketException or SslHandshakeException)
+            {
+                return mailbox with { ConnectivityStatus = "disconnected", ConnectivityIssue = "provider_unavailable" };
+            }
             catch (Exception)
             {
-                return mailbox with { ConnectivityStatus = "disconnected" };
+                return mailbox with { ConnectivityStatus = "disconnected", ConnectivityIssue = "check_failed" };
             }
         }
         finally

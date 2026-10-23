@@ -22,7 +22,8 @@ public sealed record ConnectedMailboxResponse(
     int DailySendingLimit,
     int UsedToday,
     int CompanyDailySendingLimit,
-    int CompanyUsedToday);
+    int CompanyUsedToday,
+    string? ConnectivityIssue = null);
 
 public sealed record ConnectConnectedMailboxRequest(
     string EmailAddress,

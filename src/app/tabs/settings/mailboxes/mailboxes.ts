@@ -27,6 +27,17 @@ export class MailboxesSettingsTab extends TabComponentBase {
   };
 
   protected canManageMailboxes(): boolean { return this.source.currentUserRole() === 'Super Admin'; }
+  protected mailboxNeedsReconnect(mailbox: ConnectedMailbox): boolean {
+    return mailbox.status==='connected' && ['credential_encryption','mailbox_unavailable','authentication_failed'].includes(mailbox.connectivityIssue??'');
+  }
+  protected mailboxConnectionUnavailable(mailbox: ConnectedMailbox): boolean {
+    return mailbox.status==='connected' && mailbox.connectivityStatus!=='connected' && !this.mailboxNeedsReconnect(mailbox);
+  }
+  protected mailboxStatusLabel(mailbox: ConnectedMailbox): string {
+    if(mailbox.status!=='connected')return 'Disabled';
+    if(mailbox.connectivityStatus==='connected')return 'Connected';
+    return this.mailboxNeedsReconnect(mailbox)?'Reconnect required':'Temporarily unavailable';
+  }
   protected openConnectMailbox(): void {
     this.editingMailbox.set(null);
     this.reconnectingMailbox.set(null);

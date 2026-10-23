@@ -14,8 +14,9 @@
         <div class="mailbox-limit"><span>{{mailbox.dailySendingLimit|number}}</span></div>
         <span class="company-status"
           [class.active]="mailbox.status==='connected' && mailbox.connectivityStatus==='connected'"
-          [class.reconnect-required]="mailbox.status==='connected' && mailbox.connectivityStatus!=='connected'">
-          {{mailbox.status!=='connected'?'Disabled':mailbox.connectivityStatus==='connected'?'Connected':'Reconnect required'}}
+          [class.reconnect-required]="mailboxNeedsReconnect(mailbox)"
+          [class.connection-unavailable]="mailboxConnectionUnavailable(mailbox)">
+          {{mailboxStatusLabel(mailbox)}}
         </span>
         @if(canManageMailboxes()){<div class="mailbox-actions"><button type="button" class="mailbox-manage-button" (click)="reconnectMailbox(mailbox)">Reconnect</button><button type="button" class="mailbox-manage-button" (click)="editMailbox(mailbox)">Manage</button></div>}
       </article>
