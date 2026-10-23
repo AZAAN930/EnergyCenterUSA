@@ -227,6 +227,10 @@ public sealed class CampaignHardeningTests
 
         Assert.Contains("error_message='Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.'",changeStatus,StringComparison.Ordinal);
         Assert.Contains("SET error_message=NULL",changeStatus,StringComparison.Ordinal);
+        Assert.Contains("SET @campaignChanged=@@ROWCOUNT",changeStatus,StringComparison.Ordinal);
+        Assert.Contains("SELECT @campaignChanged",changeStatus,StringComparison.Ordinal);
+        Assert.Contains("ExecuteScalarAsync",changeStatus,StringComparison.Ordinal);
+        Assert.DoesNotContain("ExecuteNonQueryAsync",changeStatus,StringComparison.Ordinal);
     }
 
     private static string ReadRepositoryFile(params string[] path)

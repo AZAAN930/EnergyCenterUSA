@@ -93,8 +93,9 @@ public sealed class CampaignsRepository(
     {
         var tenant=tenantAccessor.RequireCurrent();
         var sql=status=="paused"
-            ? "UPDATE lead_management.campaigns SET status='paused',updated_at=SYSUTCDATETIME() WHERE id=@id AND company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND status='running';"
+            ? "UPDATE lead_management.campaigns SET status='paused',updated_at=SYSUTCDATETIME() WHERE id=@id AND company_id=@companyId AND (@ownerUserId IS NULL OR owner_user_id=@ownerUserId) AND status='running'; SELECT @@ROWCOUNT;"
             : """
+              DECLARE @campaignChanged int;
               UPDATE campaign SET status='running',updated_at=SYSUTCDATETIME()
               FROM lead_management.campaigns campaign
               WHERE campaign.id=@id AND campaign.company_id=@companyId
@@ -110,7 +111,8 @@ public sealed class CampaignsRepository(
                       ON mailbox.company_id=selected.company_id AND mailbox.id=selected.mailbox_id
                     WHERE selected.company_id=campaign.company_id AND selected.campaign_id=campaign.id
                       AND selected.is_active=1 AND (mailbox.id IS NULL OR mailbox.status<>'connected'));
-              IF @@ROWCOUNT=1
+              SET @campaignChanged=@@ROWCOUNT;
+              IF @campaignChanged=1
               BEGIN
                   UPDATE message SET status='pending',lease_token=NULL,lease_until=NULL,updated_at=SYSUTCDATETIME()
                   FROM lead_management.campaign_messages message
@@ -121,10 +123,11 @@ public sealed class CampaignsRepository(
                   WHERE company_id=@companyId AND campaign_id=@id AND status='pending'
                     AND error_message='Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.';
               END;
+              SELECT @campaignChanged;
               """;
         await using var connection=factory.CreateConnection();await connection.OpenAsync(token);await using var command=new SqlCommand(sql,connection);
         command.Parameters.AddWithValue("@id",id);command.Parameters.AddWithValue("@companyId",tenant.CompanyId);command.Parameters.AddWithValue("@ownerUserId",(object?)tenant.OwnerUserIdFilter??DBNull.Value);
-        return await command.ExecuteNonQueryAsync(token)==1;
+        return Convert.ToInt32(await command.ExecuteScalarAsync(token))==1;
     }
 
     public async Task<bool> RunNowAsync(long id,CancellationToken token)
