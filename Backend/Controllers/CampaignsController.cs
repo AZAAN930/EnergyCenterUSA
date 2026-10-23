@@ -279,6 +279,10 @@ public sealed class CampaignsController(
         {
             throw;
         }
+        catch(CryptographicException)
+        {
+            return Conflict(new{message="A selected sending mailbox still has unreadable saved credentials. Reconnect it with fresh credentials before resuming."});
+        }
         catch(Exception exception) when(exception is IOException or System.Net.Sockets.SocketException or MailKit.Security.AuthenticationException or MailKit.Security.SslHandshakeException or OperationCanceledException)
         {
             return Conflict(new{message="A selected sending mailbox failed its connection test. Reconnect it before resuming."});
