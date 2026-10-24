@@ -72,4 +72,29 @@ public sealed class MailboxInboxBounceParserTests
 
         Assert.Equal("failed-recipient@energy.test",MailboxInboxService.ExtractFailedRecipient(message));
     }
+
+    [Theory]
+    [InlineData("550 5.1.1 Recipient address rejected: user unknown","Address not found",true)]
+    [InlineData("550 5.7.1 Sender not allowed","Sender not allowed",true)]
+    [InlineData("452 4.2.2 Mailbox is full. Try again later.","Mailbox full",false)]
+    public void ClassifyDeliveryFailure_NormalizesReason(string body,string reason,bool permanent)
+    {
+        var message=new MimeMessage { Subject="Undelivered Mail Returned to Sender",Body=new TextPart("plain"){Text=body} };
+        message.From.Add(MailboxAddress.Parse("Mail Delivery System <mailer-daemon@mail.example>"));
+
+        var result=MailboxInboxService.ClassifyDeliveryFailure(message);
+
+        Assert.True(result.IsDeliveryFailure);
+        Assert.Equal(reason,result.Reason);
+        Assert.Equal(permanent,result.IsPermanent);
+    }
+
+    [Fact]
+    public void ClassifyDeliveryFailure_DoesNotMisclassifyHumanReply()
+    {
+        var message=new MimeMessage { Subject="Re: delivery status",Body=new TextPart("plain"){Text="Everything arrived, thanks."} };
+        message.From.Add(MailboxAddress.Parse("Pat <pat@example.com>"));
+
+        Assert.False(MailboxInboxService.ClassifyDeliveryFailure(message).IsDeliveryFailure);
+    }
 }

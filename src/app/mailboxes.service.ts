@@ -13,8 +13,9 @@ export interface ConnectedMailbox {
   testedAt: string; createdAt: string; dailySendingLimit: number; usedToday: number;
   companyDailySendingLimit: number; companyUsedToday: number;
 }
-export interface MailboxMessageSummary { id:number; mailboxId?:string; mailboxEmail?:string; from:string; subject:string; preview:string; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
-export interface MailboxMessage { id:number; mailboxId?:string; mailboxEmail?:string; from:string; to:string[]; cc:string[]; subject:string; body:string; htmlBody:string|null; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
+export interface DeliveryFailureMetadata { isDeliveryFailure:boolean; failedRecipient:string|null; failureReason:string|null; isPermanentFailure:boolean; }
+export interface MailboxMessageSummary extends DeliveryFailureMetadata { id:number; mailboxId?:string; mailboxEmail?:string; from:string; subject:string; preview:string; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
+export interface MailboxMessage extends DeliveryFailureMetadata { id:number; mailboxId?:string; mailboxEmail?:string; from:string; to:string[]; cc:string[]; subject:string; body:string; htmlBody:string|null; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
 export interface SendMailboxMessageRequest { to:string[]; cc:string[]; subject:string; body:string; replyToMessageId:number|null; }
 export interface ConnectMailboxRequest {
   emailAddress:string; senderName:string; imapHost:string; imapPort:number; imapSecurity:'ssl_tls'|'starttls';

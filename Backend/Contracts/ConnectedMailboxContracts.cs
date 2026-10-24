@@ -57,8 +57,8 @@ public sealed record MailboxConnectionSettings(
     string SmtpUsername,
     string SmtpPassword);
 
-public sealed record MailboxMessageSummaryResponse(uint Id,string From,string Subject,string Preview,DateTimeOffset ReceivedAt,bool IsRead,bool HasAttachments);
-public sealed record MailboxMessageResponse(uint Id,string From,IReadOnlyList<string> To,IReadOnlyList<string> Cc,string Subject,string Body,string? HtmlBody,DateTimeOffset ReceivedAt,bool IsRead,bool HasAttachments);
+public sealed record MailboxMessageSummaryResponse(uint Id,string From,string Subject,string Preview,DateTimeOffset ReceivedAt,bool IsRead,bool HasAttachments,bool IsDeliveryFailure,string? FailedRecipient,string? FailureReason,bool IsPermanentFailure);
+public sealed record MailboxMessageResponse(uint Id,string From,IReadOnlyList<string> To,IReadOnlyList<string> Cc,string Subject,string Body,string? HtmlBody,DateTimeOffset ReceivedAt,bool IsRead,bool HasAttachments,bool IsDeliveryFailure,string? FailedRecipient,string? FailureReason,bool IsPermanentFailure);
 public sealed record SendMailboxMessageRequest(
     IReadOnlyList<string> To,
     IReadOnlyList<string>? Cc,

@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
-import { AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, ViewChild, ViewEncapsulation, computed, inject, isDevMode, signal } from '@angular/core';
+import { AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, ViewChild, ViewEncapsulation, computed, effect, inject, isDevMode, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MailboxMessage, MailboxMessageSummary } from '../../mailboxes.service';
 import { ApiProspect, ProspectsService } from '../../prospects.service';
@@ -38,6 +38,10 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     receivedAt: '2026-10-20T22:37:00-04:00',
     isRead: true,
     hasAttachments: false,
+    isDeliveryFailure: false,
+    failedRecipient: null,
+    failureReason: null,
+    isPermanentFailure: false,
   } : null;
   private readonly selectedDemoMessage = signal<MailboxMessage | null>(null);
   private readonly prospectsApi = inject(ProspectsService);
@@ -54,6 +58,7 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
   protected readonly leadCampaigns = signal<LeadCampaignActivity[]>([]);
   protected readonly leadCampaignsLoading = signal(false);
   protected readonly leadCampaignsError = signal('');
+  protected readonly bounceLeads = signal<Record<string, ApiProspect | null>>({});
   private restoreFocus?: HTMLElement;
   private leadSnapshotRequestId = 0;
   private readonly campaignDetailsCache = new Map<number, CampaignDraft>();
@@ -84,6 +89,12 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
       ?? '',
   );
   protected readonly displayMailboxEmail = computed(() => this.activeMailboxEmail() || 'mailbox@pulse.local');
+  private readonly syncBounceLeadLookups = effect(() => {
+    for (const message of this.displayInboxMessages()) {
+      const email = message.failedRecipient?.trim().toLowerCase();
+      if (message.isDeliveryFailure && email && !(email in this.bounceLeads())) void this.loadBounceLead(email);
+    }
+  });
 
   protected closeMessage(): void {
     this.leadSnapshotRequestId++;
@@ -141,6 +152,24 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     return formatInboxMessage(message.body, message.htmlBody).currentHtml;
   }
 
+  protected bounceLead(message: MailboxMessageSummary | MailboxMessage): ApiProspect | null {
+    return message.failedRecipient ? this.bounceLeads()[message.failedRecipient.toLowerCase()] ?? null : null;
+  }
+
+  protected messageContactName(message: MailboxMessageSummary | MailboxMessage): string {
+    return message.isDeliveryFailure
+      ? this.bounceLead(message)?.name || message.failedRecipient || 'Unknown recipient'
+      : this.senderName(message.from);
+  }
+
+  protected messageContactEmail(message: MailboxMessageSummary | MailboxMessage): string {
+    return message.isDeliveryFailure ? message.failedRecipient || 'Recipient unavailable' : this.senderEmail(message.from);
+  }
+
+  protected deliveryFailureTitle(message: MailboxMessageSummary | MailboxMessage): string {
+    return message.failureReason || 'Delivery failed';
+  }
+
   protected quotedMessageHtml(message: MailboxMessage): string {
     return formatInboxMessage(message.body, message.htmlBody).quotedHtml;
   }
@@ -155,7 +184,7 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
   }
 
   private async loadLeadSnapshot(message: MailboxMessage): Promise<void> {
-    const email = this.senderEmail(message.from).trim().toLowerCase();
+    const email = (message.isDeliveryFailure ? message.failedRecipient : this.senderEmail(message.from))?.trim().toLowerCase() || '';
     const requestId = ++this.leadSnapshotRequestId;
     this.leadSnapshot.set(null);
     this.leadSnapshotError.set('');
@@ -179,6 +208,18 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     } finally {
       if (requestId === this.leadSnapshotRequestId) this.leadSnapshotLoading.set(false);
     }
+  }
+
+  private async loadBounceLead(email: string): Promise<void> {
+    this.bounceLeads.update((items) => ({ ...items, [email]: null }));
+    try {
+      const page = await this.prospectsApi.getPage(1, 1, {
+        searchField: 'email', search: email,
+        ownerUserId: this.source.selectedOwnerUserId?.() || undefined,
+      });
+      const lead = page.items.find((item) => item.email?.trim().toLowerCase() === email) ?? null;
+      this.bounceLeads.update((items) => ({ ...items, [email]: lead }));
+    } catch { /* The inbox still shows the failed address when lead lookup is unavailable. */ }
   }
 
   private async loadLeadCampaigns(lead: ApiProspect, requestId: number): Promise<void> {

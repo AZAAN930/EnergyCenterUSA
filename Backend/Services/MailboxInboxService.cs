@@ -22,6 +22,8 @@ public sealed class MailboxInboxService
         @$"^\s*<(?<email>{EmailExpression})>\s*:\s*(?:host\s+|mailbox\s+|.*\b(?:4|5)\d{{2}}\b)",
         RegexOptions.Compiled|RegexOptions.IgnoreCase|RegexOptions.Multiline,TimeSpan.FromSeconds(1));
 
+    internal sealed record DeliveryFailureInfo(bool IsDeliveryFailure,string? FailedRecipient,string? Reason,bool IsPermanent);
+
     public async Task<IReadOnlyList<CampaignMailboxSignal>> GetCampaignSignalsAsync(MailboxConnectionSettings settings,uint afterUid,int limit,CancellationToken token)
     {
         using var imap=await ConnectImap(settings,token);var inbox=imap.Inbox;await inbox.OpenAsync(FolderAccess.ReadOnly,token);
@@ -68,14 +70,43 @@ public sealed class MailboxInboxService
         return bodyMatch.Success?bodyMatch.Groups["email"].Value.ToLowerInvariant():null;
     }
 
+    internal static DeliveryFailureInfo ClassifyDeliveryFailure(MimeMessage message)
+    {
+        var sender=message.From.Mailboxes.FirstOrDefault()?.Address?.Trim();
+        var local=sender?.Split('@',2)[0];
+        var subject=message.Subject??string.Empty;
+        var content=string.Join('\n',subject,message.TextBody??string.Empty,StripHtml(message.HtmlBody),message.Headers.ToString());
+        var isFailure=local is not null && (local.Equals("mailer-daemon",StringComparison.OrdinalIgnoreCase)||local.Equals("postmaster",StringComparison.OrdinalIgnoreCase))
+            || subject.Contains("undeliver",StringComparison.OrdinalIgnoreCase)
+            || subject.Contains("delivery status notification",StringComparison.OrdinalIgnoreCase)
+            || message.BodyParts.OfType<MessageDeliveryStatus>().Any();
+        if(!isFailure)return new(false,null,null,false);
+
+        var temporary=Regex.IsMatch(content,@"\b4\d{2}(?:[ .-]\d(?:[ .-]\d)?)?\b|temporar(?:y|ily)|try again|mailbox (?:is )?full|quota",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1));
+        var reason=Regex.IsMatch(content,@"5[ .-]?1[ .-]?[01]|user unknown|unknown (?:to )?address|address (?:couldn't|could not) be found|does not exist|no such user",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1))?"Address not found"
+            :Regex.IsMatch(content,@"sender not allowed|not (?:an )?allowed sender|only accepts messages|access denied|not authorized",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1))?"Sender not allowed"
+            :Regex.IsMatch(content,@"mailbox (?:is )?full|quota exceeded|over quota",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1))?"Mailbox full"
+            :Regex.IsMatch(content,@"blocked|rejected.*policy|spam|prohibited",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1))?"Message blocked"
+            :temporary?"Temporary delivery problem":"Delivery failed";
+        return new(true,ExtractFailedRecipient(message),reason,!temporary);
+    }
+
     public async Task<IReadOnlyList<MailboxMessageSummaryResponse>> GetInboxAsync(MailboxConnectionSettings settings,int limit,CancellationToken token)
     {
         using var imap=await ConnectImap(settings,token);var inbox=imap.Inbox;await inbox.OpenAsync(FolderAccess.ReadOnly,token);
         var ids=await inbox.SearchAsync(SearchQuery.All,token);var selected=ids.TakeLast(limit).Reverse().ToList();
         if(selected.Count==0)return [];
         var summaries=await inbox.FetchAsync(selected,MessageSummaryItems.UniqueId|MessageSummaryItems.Envelope|MessageSummaryItems.Flags|MessageSummaryItems.InternalDate|MessageSummaryItems.BodyStructure|MessageSummaryItems.PreviewText,token);
-        return summaries.OrderByDescending(x=>x.InternalDate).Select(x=>new MailboxMessageSummaryResponse(
-            x.UniqueId.Id,x.Envelope?.From?.ToString()??"Unknown sender",x.Envelope?.Subject??"(No subject)",x.PreviewText??"",x.InternalDate??x.Envelope?.Date??DateTimeOffset.MinValue,x.Flags?.HasFlag(MessageFlags.Seen)??false,x.Attachments?.Any()??false)).ToArray();
+        var responses=new List<MailboxMessageSummaryResponse>(summaries.Count);
+        foreach(var summary in summaries.OrderByDescending(x=>x.InternalDate))
+        {
+            var from=summary.Envelope?.From?.ToString()??"Unknown sender";
+            var subject=summary.Envelope?.Subject??"(No subject)";
+            var likelyFailure=IsLikelyDeliveryFailure(from,subject);
+            var failure=likelyFailure?ClassifyDeliveryFailure(await inbox.GetMessageAsync(summary.UniqueId,token)):new(false,null,null,false);
+            responses.Add(new(summary.UniqueId.Id,from,subject,summary.PreviewText??"",summary.InternalDate??summary.Envelope?.Date??DateTimeOffset.MinValue,summary.Flags?.HasFlag(MessageFlags.Seen)??false,summary.Attachments?.Any()??false,failure.IsDeliveryFailure,failure.FailedRecipient,failure.Reason,failure.IsPermanent));
+        }
+        return responses;
     }
 
     public async Task<MailboxMessageResponse?> GetMessageAsync(MailboxConnectionSettings settings,uint id,CancellationToken token)
@@ -83,7 +114,8 @@ public sealed class MailboxInboxService
         using var imap=await ConnectImap(settings,token);var inbox=imap.Inbox;await inbox.OpenAsync(FolderAccess.ReadWrite,token);var uid=new UniqueId(id);
         MimeMessage message;try{message=await inbox.GetMessageAsync(uid,token);}catch(MessageNotFoundException){return null;}
         await inbox.AddFlagsAsync(uid,MessageFlags.Seen,true,token);
-        return new(id,message.From.ToString(),message.To.Mailboxes.Select(x=>x.Address).ToArray(),message.Cc.Mailboxes.Select(x=>x.Address).ToArray(),message.Subject??"(No subject)",message.TextBody??StripHtml(message.HtmlBody),message.HtmlBody,message.Date,true,message.Attachments.Any());
+        var failure=ClassifyDeliveryFailure(message);
+        return new(id,message.From.ToString(),message.To.Mailboxes.Select(x=>x.Address).ToArray(),message.Cc.Mailboxes.Select(x=>x.Address).ToArray(),message.Subject??"(No subject)",message.TextBody??StripHtml(message.HtmlBody),message.HtmlBody,message.Date,true,message.Attachments.Any(),failure.IsDeliveryFailure,failure.FailedRecipient,failure.Reason,failure.IsPermanent);
     }
 
     public async Task<string> SendAsync(MailboxConnectionSettings settings,SendMailboxMessageRequest request,CancellationToken token)
@@ -118,6 +150,7 @@ public sealed class MailboxInboxService
     }
 
     private static async Task<ImapClient> ConnectImap(MailboxConnectionSettings s,CancellationToken token){var client=new ImapClient();try{await client.ConnectAsync(s.ImapHost,s.ImapPort,Security(s.ImapSecurity),token);await client.AuthenticateAsync(s.ImapUsername,s.ImapPassword,token);return client;}catch{client.Dispose();throw;}}
+    private static bool IsLikelyDeliveryFailure(string from,string subject)=>Regex.IsMatch(from,@"\b(?:mailer-daemon|postmaster)@",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1))||subject.Contains("undeliver",StringComparison.OrdinalIgnoreCase)||subject.Contains("delivery status",StringComparison.OrdinalIgnoreCase);
     private static SecureSocketOptions Security(string value)=>value=="ssl_tls"?SecureSocketOptions.SslOnConnect:SecureSocketOptions.StartTls;
     private static string StripHtml(string? html)=>string.IsNullOrWhiteSpace(html)?string.Empty:System.Text.RegularExpressions.Regex.Replace(html,"<[^>]+>"," ").Trim();
 }

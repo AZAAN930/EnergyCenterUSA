@@ -64,17 +64,26 @@
       } @else {
       @for (message of filteredInboxMessages(); track message.id) {
       <button type="button" class="inbox-conversation" [class.active]="activeInboxMessage()?.id === message.id"
+        [class.delivery-failure]="message.isDeliveryFailure"
         [class.unread]="!message.isRead" (click)="openConversation(message)">
-        <span class="inbox-avatar">{{ initials(message.from) }}</span>
+        <span class="inbox-avatar" [class.failure-avatar]="message.isDeliveryFailure">
+          @if (message.isDeliveryFailure) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4M12 16.5v.5"/></svg> }
+          @else { {{ initials(message.from) }} }
+        </span>
         <span class="inbox-conversation-copy">
           <span class="inbox-conversation-top">
-            <span class="inbox-sender-line"><strong>{{ senderName(message.from) }}</strong>
+            <span class="inbox-sender-line"><strong>{{ messageContactName(message) }}</strong>
               @if (!message.isRead) { <i class="unread-dot" aria-hidden="true"></i><span class="sr-only">Unread message</span> }
             </span>
             <time>{{ formatDateTime(message.receivedAt) }}</time>
           </span>
-          <span class="inbox-conversation-subject">{{ message.subject || '(No subject)' }}</span>
-          <span class="inbox-conversation-preview">{{ message.preview }}</span>
+          @if (message.isDeliveryFailure) {
+            <span class="delivery-failure-label">Delivery failed · {{ deliveryFailureTitle(message) }}</span>
+            <span class="inbox-conversation-preview">{{ messageContactEmail(message) }}@if (bounceLead(message); as lead) { · {{ lead.type }} }</span>
+          } @else {
+            <span class="inbox-conversation-subject">{{ message.subject || '(No subject)' }}</span>
+            <span class="inbox-conversation-preview">{{ message.preview }}</span>
+          }
           @if (selectedInboxMailboxId() === 'all') { <span class="inbox-conversation-mailbox">To {{ message.mailboxEmail }}</span> }
         </span>
       </button>
@@ -96,12 +105,12 @@
           viewBox="0 0 24 24">
           <path d="m15 18-6-6 6-6" />
         </svg></button>
-      <h2>{{ message.subject || '(No subject)' }}</h2>
+      <h2>{{ message.isDeliveryFailure ? 'Delivery failed · ' + deliveryFailureTitle(message) : message.subject || '(No subject)' }}</h2>
     </header>
 
     <section class="thread-context" aria-label="Conversation context">
-      <span class="inbox-avatar large">{{ initials(message.from) }}</span>
-      <div class="thread-person"><strong>{{ senderName(message.from) }}</strong><span>{{ senderEmail(message.from)
+      <span class="inbox-avatar large" [class.failure-avatar]="message.isDeliveryFailure">@if (message.isDeliveryFailure) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4M12 16.5v.5"/></svg> } @else { {{ initials(message.from) }} }</span>
+      <div class="thread-person"><strong>{{ messageContactName(message) }}</strong><span>{{ messageContactEmail(message)
           }}</span></div>
       <div class="thread-source"><svg viewBox="0 0 24 24">
           <path
@@ -110,6 +119,32 @@
         </svg><span><small>Mailbox</small>{{ displayMailboxEmail() }}</span></div>
     </section>
 
+    @if (message.isDeliveryFailure) {
+    <div class="thread-scroll delivery-failure-scroll">
+      <article class="delivery-failure-card" aria-labelledby="delivery-failure-heading">
+        <span class="failure-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4M12 16.5v.5"/></svg></span>
+        <div class="failure-card-copy">
+          <span class="failure-status">{{ message.isPermanentFailure ? 'Permanent failure' : 'Temporary failure' }}</span>
+          <h3 id="delivery-failure-heading">{{ deliveryFailureTitle(message) }}</h3>
+          <p>The message to <strong>{{ message.failedRecipient || 'this recipient' }}</strong> was not accepted by their mail server.</p>
+          <dl>
+            <div><dt>Lead</dt><dd>{{ messageContactName(message) }}</dd></div>
+            <div><dt>Recipient</dt><dd>{{ message.failedRecipient || 'Unavailable' }}</dd></div>
+            <div><dt>Mailbox</dt><dd>{{ displayMailboxEmail() }}</dd></div>
+            <div><dt>Reported</dt><dd>{{ formatDateTime(message.receivedAt) }}</dd></div>
+          </dl>
+          <details class="technical-details">
+            <summary>View technical details</summary>
+            <div class="message-content" [innerHTML]="currentMessageHtml(message)"></div>
+          </details>
+        </div>
+      </article>
+    </div>
+    <section class="delivery-reply-disabled" aria-label="Reply unavailable">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M4 7l7.2 5.5a1.3 1.3 0 0 0 1.6 0L20 7M5 19h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2Z"/></svg>
+      <div><strong>Reply unavailable</strong><span>This is an automated delivery report, not a message from the lead.</span></div>
+    </section>
+    } @else {
     <div class="thread-scroll">
       @if (quotedMessageHtml(message); as quoted) {
       <article class="message-block outgoing quoted-message">
@@ -153,6 +188,7 @@
           </svg>{{ composeSending() ? 'Sending…' : 'Send reply' }}</button>
       </footer>
     </section>
+    }
     } @else {
     <div class="inbox-empty thread-empty"><span class="inbox-icon"><svg viewBox="0 0 24 24">
           <path d="M7 8h10M7 12h7M5 20h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z" />
@@ -167,8 +203,8 @@
     <section class="inspector-section lead-profile">
       @if (leadSnapshotLoading()) {
       <h2>Lead snapshot</h2>
-      <div class="snapshot-person"><span class="inbox-avatar large">{{ initials(message.from) }}</span>
-        <div><strong>{{ senderName(message.from) }}</strong><span>{{ senderEmail(message.from) }}</span></div>
+      <div class="snapshot-person"><span class="inbox-avatar large">{{ initials(messageContactName(message)) }}</span>
+        <div><strong>{{ messageContactName(message) }}</strong><span>{{ messageContactEmail(message) }}</span></div>
       </div>
       <div class="snapshot-state" role="status"><span class="snapshot-spinner"></span>
         <div><strong>Loading lead record</strong><span>Matching this sender with your leads…</span></div>
@@ -212,8 +248,8 @@
       </div>
       } @else {
       <h2>Lead snapshot</h2>
-      <div class="snapshot-person"><span class="inbox-avatar large">{{ initials(message.from) }}</span>
-        <div><strong>{{ senderName(message.from) }}</strong><span>Mailbox contact</span></div>
+      <div class="snapshot-person"><span class="inbox-avatar large">{{ initials(messageContactName(message)) }}</span>
+        <div><strong>{{ messageContactName(message) }}</strong><span>{{ message.isDeliveryFailure ? 'Failed recipient' : 'Mailbox contact' }}</span></div>
       </div>
       <dl class="snapshot-details snapshot-fallback">
         <div>
@@ -221,10 +257,10 @@
               <path d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z" />
               <path d="m5 7 5.35 4.28a2.65 2.65 0 0 0 3.3 0L19 7" />
             </svg><span>Email</span></dt>
-          <dd><a [href]="'mailto:' + senderEmail(message.from)" [title]="senderEmail(message.from)">{{ senderEmail(message.from) }}</a></dd>
+          <dd><a [href]="'mailto:' + messageContactEmail(message)" [title]="messageContactEmail(message)">{{ messageContactEmail(message) }}</a></dd>
         </div>
       </dl>
-      <p class="snapshot-message" [class.error]="leadSnapshotError()">{{ leadSnapshotError() || 'No lead record matches this sender.' }}</p>
+      <p class="snapshot-message" [class.error]="leadSnapshotError()">{{ leadSnapshotError() || (message.isDeliveryFailure ? 'No lead record matches this failed recipient.' : 'No lead record matches this sender.') }}</p>
       }
     </section>
 
@@ -260,7 +296,7 @@
               d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Z" />
             <path d="m5 7 5.35 4.28a2.65 2.65 0 0 0 3.3 0L19 7" />
           </svg></span>
-        <div><strong>{{ message.subject }}</strong><span>Connected mailbox reply</span></div>
+        <div><strong>{{ message.isDeliveryFailure ? deliveryFailureTitle(message) : message.subject }}</strong><span>{{ message.isDeliveryFailure ? 'Automated delivery report' : 'Connected mailbox reply' }}</span></div>
       </div>
     </section>
 
