@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
 import { AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, ViewChild, ViewEncapsulation, computed, effect, inject, isDevMode, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { SelectModule } from 'primeng/select';
 import { MailboxMessage, MailboxMessageSummary } from '../../mailboxes.service';
 import { ApiProspect, ProspectsService } from '../../prospects.service';
 import { CampaignDraft, CampaignRecipientStatus, CampaignsService, CampaignSummary } from '../../campaigns.service';
@@ -11,7 +12,7 @@ import { formatInboxMessage } from './inbox-message-formatting';
 
 @Component({
   selector: 'app-inbox-tab',
-  imports: [A11yModule, CommonModule, FormsModule, EcButtonDirective],
+  imports: [A11yModule, CommonModule, FormsModule, SelectModule, EcButtonDirective],
   templateUrl: './inbox.html',
   styleUrl: './inbox.scss',
   encapsulation: ViewEncapsulation.None,
@@ -69,6 +70,13 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
   protected readonly connectedInboxMailboxes = computed(() =>
     this.mailboxes().filter((mailbox: { status: string }) => mailbox.status === 'connected'),
   );
+  protected readonly inboxMailboxOptions = computed(() => {
+    const mailboxes = this.connectedInboxMailboxes() as { id: string; emailAddress: string }[];
+    return [
+      ...(mailboxes.length > 1 ? [{ label: 'All mailboxes', value: 'all' }] : []),
+      ...mailboxes.map((mailbox) => ({ label: mailbox.emailAddress, value: mailbox.id })),
+    ];
+  });
   protected readonly unreadDisplayCount = computed(() =>
     this.displayInboxMessages().filter((message) => !message.isRead).length,
   );

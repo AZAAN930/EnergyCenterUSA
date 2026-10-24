@@ -17,13 +17,11 @@
 
     <label class="inbox-mailbox-picker">
       <span>Viewing inbox</span>
-      <select aria-label="Select inbox mailbox" [ngModel]="selectedInboxMailboxId()"
-        (ngModelChange)="selectInboxMailbox($event)">
-        @if (connectedInboxMailboxes().length > 1) { <option value="all">All mailboxes</option> }
-        @for (mailbox of connectedInboxMailboxes(); track mailbox.id) {
-          <option [value]="mailbox.id">{{ mailbox.emailAddress }}</option>
-        }
-      </select>
+      <p-select class="settings-select inbox-mailbox-select"
+        panelStyleClass="inbox-mailbox-panel !mt-1.5 !overflow-hidden !rounded-lg !border-[var(--line)] !bg-[var(--surface)] !p-1 !shadow-[0_12px_28px_color-mix(in_srgb,var(--green)_16%,transparent)] [&_.p-select-list]:!gap-0.5 [&_.p-select-option]:!rounded-md [&_.p-select-option]:!px-3 [&_.p-select-option]:!py-2.5 [&_.p-select-option]:text-[11px] [&_.p-select-option-selected]:!bg-[var(--green-soft)] [&_.p-select-option-selected]:!text-[var(--green-dark)]"
+        ariaLabel="Select inbox mailbox" [appendTo]="'body'" [options]="inboxMailboxOptions()"
+        optionLabel="label" optionValue="value" [ngModel]="selectedInboxMailboxId()"
+        (ngModelChange)="selectInboxMailbox($event)" />
     </label>
 
     <nav class="inbox-segments" aria-label="Message view">
