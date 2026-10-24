@@ -1339,7 +1339,7 @@
     }
 
     @if (toast()) {
-      <div class="toast" role="status" aria-live="polite"><span>✓</span>{{ toast() }}</div>
+      <div class="toast" [class.is-error]="toastKind()==='error'" [attr.role]="toastKind()==='error'?'alert':'status'" aria-live="polite"><span>{{toastKind()==='error'?'!':'✓'}}</span>{{ toast() }}</div>
     }
   </div>
 }

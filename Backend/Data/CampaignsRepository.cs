@@ -134,8 +134,9 @@ public sealed class CampaignsRepository(
     {
         var tenant=tenantAccessor.RequireCurrent();
         const string sql="""
-            DECLARE @now datetimeoffset=SYSUTCDATETIME(),@messageId bigint,@enrollmentId bigint;
-            SELECT TOP (1) @messageId=message.id,@enrollmentId=message.enrollment_id
+            DECLARE @now datetimeoffset=SYSUTCDATETIME(),@changed int;
+            UPDATE message
+            SET scheduled_at=@now,lease_token=NULL,lease_until=NULL,updated_at=@now
             FROM lead_management.campaign_messages message WITH(UPDLOCK,ROWLOCK)
             JOIN lead_management.campaign_steps step
               ON step.company_id=message.company_id AND step.id=message.step_id
@@ -144,15 +145,22 @@ public sealed class CampaignsRepository(
             WHERE campaign.id=@id AND campaign.company_id=@companyId
               AND (@ownerUserId IS NULL OR campaign.owner_user_id=@ownerUserId)
               AND campaign.status='running' AND step.position=1
-              AND message.status='pending' AND message.error_message IS NULL
-            ORDER BY message.id;
-            IF @messageId IS NULL BEGIN SELECT CAST(0 AS bit); RETURN; END;
-            UPDATE lead_management.campaign_messages
-            SET scheduled_at=@now,attempt_count=0,lease_token=NULL,lease_until=NULL,updated_at=@now
-            WHERE id=@messageId AND company_id=@companyId AND status='pending';
-            UPDATE lead_management.campaign_enrollments
+              AND message.status='pending' AND message.attempt_count=0
+              AND message.error_message IS NULL;
+            SET @changed=@@ROWCOUNT;
+            IF @changed=0 BEGIN SELECT CAST(0 AS bit); RETURN; END;
+            UPDATE enrollment
             SET next_send_at=@now
-            WHERE id=@enrollmentId AND company_id=@companyId AND status='active';
+            FROM lead_management.campaign_enrollments enrollment
+            WHERE enrollment.company_id=@companyId AND enrollment.campaign_id=@id
+              AND enrollment.status='active' AND EXISTS(
+                SELECT 1 FROM lead_management.campaign_messages message
+                JOIN lead_management.campaign_steps step
+                  ON step.company_id=message.company_id AND step.id=message.step_id
+                WHERE message.company_id=enrollment.company_id
+                  AND message.enrollment_id=enrollment.id AND step.position=1
+                  AND message.status='pending' AND message.attempt_count=0
+                  AND message.error_message IS NULL);
             UPDATE lead_management.campaigns SET updated_at=@now
             WHERE id=@id AND company_id=@companyId;
             SELECT CAST(1 AS bit);
@@ -335,11 +343,14 @@ public sealed class CampaignsRepository(
                     WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
                       AND (message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())
                         OR message.status='processing' AND message.lease_until>=SYSUTCDATETIME())),
-                   (SELECT TOP(1) message.error_message
-                    FROM lead_management.campaign_messages message
-                    WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
-                      AND message.status='pending' AND message.error_message IS NOT NULL
-                    ORDER BY message.updated_at DESC,message.id DESC)
+                   CASE WHEN campaign.status='paused' THEN
+                       (SELECT TOP(1) message.error_message
+                        FROM lead_management.campaign_messages message
+                        WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
+                          AND message.status='pending' AND message.error_message IS NOT NULL
+                          AND message.error_message<>'Sending mailbox credentials could not be decrypted. Reconnect the mailbox before resuming.'
+                        ORDER BY message.updated_at DESC,message.id DESC)
+                   END
             FROM lead_management.campaigns campaign
             WHERE campaign.id=@id AND campaign.company_id=@companyId;
 

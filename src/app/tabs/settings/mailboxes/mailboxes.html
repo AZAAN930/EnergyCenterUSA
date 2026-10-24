@@ -4,22 +4,21 @@
     @if(canManageMailboxes()){<button type="button" class="mailbox-connect-button" (click)="openConnectMailbox()">+ Connect mailbox</button>}@else{<span class="service-security-badge">Read only</span>}
   </div>
 
-  @if(canManageMailboxes()){
-    <div class="mailbox-admin-notice"><span aria-hidden="true">✓</span><div><strong>Super Admin mailbox controls</strong><p>Connect sending accounts, activate or disable them, and set their daily sending limits for this company.</p></div></div>
-  }@else{
-    <div class="mailbox-admin-notice"><span aria-hidden="true">i</span><div><strong>Mailbox capacity is managed by your platform administrator</strong><p>You can use connected mailboxes in campaigns and Inbox. Contact Super Admin to change mailbox settings.</p></div></div>
-  }
-
-  @if(mailboxError()){<div class="mailbox-error" role="alert"><span aria-hidden="true">!</span><div><strong>Mailbox action failed</strong><p>{{mailboxError()}}</p></div></div>}
-
   <div class="mailbox-list-heading"><div><h3>Company mailboxes</h3><p>{{mailboxes().length}} assigned to this company</p></div></div>
   <div class="mailbox-list" [attr.aria-busy]="mailboxesLoading()">
+    @if(mailboxes().length){<div class="mailbox-row mailbox-row-managed mailbox-column-headings" aria-hidden="true"><span>Name</span><span>Email</span><span>Daily limit</span><span>Status</span><span>Actions</span></div>}
     @for(mailbox of mailboxes();track mailbox.id){
       <article class="mailbox-row mailbox-row-managed">
-        <div><strong>{{mailbox.senderName}}</strong><span>{{mailbox.emailAddress}}</span></div>
-        <div class="mailbox-limit"><span>{{mailbox.dailySendingLimit|number}}</span><small>Daily limit</small></div>
-        <span class="company-status" [class.active]="mailbox.status==='connected'">{{mailbox.status==='connected'?'Active':'Disabled'}}</span>
-        @if(canManageMailboxes()){<button type="button" class="mailbox-manage-button" (click)="editMailbox(mailbox)">Manage</button>}
+        <div class="mailbox-name"><strong>{{mailbox.senderName}}</strong></div>
+        <div class="mailbox-email"><span>{{mailbox.emailAddress}}</span></div>
+        <div class="mailbox-limit"><span>{{mailbox.dailySendingLimit|number}}</span></div>
+        <span class="company-status"
+          [class.active]="mailbox.status==='connected' && mailbox.connectivityStatus==='connected'"
+          [class.reconnect-required]="mailboxNeedsReconnect(mailbox)"
+          [class.connection-unavailable]="mailboxConnectionUnavailable(mailbox)">
+          {{mailboxStatusLabel(mailbox)}}
+        </span>
+        @if(canManageMailboxes()){<div class="mailbox-actions"><button type="button" class="mailbox-manage-button" (click)="reconnectMailbox(mailbox)">Reconnect</button><button type="button" class="mailbox-manage-button" (click)="editMailbox(mailbox)">Manage</button></div>}
       </article>
     }@empty{<div class="mailbox-empty"><span class="mailbox-empty-icon" aria-hidden="true">&#64;</span><strong>{{mailboxesLoading()?'Loading mailboxes...':'No mailboxes assigned'}}</strong><p>{{mailboxesLoading()?'Retrieving company mailbox settings.':canManageMailboxes()?'Connect the first sending mailbox for this company.':'Ask Super Admin to assign a sending mailbox to this company.'}}</p></div>}
   </div>
@@ -27,7 +26,7 @@
   @if(editorOpen()){
     <div class="mailbox-editor-backdrop" (click)="closeEditor()">
       <form class="mailbox-editor" (click)="$event.stopPropagation()" (ngSubmit)="saveMailbox()">
-        <header><div><span class="mailbox-eyebrow">SUPER ADMIN</span><h3>{{editingMailbox()?'Manage mailbox':'Connect mailbox'}}</h3><p>{{editingMailbox()?.emailAddress||'Add a secure IMAP and SMTP sending account.'}}</p></div><button type="button" aria-label="Close" (click)="closeEditor()">×</button></header>
+        <header><div><span class="mailbox-eyebrow">SUPER ADMIN</span><h3>{{editingMailbox()?'Manage mailbox':reconnectingMailbox()?'Reconnect mailbox':'Connect mailbox'}}</h3><p>{{editingMailbox()?.emailAddress||reconnectingMailbox()?.emailAddress||'Add a secure IMAP and SMTP sending account.'}}</p></div><button type="button" aria-label="Close" (click)="closeEditor()">×</button></header>
         @if(editingMailbox()){
           <div class="mailbox-editor-grid"><label>Daily sending limit<input type="number" name="dailyLimit" min="1" max="100000" [(ngModel)]="form.dailySendingLimit" required></label><label>Status<select name="status" [(ngModel)]="form.status"><option value="connected">Active</option><option value="disabled">Disabled</option></select></label></div>
           <div class="mailbox-editor-note">Disabling stops new campaign sends. Existing campaign history remains available.</div>
@@ -43,7 +42,7 @@
             <div class="mailbox-import-actions"><small>Paste to fill automatically, or edit the text and choose Fill fields.</small><button type="button" (click)="importCredentialPaste()">Fill fields</button></div>
             @if(credentialPasteStatus();as status){<p class="mailbox-import-status" [class.error]="status.kind==='error'" role="status">{{status.message}}</p>}
           </section>
-          <div class="mailbox-editor-grid"><label>Email address<input type="email" name="email" [(ngModel)]="form.emailAddress" required></label><label>Sender name<input name="sender" [(ngModel)]="form.senderName" required></label></div>
+          <div class="mailbox-editor-grid"><label>Email address<input type="email" name="email" [(ngModel)]="form.emailAddress" [readonly]="!!reconnectingMailbox()" required></label><label>Sender name<input name="sender" [(ngModel)]="form.senderName" required></label></div>
           <h4>IMAP settings</h4><div class="mailbox-server-grid"><label>Host<input name="imapHost" [(ngModel)]="form.imapHost" required></label><label>Port<input type="number" name="imapPort" min="1" max="65535" [(ngModel)]="form.imapPort" required></label><label>Security<select name="imapSecurity" [(ngModel)]="form.imapSecurity"><option value="ssl_tls">SSL/TLS</option><option value="starttls">STARTTLS</option></select></label></div>
           <div class="mailbox-editor-grid"><label>Username<input name="imapUsername" [(ngModel)]="form.imapUsername" required></label><label>Password<input type="password" name="imapPassword" autocomplete="new-password" [(ngModel)]="form.imapPassword" required></label></div>
           <h4>SMTP settings</h4><div class="mailbox-server-grid"><label>Host<input name="smtpHost" [(ngModel)]="form.smtpHost" required></label><label>Port<input type="number" name="smtpPort" min="1" max="65535" [(ngModel)]="form.smtpPort" required></label><label>Security<select name="smtpSecurity" [(ngModel)]="form.smtpSecurity"><option value="ssl_tls">SSL/TLS</option><option value="starttls">STARTTLS</option></select></label></div>
@@ -51,7 +50,7 @@
           @if(!form.useImapCredentials){<div class="mailbox-editor-grid"><label>SMTP username<input name="smtpUsername" [(ngModel)]="form.smtpUsername" required></label><label>SMTP password<input type="password" name="smtpPassword" autocomplete="new-password" [(ngModel)]="form.smtpPassword" required></label></div>}
           <label>Daily sending limit<input type="number" name="newDailyLimit" min="1" max="100000" [(ngModel)]="form.dailySendingLimit" required></label>
         }
-        <footer><button type="button" (click)="closeEditor()">Cancel</button><button class="save" [disabled]="saving()">{{saving()?'Saving...':editingMailbox()?'Save changes':'Test and connect'}}</button></footer>
+        <footer><button type="button" (click)="closeEditor()">Cancel</button><button class="save" [disabled]="saving()">{{saving()?'Saving...':editingMailbox()?'Save changes':reconnectingMailbox()?'Test and reconnect':'Test and connect'}}</button></footer>
       </form>
     </div>
   }

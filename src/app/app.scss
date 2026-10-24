@@ -5734,6 +5734,16 @@ html.dark-theme[data-agency-theme] {
   background: var(--lime);
 }
 
+.toast.is-error {
+  border-color: color-mix(in srgb, var(--red) 65%, var(--sidebar));
+  background: color-mix(in srgb, var(--sidebar) 86%, var(--red));
+}
+
+.toast.is-error span {
+  color: #fff;
+  background: var(--red);
+}
+
 @keyframes toast-in {
   from {
     transform: translateY(10px);

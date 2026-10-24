@@ -17,6 +17,7 @@ export class MailboxesSettingsTab extends TabComponentBase {
   protected readonly editorOpen = signal(false);
   protected readonly saving = signal(false);
   protected readonly editingMailbox = signal<ConnectedMailbox | null>(null);
+  protected readonly reconnectingMailbox = signal<ConnectedMailbox | null>(null);
   protected readonly credentialPaste = signal('');
   protected readonly credentialPasteStatus = signal<{kind:'success'|'error';message:string}|null>(null);
   protected readonly form = {
@@ -26,16 +27,45 @@ export class MailboxesSettingsTab extends TabComponentBase {
   };
 
   protected canManageMailboxes(): boolean { return this.source.currentUserRole() === 'Super Admin'; }
+  protected mailboxNeedsReconnect(mailbox: ConnectedMailbox): boolean {
+    return mailbox.status==='connected' && ['credential_encryption','mailbox_unavailable','authentication_failed'].includes(mailbox.connectivityIssue??'');
+  }
+  protected mailboxConnectionUnavailable(mailbox: ConnectedMailbox): boolean {
+    return mailbox.status==='connected' && mailbox.connectivityStatus==='disconnected' && !this.mailboxNeedsReconnect(mailbox);
+  }
+  protected mailboxStatusLabel(mailbox: ConnectedMailbox): string {
+    if(mailbox.status!=='connected')return 'Disabled';
+    if(mailbox.connectivityStatus==='connected')return 'Connected';
+    if(mailbox.connectivityStatus==='unchecked')return 'Not checked';
+    return this.mailboxNeedsReconnect(mailbox)?'Reconnect required':'Temporarily unavailable';
+  }
   protected openConnectMailbox(): void {
     this.editingMailbox.set(null);
+    this.reconnectingMailbox.set(null);
     this.credentialPaste.set('');
     this.credentialPasteStatus.set(null);
     Object.assign(this.form,{emailAddress:'',senderName:'',imapHost:'',imapPort:993,imapSecurity:'ssl_tls',imapUsername:'',imapPassword:'',smtpHost:'',smtpPort:587,smtpSecurity:'starttls',useImapCredentials:true,smtpUsername:'',smtpPassword:'',dailySendingLimit:100,status:'connected'});
     this.editorOpen.set(true);
   }
   protected editMailbox(mailbox: ConnectedMailbox): void {
+    this.reconnectingMailbox.set(null);
     this.editingMailbox.set(mailbox);
     Object.assign(this.form,{dailySendingLimit:mailbox.dailySendingLimit,status:mailbox.status==='connected'?'connected':'disabled'});
+    this.editorOpen.set(true);
+  }
+  protected reconnectMailbox(mailbox: ConnectedMailbox): void {
+    this.editingMailbox.set(null);
+    this.reconnectingMailbox.set(mailbox);
+    this.credentialPaste.set('');
+    this.credentialPasteStatus.set(null);
+    Object.assign(this.form,{
+      emailAddress:mailbox.emailAddress,senderName:mailbox.senderName,
+      imapHost:mailbox.imapHost,imapPort:mailbox.imapPort,imapSecurity:mailbox.imapSecurity,
+      imapUsername:mailbox.imapUsername,imapPassword:'',
+      smtpHost:mailbox.smtpHost,smtpPort:mailbox.smtpPort,smtpSecurity:mailbox.smtpSecurity,
+      useImapCredentials:mailbox.usesImapCredentials,smtpUsername:mailbox.smtpUsername??'',smtpPassword:'',
+      dailySendingLimit:mailbox.dailySendingLimit,status:'connected' as const,
+    });
     this.editorOpen.set(true);
   }
   protected closeEditor(): void { if(!this.saving())this.editorOpen.set(false); }
@@ -65,13 +95,20 @@ export class MailboxesSettingsTab extends TabComponentBase {
         await this.mailboxesApi.update(editing.id,{dailySendingLimit:Number(this.form.dailySendingLimit),status:this.form.status});
         this.source.showToast('Mailbox settings updated');
       } else {
-        await this.mailboxesApi.connect({...this.form,dailySendingLimit:Number(this.form.dailySendingLimit)});
-        this.source.showToast('Mailbox connected');
+        await this.mailboxesApi.connect({
+          ...this.form,
+          ...(this.reconnectingMailbox() ? {mailboxId:this.reconnectingMailbox()!.id} : {}),
+          dailySendingLimit:Number(this.form.dailySendingLimit),
+        });
+        this.source.showToast(this.reconnectingMailbox()?'Mailbox credentials replaced and connection verified':'Mailbox connected');
       }
       this.editorOpen.set(false);
+      this.reconnectingMailbox.set(null);
       await this.source.loadMailboxes();
     } catch(error) {
-      this.source.mailboxError.set(error instanceof MailboxRequestError||error instanceof Error?error.message:'Mailbox settings could not be saved.');
+      const message=error instanceof MailboxRequestError||error instanceof Error?error.message:'Mailbox settings could not be saved.';
+      this.source.mailboxError.set('');
+      this.source.showToast(message,'error');
     } finally { this.saving.set(false); }
   }
 }

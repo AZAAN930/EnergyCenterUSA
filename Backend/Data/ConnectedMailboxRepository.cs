@@ -81,9 +81,18 @@ public sealed class ConnectedMailboxRepository(
             BEGIN TRANSACTION;
 
             DECLARE @mailboxId uniqueidentifier;
-            SELECT @mailboxId=id
-            FROM app_config.mailpool_mailboxes WITH (UPDLOCK,HOLDLOCK)
-            WHERE company_id=@companyId AND email_address=@email;
+            IF @reconnectMailboxId IS NOT NULL
+                SELECT @mailboxId=id
+                FROM app_config.mailpool_mailboxes WITH (UPDLOCK,HOLDLOCK)
+                WHERE id=@reconnectMailboxId AND company_id=@companyId
+                  AND email_address=@email AND status<>'removed';
+            ELSE
+                SELECT @mailboxId=id
+                FROM app_config.mailpool_mailboxes WITH (UPDLOCK,HOLDLOCK)
+                WHERE company_id=@companyId AND email_address=@email;
+
+            IF @reconnectMailboxId IS NOT NULL AND @mailboxId IS NULL
+                THROW 51021,'The mailbox is no longer assigned to this company. Refresh and try again.',1;
 
             IF @mailboxId IS NULL
             BEGIN
@@ -123,9 +132,11 @@ public sealed class ConnectedMailboxRepository(
 
             COMMIT TRANSACTION;
 
-            SELECT id,company_id,email_address,sender_name,imap_host,imap_port,imap_security,
-                   imap_username,smtp_host,smtp_port,smtp_security,use_imap_credentials,
-                   smtp_username,status,tested_at,created_at,daily_sending_limit,
+            SELECT mailbox.id,mailbox.company_id,mailbox.email_address,mailbox.sender_name,
+                   mailbox.imap_host,mailbox.imap_port,mailbox.imap_security,
+                   mailbox.imap_username,mailbox.smtp_host,mailbox.smtp_port,mailbox.smtp_security,
+                   mailbox.use_imap_credentials,mailbox.smtp_username,mailbox.status,
+                   mailbox.tested_at,mailbox.created_at,mailbox.daily_sending_limit,
                    (SELECT COUNT(*) FROM lead_management.campaign_messages message
                     JOIN lead_management.campaign_enrollments enrollment
                       ON enrollment.id=message.enrollment_id AND enrollment.campaign_id=message.campaign_id AND enrollment.company_id=message.company_id
@@ -139,7 +150,7 @@ public sealed class ConnectedMailboxRepository(
                         OR company_message.status='processing' AND company_message.lease_until>=SYSUTCDATETIME()))
             FROM app_config.mailpool_mailboxes mailbox
             JOIN auth.companies company ON company.id=mailbox.company_id
-            WHERE id=@mailboxId AND company_id=@companyId;
+            WHERE mailbox.id=@mailboxId AND mailbox.company_id=@companyId;
             """;
         var id = Guid.NewGuid();
         var smtpUsername = request.UseImapCredentials ? null : request.SmtpUsername!.Trim();
@@ -148,6 +159,7 @@ public sealed class ConnectedMailboxRepository(
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand(sql, connection);
         command.Parameters.AddWithValue("@id", id);
+        command.Parameters.AddWithValue("@reconnectMailboxId", (object?)request.MailboxId ?? DBNull.Value);
         AddCompany(command);
         command.Parameters.AddWithValue("@email", request.EmailAddress.Trim().ToLowerInvariant());
         command.Parameters.AddWithValue("@senderName", request.SenderName.Trim());

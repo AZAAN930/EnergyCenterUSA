@@ -290,6 +290,34 @@ public sealed class CampaignHardeningTests
 
         Assert.True(start>=0&&end>start);
         Assert.Contains("message.status='pending'",source[start..end],StringComparison.Ordinal);
+        Assert.Contains("CASE WHEN campaign.status='paused'",source[..start],StringComparison.Ordinal);
+        Assert.Contains("message.error_message<>'Sending mailbox credentials could not be decrypted.",source[start..end],StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Obsolete_credential_pause_errors_are_cleared_by_deployment()
+    {
+        var migration=ReadRepositoryFile("Backend", "Database", "053_clear_obsolete_campaign_credential_errors.sql");
+        var runner=ReadRepositoryFile("Backend", "Data", "DatabaseMigrationRunner.cs");
+        var project=ReadRepositoryFile("Backend", "Backend.csproj");
+
+        Assert.Contains("UPDATE lead_management.campaign_messages",migration,StringComparison.Ordinal);
+        Assert.Contains("SET error_message=NULL",migration,StringComparison.Ordinal);
+        Assert.Contains("053_clear_obsolete_campaign_credential_errors.sql",runner,StringComparison.Ordinal);
+        Assert.Contains("053_clear_obsolete_campaign_credential_errors.sql",project,StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Run_now_releases_all_untouched_first_messages_without_resetting_retries()
+    {
+        var source=ReadRepositoryFile("Backend", "Data", "CampaignsRepository.cs");
+        var runNow=source[source.IndexOf("RunNowAsync",StringComparison.Ordinal)..source.IndexOf("RestartAsync",StringComparison.Ordinal)];
+
+        Assert.Contains("UPDATE message",runNow,StringComparison.Ordinal);
+        Assert.Contains("step.position=1",runNow,StringComparison.Ordinal);
+        Assert.Contains("message.attempt_count=0",runNow,StringComparison.Ordinal);
+        Assert.DoesNotContain("SELECT TOP (1)",runNow,StringComparison.Ordinal);
+        Assert.DoesNotContain("SET scheduled_at=@now,attempt_count=0",runNow,StringComparison.Ordinal);
     }
 
     [Fact]

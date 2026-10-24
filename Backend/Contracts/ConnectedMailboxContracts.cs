@@ -22,7 +22,8 @@ public sealed record ConnectedMailboxResponse(
     int DailySendingLimit,
     int UsedToday,
     int CompanyDailySendingLimit,
-    int CompanyUsedToday);
+    int CompanyUsedToday,
+    string? ConnectivityIssue = null);
 
 public sealed record ConnectConnectedMailboxRequest(
     string EmailAddress,
@@ -38,7 +39,8 @@ public sealed record ConnectConnectedMailboxRequest(
     bool UseImapCredentials,
     string? SmtpUsername,
     string? SmtpPassword,
-    int DailySendingLimit = 100);
+    int DailySendingLimit = 100,
+    Guid? MailboxId = null);
 
 public sealed record UpdateConnectedMailboxRequest(int DailySendingLimit, string Status);
 
