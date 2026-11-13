@@ -38,6 +38,19 @@ public sealed class InboxSqlServerIntegrationTests
             var received=new StoredInboxEmail(0,companyId,mailboxId,"inbox",1,10,content,DateTimeOffset.UtcNow,false,"received");
             await repository.StoreBatchAsync(companyId,mailboxId,"inbox",1,[received],10,10,true,lease,default);
             await repository.StoreBatchAsync(companyId,mailboxId,"inbox",1,[received],10,10,true,lease,default);
+            await using(var ownerCheck=new SqlCommand("""
+                SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('lead_management.realtime_events') AND name='FK_realtime_events_owner';
+                SELECT COUNT(*) FROM lead_management.realtime_events WHERE company_id=@company AND event_type='InboxChanged';
+                SELECT COUNT(*) FROM lead_management.realtime_events WHERE company_id=@company AND event_type='InboxChanged'
+                    AND (owner_user_id<>@owner OR processed_at IS NULL);
+                """,connection))
+            {
+                ownerCheck.Parameters.AddWithValue("@company",companyId);ownerCheck.Parameters.AddWithValue("@owner",userId);
+                await using var ownerReader=await ownerCheck.ExecuteReaderAsync();
+                Assert.True(await ownerReader.ReadAsync());Assert.Equal(1,ownerReader.GetInt32(0));
+                Assert.True(await ownerReader.NextResultAsync());Assert.True(await ownerReader.ReadAsync());Assert.True(ownerReader.GetInt32(0)>0);
+                Assert.True(await ownerReader.NextResultAsync());Assert.True(await ownerReader.ReadAsync());Assert.Equal(0,ownerReader.GetInt32(0));
+            }
             var page=await repository.WorkspaceAsync(null,50,null,null,default);
             var incoming=Assert.Single(page.Items);
             Assert.Equal(10,page.Sync.Single(s=>s.Folder=="inbox").LastUid);

@@ -3,6 +3,7 @@
 # Compiled output
 /dist
 /.build-check/
+/.playwright-mcp/
 /tmp
 /out-tsc
 /bazel-out

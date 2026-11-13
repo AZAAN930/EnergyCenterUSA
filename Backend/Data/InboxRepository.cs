@@ -14,7 +14,10 @@ public sealed class InboxRepository(SqlConnectionFactory factory, ITenantContext
     // Inbox events use per-instance observers; keep them out of older workers' destructive event queue.
     private const string PublishChange = """
         INSERT lead_management.realtime_events(event_type,record_id,company_id,owner_user_id,processed_at)
-        SELECT TOP(1) 'InboxChanged',id,@companyId,'00000000-0000-0000-0000-000000000000',SYSUTCDATETIME() FROM @changed;
+        SELECT TOP(1) 'InboxChanged',message.id,message.company_id,mailbox.created_by,SYSUTCDATETIME()
+        FROM @changed changed
+        JOIN lead_management.inbox_messages message ON message.id=changed.id AND message.company_id=@companyId
+        JOIN app_config.mailpool_mailboxes mailbox ON mailbox.company_id=message.company_id AND mailbox.id=message.mailbox_id;
         """;
 
     internal static byte[] ThreadKey(InboxEmailContent content) => SHA256.HashData(Encoding.UTF8.GetBytes(
