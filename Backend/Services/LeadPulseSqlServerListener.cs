@@ -13,6 +13,7 @@ public sealed class LeadPulseSqlServerListener(
     IHubContext<LeadPulseHub, ILeadPulseClient> hub,
     ILogger<LeadPulseSqlServerListener> logger) : BackgroundService
 {
+    private long? lastInboxEventId;
     protected override async Task ExecuteAsync(CancellationToken token)
     {
         while (!token.IsCancellationRequested)
@@ -20,6 +21,7 @@ public sealed class LeadPulseSqlServerListener(
             try
             {
                 await PollAsync(token);
+                await PublishInboxChangesAsync(token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -41,6 +43,34 @@ public sealed class LeadPulseSqlServerListener(
         for (var index = 0; index < 50; index++)
         {
             if (!await PublishNextAsync(token)) break;
+        }
+    }
+
+    private async Task PublishInboxChangesAsync(CancellationToken token)
+    {
+        // Each backend instance observes inbox events; no SignalR backplane is required for these notifications.
+        await using var connection=factory.CreateConnection();
+        await connection.OpenAsync(token);
+        if(lastInboxEventId is null)
+        {
+            await using var baseline=new SqlCommand("SELECT COALESCE(MAX(id),0) FROM lead_management.realtime_events",connection);
+            lastInboxEventId=Convert.ToInt64(await baseline.ExecuteScalarAsync(token));
+            return;
+        }
+        await using var command=new SqlCommand("""
+            SELECT TOP(100) e.id,m.mailbox_id,e.company_id
+            FROM lead_management.realtime_events e
+            LEFT JOIN lead_management.inbox_messages m ON e.event_type='InboxChanged' AND m.company_id=e.company_id AND m.id=e.record_id
+            WHERE e.id>@lastId ORDER BY e.id;
+            """,connection);
+        command.Parameters.AddWithValue("@lastId",lastInboxEventId.Value);
+        await using var reader=await command.ExecuteReaderAsync(token);
+        while(await reader.ReadAsync(token))
+        {
+            var id=reader.GetInt64(0);
+            if(!reader.IsDBNull(1))await hub.Clients.Group(LeadPulseHub.InboxGroup(reader.GetGuid(2)))
+                .InboxChanged(new($"sql:{id}",reader.GetGuid(1)));
+            lastInboxEventId=id;
         }
     }
 
@@ -106,6 +136,11 @@ public sealed class LeadPulseSqlServerListener(
         CancellationToken token)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
+        if(eventType=="InboxChanged")
+        {
+            // Broadcast independently on every instance, including events another instance has processed.
+            return;
+        }
         if (eventType is "ProspectCreated" or "ProspectUpdated")
         {
             var repository = scope.ServiceProvider.GetRequiredService<ProspectsRepository>();

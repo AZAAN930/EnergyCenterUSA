@@ -1107,7 +1107,20 @@ export class App {
     this.leadPulse.liveFeedChanged$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       if (this.hasModule('Live Feed')) void this.loadLiveFeed();
     });
+    this.leadPulse.inboxChanged$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
+      if (!this.hasModule('Inbox')) return;
+      this.mailboxesApi.invalidateMailbox(event.mailboxId);
+      void this.refreshInbox(true,false);
+      const opened=this.selectedInboxMessage();
+      if (opened?.mailboxId===event.mailboxId && !this.inboxMessageLoading()) void this.openInboxMessage(opened,true);
+    });
     this.leadPulse.connected$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.mailboxesApi.clearInboxCache();
+      if(this.hasModule('Inbox')) {
+        void this.refreshInbox(false,false);
+        const opened=this.selectedInboxMessage();
+        if(opened && !this.inboxMessageLoading()) void this.openInboxMessage(opened,true);
+      }
       this.refreshRealtimeData();
       void this.resyncCurrentLeadChatJob();
     });
@@ -3185,6 +3198,11 @@ export class App {
   }
 
   private stopInboxPolling(): void {
+    this.inboxWorkspaceRequestId++;
+    this.inboxMessageRequestId++;
+    this.mailboxesApi.clearInboxCache();
+    this.inboxLoading.set(false);
+    this.inboxPageCount=1;
     if (this.inboxPollTimer) window.clearInterval(this.inboxPollTimer);
     this.inboxPollTimer = undefined;
     this.inboxPollInFlight = false;
@@ -3205,61 +3223,83 @@ export class App {
     this.campaignSummaryPollTimer = undefined;
   }
 
+  private inboxWorkspaceRequestId = 0;
+  private inboxPageCount = 1;
+  protected readonly inboxHasMore = signal(false);
+  protected readonly inboxSyncStatus = signal('');
+
+  protected async loadMoreInbox(): Promise<void> {
+    if (this.inboxPollInFlight || !this.inboxHasMore()) return;
+    this.inboxPageCount++;
+    await this.refreshInbox(false, false);
+  }
+
   private async refreshInbox(notifyNew: boolean, showLoading: boolean): Promise<void> {
     if (this.inboxPollInFlight || !this.auth.user()) return;
+    const requestId = ++this.inboxWorkspaceRequestId;
     this.inboxPollInFlight = true;
     if (showLoading) this.inboxLoading.set(true);
     this.inboxError.set('');
     try {
       const mailboxes = await this.mailboxesApi.list();
+      if (requestId !== this.inboxWorkspaceRequestId) return;
       this.mailboxes.update(current => mailboxes.map(mailbox => {
         const checked = current.find(item => item.id === mailbox.id);
         return checked && checked.connectivityStatus !== 'unchecked'
           ? { ...mailbox, connectivityStatus: checked.connectivityStatus, connectivityIssue: checked.connectivityIssue }
           : mailbox;
       }));
-      const connectedMailboxes = mailboxes.filter((item) => item.status === 'connected');
-      const selected = this.selectedInboxMailboxId() === 'all'
-        ? 'all'
-        : connectedMailboxes.some((item) => item.id === this.selectedInboxMailboxId())
-        ? this.selectedInboxMailboxId()
-        : (connectedMailboxes.length > 1 ? 'all' : (connectedMailboxes[0]?.id ?? ''));
+      const connected = mailboxes.filter(item => item.status === 'connected');
+      const selected = this.selectedInboxMailboxId() === 'all' ? 'all'
+        : connected.some(item => item.id === this.selectedInboxMailboxId()) ? this.selectedInboxMailboxId()
+        : connected.length > 1 ? 'all' : connected[0]?.id ?? '';
       this.selectedInboxMailboxId.set(selected);
       if (!selected) {
-        this.inboxMessages.set([]);
-        this.selectedInboxMessage.set(null);
-        return;
+        this.inboxMessages.set([]);this.selectedInboxMessage.set(null);this.inboxSyncStatus.set('');return;
       }
-      const messages = (selected === 'all'
-        ? (await Promise.all(connectedMailboxes.map(async (mailbox) =>
-            (await this.mailboxesApi.messages(mailbox.id)).map((message) => ({ ...message, mailboxId: mailbox.id, mailboxEmail: mailbox.emailAddress })),
-          ))).flat()
-        : (await this.mailboxesApi.messages(selected)).map((message) => ({
-            ...message,
-            mailboxId: selected,
-            mailboxEmail: connectedMailboxes.find((mailbox) => mailbox.id === selected)?.emailAddress,
-          })))
-        .sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
-      const sameMailbox = this.lastPolledMailboxId === selected;
-      const newUnread = sameMailbox && notifyNew
-        ? messages.filter((message) => !message.isRead && !this.knownInboxMessageIds.has(`${message.mailboxId}:${message.id}`))
-        : [];
+      const previousMode=this.mailboxesApi.databaseEnabled();
+      const workspace = await this.mailboxesApi.workspace(selected);
+      if(previousMode!==workspace.databaseEnabled){
+        this.inboxMessageRequestId++;this.selectedInboxMessage.set(null);this.inboxMessages.set([]);
+        this.composeOpen.set(false);this.composeReplyToId.set(null);
+        this.knownInboxMessageIds.clear();this.lastPolledMailboxId='';
+      }
+      let messages: MailboxMessageSummary[];
+      if (workspace.databaseEnabled) {
+        messages = workspace.items;
+        let page = workspace;
+        for (let index = 1; index < this.inboxPageCount && page.hasMore; index++) {
+          const last = page.items.at(-1);
+          if (!last) break;
+          page = await this.mailboxesApi.workspace(selected,last.receivedAt,last.id);
+          messages = [...messages,...page.items];
+        }
+        this.inboxHasMore.set(page.hasMore);
+        const error = workspace.sync.find(state => state.lastError)?.lastError;
+        this.inboxSyncStatus.set(error || (workspace.sync.some(state => !state.initialSyncComplete)
+          ? 'Syncing mailbox history in the background?' : ''));
+      } else {
+        this.inboxHasMore.set(false);this.inboxSyncStatus.set('');
+        const selectedMailboxes = selected === 'all' ? connected : connected.filter(item => item.id === selected);
+        messages = (await Promise.all(selectedMailboxes.map(async mailbox =>
+          (await this.mailboxesApi.messages(mailbox.id)).map(message => ({...message,mailboxId:mailbox.id,mailboxEmail:mailbox.emailAddress})),
+        ))).flat();
+      }
+      if (requestId !== this.inboxWorkspaceRequestId) return;
+      messages.sort((left,right) => Date.parse(right.receivedAt)-Date.parse(left.receivedAt) || right.id-left.id);
+      const newUnread = this.lastPolledMailboxId === selected && notifyNew
+        ? messages.filter(message => !message.isRead && !this.knownInboxMessageIds.has(message.mailboxId+':'+message.id)) : [];
       this.inboxMessages.set(messages);
       this.lastPolledMailboxId = selected;
-      this.knownInboxMessageIds = new Set(messages.map((message) => `${message.mailboxId}:${message.id}`));
-      const opened = this.selectedInboxMessage();
-      const openedStillExists = !!opened && messages.some((message) => message.id === opened.id && message.mailboxId === opened.mailboxId);
-      if (opened && !openedStillExists)
-        this.selectedInboxMessage.set(null);
-      if (!openedStillExists && messages[0]) void this.openInboxMessage(messages[0]);
+      this.knownInboxMessageIds = new Set(messages.map(message => message.mailboxId+':'+message.id));
+      if (!this.selectedInboxMessage() && messages[0]) void this.openInboxMessage(messages[0]);
       if (newUnread.length) this.notifyNewInboxMessages(newUnread);
     } catch (error) {
+      if (requestId !== this.inboxWorkspaceRequestId) return;
       if (error instanceof MailboxRequestError && error.status === 409) this.stopInboxPolling();
-      if (showLoading || this.activePage() === 'inbox-placement')
-        this.inboxError.set(error instanceof Error ? error.message : 'Inbox could not be loaded.');
+      this.inboxError.set(error instanceof Error ? error.message : 'Inbox could not be loaded.');
     } finally {
-      this.inboxPollInFlight = false;
-      if (showLoading) this.inboxLoading.set(false);
+      if (requestId === this.inboxWorkspaceRequestId) {this.inboxPollInFlight=false;this.inboxLoading.set(false);}
     }
   }
 
@@ -3276,6 +3316,9 @@ export class App {
   }
 
   protected async selectInboxMailbox(id: string): Promise<void> {
+    this.inboxPageCount=1;
+    this.inboxWorkspaceRequestId++;
+    this.inboxPollInFlight=false;
     this.inboxMessageRequestId++;
     this.inboxMessageLoading.set(false);
     this.selectedInboxMailboxId.set(id);
@@ -3285,20 +3328,28 @@ export class App {
     await this.loadInboxWorkspace();
   }
 
-  protected async openInboxMessage(message: MailboxMessageSummary): Promise<void> {
+  protected async openInboxMessage(message: Pick<MailboxMessageSummary,'id'|'mailboxId'|'mailboxEmail'>, background = false): Promise<void> {
     const requestId = ++this.inboxMessageRequestId;
-    this.inboxMessageLoading.set(true);
+    const mailboxId = message.mailboxId || this.selectedInboxMailboxId();
+    const cached = this.mailboxesApi.cachedMessage(mailboxId,message.id);
+    const current = this.selectedInboxMessage();
+    if (cached) this.selectedInboxMessage.set({...cached,mailboxId,mailboxEmail:message.mailboxEmail,isRead:true});
+    const keepVisible = cached || (background && current?.id===message.id && current.mailboxId===mailboxId);
+    this.inboxMessageLoading.set(!keepVisible);
+    this.inboxError.set('');
     try {
-      const mailboxId = message.mailboxId || this.selectedInboxMailboxId();
-      const opened = { ...(await this.mailboxesApi.message(mailboxId, message.id)), mailboxId, mailboxEmail: message.mailboxEmail };
+      const opened = {...(await this.mailboxesApi.message(mailboxId,message.id)),mailboxId,mailboxEmail:message.mailboxEmail};
       if (requestId !== this.inboxMessageRequestId) return;
       this.selectedInboxMessage.set(opened);
-      this.inboxMessages.update((items) =>
-        items.map((item) => item.id === message.id && item.mailboxId === mailboxId ? { ...item, isRead: true } : item),
-      );
+      this.inboxMessages.update(items => items.map(item => item.id===message.id && item.mailboxId===mailboxId ? {...item,isRead:true}:item));
     } catch (error) {
-      if (requestId === this.inboxMessageRequestId)
-        this.inboxError.set(error instanceof Error ? error.message : 'Message could not be opened.');
+      if (requestId !== this.inboxMessageRequestId) return;
+      if (error instanceof MailboxRequestError && error.status===404) {
+        this.selectedInboxMessage.set(null);
+        this.inboxMessages.update(items => items.filter(item => item.id!==message.id || item.mailboxId!==mailboxId));
+        this.mailboxesApi.invalidateMailbox(mailboxId);
+      }
+      this.inboxError.set(error instanceof Error ? error.message : 'Message could not be opened.');
     } finally {
       if (requestId === this.inboxMessageRequestId) this.inboxMessageLoading.set(false);
     }
@@ -3320,9 +3371,10 @@ export class App {
     if (!this.composeSending()) this.composeOpen.set(false);
   }
 
-  protected async sendInboxMessage(): Promise<void> {
+  protected async sendInboxMessage(): Promise<boolean> {
     const mailboxId=this.composeMailboxId() || this.selectedInboxMailboxId();
-    if (this.composeSending() || !mailboxId || mailboxId==='all') return;
+    if (this.composeSending() || !mailboxId || mailboxId==='all') return false;
+    const storageMode=this.mailboxesApi.databaseEnabled();
     this.composeSending.set(true);
     this.inboxError.set('');
     const request = {
@@ -3333,18 +3385,36 @@ export class App {
       replyToMessageId: this.composeReplyToId(),
     };
     try {
-      await this.mailboxesApi.sendMessage(mailboxId, request);
+      const result = await this.mailboxesApi.sendMessage(mailboxId, request);
+      if(storageMode!==this.mailboxesApi.databaseEnabled()){
+        this.inboxError.set('Inbox mode changed during sending. Check the original conversation before sending again.');
+        return false;
+      }
+      if (result && result.deliveryStatus !== 'sent') {
+        const notice = result.deliveryStatus === 'failed'
+          ? 'The mail server rejected authentication. Reconnect the mailbox before retrying.'
+          : 'Delivery is not confirmed. Check the conversation before sending again; this request will not be resent automatically.';
+        if (request.replyToMessageId) void this.openInboxMessage({id:request.replyToMessageId,mailboxId},true);
+        this.inboxError.set(notice);
+        return false;
+      }
       this.composeOpen.set(false);
       this.selectedInboxMessage.update((message) =>
         message?.mailboxId === mailboxId && message.id === request.replyToMessageId
-          ? { ...message, replies: [...(message.replies ?? []), {
+          ? { ...message, ...(message.threadMessages && result ? {threadMessages:[...message.threadMessages,{
+              id:result.id,from:this.composeTo(),body:request.body,htmlBody:null,receivedAt:new Date().toISOString(),isOutgoing:true,deliveryStatus:'sent',
+            }]} : {}), replies: [...(message.replies ?? []), {
               messageId: crypto.randomUUID(), body: request.body, sentAt: new Date().toISOString(),
             }] }
           : message,
       );
+      const updated = this.selectedInboxMessage();
+      if (updated?.mailboxId===mailboxId) this.mailboxesApi.rememberMessage(mailboxId,updated);
       this.showToast('Message sent');
+      return true;
     } catch (error) {
       this.inboxError.set(error instanceof Error ? error.message : 'Message could not be sent.');
+      return false;
     } finally {
       this.composeSending.set(false);
     }

@@ -3,13 +3,14 @@ import { TestBed } from '@angular/core/testing';
 import { ProspectsService } from '../../prospects.service';
 import { CampaignsService } from '../../campaigns.service';
 import { InboxTab } from './inbox';
-import { MailboxMessage } from '../../mailboxes.service';
+import { MailboxMessage, ConnectedMailboxesService } from '../../mailboxes.service';
 import { App } from '../../app';
 
 describe('Inbox reply history', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [
     { provide: ProspectsService, useValue: {} },
     { provide: CampaignsService, useValue: {} },
+    { provide: ConnectedMailboxesService, useValue: {} },
   ] }));
 
   const createTab = () => TestBed.runInInjectionContext(() => new InboxTab()) as any;
@@ -47,6 +48,17 @@ describe('Inbox reply history', () => {
     expect(tab.repliesFor(message())).toEqual(message().replies);
   });
 
+  it('retains the draft when delivery is uncertain even if a refresh clears the error',async()=>{
+    const tab=createTab();
+    tab.app={selectedInboxMessage:signal(message()),composeSending:signal(false),inboxError:signal(''),
+      composeTo:signal(''),composeSubject:signal(''),composeBody:signal(''),composeReplyToId:signal(null),composeMailboxId:signal(''),
+      sendInboxMessage:async()=>false};
+    tab.replyDraft.set('Do not resend automatically');
+    await tab.sendInlineReply();
+    expect(tab.replyDraft()).toBe('Do not resend automatically');
+    expect(tab.sessionNotice()).toBe('');
+  });
+
   it('adds a successful send to the selected conversation for both reply composers', async () => {
     const context = sendContext();
     await (App.prototype as any).sendInboxMessage.call(context);
@@ -69,6 +81,6 @@ describe('Inbox reply history', () => {
     composeTo: signal('lead@example.com'), composeSubject: signal('Re: Hello'),
     composeBody: signal('New reply'), composeReplyToId: signal(42),
     selectedInboxMessage: signal<MailboxMessage | null>(message()),
-    mailboxesApi: { sendMessage: async () => {} }, showToast: () => {},
+    mailboxesApi: { databaseEnabled:signal(false),sendMessage: async () => {}, rememberMessage: () => {} }, showToast: () => {},
   });
 });

@@ -57,11 +57,13 @@
 
 
     <div class="inbox-message-list">
-      @if (inboxLoading()) {
+      @if (inboxError()) { <p class="inbox-sync-notice" role="alert">{{ inboxError() }}</p> }
+      @if (inboxSyncStatus()) { <p class="inbox-sync-notice" role="status">{{ inboxSyncStatus() }}</p> }
+      @if (inboxLoading() && !displayInboxMessages().length) {
       <div class="inbox-loading" role="status"><span></span>Syncing replies…</div>
       } @else {
-      @for (message of filteredInboxMessages(); track message.id) {
-      <button type="button" class="inbox-conversation" [class.active]="activeInboxMessage()?.id === message.id"
+      @for (message of filteredInboxMessages(); track (message.mailboxId || '') + ':' + message.id) {
+      <button type="button" class="inbox-conversation" [class.active]="activeInboxMessage()?.id === message.id && activeInboxMessage()?.mailboxId === message.mailboxId"
         [class.delivery-failure]="message.isDeliveryFailure"
         [class.unread]="!message.isRead" (click)="openConversation(message)">
         <span class="inbox-avatar" [class.failure-avatar]="message.isDeliveryFailure">
@@ -89,6 +91,9 @@
       <div class="inbox-empty"><strong>{{ inboxView() === 'unread' ? 'No unread messages' : 'No replies found' }}</strong>
         <p>{{ inboxView() === 'unread' ? 'You’re all caught up.' : 'Try a different search.' }}</p>
       </div>
+      }
+      @if (inboxHasMore()) {
+      <button ecButton="ghost" type="button" (click)="loadMoreInbox()" [disabled]="inboxLoading()">Load older messages</button>
       }
       }
     </div>
@@ -144,7 +149,7 @@
     </section>
     } @else {
     <div class="thread-scroll">
-      @if (quotedMessageHtml(message); as quoted) {
+      @if ((!message.threadMessages?.length || message.threadMessages?.[0]?.id === message.id) && quotedMessageHtml(message); as quoted) {
       <article class="message-block outgoing quoted-message">
         <span class="inbox-avatar">{{ initials(displayMailboxEmail()) }}</span>
         <div>
@@ -153,6 +158,20 @@
         </div>
       </article>
       }
+      @if (message.threadMessages; as thread) {
+      @for (entry of thread; track entry.id) {
+      <article class="message-block" [class.outgoing]="entry.isOutgoing" [class.incoming]="!entry.isOutgoing">
+        <span class="inbox-avatar">{{ initials(entry.isOutgoing ? displayMailboxEmail() : entry.from) }}</span>
+        <div>
+          <header><strong>{{ entry.isOutgoing ? 'You' : senderName(entry.from) }}</strong><time>{{ formatDateTime(entry.receivedAt) }}</time></header>
+          <div class="message-bubble message-content" [innerHTML]="currentMessageHtml(entry)"></div>
+          @if (entry.isOutgoing && entry.deliveryStatus !== 'sent') {
+          <p role="status">{{ entry.deliveryStatus === 'failed' ? 'Not sent: mailbox authentication failed.' : 'Delivery not confirmed. Check before sending again.' }}</p>
+          }
+        </div>
+      </article>
+      }
+      } @else {
       <article class="message-block incoming">
         <span class="inbox-avatar">{{ initials(message.from) }}</span>
         <div>
@@ -172,6 +191,7 @@
           <div class="message-bubble plain">{{ reply.body }}</div>
         </div>
       </article>
+      }
       }
     </div>
 

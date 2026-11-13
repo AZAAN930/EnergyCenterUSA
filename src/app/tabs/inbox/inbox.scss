@@ -243,3 +243,9 @@
   .inbox-loading span, .inbox-toast { animation: none; }
   .inbox-mailbox-picker .inbox-mailbox-select .p-select-dropdown-icon { transition: none; }
 }
+.inbox-sync-notice {
+  margin: 10px 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}

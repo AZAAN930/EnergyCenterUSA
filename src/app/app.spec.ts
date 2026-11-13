@@ -260,6 +260,7 @@ const leadPulseMock = {
   liveFeedChanged$: liveFeedChangedSubject.asObservable(),
   connected$: leadPulseConnectedSubject.asObservable(),
   jobProgress$: leadSearchJobProgressSubject.asObservable(),
+  inboxChanged$: new Subject<{eventId:string;mailboxId:string}>().asObservable(),
   start: async () => undefined,
   stop: async () => undefined,
 };

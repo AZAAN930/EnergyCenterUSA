@@ -54,6 +54,7 @@ export class LeadPulseService {
   private readonly liveFeedChangedSubject = new Subject<LeadPulseEvent<ApiLiveFeedRecord>>();
   private readonly connectedSubject = new Subject<void>();
   private readonly jobProgressSubject = new Subject<LeadSearchJobProgressEvent>();
+  private readonly inboxChangedSubject = new Subject<{ eventId:string; mailboxId:string }>();
   private readonly seenEventIds = new Set<string>();
   private readonly seenProspectIds = new Set<number>();
   private readonly seenEventQueue: string[] = [];
@@ -70,6 +71,7 @@ export class LeadPulseService {
   readonly liveFeedChanged$ = this.liveFeedChangedSubject.asObservable();
   readonly connected$ = this.connectedSubject.asObservable();
   readonly jobProgress$ = this.jobProgressSubject.asObservable();
+  readonly inboxChanged$ = this.inboxChangedSubject.asObservable();
 
   constructor(
     private readonly auth: AuthService,
@@ -112,6 +114,10 @@ export class LeadPulseService {
     connection.on('ProspectCreated', (message: LeadPulseEvent<ApiProspect>) => {
       if (!this.acceptProspectEvent(message)) return;
       this.runInAngular(() => this.prospectCreatedSubject.next(message));
+    });
+    connection.on('InboxChanged',(message:{eventId:string;mailboxId:string})=>{
+      if(!this.acceptEvent(message.eventId))return;
+      this.runInAngular(()=>this.inboxChangedSubject.next(message));
     });
     connection.on('ProspectUpdated', (message: LeadPulseEvent<ApiProspect>) => {
       if (!this.acceptEvent(message.eventId)) return;

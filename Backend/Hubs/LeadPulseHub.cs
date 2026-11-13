@@ -11,6 +11,7 @@ public sealed class LeadPulseHub : Hub<ILeadPulseClient>
     public static string ProspectsGroup(Guid companyId) => $"company:{companyId:D}:module:prospects";
     public static string LiveFeedGroup(Guid companyId) => $"company:{companyId:D}:module:live_feed";
     public static string UserGroup(Guid companyId,Guid userId) => $"company:{companyId:D}:user:{userId:D}";
+    public static string InboxGroup(Guid companyId) => $"company:{companyId:D}:module:inbox";
 
     public override async Task OnConnectedAsync()
     {
@@ -35,6 +36,9 @@ public sealed class LeadPulseHub : Hub<ILeadPulseClient>
         }
 
         await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(companyId,userId));
+
+        if(user.IsInRole("super_admin") || (user.HasClaim("module","inbox") && user.HasClaim("tenant_permission","lead_search.jobs.read")))
+            await Groups.AddToGroupAsync(Context.ConnectionId,InboxGroup(companyId));
 
         var companyWide = user.IsInRole("super_admin")
             || user.HasClaim("tenant_role", "company_admin")

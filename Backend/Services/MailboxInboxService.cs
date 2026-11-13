@@ -150,9 +150,18 @@ public sealed class MailboxInboxService(ILogger<MailboxInboxService> logger)
         && (string.Equals(reply.InReplyTo,originalMessageId,StringComparison.Ordinal)
             || reply.References.Contains(originalMessageId));
 
-    public async Task<string> SendAsync(MailboxConnectionSettings settings,SendMailboxMessageRequest request,CancellationToken token)
+    public Task<string> SendAsync(MailboxConnectionSettings settings,SendMailboxMessageRequest request,CancellationToken token)
+        => SendCoreAsync(settings,request,token,null,null,null);
+
+    internal Task<string> SendManualAsync(MailboxConnectionSettings settings,SendMailboxMessageRequest request,
+        string messageId,IReadOnlyList<string> references,Action accepted,CancellationToken token)
+        => SendCoreAsync(settings,request,token,messageId,references,accepted);
+
+    private async Task<string> SendCoreAsync(MailboxConnectionSettings settings,SendMailboxMessageRequest request,
+        CancellationToken token,string? messageId,IReadOnlyList<string>? references,Action? accepted)
     {
-        var message=new MimeMessage { MessageId = MimeUtils.GenerateMessageId() };message.From.Add(new MailboxAddress(settings.SenderName,settings.EmailAddress));
+        var message=new MimeMessage { MessageId = messageId ?? MimeUtils.GenerateMessageId() };message.From.Add(new MailboxAddress(settings.SenderName,settings.EmailAddress));
+        if(references is not null)foreach(var reference in references)message.References.Add(reference);
         foreach(var address in request.To)message.To.Add(MailboxAddress.Parse(address));
         foreach(var address in request.Cc??[])message.Cc.Add(MailboxAddress.Parse(address));
         message.Subject=request.Subject.Trim();
@@ -169,14 +178,24 @@ public sealed class MailboxInboxService(ILogger<MailboxInboxService> logger)
         if (!string.IsNullOrWhiteSpace(request.InReplyToMessageId))
         {
             message.InReplyTo = request.InReplyToMessageId;
-            message.References.Add(request.InReplyToMessageId);
+            if(!message.References.Contains(request.InReplyToMessageId))message.References.Add(request.InReplyToMessageId);
         }
         if (!string.IsNullOrWhiteSpace(request.ListUnsubscribeUrl))
         {
             message.Headers.Add("List-Unsubscribe", $"<{request.ListUnsubscribeUrl}>");
             message.Headers.Add("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
         }
-        using(var smtp=new SmtpClient()){await smtp.ConnectAsync(settings.SmtpHost,settings.SmtpPort,Security(settings.SmtpSecurity),token);await smtp.AuthenticateAsync(settings.SmtpUsername,settings.SmtpPassword,token);await smtp.SendAsync(message,token);await smtp.DisconnectAsync(true,token);}
+        using(var smtp=new SmtpClient())
+        {
+            await smtp.ConnectAsync(settings.SmtpHost,settings.SmtpPort,Security(settings.SmtpSecurity),token);
+            await smtp.AuthenticateAsync(settings.SmtpUsername,settings.SmtpPassword,token);
+            await smtp.SendAsync(message,token);
+            accepted?.Invoke();
+            try { await smtp.DisconnectAsync(true,token); }
+            catch(Exception exception)when(accepted is not null)
+            { logger.LogWarning(exception,"Manual email was accepted but SMTP disconnect failed for mailbox {MailboxId}",settings.MailboxId); }
+        }
+        if(accepted is not null)return message.MessageId;
         try
         {
             using var imap=await ConnectImap(settings,token);
@@ -192,8 +211,8 @@ public sealed class MailboxInboxService(ILogger<MailboxInboxService> logger)
         return message.MessageId;
     }
 
-    private static async Task<ImapClient> ConnectImap(MailboxConnectionSettings s,CancellationToken token){var client=new ImapClient();try{await client.ConnectAsync(s.ImapHost,s.ImapPort,Security(s.ImapSecurity),token);await client.AuthenticateAsync(s.ImapUsername,s.ImapPassword,token);return client;}catch{client.Dispose();throw;}}
+    internal static async Task<ImapClient> ConnectImap(MailboxConnectionSettings s,CancellationToken token){var client=new ImapClient();try{await client.ConnectAsync(s.ImapHost,s.ImapPort,Security(s.ImapSecurity),token);await client.AuthenticateAsync(s.ImapUsername,s.ImapPassword,token);return client;}catch{client.Dispose();throw;}}
     private static bool IsLikelyDeliveryFailure(string from,string subject)=>Regex.IsMatch(from,@"\b(?:mailer-daemon|postmaster)@",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1))||subject.Contains("undeliver",StringComparison.OrdinalIgnoreCase)||subject.Contains("delivery status",StringComparison.OrdinalIgnoreCase);
     private static SecureSocketOptions Security(string value)=>value=="ssl_tls"?SecureSocketOptions.SslOnConnect:SecureSocketOptions.StartTls;
-    private static string StripHtml(string? html)=>string.IsNullOrWhiteSpace(html)?string.Empty:System.Text.RegularExpressions.Regex.Replace(html,"<[^>]+>"," ").Trim();
+    internal static string StripHtml(string? html)=>string.IsNullOrWhiteSpace(html)?string.Empty:System.Text.RegularExpressions.Regex.Replace(html,"<[^>]+>"," ").Trim();
 }
