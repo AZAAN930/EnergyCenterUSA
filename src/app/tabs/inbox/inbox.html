@@ -161,12 +161,15 @@
           <div class="message-bubble message-content" [innerHTML]="currentMessageHtml(message)"></div>
         </div>
       </article>
-      @for (reply of repliesFor(message.id); track $index) {
+      @if (message.replyHistoryError) {
+      <p role="status">{{ message.replyHistoryError }}</p>
+      }
+      @for (reply of repliesFor(message); track $index) {
       <article class="message-block outgoing session-message">
         <span class="inbox-avatar">{{ initials(displayMailboxEmail()) }}</span>
         <div>
-          <header><strong>You</strong><time>Just now</time></header>
-          <div class="message-bubble plain">{{ reply }}</div>
+          <header><strong>You</strong><time>{{ reply.sentAt ? formatDateTime(reply.sentAt) : 'Just now' }}</time></header>
+          <div class="message-bubble plain">{{ reply.body }}</div>
         </div>
       </article>
       }

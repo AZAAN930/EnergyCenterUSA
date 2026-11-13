@@ -3325,15 +3325,23 @@ export class App {
     if (this.composeSending() || !mailboxId || mailboxId==='all') return;
     this.composeSending.set(true);
     this.inboxError.set('');
+    const request = {
+      to: this.composeTo().split(',').map((value) => value.trim()).filter(Boolean),
+      cc: [],
+      subject: this.composeSubject().trim(),
+      body: this.composeBody(),
+      replyToMessageId: this.composeReplyToId(),
+    };
     try {
-      await this.mailboxesApi.sendMessage(mailboxId, {
-        to: this.composeTo().split(',').map((value) => value.trim()).filter(Boolean),
-        cc: [],
-        subject: this.composeSubject().trim(),
-        body: this.composeBody(),
-        replyToMessageId: this.composeReplyToId(),
-      });
+      await this.mailboxesApi.sendMessage(mailboxId, request);
       this.composeOpen.set(false);
+      this.selectedInboxMessage.update((message) =>
+        message?.mailboxId === mailboxId && message.id === request.replyToMessageId
+          ? { ...message, replies: [...(message.replies ?? []), {
+              messageId: crypto.randomUUID(), body: request.body, sentAt: new Date().toISOString(),
+            }] }
+          : message,
+      );
       this.showToast('Message sent');
     } catch (error) {
       this.inboxError.set(error instanceof Error ? error.message : 'Message could not be sent.');

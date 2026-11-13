@@ -182,8 +182,10 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     return formatInboxMessage(message.body, message.htmlBody).quotedHtml;
   }
 
-  protected repliesFor(messageId: number): string[] {
-    return this.sessionReplies()[messageId] || [];
+  protected repliesFor(message: MailboxMessage): { body: string; sentAt: string | null }[] {
+    if (message.mailboxId === this.demoMessage?.mailboxId)
+      return (this.sessionReplies()[message.id] || []).map((body) => ({ body, sentAt: null }));
+    return message.replies ?? [];
   }
 
   protected showSessionNotice(message: string): void {
@@ -273,7 +275,6 @@ export class InboxTab extends TabComponentBase implements AfterViewChecked, OnDe
     this.source.composeMailboxId.set(message.mailboxId || this.selectedInboxMailboxId());
     await this.source.sendInboxMessage();
     if (!this.inboxError()) {
-      this.sessionReplies.update((items) => ({ ...items, [message.id]: [...(items[message.id] ?? []), body] }));
       this.replyDraft.set('');
       this.showSessionNotice('Reply sent through your connected mailbox.');
     }

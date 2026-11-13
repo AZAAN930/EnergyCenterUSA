@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 
 namespace Backend.Services;
 
-public sealed class MailboxInboxService
+public sealed class MailboxInboxService(ILogger<MailboxInboxService> logger)
 {
     private static readonly Regex MessageIdPattern=new(@"<[^<>\s]+@[^<>\s]+>",RegexOptions.Compiled,TimeSpan.FromSeconds(1));
     private const string EmailExpression=@"[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}";
@@ -115,8 +115,40 @@ public sealed class MailboxInboxService
         MimeMessage message;try{message=await inbox.GetMessageAsync(uid,token);}catch(MessageNotFoundException){return null;}
         await inbox.AddFlagsAsync(uid,MessageFlags.Seen,true,token);
         var failure=ClassifyDeliveryFailure(message);
-        return new(id,message.From.ToString(),message.To.Mailboxes.Select(x=>x.Address).ToArray(),message.Cc.Mailboxes.Select(x=>x.Address).ToArray(),message.Subject??"(No subject)",message.TextBody??StripHtml(message.HtmlBody),message.HtmlBody,message.Date,true,message.Attachments.Any(),failure.IsDeliveryFailure,failure.FailedRecipient,failure.Reason,failure.IsPermanent);
+        var replies=new List<MailboxReplyResponse>();
+        string? replyHistoryError=null;
+        if(!string.IsNullOrWhiteSpace(message.MessageId))
+        {
+            try
+            {
+                var sent=imap.GetFolder(SpecialFolder.Sent);
+                if(sent is null)replyHistoryError="Reply history is unavailable: this mailbox does not expose a Sent folder.";
+                else
+                {
+                    await sent.OpenAsync(FolderAccess.ReadOnly,token);
+                    var matches=await sent.SearchAsync(SearchQuery.HeaderContains("In-Reply-To",message.MessageId).Or(SearchQuery.HeaderContains("References",message.MessageId)),token);
+                    foreach(var match in matches)
+                    {
+                        var reply=await sent.GetMessageAsync(match,token);
+                        if(IsReplyTo(reply,message.MessageId,settings.EmailAddress))
+                            replies.Add(new(reply.MessageId??match.ToString(),reply.TextBody??StripHtml(reply.HtmlBody),reply.Date));
+                    }
+                }
+            }
+            catch(Exception exception)when(exception is not OperationCanceledException)
+            {
+                logger.LogWarning(exception,"Could not load sent replies for mailbox {MailboxId}",settings.MailboxId);
+                replyHistoryError="Reply history could not be loaded from your mailbox. Reopen the conversation to try again.";
+            }
+        }
+        else replyHistoryError="Reply history is unavailable because the incoming email has no Message-ID.";
+        return new(id,message.From.ToString(),message.To.Mailboxes.Select(x=>x.Address).ToArray(),message.Cc.Mailboxes.Select(x=>x.Address).ToArray(),message.Subject??"(No subject)",message.TextBody??StripHtml(message.HtmlBody),message.HtmlBody,message.Date,true,message.Attachments.Any(),failure.IsDeliveryFailure,failure.FailedRecipient,failure.Reason,failure.IsPermanent,replies.DistinctBy(reply=>reply.MessageId).OrderBy(reply=>reply.SentAt).ToArray(),replyHistoryError);
     }
+
+    internal static bool IsReplyTo(MimeMessage reply,string originalMessageId,string mailboxEmail)=>
+        reply.From.Mailboxes.Any(sender=>string.Equals(sender.Address,mailboxEmail,StringComparison.OrdinalIgnoreCase))
+        && (string.Equals(reply.InReplyTo,originalMessageId,StringComparison.Ordinal)
+            || reply.References.Contains(originalMessageId));
 
     public async Task<string> SendAsync(MailboxConnectionSettings settings,SendMailboxMessageRequest request,CancellationToken token)
     {
@@ -145,7 +177,18 @@ public sealed class MailboxInboxService
             message.Headers.Add("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
         }
         using(var smtp=new SmtpClient()){await smtp.ConnectAsync(settings.SmtpHost,settings.SmtpPort,Security(settings.SmtpSecurity),token);await smtp.AuthenticateAsync(settings.SmtpUsername,settings.SmtpPassword,token);await smtp.SendAsync(message,token);await smtp.DisconnectAsync(true,token);}
-        try{using var imap=await ConnectImap(settings,token);var sent=imap.GetFolder(SpecialFolder.Sent);if(sent is not null)await sent.AppendAsync(message,MessageFlags.Seen,token);}catch{ /* SMTP delivery succeeded; sent-folder sync is best effort. */ }
+        try
+        {
+            using var imap=await ConnectImap(settings,token);
+            var sent=imap.GetFolder(SpecialFolder.Sent);
+            if(sent is null)logger.LogWarning("SMTP delivery succeeded but mailbox {MailboxId} does not expose a Sent folder",settings.MailboxId);
+            else await sent.AppendAsync(message,MessageFlags.Seen,token);
+        }
+        catch(Exception exception)
+        {
+            // SMTP already succeeded; reporting failure could cause duplicate delivery on retry.
+            logger.LogWarning(exception,"SMTP delivery succeeded but the Sent copy could not be saved for mailbox {MailboxId}",settings.MailboxId);
+        }
         return message.MessageId;
     }
 

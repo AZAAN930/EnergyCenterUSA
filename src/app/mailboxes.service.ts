@@ -16,7 +16,8 @@ export interface ConnectedMailbox {
 }
 export interface DeliveryFailureMetadata { isDeliveryFailure:boolean; failedRecipient:string|null; failureReason:string|null; isPermanentFailure:boolean; }
 export interface MailboxMessageSummary extends DeliveryFailureMetadata { id:number; mailboxId?:string; mailboxEmail?:string; from:string; subject:string; preview:string; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
-export interface MailboxMessage extends DeliveryFailureMetadata { id:number; mailboxId?:string; mailboxEmail?:string; from:string; to:string[]; cc:string[]; subject:string; body:string; htmlBody:string|null; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
+export interface MailboxReply { messageId:string; body:string; sentAt:string; }
+export interface MailboxMessage extends DeliveryFailureMetadata { replies?:MailboxReply[]; replyHistoryError?:string|null; id:number; mailboxId?:string; mailboxEmail?:string; from:string; to:string[]; cc:string[]; subject:string; body:string; htmlBody:string|null; receivedAt:string; isRead:boolean; hasAttachments:boolean; }
 export interface SendMailboxMessageRequest { to:string[]; cc:string[]; subject:string; body:string; replyToMessageId:number|null; }
 export interface ConnectMailboxRequest {
   mailboxId?:string;
