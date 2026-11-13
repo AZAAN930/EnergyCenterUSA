@@ -13,6 +13,39 @@ public sealed class CampaignDeliverySqlServerIntegrationTests
     private readonly string connectionString=Environment.GetEnvironmentVariable(SqlServerFactAttribute.ConnectionStringEnvironmentVariable)??"";
 
     [SqlServerFact]
+    public async Task Replied_KPI_counts_each_prospect_once_and_keeps_other_totals()
+    {
+        await using var scope=await Scope.CreateAsync(connectionString,100,[100]);
+        var campaign=await scope.AddCampaignAsync(100,scope.Mailboxes);
+        var secondCampaign=await scope.AddCampaignAsync(100,scope.Mailboxes);
+        var replied=await scope.AddMessageAsync(campaign,scope.Mailboxes[0]);
+        var bounced=await scope.AddMessageAsync(campaign,scope.Mailboxes[0]);
+        await scope.AddMessageAsync(campaign,scope.Mailboxes[0]);
+        await using var connection=new SqlConnection(connectionString);await connection.OpenAsync();
+        await using(var setup=new SqlCommand("""
+            UPDATE lead_management.campaign_enrollments SET status=CASE WHEN id=@replied THEN 'replied' ELSE 'bounced' END
+            WHERE company_id=@company AND id IN(@replied,@bounced);
+            UPDATE p SET status=CASE WHEN e.id=@replied THEN 'Email Opened' ELSE 'Email Sent' END
+            FROM lead_management.prospects p JOIN lead_management.campaign_enrollments e ON e.company_id=p.company_id AND e.prospect_id=p.id
+            WHERE p.company_id=@company AND e.id IN(@replied,@bounced);
+            INSERT lead_management.campaign_enrollments(company_id,campaign_id,prospect_id,status,current_step,mailbox_id)
+            SELECT company_id,@secondCampaign,prospect_id,'replied',0,mailbox_id
+            FROM lead_management.campaign_enrollments WHERE company_id=@company AND id=@replied;
+            """,connection))
+        {
+            setup.Parameters.AddWithValue("@company",scope.CompanyId);setup.Parameters.AddWithValue("@replied",replied);
+            setup.Parameters.AddWithValue("@bounced",bounced);setup.Parameters.AddWithValue("@secondCampaign",secondCampaign);
+            await setup.ExecuteNonQueryAsync();
+        }
+        var repository=new ProspectsRepository(new(connectionString),Microsoft.Extensions.Logging.Abstractions.NullLogger<ProspectsRepository>.Instance,new TestTenantContext(scope.CompanyId));
+        var page=await repository.GetPageAsync(1,20,null,null,"name",null,null,null,null,null,"replied",null,default);
+        Assert.Single(page.Items);Assert.Equal(1,page.TotalCount);Assert.Equal(1,page.RepliesToHandleCount);
+        Assert.Equal(1,page.FollowUpNeededCount);Assert.Equal(2,page.NoResponseCount);Assert.Equal(1,page.EngagedOpenedCount);
+        var otherOwner=await repository.GetPageAsync(1,20,null,null,"name",null,null,null,null,null,"replied",Guid.NewGuid(),default);
+        Assert.Empty(otherOwner.Items);Assert.Equal(0,otherOwner.RepliesToHandleCount);
+    }
+
+    [SqlServerFact]
     public async Task Company_limit_applies_across_all_mailboxes()
     {
         await using var scope=await Scope.CreateAsync(connectionString,companyLimit:1,mailboxLimits:[10,10]);

@@ -6840,7 +6840,7 @@ html.dark-theme[data-agency-theme] {
 
 .prospect-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin: 12px 0 10px;
 }
@@ -6941,7 +6941,7 @@ html.dark-theme[data-agency-theme] {
 
 .prospect-kpi-value {
   grid-column: 2;
-  grid-row: 1 / 3;
+  grid-row: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6949,7 +6949,7 @@ html.dark-theme[data-agency-theme] {
 }
 
 .prospect-kpi-card small {
-  grid-column: 1;
+  grid-column: 1 / -1;
   grid-row: 3;
   align-self: center;
   overflow: hidden;
@@ -6965,6 +6965,7 @@ html.dark-theme[data-agency-theme] {
 .prospect-kpi-queued { --kpi-accent: var(--status-queued); }
 .prospect-kpi-sent { --kpi-accent: var(--status-sent); }
 .prospect-kpi-opened { --kpi-accent: var(--status-opened); }
+.prospect-kpi-replied { --kpi-accent: var(--green); }
 
 .prospect-kpi-queued .prospect-kpi-heading svg,
 .prospect-kpi-sent .prospect-kpi-heading svg,
@@ -9680,4 +9681,15 @@ html.dark-theme[data-agency-theme] {
 
 .app-shell .topbar-button.topbar-export-button:active:not(:disabled) {
   transform: none;
+}
+
+/* Four prospect KPIs retain a readable layout on smaller screens. */
+@media (max-width: 1100px) {
+  .prospect-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  .prospect-kpi-card { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .prospect-kpi-value { grid-column: 1; }
+  .prospect-kpi-card strong { font-size: 36px; }
+  .prospect-kpi-card small { grid-column: 1 / -1; white-space: normal; }
 }

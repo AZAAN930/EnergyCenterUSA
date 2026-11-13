@@ -795,7 +795,9 @@ public sealed class ProspectsRepository(SqlConnectionFactory factory, ILogger<Pr
             WHERE p.company_id=@companyId AND (@ownerUserId IS NULL OR p.owner_user_id=@ownerUserId) AND p.email_opted_out=0 AND (@status IS NULL OR p.status=@status) AND (@type IS NULL OR p.type=@type)
               AND (@search IS NULL OR (@field='all' AND (p.name LIKE @search OR p.normalized_email LIKE @search OR p.phone LIKE @search OR p.type LIKE @search OR p.address LIKE @search OR p.website LIKE @search OR p.zipcode LIKE @search OR p.display_id LIKE @search OR CONVERT(varchar(30),p.id) LIKE @search)) OR (@field='id' AND (p.display_id LIKE @search OR CONVERT(varchar(30),p.id) LIKE @search)) OR (@field='name' AND p.name LIKE @search) OR (@field='zipcode' AND p.zipcode LIKE @search) OR (@field='email' AND p.normalized_email=@search))
               AND (@cf IS NULL OR p.created_at>=@cf) AND (@ct IS NULL OR p.created_at<DATEADD(day,1,@ct)) AND (@uf IS NULL OR p.updated_at>=@uf) AND (@ut IS NULL OR p.updated_at<DATEADD(day,1,@ut))
-              AND (@kpi IS NULL OR (@kpi='queued' AND p.status='Queued') OR (@kpi='sent' AND p.status IN('Email Sent','Email Opened')) OR (@kpi='opened' AND p.status='Email Opened'))
+              AND (@kpi IS NULL OR (@kpi='queued' AND p.status='Queued') OR (@kpi='sent' AND p.status IN('Email Sent','Email Opened')) OR (@kpi='opened' AND p.status='Email Opened')
+                OR (@kpi='replied' AND EXISTS(SELECT 1 FROM lead_management.campaign_enrollments reply
+                    WHERE reply.company_id=p.company_id AND reply.prospect_id=p.id AND reply.status='replied')))
             ORDER BY p.created_at DESC,p.id DESC OFFSET ((@page-1)*@size) ROWS FETCH NEXT @size ROWS ONLY;
 
             SELECT COUNT_BIG(CASE WHEN p.status='Queued' THEN 1 END),

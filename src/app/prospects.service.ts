@@ -99,7 +99,7 @@ export interface ProspectDateFilters {
   updatedTo?: string;
   searchField?: 'all' | 'id' | 'name' | 'type' | 'zipcode' | 'status' | 'email';
   search?: string;
-  kpi?: 'queued' | 'sent' | 'opened';
+  kpi?: 'queued' | 'sent' | 'opened' | 'replied';
 }
 
 @Injectable({ providedIn: 'root' })

@@ -913,7 +913,7 @@ export class App {
   protected readonly prospectNoResponseCount = signal(0);
   protected readonly prospectEngagedOpenedCount = signal(0);
   protected readonly prospectRepliesToHandleCount = signal(0);
-  protected readonly activeProspectKpi = signal<'queued' | 'sent' | 'opened' | null>(null);
+  protected readonly activeProspectKpi = signal<'queued' | 'sent' | 'opened' | 'replied' | null>(null);
   private readonly unreadProspectIds = signal<ReadonlySet<number>>(new Set());
   protected readonly unreadProspectCount = computed(() => this.unreadProspectIds().size);
   protected readonly prospectsLoading = signal(true);
@@ -3930,7 +3930,7 @@ export class App {
     if (!this.prospectsLoading()) void this.loadProspects();
   }
 
-  protected toggleProspectKpi(kpi: 'queued' | 'sent' | 'opened'): void {
+  protected toggleProspectKpi(kpi: 'queued' | 'sent' | 'opened' | 'replied'): void {
     this.activeProspectKpi.update(current => current === kpi ? null : kpi);
     this.prospectCurrentPage.set(1);
     void this.loadProspects();
@@ -4579,8 +4579,8 @@ export class App {
     };
   }
 
-  protected prospectKpiLabel(kpi: 'queued' | 'sent' | 'opened'): string {
-    return kpi === 'queued' ? 'Queued' : kpi === 'sent' ? 'Emails Sent' : 'Opened';
+  protected prospectKpiLabel(kpi: 'queued' | 'sent' | 'opened' | 'replied'): string {
+    return kpi === 'queued' ? 'Queued' : kpi === 'sent' ? 'Emails Sent' : kpi === 'opened' ? 'Opened' : 'Replied';
   }
 
   protected exportActivityLogs(): void {
