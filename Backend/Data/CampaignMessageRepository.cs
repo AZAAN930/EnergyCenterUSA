@@ -186,34 +186,22 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                         WHEN used.status='sent' THEN used.sent_at
                         WHEN used.status='processing' AND used.lease_until>=@now THEN used.updated_at
                     END) last_used_at
-                    FROM lead_management.campaign_messages used
-                    JOIN lead_management.campaign_enrollments used_enrollment
-                      ON used_enrollment.company_id=used.company_id
-                     AND used_enrollment.campaign_id=used.campaign_id
-                     AND used_enrollment.id=used.enrollment_id
+                    FROM website_leads.email_usage used
                     WHERE used.company_id=message.company_id
-                      AND used_enrollment.mailbox_id=selected.mailbox_id
+                      AND used.mailbox_id=selected.mailbox_id
                 ) usage
                 WHERE selected.company_id=message.company_id AND selected.campaign_id=message.campaign_id
                   AND selected.is_active=1
                   AND mailbox.daily_sending_limit > (
                     SELECT COUNT_BIG(*)
-                    FROM lead_management.campaign_messages used
-                    JOIN lead_management.campaign_enrollments used_enrollment
-                      ON used_enrollment.company_id=used.company_id
-                     AND used_enrollment.campaign_id=used.campaign_id
-                     AND used_enrollment.id=used.enrollment_id
-                    WHERE used.company_id=message.company_id AND used_enrollment.mailbox_id=selected.mailbox_id
+                    FROM website_leads.email_usage used
+                    WHERE used.company_id=message.company_id AND used.mailbox_id=selected.mailbox_id
                       AND (used.status='sent' AND used.sent_at>=CONVERT(date,@now)
                         OR used.status='processing' AND used.lease_until>=@now))
                   AND (campaign.min_send_interval_seconds=0 OR NOT EXISTS(
                     SELECT 1
-                    FROM lead_management.campaign_messages recent
-                    JOIN lead_management.campaign_enrollments recent_enrollment
-                      ON recent_enrollment.company_id=recent.company_id
-                     AND recent_enrollment.campaign_id=recent.campaign_id
-                     AND recent_enrollment.id=recent.enrollment_id
-                    WHERE recent.company_id=message.company_id AND recent_enrollment.mailbox_id=selected.mailbox_id
+                    FROM website_leads.email_usage recent
+                    WHERE recent.company_id=message.company_id AND recent.mailbox_id=selected.mailbox_id
                       AND (recent.status='sent' AND recent.sent_at>=DATEADD(second,-campaign.min_send_interval_seconds,@now)
                         OR recent.status='processing' AND recent.lease_until>=@now)))
                 ORDER BY CONVERT(decimal(19,6),usage.used_today)/NULLIF(mailbox.daily_sending_limit,0),
@@ -223,12 +211,12 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
               AND campaign.status='running' AND message.status='pending'
               AND message.scheduled_at<=@now AND message.attempt_count<20
               AND campaign.daily_send_limit > (
-                SELECT COUNT_BIG(*) FROM lead_management.campaign_messages used
+                SELECT COUNT_BIG(*) FROM website_leads.email_usage used
                 WHERE used.company_id=message.company_id AND used.campaign_id=message.campaign_id
                   AND (used.status='sent' AND used.sent_at>=CONVERT(date,@now)
                     OR used.status='processing' AND used.lease_until>=@now))
               AND company.daily_email_limit > (
-                SELECT COUNT_BIG(*) FROM lead_management.campaign_messages used
+                SELECT COUNT_BIG(*) FROM website_leads.email_usage used
                 WHERE used.company_id=message.company_id
                   AND (used.status='sent' AND used.sent_at>=CONVERT(date,@now)
                     OR used.status='processing' AND used.lease_until>=@now))
@@ -270,20 +258,16 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                   )
                   AND candidate.company_rank <= candidate.daily_email_limit - (
                     SELECT COUNT_BIG(*)
-                    FROM lead_management.campaign_messages company_sent
+                    FROM website_leads.email_usage company_sent
                     WHERE company_sent.company_id=candidate.company_id
                       AND (company_sent.status='sent' AND company_sent.sent_at>=CONVERT(date,@now)
                         OR company_sent.status='processing' AND company_sent.lease_until>=@now)
                   )
                   AND candidate.mailbox_rank <= candidate.daily_sending_limit - (
                     SELECT COUNT_BIG(*)
-                    FROM lead_management.campaign_messages mailbox_sent
-                    JOIN lead_management.campaign_enrollments mailbox_enrollment
-                      ON mailbox_enrollment.company_id=mailbox_sent.company_id
-                     AND mailbox_enrollment.campaign_id=mailbox_sent.campaign_id
-                     AND mailbox_enrollment.id=mailbox_sent.enrollment_id
+                    FROM website_leads.email_usage mailbox_sent
                     WHERE mailbox_sent.company_id=candidate.company_id
-                      AND mailbox_enrollment.mailbox_id=candidate.mailbox_id
+                      AND mailbox_sent.mailbox_id=candidate.mailbox_id
                       AND (mailbox_sent.status='sent' AND mailbox_sent.sent_at>=CONVERT(date,@now)
                         OR mailbox_sent.status='processing' AND mailbox_sent.lease_until>=@now)
                   )
@@ -297,15 +281,11 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                       AND campaign_mailbox.is_active=1
                   ) - (
                     SELECT COUNT_BIG(*)
-                    FROM lead_management.campaign_messages selected_sent
-                    JOIN lead_management.campaign_enrollments selected_enrollment
-                      ON selected_enrollment.company_id=selected_sent.company_id
-                     AND selected_enrollment.campaign_id=selected_sent.campaign_id
-                     AND selected_enrollment.id=selected_sent.enrollment_id
+                    FROM website_leads.email_usage selected_sent
                     JOIN lead_management.campaign_mailboxes campaign_mailbox
                       ON campaign_mailbox.company_id=selected_sent.company_id
                      AND campaign_mailbox.campaign_id=candidate.campaign_id
-                     AND campaign_mailbox.mailbox_id=selected_enrollment.mailbox_id
+                     AND campaign_mailbox.mailbox_id=selected_sent.mailbox_id
                     WHERE selected_sent.company_id=candidate.company_id
                       AND campaign_mailbox.is_active=1
                       AND (selected_sent.status='sent' AND selected_sent.sent_at>=CONVERT(date,@now)
@@ -313,11 +293,9 @@ public sealed class CampaignMessageRepository(SqlConnectionFactory factory)
                   )
                   AND (candidate.min_send_interval_seconds=0 OR NOT EXISTS(
                     SELECT 1
-                    FROM lead_management.campaign_messages recent
-                    JOIN lead_management.campaign_enrollments recent_enrollment
-                      ON recent_enrollment.company_id=recent.company_id AND recent_enrollment.campaign_id=recent.campaign_id AND recent_enrollment.id=recent.enrollment_id
+                    FROM website_leads.email_usage recent
                     WHERE recent.company_id=candidate.company_id
-                      AND recent_enrollment.mailbox_id=candidate.mailbox_id
+                      AND recent.mailbox_id=candidate.mailbox_id
                       AND (recent.status='sent'
                            AND recent.sent_at>=DATEADD(second,-candidate.min_send_interval_seconds,@now)
                         OR recent.status='processing' AND recent.lease_until>=@now)

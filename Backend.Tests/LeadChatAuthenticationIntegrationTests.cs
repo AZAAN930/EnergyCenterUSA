@@ -21,7 +21,7 @@ public sealed class LeadChatAuthenticationIntegrationTests
 {
     private const string JwtKey = "integration-test-signing-key-at-least-32-bytes";
 
-    [Fact]
+    [SqlServerFact]
     public async Task Internal_duplicate_lookup_rejects_unauthenticated_requests()
     {
         await using var application = new LeadChatApplication();
@@ -31,7 +31,7 @@ public sealed class LeadChatAuthenticationIntegrationTests
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [Fact]
+    [SqlServerFact]
     public async Task Generated_jwt_reaches_lead_chat_controller_through_authentication_middleware()
     {
         await using var application = new LeadChatApplication();
@@ -61,7 +61,7 @@ public sealed class LeadChatAuthenticationIntegrationTests
         Assert.Equal(user.Id, forwarded.RootElement.GetProperty("user_id").GetGuid());
     }
 
-    [Fact]
+    [SqlServerFact]
     public async Task Ai_provider_outage_returns_a_clear_user_facing_message()
     {
         await using var application = new LeadChatApplication();
@@ -112,6 +112,10 @@ public sealed class LeadChatAuthenticationIntegrationTests
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IHostedService>();
+                services.RemoveAll<SqlConnectionFactory>();
+                var testConnection = Environment.GetEnvironmentVariable(SqlServerFactAttribute.ConnectionStringEnvironmentVariable)!;
+                if (!new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(testConnection).InitialCatalog.Contains("test", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("A disposable test database is required.");
+                services.AddSingleton(new SqlConnectionFactory(testConnection));
                 services.RemoveAll<IUserDailyProspectLimitReader>();
                 services.RemoveAll<IAuthSessionValidator>();
                 services.RemoveAll<ITenantContextResolver>();

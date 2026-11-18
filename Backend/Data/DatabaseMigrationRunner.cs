@@ -42,6 +42,7 @@ public sealed class DatabaseMigrationRunner(
         "052_expand_platform_audit_action.sql",
         "053_clear_obsolete_campaign_credential_errors.sql",
         "054_database_inbox.sql",
+        "055_website_leads.sql",
     ];
 
     public async Task ApplyCampaignMigrationsAsync(CancellationToken cancellationToken)

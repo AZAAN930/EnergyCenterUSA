@@ -66,6 +66,8 @@ import { LiveFeedTab } from './tabs/live-feed/live-feed';
 import { DndEmailsTab } from './tabs/dnd-emails/dnd-emails';
 import { OffersTab as OffersTabComponent } from './tabs/offers/offers';
 import { ProspectsTab } from './tabs/prospects/prospects';
+import { WebsiteLeadsTab } from './tabs/website-leads/website-leads';
+import { WebsiteLeadsService } from './website-leads.service';
 import { CampaignsTab } from './tabs/campaigns/campaigns';
 import { ScraperTabComponent } from './tabs/scraper/scraper';
 import { ActivityLogsTab } from './tabs/activity-logs/activity-logs';
@@ -77,6 +79,7 @@ type Page =
   | 'overview'
   | 'live-feed'
   | 'prospects'
+  | 'website-leads'
   | 'campaigns'
   | 'dnd-emails'
   | 'offers'
@@ -105,6 +108,7 @@ type UserModule =
   | 'Live Feed'
   | 'Overview'
   | 'Prospects'
+  | 'Website Leads'
   | 'Campaigns'
   | 'DND'
   | 'Offers'
@@ -129,7 +133,7 @@ type SettingsTab =
 type AgencyTheme = 'emerald' | 'ocean' | 'royal' | 'violet' | 'rose' | 'sunset' | 'amber' | 'slate' | 'teal' | 'crimson';
 
 const workspacePages: Page[] = [
-  'overview', 'live-feed', 'prospects', 'campaigns', 'dnd-emails', 'offers',
+  'overview', 'live-feed', 'prospects', 'website-leads', 'campaigns', 'dnd-emails', 'offers',
   'inbox-placement', 'scraper', 'activity-logs', 'settings',
 ];
 
@@ -233,6 +237,7 @@ interface LeadChatProgressSnapshot {
     OffersTabComponent,
     ProspectsTab,
     CampaignsTab,
+    WebsiteLeadsTab,
     ScraperTabComponent,
     ActivityLogsTab,
     SettingsTabComponent,
@@ -253,6 +258,7 @@ export class App {
   private readonly activityLogsApi = inject(ActivityLogsService);
   private readonly workspaceUsersApi = inject(WorkspaceUsersService);
   protected readonly tenantContext = inject(TenantContextService);
+  protected readonly websiteLeads = inject(WebsiteLeadsService);
   private readonly campaignsApi = inject(CampaignsService);
   private readonly notificationsApi = inject(NotificationsService);
   private readonly backgroundServicesApi = inject(BackgroundServicesService);
@@ -1302,6 +1308,7 @@ export class App {
     this.dailyEmailUsage.set(null);
     this.dailyEmailUsageError.set(false);
     this.mailboxes.set([]);
+    this.websiteLeads.reset();
     this.inboxMessages.set([]);
     this.selectedInboxMailboxId.set('');
     this.selectedInboxMessage.set(null);
@@ -1454,12 +1461,14 @@ export class App {
   }
 
   protected hasModule(module: UserModule): boolean {
+    if(module === 'Website Leads') return this.websiteLeads.enabled();
     if (this.currentUserRole() === 'Super Admin') return true;
     const moduleCodes: Record<UserModule, string> = {
       'Live Feed': 'live_feed',
       Overview: 'overview',
       Prospects: 'prospects',
       Campaigns: 'campaigns',
+      'Website Leads': 'website_leads',
       DND: 'dnd',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',
@@ -1483,6 +1492,7 @@ export class App {
       'live-feed': 'Live Feed',
       prospects: 'Prospects',
       campaigns: 'Campaigns',
+      'website-leads': 'Website Leads',
       'dnd-emails': 'DND',
       offers: 'Offers',
       'inbox-placement': 'Inbox',
@@ -1508,6 +1518,7 @@ export class App {
   }
 
   private async loadAuthorizedWorkspaceData(): Promise<void> {
+    await this.websiteLeads.refreshCapability();
     const requests: Promise<void>[] = [this.loadNotifications()];
     if (this.hasModule('Overview')) requests.push(this.loadOverview());
     if (this.hasModule('Campaigns')) requests.push(this.loadCampaignSummary());
@@ -3859,6 +3870,7 @@ export class App {
       Overview: 'overview',
       Prospects: 'prospects',
       Campaigns: 'campaigns',
+      'Website Leads': 'website_leads',
       DND: 'dnd',
       Offers: 'offers',
       'Offer Approvals': 'offer_approvals',

@@ -64,6 +64,8 @@ Thumbs.db
 !docs/
 !docs/dotnet_duplicate_contract.md
 !docs/tenancy-phase-1-inventory.md
+!docs/website-leads-launch.md
+!docs/website-leads-design.md
 
 # Python caches, environments, and build output
 __pycache__/
@@ -82,3 +84,5 @@ build/
 # Python local logs and databases
 *.log
 *.sqlite3
+
+!docs/website-leads-qa.md

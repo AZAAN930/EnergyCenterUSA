@@ -13,6 +13,40 @@ public sealed class CampaignDeliverySqlServerIntegrationTests
     private readonly string connectionString=Environment.GetEnvironmentVariable(SqlServerFactAttribute.ConnectionStringEnvironmentVariable)??"";
 
     [SqlServerFact]
+    public async Task Campaign_and_resource_workers_share_the_last_available_slot()
+    {
+        await using var scope=await Scope.CreateAsync(connectionString,1,[1]);
+        var campaign=await scope.AddCampaignAsync(10,scope.Mailboxes);await scope.AddMessageAsync(campaign,scope.Mailboxes[0]);
+        await using var c=new SqlConnection(connectionString);await c.OpenAsync();
+        await using var setup=new SqlCommand("""
+          DECLARE @user uniqueidentifier=(SELECT TOP(1) id FROM auth.users ORDER BY created_at);
+          INSERT website_leads.company_access(company_id,enabled,updated_by) VALUES(@company,1,@user);
+          INSERT website_leads.sites(company_id,name,origin,mailbox_id,enabled,created_by) VALUES(@company,'Website','https://website.example',@mailbox,1,@user);
+          DECLARE @site bigint=SCOPE_IDENTITY();
+          INSERT website_leads.resources(company_id,site_id,code,title,download_url,subject,body,enabled) VALUES(@company,@site,'guide','Guide','https://website.example/file','Guide','Body',1);
+          SELECT @site;
+          """,c);
+        setup.Parameters.AddWithValue("@company",scope.CompanyId);setup.Parameters.AddWithValue("@mailbox",scope.Mailboxes[0]);
+        var site=Convert.ToInt64(await setup.ExecuteScalarAsync());
+        var website=new WebsiteLeadsRepository(new(connectionString));
+        try
+        {
+            await website.Intake(scope.CompanyId,site,new("recipient@example.com","guide",Guid.NewGuid(),null),default);
+            var campaignRepository=new CampaignMessageRepository(new(connectionString));
+            async Task ClaimCampaign(){try{await campaignRepository.ClaimDueAsync(1,TimeSpan.FromMinutes(5),default);}catch(SqlException e)when(e.Number==1205){await campaignRepository.ClaimDueAsync(1,TimeSpan.FromMinutes(5),default);}}
+            async Task ClaimWebsite(){try{await website.Claim(default);}catch(SqlException e)when(e.Number==1205){await website.Claim(default);}}
+            await Task.WhenAll(ClaimCampaign(),ClaimWebsite());
+            await using var check=new SqlCommand("SELECT COUNT_BIG(*) FROM website_leads.email_usage WHERE company_id=@company AND (status='sent' AND sent_at>=CONVERT(date,SYSUTCDATETIME()) OR status='processing' AND lease_until>=SYSUTCDATETIME())",c);
+            check.Parameters.AddWithValue("@company",scope.CompanyId);
+            Assert.Equal(1L,Convert.ToInt64(await check.ExecuteScalarAsync()));
+        }
+        finally
+        {
+            await using var clean=new SqlCommand("DELETE website_leads.delivery_attempts WHERE company_id=@company; DELETE website_leads.requests WHERE company_id=@company; DELETE website_leads.contacts WHERE company_id=@company; DELETE website_leads.resources WHERE company_id=@company; DELETE website_leads.sites WHERE company_id=@company; DELETE website_leads.company_access WHERE company_id=@company;",c);clean.Parameters.AddWithValue("@company",scope.CompanyId);await clean.ExecuteNonQueryAsync();
+        }
+    }
+
+    [SqlServerFact]
     public async Task Replied_KPI_counts_each_prospect_once_and_keeps_other_totals()
     {
         await using var scope=await Scope.CreateAsync(connectionString,100,[100]);
@@ -23,13 +57,13 @@ public sealed class CampaignDeliverySqlServerIntegrationTests
         await scope.AddMessageAsync(campaign,scope.Mailboxes[0]);
         await using var connection=new SqlConnection(connectionString);await connection.OpenAsync();
         await using(var setup=new SqlCommand("""
-            UPDATE lead_management.campaign_enrollments SET status=CASE WHEN id=@replied THEN 'replied' ELSE 'bounced' END
+            UPDATE lead_management.campaign_enrollments SET status=CASE WHEN id=@replied THEN 'replied' ELSE 'bounced' END,completed_at=SYSUTCDATETIME()
             WHERE company_id=@company AND id IN(@replied,@bounced);
             UPDATE p SET status=CASE WHEN e.id=@replied THEN 'Email Opened' ELSE 'Email Sent' END
             FROM lead_management.prospects p JOIN lead_management.campaign_enrollments e ON e.company_id=p.company_id AND e.prospect_id=p.id
             WHERE p.company_id=@company AND e.id IN(@replied,@bounced);
-            INSERT lead_management.campaign_enrollments(company_id,campaign_id,prospect_id,status,current_step,mailbox_id)
-            SELECT company_id,@secondCampaign,prospect_id,'replied',0,mailbox_id
+            INSERT lead_management.campaign_enrollments(company_id,campaign_id,prospect_id,status,current_step,mailbox_id,completed_at)
+            SELECT company_id,@secondCampaign,prospect_id,'replied',0,mailbox_id,SYSUTCDATETIME()
             FROM lead_management.campaign_enrollments WHERE company_id=@company AND id=@replied;
             """,connection))
         {
@@ -250,7 +284,7 @@ public sealed class CampaignDeliverySqlServerIntegrationTests
         public async Task<long> AddMessageAsync(long campaign,Guid? mailbox)
         {
             await using var connection=new SqlConnection(connectionString);await connection.OpenAsync();var suffix=Guid.NewGuid().ToString("N");
-            await using var prospect=new SqlCommand("INSERT lead_management.prospects(name,type,email,normalized_email,company_id,owner_user_id) OUTPUT inserted.id VALUES('Test','Test',@email,@email,@company,@user)",connection);prospect.Parameters.AddWithValue("@email",$"{suffix}@example.test");prospect.Parameters.AddWithValue("@company",CompanyId);prospect.Parameters.AddWithValue("@user",userId);var prospectId=Convert.ToInt64(await prospect.ExecuteScalarAsync());
+            await using var prospect=new SqlCommand("DECLARE @ids TABLE(id bigint); INSERT lead_management.prospects(name,type,email,normalized_email,company_id,owner_user_id) OUTPUT inserted.id INTO @ids VALUES('Test','Test',@email,@email,@company,@user); SELECT id FROM @ids",connection);prospect.Parameters.AddWithValue("@email",$"{suffix}@example.test");prospect.Parameters.AddWithValue("@company",CompanyId);prospect.Parameters.AddWithValue("@user",userId);var prospectId=Convert.ToInt64(await prospect.ExecuteScalarAsync());
             await using var enrollment=new SqlCommand("INSERT lead_management.campaign_enrollments(company_id,campaign_id,prospect_id,status,current_step,next_send_at,mailbox_id) OUTPUT inserted.id VALUES(@company,@campaign,@prospect,'active',0,SYSUTCDATETIME(),@mailbox)",connection);enrollment.Parameters.AddWithValue("@company",CompanyId);enrollment.Parameters.AddWithValue("@campaign",campaign);enrollment.Parameters.AddWithValue("@prospect",prospectId);enrollment.Parameters.AddWithValue("@mailbox",(object?)mailbox??DBNull.Value);var enrollmentId=Convert.ToInt64(await enrollment.ExecuteScalarAsync());
             await using var message=new SqlCommand("INSERT lead_management.campaign_messages(company_id,campaign_id,enrollment_id,step_id,status,scheduled_at) SELECT @company,@campaign,@enrollment,id,'pending',DATEADD(minute,-1,SYSUTCDATETIME()) FROM lead_management.campaign_steps WHERE company_id=@company AND campaign_id=@campaign AND position=1",connection);message.Parameters.AddWithValue("@company",CompanyId);message.Parameters.AddWithValue("@campaign",campaign);message.Parameters.AddWithValue("@enrollment",enrollmentId);await message.ExecuteNonQueryAsync();return enrollmentId;
         }
@@ -282,6 +316,6 @@ public sealed class CampaignDeliverySqlServerIntegrationTests
             }
         }
 
-        public async ValueTask DisposeAsync(){await using var connection=new SqlConnection(connectionString);await connection.OpenAsync();await using var command=new SqlCommand("DELETE FROM lead_management.campaign_messages WHERE company_id=@company;DELETE FROM lead_management.campaign_enrollments WHERE company_id=@company;DELETE FROM lead_management.campaign_steps WHERE company_id=@company;DELETE FROM lead_management.campaign_mailboxes WHERE company_id=@company;DELETE FROM lead_management.campaigns WHERE company_id=@company;DELETE FROM lead_management.prospects WHERE company_id=@company;DELETE FROM app_config.mailpool_mailboxes WHERE company_id=@company;DELETE FROM auth.companies WHERE id=@company;",connection);command.Parameters.AddWithValue("@company",CompanyId);await command.ExecuteNonQueryAsync();}
+        public async ValueTask DisposeAsync(){await using var connection=new SqlConnection(connectionString);await connection.OpenAsync();await using var command=new SqlCommand("DELETE FROM lead_management.campaign_messages WHERE company_id=@company;DELETE FROM lead_management.campaign_enrollments WHERE company_id=@company;DELETE FROM lead_management.campaign_steps WHERE company_id=@company;DELETE FROM lead_management.campaign_mailboxes WHERE company_id=@company;DELETE FROM lead_management.campaigns WHERE company_id=@company;DELETE FROM lead_management.prospects WHERE company_id=@company;DELETE FROM app_config.mailpool_mailboxes WHERE company_id=@company;DELETE FROM lead_management.activity_logs WHERE company_id=@company; DELETE FROM lead_management.realtime_events WHERE company_id=@company; DELETE FROM auth.companies WHERE id=@company;",connection);command.Parameters.AddWithValue("@company",CompanyId);await command.ExecuteNonQueryAsync();}
     }
 }

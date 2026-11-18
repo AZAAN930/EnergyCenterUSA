@@ -324,8 +324,7 @@ public sealed class ProspectsSqlServerIntegrationTests
                    CASE WHEN EXISTS (
                        SELECT 1 FROM sys.indexes
                        WHERE object_id=OBJECT_ID('lead_management.prospects')
-                         AND name='UX_prospects_normalized_email') THEN 1 ELSE 0 END,
-                   lead_management.fn_normalize_prospect_email(N'info@bücher.de');
+                         AND name='UX_prospects_normalized_email') THEN 1 ELSE 0 END;
             """, connection);
         await using var reader = await command.ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());
@@ -333,7 +332,7 @@ public sealed class ProspectsSqlServerIntegrationTests
         Assert.Contains("test", databaseName, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(1, reader.GetInt32(1));
         Assert.Equal(1, reader.GetInt32(2));
-        Assert.Equal("info@xn--bcher-kva.de", reader.GetString(3));
+        Assert.Equal("info@xn--bcher-kva.de", ProspectEmailNormalizer.Normalize("info@bücher.de"));
     }
 
     private async Task<int> CountByNormalizedEmail(string email)

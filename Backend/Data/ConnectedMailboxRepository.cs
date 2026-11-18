@@ -45,14 +45,12 @@ public sealed class ConnectedMailboxRepository(
                    mailbox.imap_username,mailbox.smtp_host,mailbox.smtp_port,mailbox.smtp_security,
                    mailbox.use_imap_credentials,mailbox.smtp_username,mailbox.status,
                    mailbox.tested_at,mailbox.created_at,mailbox.daily_sending_limit,
-                   (SELECT COUNT(*) FROM lead_management.campaign_messages message
-                    JOIN lead_management.campaign_enrollments enrollment
-                      ON enrollment.id=message.enrollment_id AND enrollment.campaign_id=message.campaign_id AND enrollment.company_id=message.company_id
-                    WHERE enrollment.mailbox_id=mailbox.id
+                   (SELECT COUNT(*) FROM website_leads.email_usage message
+                    WHERE message.mailbox_id=mailbox.id
                       AND (message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())
                         OR message.status='processing' AND message.lease_until>=SYSUTCDATETIME())),
                    company.daily_email_limit,
-                   (SELECT COUNT(*) FROM lead_management.campaign_messages company_message
+                   (SELECT COUNT(*) FROM website_leads.email_usage company_message
                     WHERE company_message.company_id=mailbox.company_id
                       AND (company_message.status='sent' AND company_message.sent_at>=CONVERT(date,SYSUTCDATETIME())
                         OR company_message.status='processing' AND company_message.lease_until>=SYSUTCDATETIME()))

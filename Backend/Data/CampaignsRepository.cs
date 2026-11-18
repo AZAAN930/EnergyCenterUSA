@@ -438,7 +438,7 @@ public sealed class CampaignsRepository(
         const string sql = """
             SELECT
                 (SELECT COUNT_BIG(*)
-                 FROM lead_management.campaign_messages message
+                 FROM website_leads.email_usage message
                  WHERE message.company_id=company.id
                    AND ((message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME()))
                      OR (message.status='processing' AND message.lease_until>=SYSUTCDATETIME()))),

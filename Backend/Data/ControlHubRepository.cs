@@ -11,7 +11,7 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
       SELECT c.id,c.name,c.slug,c.status,c.plan_code,
         (SELECT COUNT(*) FROM auth.company_memberships x WHERE x.company_id=c.id AND x.status='active'),
         (SELECT COUNT(*) FROM app_config.mailpool_mailboxes x WHERE x.company_id=c.id AND x.status='connected'),
-        (SELECT COUNT(*) FROM lead_management.campaign_messages x WHERE x.company_id=c.id AND x.status='sent' AND x.sent_at>=CONVERT(date,SYSUTCDATETIME())),
+        (SELECT COUNT(*) FROM website_leads.email_usage x WHERE x.company_id=c.id AND x.status='sent' AND x.sent_at>=CONVERT(date,SYSUTCDATETIME())),
         c.daily_email_limit,
         (SELECT COUNT(*) FROM lead_management.prospects x WHERE x.company_id=c.id AND x.created_at>=CONVERT(date,SYSUTCDATETIME())),
         c.daily_lead_limit,c.dashboard_theme
@@ -22,10 +22,8 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
       WHERE NOT EXISTS(SELECT 1 FROM auth.user_roles ur JOIN auth.roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code='super_admin')
       ORDER BY c.name,u.full_name;
       SELECT m.id,c.id,m.email_address,c.name,m.provider,m.status,
-        (SELECT COUNT(*) FROM lead_management.campaign_messages msg
-         JOIN lead_management.campaign_enrollments enrollment
-           ON enrollment.company_id=msg.company_id AND enrollment.campaign_id=msg.campaign_id AND enrollment.id=msg.enrollment_id
-         WHERE enrollment.mailbox_id=m.id AND msg.status='sent' AND msg.sent_at>=CONVERT(date,SYSUTCDATETIME())),
+        (SELECT COUNT(*) FROM website_leads.email_usage msg
+         WHERE msg.mailbox_id=m.id AND msg.status='sent' AND msg.sent_at>=CONVERT(date,SYSUTCDATETIME())),
         m.daily_sending_limit,m.tested_at,m.sender_name,m.imap_host,m.imap_port,m.imap_security,
         m.imap_username,m.smtp_host,m.smtp_port,m.smtp_security,m.use_imap_credentials,m.smtp_username,
         (SELECT COUNT(DISTINCT enrollment.campaign_id)
@@ -44,14 +42,12 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
          WHERE message.company_id=campaign.company_id AND message.campaign_id=campaign.id
            AND message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())),
         campaign.daily_send_limit,
-        (SELECT COUNT_BIG(*) FROM lead_management.campaign_messages message
+        (SELECT COUNT_BIG(*) FROM website_leads.email_usage message
          WHERE message.company_id=campaign.company_id
            AND message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())),
         company.daily_email_limit,mailbox.id,mailbox.email_address,mailbox.status,selected.is_active,
-        (SELECT COUNT_BIG(*) FROM lead_management.campaign_messages message
-         JOIN lead_management.campaign_enrollments enrollment
-           ON enrollment.company_id=message.company_id AND enrollment.campaign_id=message.campaign_id AND enrollment.id=message.enrollment_id
-         WHERE message.company_id=campaign.company_id AND enrollment.mailbox_id=mailbox.id
+        (SELECT COUNT_BIG(*) FROM website_leads.email_usage message
+         WHERE message.company_id=campaign.company_id AND message.mailbox_id=mailbox.id
            AND message.status='sent' AND message.sent_at>=CONVERT(date,SYSUTCDATETIME())),
         mailbox.daily_sending_limit,
         (SELECT COUNT_BIG(*) FROM lead_management.campaign_messages message
@@ -94,7 +90,8 @@ public sealed class ControlHubRepository(SqlConnectionFactory factory,Backend.Se
         FROM lead_management.activity_logs a JOIN auth.companies c ON c.id=a.company_id
         UNION ALL
         SELECT audit.id,audit.created_at,c.name,audit.actor,
-          CASE WHEN audit.target LIKE 'Mailbox%' THEN 'Mailboxes'
+          CASE WHEN audit.target LIKE 'Website%' THEN 'Website Leads'
+               WHEN audit.target LIKE 'Mailbox%' THEN 'Mailboxes'
                WHEN audit.target LIKE 'Campaign%' THEN 'Campaigns'
                WHEN audit.target LIKE 'Prospect%' THEN 'Prospects'
                WHEN audit.target LIKE 'User%' OR audit.target LIKE 'Company%' THEN 'Administration'

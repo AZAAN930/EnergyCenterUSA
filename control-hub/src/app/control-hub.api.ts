@@ -93,6 +93,8 @@ export class ControlHubApi {
   createCompany(request:{name:string;slug:string;plan:string;emailLimit:number;leadLimit:number}){return this.request(()=>this.http.post<HubDashboard>(`${API}/control-hub/companies`,request,this.options()));}
   updateCompany(agency:Agency){return this.request(()=>this.http.patch<HubDashboard>(`${API}/control-hub/companies/${agency.id}`,{name:agency.name,slug:agency.slug,status:agency.status,plan:agency.plan,emailLimit:agency.emailLimit,leadLimit:agency.leadLimit},this.options()));}
   archiveCompany(id:string){return this.request(()=>this.http.delete<HubDashboard>(`${API}/control-hub/companies/${id}`,this.options()));}
+  websiteAccess(){return this.request(()=>this.http.get<{id:string;name:string;enabled:boolean}[]>(`${API}/control-hub/website-leads`,this.options()));}
+  setWebsiteAccess(id:string,enabled:boolean){return this.request(()=>this.http.put(`${API}/control-hub/website-leads/${id}`,{enabled},this.options()));}
   createUser(request:any){return this.request(()=>this.http.post<HubPasswordResult>(`${API}/control-hub/users`,{...request,dailyLeadLimit:null,modules:normalizedModules(request.role,request.modules)},this.options()));}
   updateUser(user:HubUser){return this.request(()=>this.http.patch<HubDashboard>(`${API}/control-hub/users/${user.id}`,{companyId:user.companyId,role:user.role,isActive:user.status==='Active',dailyLeadLimit:null,modules:normalizedModules(user.role,user.modules)},this.options()),true);}
   archiveUser(user:HubUser){return this.request(()=>this.http.delete<HubDashboard>(`${API}/control-hub/users/${user.id}?companyId=${user.companyId}`,this.options()));}

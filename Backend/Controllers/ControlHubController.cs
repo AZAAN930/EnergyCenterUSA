@@ -13,7 +13,7 @@ namespace Backend.Controllers;
 public sealed class ControlHubController(ControlHubRepository repository,Backend.Services.MailboxConnectionTester mailboxTester):ControllerBase
 {
   private static readonly HashSet<string> AllowedUserModules = new(StringComparer.Ordinal)
-    {"overview","prospects","campaigns","dnd","inbox","scraper","activity_logs","settings","settings_account","settings_users","settings_mailboxes","settings_background_services"};
+    {"website_leads","overview","prospects","campaigns","dnd","inbox","scraper","activity_logs","settings","settings_account","settings_users","settings_mailboxes","settings_background_services"};
   [HttpGet("dashboard")]
   public async Task<ActionResult<ControlHubDashboardResponse>> Dashboard(CancellationToken token)=>Ok(await repository.DashboardAsync(token));
 

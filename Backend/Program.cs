@@ -34,6 +34,8 @@ builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
 builder.Services.AddSingleton<DatabaseMigrationRunner>();
 builder.Services.AddSingleton<OneTimeCredentialRecovery>();
 builder.Services.AddScoped<ControlHubRepository>();
+builder.Services.AddScoped<WebsiteLeadsRepository>();
+builder.Services.AddHostedService<WebsiteLeadWorker>();
 builder.Services.AddScoped<AuthRepository>();
 builder.Services.AddScoped<AuthSessionRepository>();
 builder.Services.AddScoped<IAuthSessionValidator>(services =>
